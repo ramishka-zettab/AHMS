@@ -9,3 +9,4 @@ All notable changes to this project are recorded here.
 - Claude skill sets: `superpowers/` (process skills), `andrej-karpathy-skills/` (coding guidelines) and `graphify/` (codebase knowledge graph), trimmed to the files Claude uses.
 - `superpowers/.claude-plugin/plugin.json`, so the Superpowers folder can be installed as a Claude plugin.
 - This `CHANGELOG.md`.
+- `.gitignore` (ignores `.env`) and `.env.example` listing `JIRA_API_TOKEN` with no value, so the Jira token lives in a local, untracked `.env` and never in git.
