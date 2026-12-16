@@ -1,0 +1,8 @@
+{
+  "name": "superpowers",
+  "version": "7.1.0",
+  "description": "Workflow skills for coding agents: brainstorming, planning, TDD, systematic debugging, code review and verification.",
+  "license": "MIT",
+  "skills": "./skills/",
+  "hooks": "./hooks/hooks.json"
+}
