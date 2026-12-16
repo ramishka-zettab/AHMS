@@ -7,7 +7,7 @@
 
 ## Context
 
-The plan and the lost Phase 0 skeleton disagreed on several choices (conflicts C1, C2, C3). The skeleton folder `C:\Users\...\ZettaB\AHMS` was not found on the development machine. Nothing is built yet, so every choice can still be made cleanly.
+The plan and the lost Phase 0 skeleton disagreed on several choices (conflicts C1, C2, C3). The skeleton folder `C:\Work\ZettaB\AHMS` was not found on the development machine. Nothing is built yet, so every choice can still be made cleanly.
 
 ## Options
 
