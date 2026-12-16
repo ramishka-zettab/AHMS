@@ -9,3 +9,4 @@ All notable changes to this project are recorded here.
 - Claude skill sets: `superpowers/` (process skills), `andrej-karpathy-skills/` (coding guidelines) and `graphify/` (codebase knowledge graph), trimmed to the files Claude uses.
 - `superpowers/.claude-plugin/plugin.json`, so the Superpowers folder can be installed as a Claude plugin.
 - This `CHANGELOG.md`.
+- `.github/CODEOWNERS` naming @ramishka-zettab as owner of the whole repo, so merges into `main` can be limited to code owners once the branch rule requires code owner review.
