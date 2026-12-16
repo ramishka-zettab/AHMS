@@ -30,6 +30,30 @@ For trivial changes (a typo, a one-line config), skip straight to steps 5, 7 and
 
 For larger plans with independent tasks, step 5 can run through `superpowers:subagent-driven-development` or `superpowers:executing-plans`.
 
+## Jira workflow
+
+Jira site `zettabv2.atlassian.net`, project **`AHMS`** (statuses: To Do → In Progress → Done). Only work on `AHMS` issues; the same user may also have issues in other projects (e.g. `WFM`), which are ignored here.
+
+1. **Start of work:** look up the user's open `AHMS` issues (`project = AHMS AND assignee = currentUser() AND statusCategory != Done`). If there are several, list them and let the user choose; never guess. Move the chosen issue to **In Progress**.
+2. **Branch name** carries the issue key, e.g. `feature/AHMS-12-short-name`; PR title and commits start with the key.
+3. **Done:** move the issue to **Done** only after its PR is **merged into `dev`**, checked on GitHub. Not when the PR is opened or approved. Claude never merges; a human does.
+4. If the Jira status and the real state disagree (issue not assigned, transition not available, PR not merged), say so and ask. Do not force it.
+5. Status changes are done through the Atlassian connector, using the transitions Jira reports for the issue. No Jira token is written to code, logs or docs.
+
+## Naming
+
+| Item | Format | Example |
+|------|--------|---------|
+| Branch | `feature/AHMS-<n>-<short-kebab-description>` or `fix/AHMS-<n>-<short-kebab-description>`, always cut from `dev` | `feature/AHMS-15-backend-skeleton` |
+| Commit | `AHMS-<n>: <imperative summary>`, about 72 characters or less | `AHMS-15: add Flyway baseline migration` |
+| PR title | `AHMS-<n>: <what changed>` | `AHMS-15: Backend skeleton with Flyway baseline` |
+| PR description | Evidence / Gaps / Criteria check ([PR review checklist](#pr-review-checklist)) plus the Jira link | |
+| CHANGELOG line | Plain language, what changed and why, with the key | `AHMS-15: backend skeleton, so an empty database migrates on start` |
+
+- Branch names: lowercase and hyphens only; no spaces, personal names or vague words like `update` or `changes`.
+- Commit messages say what changed, never "fix stuff" or "wip".
+- Work with no Jira issue gets an issue first. Small process-only changes may use a `chore/<description>` branch and a commit without a key.
+
 ## Coding rules (karpathy-guidelines)
 
 1. **Think before coding:** state assumptions; if unclear, ask instead of guessing.
