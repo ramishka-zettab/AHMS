@@ -11,6 +11,7 @@ All notable changes to this project are recorded here.
 - `CLAUDE.md` branch rules now say to delete a branch (local and remote) once its PR is merged, to keep the repo tidy.
 
 ### Added
+- `docs/decisions/ADR-0004-hosting.md` (proposed): environments, targets and provider options for hosting. Provider, region and costs are not chosen yet; the PDPA cross-border question (Q36) must be answered first (AHMS-29).
 - `CLAUDE.md` with the project's quality flow, coding rules, security rules, documentation rules and PR review checklist, so every implementation follows the same steps.
 - Claude skill sets: `superpowers/` (process skills), `andrej-karpathy-skills/` (coding guidelines) and `graphify/` (codebase knowledge graph), trimmed to the files Claude uses.
 - `superpowers/.claude-plugin/plugin.json`, so the Superpowers folder can be installed as a Claude plugin.
