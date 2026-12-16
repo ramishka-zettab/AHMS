@@ -23,7 +23,7 @@ The rules are in [CLAUDE.md](../CLAUDE.md#documentation) and are not repeated he
 |---|---|
 | [api/](api/) | API conventions and a link to the generated OpenAPI |
 | [decisions/](decisions/) | Technical decisions (ADRs). Hospital decisions live in `hospital/` because they have different approvers |
-| [hospital/](hospital/) | The hospital questions register (Q1–Q48) with answers, approver and date |
+| [hospital/](hospital/) | The hospital questions register: [hospital-questions.md](hospital/hospital-questions.md) (Q1–Q48, with answers, approver and date) |
 | [i18n/](i18n/) | English, Sinhala and Tamil glossary and the translation workflow |
 | [modules/](modules/) | One page per module |
 | [runbooks/](runbooks/) | Deploy, backup and restore, offline incident, day-end print, downtime forms |
@@ -44,6 +44,5 @@ These do not exist yet. Each moves into the table above as a link when its task 
 | `decisions/ADR-0004-hosting.md` | AHMS-29 |
 | `decisions/ADR-0002-offline.md` | AHMS-98 |
 | `decisions/ADR-0003-pdf.md` | AHMS-102 |
-| `hospital/hospital-questions.md` | AHMS-66 |
 | `security/rbac-permissions.md` | AHMS-118 |
 | `testing/test-strategy.md` | AHMS-62 |
