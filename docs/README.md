@@ -1,0 +1,49 @@
+# AHMS documentation
+
+All lasting documentation lives in `docs/` (plus the root files `README.md`, `AGENTS.md`, `CLAUDE.md`, `SKILLS.md` and `CHANGELOG.md`).
+
+## How we document
+
+The rules are in [CLAUDE.md](../CLAUDE.md#documentation) and are not repeated here. In short:
+- **Before** a change, superpowers writes a spec and a plan into `superpowers/specs/` and `superpowers/plans/`.
+- **After** a change, the same branch updates `CHANGELOG.md` and any doc the change makes wrong.
+- Keep docs short and factual: what was done, why, and how to use it.
+
+## Templates
+
+| Template | Use it for |
+|---|---|
+| [decisions/ADR-template.md](decisions/ADR-template.md) | A technical decision (context, options, decision, consequences) |
+| [modules/module-template.md](modules/module-template.md) | One page per module |
+| [runbooks/runbook-template.md](runbooks/runbook-template.md) | A repeatable operational procedure |
+
+## Folders
+
+| Folder | Purpose |
+|---|---|
+| [api/](api/) | API conventions and a link to the generated OpenAPI |
+| [decisions/](decisions/) | Technical decisions (ADRs). Hospital decisions live in `hospital/` because they have different approvers |
+| [hospital/](hospital/) | The hospital questions register (Q1–Q48) with answers, approver and date |
+| [i18n/](i18n/) | English, Sinhala and Tamil glossary and the translation workflow |
+| [modules/](modules/) | One page per module |
+| [runbooks/](runbooks/) | Deploy, backup and restore, offline incident, day-end print, downtime forms |
+| [security/](security/) | Permission catalogue, data-scope rules, PDPA |
+| [superpowers/](superpowers/) | Specs (`specs/`) and plans (`plans/`) written before a change |
+| [testing/](testing/) | Test strategy and the acceptance scenarios SC1–SC23 |
+| [user-guides/](user-guides/) | One guide per role, written in M14 |
+
+## Documents still to be written
+
+These do not exist yet. Each moves into the table above as a link when its task is merged.
+
+| Document | Jira task |
+|---|---|
+| `architecture.md` | AHMS-43 |
+| `database.md` | AHMS-47 |
+| `decisions/ADR-0001-stack.md` | AHMS-22 |
+| `decisions/ADR-0004-hosting.md` | AHMS-29 |
+| `decisions/ADR-0002-offline.md` | AHMS-98 |
+| `decisions/ADR-0003-pdf.md` | AHMS-102 |
+| `hospital/hospital-questions.md` | AHMS-66 |
+| `security/rbac-permissions.md` | AHMS-118 |
+| `testing/test-strategy.md` | AHMS-62 |
