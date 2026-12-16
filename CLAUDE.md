@@ -76,6 +76,7 @@ Keep docs short and factual: what was done, why, and how to use it. No duplicate
 - `main`: changes arrive only through a PR from `dev`, with at least 1 approval.
 - Flow: `feature/*` → PR → `dev` → PR (reviewed) → `main`.
 - Claude opens PRs but never merges them, and never pushes directly to `main` or `dev`.
+- After a PR is merged, delete its source branch (local and remote). Never delete `main` or `dev`, and never delete a branch whose PR is still open or that has unmerged commits.
 
 ## PR review checklist
 
