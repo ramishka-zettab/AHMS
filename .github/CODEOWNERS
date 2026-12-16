@@ -1,0 +1,3 @@
+# Code owners are automatically requested for review on every pull request.
+# Pair with a branch rule that requires code owner review before merging into main.
+* @ramishka-zettab
