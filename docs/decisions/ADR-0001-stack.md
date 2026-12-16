@@ -62,7 +62,7 @@ The plan and the lost Phase 0 skeleton disagreed on several choices (conflicts C
 Versions marked "managed" are not written in `pom.xml`; the Spring Boot BOM supplies them. Everything else is pinned exactly (no ranges).
 
 ### Still to verify before this ADR is Accepted
-- A minimal backend build (`./mvnw verify`) proving Flyway, springdoc, JasperReports and Testcontainers work together on Spring Boot 4.2.0. **Not run:** the machine used to write this ADR has no Java, Maven or Docker.
+- A minimal backend build proving Flyway, springdoc, JasperReports and Testcontainers work together on Spring Boot 4.2.0: run `scripts/adr-0001-backend-check.sh` in WSL2 (needs JDK 21, Maven and Docker; it builds a throwaway project and changes nothing in the repo). **Not run yet, and the script itself has only been syntax-checked:** the machine used to write this ADR has no Java, Maven or Docker.
 - ~~A minimal frontend build with the versions above.~~ **Done on 2026-12-17:** a scratch app using exactly Vue 3.5.47, Vuetify 3.13.8, Pinia 4.1.1, vue-i18n 11.5.2, Vite 8.4.4, `@vitejs/plugin-vue` 6.1.1 and TypeScript 7.0.2 installed without errors, `vite build` succeeded and `tsc --noEmit` passed. It ran on Node 24.15.0, not the pinned 24.24.0, and did not include `vue-tsc` or the real app. Repeat on 24.24.0 in AHMS-83. `@vitejs/plugin-vue` 6.1.1 is a pin added by this check.
 - Every member's machine builds under WSL2.
 - Review by M2 and M3; approval by the team lead.
