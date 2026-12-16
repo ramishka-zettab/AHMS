@@ -34,7 +34,7 @@ The plan and the lost Phase 0 skeleton disagreed on several choices (conflicts C
 
 ## Decision
 
-1. **Code home (AHMS-18):** this GitHub repository is the only code home. Nothing is imported; `backend/` and `frontend/` start fresh in AHMS-77 and AHMS-83.
+1. **Code home (AHMS-18, see [code-home.md](code-home.md)):** this GitHub repository is the only code home. Nothing is imported; `backend/` and `frontend/` start fresh in AHMS-77 and AHMS-83.
 2. **Spring Boot 4.2.0** on Java 21 (proposed; confirm in AHMS-213).
 3. **Package root:** `com.zettab.ahms` (proposed; confirm in AHMS-214).
 4. **Dev environment:** WSL2 on a native Linux path, not `/mnt/c` and not Windows native.
@@ -54,6 +54,7 @@ The plan and the lost Phase 0 skeleton disagreed on several choices (conflicts C
 | Vue | 3.5.47 | npm |
 | Vuetify | 3.13.8 (newest 3.x) | npm |
 | Vite | 8.4.4 | npm |
+| `@vitejs/plugin-vue` | 6.1.1 | npm |
 | TypeScript | 7.0.2 | npm |
 | Pinia | 4.1.1 | npm |
 | vue-i18n | 11.5.2 | npm |
@@ -62,7 +63,7 @@ Versions marked "managed" are not written in `pom.xml`; the Spring Boot BOM supp
 
 ### Still to verify before this ADR is Accepted
 - A minimal backend build (`./mvnw verify`) proving Flyway, springdoc, JasperReports and Testcontainers work together on Spring Boot 4.2.0. **Not run:** the machine used to write this ADR has no Java, Maven or Docker.
-- A minimal frontend build (`npm ci && npm run build`) with the versions above. **Not run.** If Vuetify 3.13.8, Vite 8 or Pinia 4 do not work together, step back to the newest compatible versions and update this table.
+- ~~A minimal frontend build with the versions above.~~ **Done on 2026-12-17:** a scratch app using exactly Vue 3.5.47, Vuetify 3.13.8, Pinia 4.1.1, vue-i18n 11.5.2, Vite 8.4.4, `@vitejs/plugin-vue` 6.1.1 and TypeScript 7.0.2 installed without errors, `vite build` succeeded and `tsc --noEmit` passed. It ran on Node 24.15.0, not the pinned 24.24.0, and did not include `vue-tsc` or the real app. Repeat on 24.24.0 in AHMS-83. `@vitejs/plugin-vue` 6.1.1 is a pin added by this check.
 - Every member's machine builds under WSL2.
 - Review by M2 and M3; approval by the team lead.
 
