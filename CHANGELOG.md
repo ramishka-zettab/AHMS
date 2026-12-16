@@ -12,6 +12,9 @@ All notable changes to this project are recorded here.
 - `CLAUDE.md` branch rules now say to delete a branch (local and remote) once its PR is merged, to keep the repo tidy.
 
 ### Added
+- `docs/decisions/code-home.md`: this GitHub repo is the single code home; the old Phase 0 skeleton folder was not found, so `backend/` and `frontend/` start fresh (AHMS-18).
+- `docs/README.md` (index of folders, templates and documents still to come) and three templates: ADR, module page and runbook, so every doc starts from the same shape (AHMS-36).
+- Repository layout from the plan (`backend/`, `frontend/`, `infra/`, `scripts/`, `docs/` subfolders, `.claude/skills/`), `.editorconfig`, `.gitattributes` (LF line endings), a fuller `.gitignore` for Java, Node and IDE files, and a root `README.md`, so every task lands in one obvious place (AHMS-34).
 - `CLAUDE.md` with the project's quality flow, coding rules, security rules, documentation rules and PR review checklist, so every implementation follows the same steps.
 - Claude skill sets: `superpowers/` (process skills), `andrej-karpathy-skills/` (coding guidelines) and `graphify/` (codebase knowledge graph), trimmed to the files Claude uses.
 - `superpowers/.claude-plugin/plugin.json`, so the Superpowers folder can be installed as a Claude plugin.
