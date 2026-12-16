@@ -1,13 +1,13 @@
 # ADR-0001: Technology stack, versions, package root and dev environment
 
 - **Status:** Proposed (not approved). Needs review by M2 and M3 and approval by the team lead.
-- **Jira:** AHMS-22 (also records the code-home decision from AHMS-18)
+- **Jira:** AHMS-22 (also records the code-home decision from AHMS-18). Open confirmations: AHMS-213 (Spring Boot line, C1) and AHMS-214 (package root, C2).
 - **Date:** 2026-12-17
 - **Approver:** team lead (pending)
 
 ## Context
 
-The plan and the lost Phase 0 skeleton disagreed on several choices (conflicts C1, C2, C3). The skeleton folder `C:\Work\ZettaB\AHMS` was not found on the development machine. Nothing is built yet, so every choice can still be made cleanly.
+The plan and the lost Phase 0 skeleton disagreed on several choices (conflicts C1, C2, C3). The plan says Spring Boot 3.x and WSL2; the skeleton used Spring Boot 4.2.0 and the package root `com.zettab.ahms`. The skeleton folder `C:\Work\ZettaB\AHMS` was not found on the development machine. Nothing is built yet, so every choice can still be made cleanly.
 
 ## Options
 
@@ -16,42 +16,65 @@ The plan and the lost Phase 0 skeleton disagreed on several choices (conflicts C
 | Option | Reason | Risk |
 |---|---|---|
 | 3.5.x | What the plan text says | Free support ended 30 Jun 2026 (last open-source release 3.5.16); no free security fixes for a new system |
-| 4.0.x | Supported | One source says free support ends Dec 2026 |
-| **4.1.x** | Supported, current line (4.1.1 released Aug 2026) | Newer: library compatibility must be checked (see "To pin") |
+| 4.0.x | Supported | Oldest 4.x line; shortest remaining support |
+| 4.1.x (4.1.3) | Supported, mature patch level | Already superseded by 4.2 (released the same day as 4.1.3) |
+| **4.2.x (4.2.0)** | Current GA line (released 2026-11-19); what the skeleton used; springdoc-openapi 3.3.0 is built on it | Newest: only a `.0` release, so no patch releases yet. Library compatibility is checked below but the build has not been run |
 
 ### Other stack choices
 
 | Item | Choice | Reason | Risk |
 |---|---|---|---|
 | Java | 21 (LTS) | Matches the plan; above the Spring Boot 4 baseline of 17 | Java 25 (LTS) is a later option |
-| Database | PostgreSQL 18.7 | Current 18.x minor as of 2026-11-12; minor upgrades need no dump/reload | Pin the minor in Docker Compose |
-| Migrations | Flyway, version managed by the Spring Boot 4.1 BOM (12.4.0 at 4.1.0) | One managed version | None found |
-| Frontend | Node 24 LTS, Vue 3 + TypeScript + Vite, Vuetify 3, Pinia, vue-i18n | Matches the plan | Exact versions still to pin |
-| Reports | JasperReports (7.0.x line) | Matches the plan | Spring Boot 4 compatibility not verified |
-| Tests | Testcontainers for Java (2.0.x line) | Matches the plan | Exact version to confirm on Maven Central |
+| Database | PostgreSQL 18.7 | Current 18.x minor on the PostgreSQL release page; minor upgrades need no dump/reload | Pin the minor in Docker Compose |
+| Migrations | Flyway, version managed by the Spring Boot 4.2.0 BOM (12.11.0) | One managed version; do not override it (Flyway 13.x exists but is not managed) | None found |
+| Frontend | Node 24 LTS, Vue 3 + TypeScript + Vite, Vuetify 3, Pinia, vue-i18n | Matches the plan | Vuetify 4, TypeScript 7 and Pinia 4 are now the npm `latest`; versions below are the newest published, not yet built together |
+| Reports | JasperReports 7.0.x line | Matches the plan | Spring Boot 4 compatibility not verified; 7.1.1 exists as a later option |
+| Tests | Testcontainers for Java 2.0.x, managed by the Spring Boot BOM | One managed version | Module names changed in 2.x (for example `testcontainers-postgresql`); use the BOM, not 1.x artifacts |
 | Dev environment | WSL2 with a native Linux path (for example `~/work/ahms`) | The plan advises it; Docker, file watching and Maven run faster and match the Linux servers | Each member needs WSL2 and Docker; check every machine builds |
 
 ## Decision
 
 1. **Code home (AHMS-18):** this GitHub repository is the only code home. Nothing is imported; `backend/` and `frontend/` start fresh in AHMS-77 and AHMS-83.
-2. **Spring Boot 4.1.x** on Java 21.
-3. **Package root:** `com.zettab.ahms` (conflict C2).
+2. **Spring Boot 4.2.0** on Java 21 (proposed; confirm in AHMS-213).
+3. **Package root:** `com.zettab.ahms` (proposed; confirm in AHMS-214).
 4. **Dev environment:** WSL2 on a native Linux path, not `/mnt/c` and not Windows native.
-5. The other stack choices are as listed in the table above.
+5. **Pinned versions** (looked up on Maven Central and npm on 2026-12-17):
 
-### To pin before approval (Done-when needs exact versions)
-- Spring Boot 4.1.x patch (4.1.1 at time of writing) and its managed Spring Framework 7.0.x.
-- springdoc-openapi version that supports Spring Boot 4.1.
-- JasperReports 7.0.x patch that builds on Spring Boot 4.1.
-- Testcontainers, Vue, Vuetify, Vite and Node 24.x exact versions.
-- A minimal backend build (`./mvnw verify`) proving Flyway, springdoc, JasperReports and Testcontainers work together. It has not been run: the machine used to write this ADR has no Java or Docker.
+| Item | Exact version | Source of the version |
+|---|---|---|
+| Spring Boot | 4.2.0 | Maven Central, `spring-boot-starter-parent` |
+| Spring Framework | 7.1.0 | managed by the Spring Boot BOM |
+| Flyway | 12.11.0 | managed by the Spring Boot BOM |
+| PostgreSQL JDBC driver | 42.7.14 | managed by the Spring Boot BOM |
+| Testcontainers (Java) | 2.0.5 | managed by the Spring Boot BOM |
+| springdoc-openapi (`springdoc-openapi-starter-webmvc-ui`) | 3.3.0 | Maven Central; its parent is Spring Boot 4.2.0 |
+| JasperReports | 7.0.8 | Maven Central, newest of the 7.0.x line |
+| PostgreSQL (server) | 18.7 | postgresql.org release notes |
+| Node | 24.24.0 (24 LTS line) | npm |
+| Vue | 3.5.47 | npm |
+| Vuetify | 3.13.8 (newest 3.x) | npm |
+| Vite | 8.4.4 | npm |
+| TypeScript | 7.0.2 | npm |
+| Pinia | 4.1.1 | npm |
+| vue-i18n | 11.5.2 | npm |
+
+Versions marked "managed" are not written in `pom.xml`; the Spring Boot BOM supplies them. Everything else is pinned exactly (no ranges).
+
+### Still to verify before this ADR is Accepted
+- A minimal backend build (`./mvnw verify`) proving Flyway, springdoc, JasperReports and Testcontainers work together on Spring Boot 4.2.0. **Not run:** the machine used to write this ADR has no Java, Maven or Docker.
+- A minimal frontend build (`npm ci && npm run build`) with the versions above. **Not run.** If Vuetify 3.13.8, Vite 8 or Pinia 4 do not work together, step back to the newest compatible versions and update this table.
+- Every member's machine builds under WSL2.
+- Review by M2 and M3; approval by the team lead.
 
 ## Consequences
 - Backend code goes under `com.zettab.ahms`.
 - AHMS-77 (backend skeleton) and AHMS-83 (frontend skeleton) use the versions pinned here.
+- If AHMS-213 or AHMS-214 are answered differently, this ADR and its table must be updated before it is Accepted.
 - Every member's machine must build under WSL2 before this ADR is accepted.
 
 ## Sources
 - Spring Boot 3.5 end of support and 3.5.16: https://spring.io/blog/2026/06/25/spring-boot-3-5-16-available-now/
 - Spring Boot 4.1.0 / 4.1.1: https://spring.io/blog/2026/06/10/spring-boot-4/ , https://spring.io/blog/2026/08/20/spring-boot-4-1-1-available-now/
+- Spring Boot 4.2.0, 4.1.3 and the managed versions: https://repo1.maven.org/maven2/org/springframework/boot/spring-boot-dependencies/4.2.0/spring-boot-dependencies-4.2.0.pom
+- springdoc-openapi 3.3.0 parent: https://repo1.maven.org/maven2/org/springdoc/springdoc-openapi/3.3.0/springdoc-openapi-3.3.0.pom
 - PostgreSQL 18.7: https://www.postgresql.org/docs/18/release-18-7.html
