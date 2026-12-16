@@ -44,11 +44,11 @@ Jira site `zettabv2.atlassian.net`, project **`AHMS`** (statuses: To Do → In P
 
 | Item | Format | Example |
 |------|--------|---------|
-| Branch | `feature/AHMS-<n>-<short-kebab-description>` or `fix/AHMS-<n>-<short-kebab-description>`, always cut from `dev` | `feature/AHMS-15-backend-skeleton` |
-| Commit | `AHMS-<n>: <imperative summary>`, about 72 characters or less | `AHMS-15: add Flyway baseline migration` |
-| PR title | `AHMS-<n>: <what changed>` | `AHMS-15: Backend skeleton with Flyway baseline` |
+| Branch | `feature/AHMS-<n>-<short-kebab-description>` or `fix/AHMS-<n>-<short-kebab-description>`, always cut from `dev` | `feature/AHMS-77-backend-skeleton` |
+| Commit | `AHMS-<n>: <imperative summary>`, about 72 characters or less | `AHMS-77: add Flyway baseline migration` |
+| PR title | `AHMS-<n>: <what changed>` | `AHMS-77: Backend skeleton with Flyway baseline` |
 | PR description | Evidence / Gaps / Criteria check ([PR review checklist](#pr-review-checklist)) plus the Jira link | |
-| CHANGELOG line | Plain language, what changed and why, with the key | `AHMS-15: backend skeleton, so an empty database migrates on start` |
+| CHANGELOG line | Plain language, what changed and why, with the key | `AHMS-77: backend skeleton, so an empty database migrates on start` |
 
 - Branch names: lowercase and hyphens only; no spaces, personal names or vague words like `update` or `changes`.
 - Commit messages say what changed, never "fix stuff" or "wip".
