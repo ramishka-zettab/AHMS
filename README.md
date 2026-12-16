@@ -6,16 +6,18 @@ AHMS is one web application for a single-branch Ayurvedic hospital in Sri Lanka.
 
 ## Prerequisites
 
+These versions are proposed in ADR-0001 (AHMS-22), which is still a draft. They become final when it is approved.
+
 - Java 21
 - Node.js 24 LTS
 - Docker with Docker Compose
-- Windows users: work inside WSL2 on a native Linux path (for example `~/work/ahms`), not under `/mnt/c` (see ADR-0001)
+- Windows users: work inside WSL2 on a native Linux path (for example `~/work/ahms`), not under `/mnt/c` (proposed in ADR-0001)
 
 ## Quick start (available after AHMS-88, AHMS-77 and AHMS-83)
 
 ```bash
 # 1. Start the local database (PostgreSQL, bound to 127.0.0.1 only)
-docker compose -f infra/docker-compose.yml up -d
+cd infra && docker compose up -d && cd ..
 
 # 2. Run the backend (migrates an empty database on start)
 cd backend && ./mvnw spring-boot:run
