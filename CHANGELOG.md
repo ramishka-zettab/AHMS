@@ -5,7 +5,7 @@ All notable changes to this project are recorded here.
 ## [Unreleased]
 
 ### Changed
-- `docs/decisions/ADR-0001-stack.md` (proposed): code home is this repo, Spring Boot 4.1.x, package root `com.zettab.ahms`. Versions and dev environment still to pin before approval (AHMS-22, AHMS-18).
+- `docs/decisions/ADR-0001-stack.md` (proposed): code home is this repo, Spring Boot 4.1.x, package root `com.zettab.ahms`. Dev environment is WSL2. Versions still to pin before approval (AHMS-22, AHMS-18).
 - The Jira key (`AHMS-<n>`) is now the only task number. The `CLAUDE.md` naming examples use the real backend-skeleton issue (`AHMS-77`), so nobody mistakes `AHMS-15` (an epic) for a task.
 - `CLAUDE.md` has a new "Naming" section with one format for branches, commits, PR titles and changelog lines, all carrying the Jira key (`AHMS-<n>`), so work can be traced back to its issue.
 - `CLAUDE.md` has a new "Jira workflow" section: at the start Claude picks the user's assigned `AHMS` issue and sets it to In Progress; after the PR is merged into `dev` it sets the issue to Done. This keeps Jira in step with the real work.

@@ -43,8 +43,8 @@ This GitHub repository is the only code home. The skeleton folder `C:\Work\Zetta
 - Testcontainers, Vue, Vuetify, Vite and Node 24.x exact versions.
 - A minimal backend build (`./mvnw verify`) proving Flyway, springdoc, JasperReports and Testcontainers work together. This could not be run yet: the machine used to write this ADR has no Java or Docker.
 
-## Open: dev environment
-WSL2 with a native Linux path, or Windows. Not decided. The plan advises WSL2 and avoiding `/mnt/c`. Needs every member's machine to be checked.
+## Dev environment
+**WSL2 with a native Linux path** (for example `~/work/ahms`), not Windows and not `/mnt/c`. Reason: the plan advises it, and Docker, file watching and Maven run faster and more like the Linux servers. Risk: each member needs WSL2 and Docker set up. Check that every member's machine builds before approval.
 
 ## Consequences
 - Backend code goes under `com.zettab.ahms`.
