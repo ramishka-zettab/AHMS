@@ -35,8 +35,8 @@ The plan and the lost Phase 0 skeleton disagreed on several choices (conflicts C
 ## Decision
 
 1. **Code home (AHMS-18, see [code-home.md](code-home.md)):** this GitHub repository is the only code home. Nothing is imported; `backend/` and `frontend/` start fresh in AHMS-77 and AHMS-83.
-2. **Spring Boot 4.2.0** on Java 21 (proposed; confirm in AHMS-213).
-3. **Package root:** `com.zettab.ahms` (proposed; confirm in AHMS-214).
+2. **Spring Boot 4.2.0** on Java 21 (confirmed by Ramishka Madhushan on AHMS-213, 2026-12-17).
+3. **Package root:** `com.zettab.ahms` (confirmed by Ramishka Madhushan on AHMS-214, 2026-12-17).
 4. **Dev environment:** WSL2 on a native Linux path, not `/mnt/c` and not Windows native.
 5. **Pinned versions** (looked up on Maven Central and npm on 2026-12-17):
 
@@ -62,7 +62,7 @@ The plan and the lost Phase 0 skeleton disagreed on several choices (conflicts C
 Versions marked "managed" are not written in `pom.xml`; the Spring Boot BOM supplies them. Everything else is pinned exactly (no ranges).
 
 ### Still to verify before this ADR is Accepted
-- A minimal backend build proving Flyway, springdoc, JasperReports and Testcontainers work together on Spring Boot 4.2.0: run `scripts/adr-0001-backend-check.sh` in WSL2 (needs JDK 21, Maven and Docker; it builds a throwaway project and changes nothing in the repo). **Not run yet, and the script itself has only been syntax-checked:** the machine used to write this ADR has no Java, Maven or Docker.
+- A minimal backend build proving Flyway, springdoc, JasperReports and Testcontainers work together on Spring Boot 4.2.0: run `scripts/adr-0001-backend-check.sh` in WSL2 (needs JDK 21, Maven and Docker; it builds a throwaway project and changes nothing in the repo). **Partly done on 2026-12-17** (JDK 21.0.13, Maven 3.9.16, no Docker): the same project and test compiled (`mvn test-compile` BUILD SUCCESS) and Maven resolved exactly Flyway 12.11.0, springdoc 3.3.0, JasperReports 7.0.8 and Testcontainers 2.0.5 on Spring Boot 4.2.0. **Still not run:** the test itself (Flyway on PostgreSQL 18.7, `/v3/api-docs`), because it needs Docker, and virtualisation is off on that machine so WSL2 and Docker cannot start. Run the full script on a machine with Docker: the machine used to write this ADR has no Java, Maven or Docker.
 - ~~A minimal frontend build with the versions above.~~ **Done on 2026-12-17:** a scratch app using exactly Vue 3.5.47, Vuetify 3.13.8, Pinia 4.1.1, vue-i18n 11.5.2, Vite 8.4.4, `@vitejs/plugin-vue` 6.1.1 and TypeScript 7.0.2 installed without errors, `vite build` succeeded and `tsc --noEmit` passed. It ran on Node 24.15.0, not the pinned 24.24.0, and did not include `vue-tsc` or the real app. Repeat on 24.24.0 in AHMS-83. `@vitejs/plugin-vue` 6.1.1 is a pin added by this check.
 - Every member's machine builds under WSL2.
 - Review by M2 and M3; approval by the team lead.
@@ -70,7 +70,6 @@ Versions marked "managed" are not written in `pom.xml`; the Spring Boot BOM supp
 ## Consequences
 - Backend code goes under `com.zettab.ahms`.
 - AHMS-77 (backend skeleton) and AHMS-83 (frontend skeleton) use the versions pinned here.
-- If AHMS-213 or AHMS-214 are answered differently, this ADR and its table must be updated before it is Accepted.
 - Every member's machine must build under WSL2 before this ADR is accepted.
 
 ## Sources
