@@ -21,6 +21,11 @@ cp "$REPO/infra/docker-compose.yml" "$WORK/repo/infra/"
 cat > "$WORK/bin/docker" <<'EOF'
 #!/usr/bin/env bash
 echo "docker $*" >> "$STUB_LOG"
+# `docker volume inspect NAME` succeeds only for the volume named in STUB_VOLUME.
+if [ "${1:-}" = "volume" ] && [ "${2:-}" = "inspect" ]; then
+  [ "${3:-}" = "${STUB_VOLUME:-}" ] || exit 1
+fi
+exit 0
 EOF
 chmod +x "$WORK/bin/docker"
 export PATH="$WORK/bin:$PATH" STUB_LOG="$WORK/docker.log"
@@ -54,6 +59,15 @@ check "setup fills a blank DB_PASSWORD in a CRLF .env" "[ \"\$(value DB_PASSWORD
 check "setup adds a missing JWT_SECRET" "[ \"\$(value JWT_SECRET | wc -c)\" -gt 40 ]"
 check "setup keeps other keys in a CRLF .env" "[ \"\$(value DB_NAME)\" = ahms ]"
 
+# --- stale-volume warning uses the volume name the compose file really declares
+check "compose pins the volume name to ahms_pgdata" "grep -q 'name: ahms_pgdata' infra/docker-compose.yml"
+rm -f .env
+out="$(STUB_VOLUME=ahms_pgdata bash scripts/setup 2>&1)"
+check "setup warns when the old volume exists" "echo \"\$out\" | grep -q WARNING"
+rm -f .env
+out="$(bash scripts/setup 2>&1)"
+check "setup does not warn when no volume exists" "! echo \"\$out\" | grep -q WARNING"
+
 # --- compose file renders (only where Docker really exists)
 if [ -z "${STUB_ONLY:-}" ] && "$REAL_DOCKER" compose version >/dev/null 2>&1; then
   check "docker compose config renders" "DB_NAME=x DB_USER=x DB_PASSWORD=x \"$REAL_DOCKER\" compose -f \"$REPO/infra/docker-compose.yml\" config >/dev/null"
@@ -64,6 +78,8 @@ fi
 # --- reset-db
 : > "$STUB_LOG"
 if echo "no" | bash scripts/reset-db >/dev/null 2>&1; then fail "reset-db aborts on 'no'"; else pass "reset-db aborts on 'no'"; fi
+out="$(bash scripts/reset-db </dev/null 2>&1 || true)"
+check "reset-db explains itself when stdin is closed" "echo \"\$out\" | grep -q Aborted"
 check "reset-db did not touch Docker when aborted" "[ ! -s \"$STUB_LOG\" ]"
 echo "yes" | bash scripts/reset-db >/dev/null
 check "reset-db removes the volume (down -v)" "grep -q 'down -v' \"$STUB_LOG\""

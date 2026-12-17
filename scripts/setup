@@ -24,15 +24,23 @@ chmod 600 "$ENV_FILE" 2>/dev/null || true
 # Set KEY only when it is blank or missing (also copes with CRLF line endings).
 # Values are hex, so they are safe in any shell or URL.
 fill_if_blank() {
-  local key="$1" bytes="$2" tmp
+  local key="$1" bytes="$2" value tmp rc=0
+  value="$(openssl rand -hex "$bytes")"
+  [ -n "$value" ] || { echo "Could not generate $key (openssl rand failed)" >&2; exit 1; }
   tmp="$(mktemp)"
-  awk -v k="$key" -v v="$(openssl rand -hex "$bytes")" '
+  awk -v k="$key" -v v="$value" '
     { sub(/\r$/, "") }
     $0 ~ "^" k "=[ \t]*$" { print k "=" v; done = 1; changed = 1; next }
     $0 ~ "^" k "=" { done = 1 }
     { print }
     END { if (!done) { print k "=" v; changed = 1 } exit changed ? 0 : 3 }
-  ' "$ENV_FILE" > "$tmp" && { cat "$tmp" > "$ENV_FILE"; echo "Generated $key"; } || true
+  ' "$ENV_FILE" > "$tmp" || rc=$?
+  if [ "$rc" -eq 0 ]; then
+    cat "$tmp" > "$ENV_FILE"
+    echo "Generated $key"
+  elif [ "$rc" -ne 3 ]; then   # 3 = nothing to change
+    rm -f "$tmp"; echo "Failed to update $key in .env" >&2; exit 1
+  fi
   rm -f "$tmp"
 }
 fill_if_blank DB_PASSWORD 24

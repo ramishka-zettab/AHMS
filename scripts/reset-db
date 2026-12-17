@@ -14,13 +14,15 @@ fi
 
 if [ "${1:-}" != "--yes" ]; then
   echo "This deletes the Docker volume ahms_pgdata: ALL data in the local AHMS database."
-  read -r -p "Type 'yes' to continue: " answer
+  read -r -p "Type 'yes' to continue: " answer || answer=""
   if [ "$answer" != "yes" ]; then
     echo "Aborted. Nothing was changed." >&2
     exit 1
   fi
 fi
 
+# Check the config is valid BEFORE deleting anything (blank DB_PASSWORD, bad values).
+"${COMPOSE[@]}" config -q
 "${COMPOSE[@]}" down -v
 "${COMPOSE[@]}" up -d --wait
 echo "Local database was reset and is healthy."

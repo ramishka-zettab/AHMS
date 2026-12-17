@@ -27,3 +27,4 @@ services:
 
 volumes:
   ahms_pgdata:
+    name: ahms_pgdata  # fixed name: scripts/setup and scripts/reset-db refer to it
