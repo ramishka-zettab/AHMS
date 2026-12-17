@@ -12,6 +12,8 @@ All notable changes to this project are recorded here.
 
 ### Added
 - AHMS-88: `infra/docker-compose.yml` (PostgreSQL 18.7 on 127.0.0.1, health check, named volume), a complete `.env.example` (non-secret local defaults committed; `DB_PASSWORD`, `JWT_SECRET`, `STORAGE_*` and `JIRA_API_TOKEN` blank), `scripts/setup` (creates `.env`, generates secrets locally, starts the database) and `scripts/reset-db` (confirmed wipe of the local database), so a clean clone gets a database with one command and no secret enters git. Plan: `docs/superpowers/plans/2026-12-17-ahms-88-compose-env-scripts.md`.
+- AHMS-51: `SKILLS.md`, an index of the project skills and the installed skill sets, so agents know which skill to load for a task.
+- AHMS-51: the `ahms-domain-rules` skill in `.claude/skills/`, so agents load the non-negotiable domain rules (ledger-only stock, idempotent charges, no hard-coded tax or prices, and others) before touching clinical, stock or money code.
 - `docs/decisions/code-home.md`: this GitHub repo is the single code home; the old Phase 0 skeleton folder was not found, so `backend/` and `frontend/` start fresh (AHMS-18).
 - `docs/README.md` (index of folders, templates and documents still to come) and three templates: ADR, module page and runbook, so every doc starts from the same shape (AHMS-36).
 - Repository layout from the plan (`backend/`, `frontend/`, `infra/`, `scripts/`, `docs/` subfolders, `.claude/skills/`), `.editorconfig`, `.gitattributes` (LF line endings), a fuller `.gitignore` for Java, Node and IDE files, and a root `README.md`, so every task lands in one obvious place (AHMS-34).
