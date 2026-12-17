@@ -5,10 +5,10 @@ For any agent (Claude Code, Codex, Copilot and others). This file is the short e
 ## What this is
 
 - **AHMS** is one web application for a single-branch Ayurvedic hospital in Sri Lanka: OPD, inpatients, Panchakarma therapy, pharmacy, two stores and billing.
-- Nine staff roles share one patient record. Screens and printed documents are in English, Sinhala and Tamil.
+- Staff roles share one patient record. Screens and printed documents are in English, Sinhala and Tamil.
 - Hosted on a cloud server. Every hospital computer keeps working offline and uploads its queued changes later.
 - **The software records what clinicians decide.** It never diagnoses, prescribes, or invents a clinical threshold, tax rate or charging policy.
-- Stack (recorded in [docs/decisions/](docs/decisions/), ADR-0001 from AHMS-22; check its status there): Java 21 and Spring Boot, PostgreSQL, Flyway, Vue 3 with TypeScript and Vuetify. Until that ADR is accepted, ask before choosing a technology or adding a dependency.
+- Stack, as proposed in the README prerequisites and to be recorded in ADR-0001 (AHMS-22): Java 21 and Spring Boot, PostgreSQL, Flyway, Vue 3 with TypeScript and Vuetify. Until that ADR is accepted, ask before choosing a technology or adding a dependency.
 
 ## Repo map
 
@@ -30,15 +30,17 @@ Commands that exist today:
 git fetch origin
 git switch -c feature/AHMS-<n>-<short-kebab-name> origin/dev   # start a task
 git status
+scripts/setup          # create .env, generate local secrets, start the database
+scripts/reset-db       # wipe and recreate the local database (asks first)
+bash scripts/tests/test-dev-scripts.sh   # test both scripts with a stub Docker
 ```
+
+The scripts are Bash and need Docker Compose v2.1+ and `openssl`. On Windows, use WSL2 on a native Linux path, not `/mnt/c` (see Prerequisites in [README.md](README.md)).
 
 The backend, frontend and CI commands below do not exist yet. Each appears with its task. When a task makes a command real, update this table and the matching section of [README.md](README.md) in the same PR, and run the command before you list it.
 
 | Need | Command | Available after |
 |------|---------|-----------------|
-| Set up and start the local database (creates `.env`, generates secrets) | `scripts/setup` | on `dev` (AHMS-88) |
-| Wipe and recreate the local database | `scripts/reset-db` | on `dev` (AHMS-88) |
-| Test the two scripts above (stub Docker) | `bash scripts/tests/test-dev-scripts.sh` | on `dev` (AHMS-88) |
 | Run the backend | `cd backend && ./mvnw spring-boot:run` | AHMS-77 |
 | Backend tests | `cd backend && ./mvnw verify` | AHMS-77 |
 | Run the frontend | `cd frontend && npm install && npm run dev` | AHMS-83 |
