@@ -1,0 +1,61 @@
+package com.zettab.ahms.shared.error;
+
+import com.zettab.ahms.shared.trace.TraceId;
+import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.ResponseEntity;
+import org.springframework.lang.Nullable;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
+
+/**
+ * Turns every error into {@link ApiError}. Standard web errors (404, 405, 415 ...) come from the Spring base class;
+ * anything unexpected becomes a 500 with no details. Logs name the exception class and where it was thrown, never its
+ * message, because messages can carry personal data.
+ */
+@RestControllerAdvice
+public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
+
+    private static final Logger LOG = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    static final String INTERNAL_CODE = "INTERNAL_ERROR";
+    static final String INTERNAL_KEY = "error.internal";
+    static final String VALIDATION_CODE = "VALIDATION_FAILED";
+    static final String VALIDATION_KEY = "error.validation";
+    static final String FIELD_KEY_PREFIX = "validation.";
+    static final String HTTP_KEY_PREFIX = "error.http.";
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<Object> handleUnexpected(Exception ex, WebRequest request) {
+        ApiError body = new ApiError(INTERNAL_CODE, INTERNAL_KEY, List.of(), TraceId.currentOrNew());
+        StackTraceElement origin = ex.getStackTrace().length > 0 ? ex.getStackTrace()[0] : null;
+        LOG.error("Unexpected error {} at {} traceId={}", ex.getClass().getName(), origin, body.traceId());
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(body);
+    }
+
+    @Override
+    protected ResponseEntity<Object> handleMethodArgumentNotValid(
+            MethodArgumentNotValidException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        List<FieldIssue> issues = ex.getBindingResult().getFieldErrors().stream()
+            .map(e -> new FieldIssue(e.getField(), FIELD_KEY_PREFIX + e.getCode()))
+            .toList();
+        ApiError body = new ApiError(VALIDATION_CODE, VALIDATION_KEY, issues, TraceId.currentOrNew());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).headers(headers).body(body);
+    }
+
+    @Override
+    protected ResponseEntity<Object> handleExceptionInternal(
+            Exception ex, @Nullable Object body, HttpHeaders headers, HttpStatusCode statusCode, WebRequest request) {
+        HttpStatus known = HttpStatus.resolve(statusCode.value());
+        String code = known != null ? known.name() : "HTTP_" + statusCode.value();
+        ApiError error = new ApiError(code, HTTP_KEY_PREFIX + statusCode.value(), List.of(), TraceId.currentOrNew());
+        return ResponseEntity.status(statusCode).headers(headers).body(error);
+    }
+}

@@ -2,7 +2,7 @@
 
 AHMS is one web application for a single-branch Ayurvedic hospital in Sri Lanka. It covers patient registration, OPD, pharmacy, two stores (Head Office and Manufacturing), treatments and packages, inpatient care, billing and reports. It works in English, Sinhala and Tamil, and keeps working when a computer loses its connection. AHMS records what clinicians decide; it never diagnoses, prescribes or invents a tax rate or threshold.
 
-> **Status:** Sprint 0 (foundation). The backend and frontend do not exist yet. They are built in AHMS-77 and AHMS-83. The database setup (step 1 below) works now (AHMS-88); steps 2 and 3 work only after those tasks are merged.
+> **Status:** Sprint 0 (foundation). The backend exists (AHMS-77); the frontend does not yet (AHMS-83). Steps 1 and 2 below work now; step 3 works after AHMS-83 is merged.
 
 ## Prerequisites
 
@@ -14,7 +14,7 @@ These versions are proposed in ADR-0001 (AHMS-22), which is still a draft. They 
 - `openssl` (used by `scripts/setup` to generate local secrets)
 - Windows users: work inside WSL2 on a native Linux path (for example `~/work/ahms`), not under `/mnt/c` (proposed in ADR-0001)
 
-## Quick start (step 1 works now; steps 2 and 3 need AHMS-77 and AHMS-83)
+## Quick start (steps 1 and 2 work now; step 3 needs AHMS-83)
 
 ```bash
 # 1. Create .env, generate local secrets and start the database
@@ -22,7 +22,7 @@ These versions are proposed in ADR-0001 (AHMS-22), which is still a draft. They 
 scripts/setup
 
 # 2. Run the backend (migrates an empty database on start)
-cd backend && ./mvnw spring-boot:run
+cd backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=local
 
 # 3. Run the frontend
 cd frontend && npm install && npm run dev
@@ -36,9 +36,11 @@ To check the scripts without Docker: `bash scripts/tests/test-dev-scripts.sh`.
 ## Tests
 
 ```bash
-cd backend && ./mvnw verify      # unit and integration tests (Testcontainers)
+cd backend && ./mvnw verify      # unit tests, then integration tests (Testcontainers)
 cd frontend && npm test          # frontend tests
 ```
+
+Integration tests need PostgreSQL. With Docker they start one themselves (Testcontainers). Without Docker, create an empty throwaway database (for example `ahms_test`), set `AHMS_TEST_DB_URL`, `AHMS_TEST_DB_USER` and `AHMS_TEST_DB_PASSWORD` (see `.env.example`), and run the same command. If neither is available the integration tests are skipped and say so.
 
 ## Where things are
 

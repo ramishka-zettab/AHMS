@@ -1,0 +1,53 @@
+package com.zettab.ahms.shared.money;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.Objects;
+
+/**
+ * An amount of money in LKR with exactly two decimals (matches numeric(14,2) in the database).
+ * It never rounds silently: a value with more than two decimals is an error.
+ * Multiplying (tax, discounts) is not offered here because the rounding rule is a business decision.
+ */
+public record Money(BigDecimal amount) implements Comparable<Money> {
+
+    public static final int SCALE = 2;
+
+    public Money {
+        Objects.requireNonNull(amount, "amount");
+        amount = amount.setScale(SCALE, RoundingMode.UNNECESSARY);
+    }
+
+    public static Money of(BigDecimal amount) {
+        return new Money(amount);
+    }
+
+    public static Money of(String amount) {
+        return new Money(new BigDecimal(amount));
+    }
+
+    public static Money zero() {
+        return new Money(BigDecimal.ZERO);
+    }
+
+    public Money add(Money other) {
+        return new Money(amount.add(other.amount));
+    }
+
+    public Money subtract(Money other) {
+        return new Money(amount.subtract(other.amount));
+    }
+
+    public Money negate() {
+        return new Money(amount.negate());
+    }
+
+    public boolean isNegative() {
+        return amount.signum() < 0;
+    }
+
+    @Override
+    public int compareTo(Money other) {
+        return amount.compareTo(other.amount);
+    }
+}

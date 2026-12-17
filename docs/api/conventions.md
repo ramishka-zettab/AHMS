@@ -1,0 +1,43 @@
+# API conventions
+
+How the AHMS backend talks to clients. Implemented in `backend/src/main/java/com/zettab/ahms/shared/` (AHMS-77).
+
+## Paths and versions
+- Business endpoints live under `/api/v1/...`. A breaking change gets a new prefix (`/api/v2`).
+- `GET /actuator/health` is the only management endpoint. It answers `{"status":"UP"}` and never shows details.
+- OpenAPI JSON: `GET /v3/api-docs` (only `/api/v1/**` is described). Swagger UI is on in local and test, off in staging and production; the OpenAPI JSON itself is also off in production.
+
+## One error shape
+Every error, from every endpoint, has this body:
+
+```json
+{
+  "code": "VALIDATION_FAILED",
+  "messageKey": "error.validation",
+  "fieldErrors": [ { "field": "name", "messageKey": "validation.NotBlank" } ],
+  "traceId": "3f2a9c0d5e1b4c7a8d6e0f1a2b3c4d5e"
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `code` | Stable, upper-case, for programs. `VALIDATION_FAILED`, `INTERNAL_ERROR`, or the HTTP status name (`NOT_FOUND`, `METHOD_NOT_ALLOWED` ...). |
+| `messageKey` | A key the frontend translates (English, Sinhala, Tamil). The server never sends display text. |
+| `fieldErrors` | One entry per invalid input field, with its own message key. Empty for other errors. Never contains the rejected value. |
+| `traceId` | Also sent in the `X-Trace-Id` response header and written on every log line of that request. Quote it when reporting a problem. |
+
+Unexpected errors return `500 INTERNAL_ERROR` with no details. Logs record the exception class and where it was thrown, never its message, because messages can contain personal data.
+
+## Paging
+Query parameters `page` (starts at 0, default 0) and `size` (default 20, at most 100; larger values are capped). Responses use:
+
+```json
+{ "items": [], "page": 0, "size": 20, "totalItems": 41, "totalPages": 3 }
+```
+
+## Money and time
+- Money is LKR with exactly two decimals (`numeric(14,2)` in the database, `Money` in code). A value with more than two decimals is rejected, never rounded silently.
+- Time is UTC on the wire and in the database (`timestamptz`). Code asks the injected `Clock` for "now"; it never calls `Instant.now()` directly, so tests can fix the time.
+
+## Configuration
+Database settings come from the environment only (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`). Profiles: `local` (reads the repo-root `.env`), `test`, `staging`, `prod`.

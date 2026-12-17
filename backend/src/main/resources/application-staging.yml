@@ -1,0 +1,8 @@
+# Staging: all values from the environment. JSON logs, API description served, no Swagger UI.
+logging:
+  structured:
+    format:
+      console: ecs
+springdoc:
+  swagger-ui:
+    enabled: false

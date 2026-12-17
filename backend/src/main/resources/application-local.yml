@@ -1,0 +1,4 @@
+# Developer machine. Reads the repo-root .env that scripts/setup creates (the file is optional).
+spring:
+  config:
+    import: optional:file:../.env[.properties]
