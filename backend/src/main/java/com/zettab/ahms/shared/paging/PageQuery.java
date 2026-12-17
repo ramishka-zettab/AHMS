@@ -2,6 +2,7 @@ package com.zettab.ahms.shared.paging;
 
 import com.zettab.ahms.shared.error.FieldIssue;
 import com.zettab.ahms.shared.error.InvalidInputException;
+import java.util.ArrayList;
 import java.util.List;
 
 /** Which page a client asks for. Pages start at 0. */
@@ -11,25 +12,29 @@ public record PageQuery(int page, int size) {
     public static final int MAX_SIZE = 100;
 
     public PageQuery {
-        if (page < 0) {
-            throw invalid("page");
-        }
-        if (size < 1) {
-            throw invalid("size");
-        }
+        check(page, size);
         size = Math.min(size, MAX_SIZE);
     }
 
-    private static InvalidInputException invalid(String field) {
-        return new InvalidInputException(List.of(FieldIssue.of(field, "Min")));
+    /** Throws once, naming every bad parameter. */
+    private static void check(int page, int size) {
+        List<FieldIssue> issues = new ArrayList<>();
+        if (page < 0) {
+            issues.add(FieldIssue.of("page", "Min"));
+        }
+        if (size < 1) {
+            issues.add(FieldIssue.of("size", "Min"));
+        }
+        if (!issues.isEmpty()) {
+            throw new InvalidInputException(issues);
+        }
     }
 
     /** Fills in defaults for missing values and caps the size at {@link #MAX_SIZE}. */
     public static PageQuery of(Integer page, Integer size) {
+        int requestedPage = page == null ? 0 : page;
         int requestedSize = size == null ? DEFAULT_SIZE : size;
-        if (requestedSize < 1) {
-            throw invalid("size");
-        }
-        return new PageQuery(page == null ? 0 : page, Math.min(requestedSize, MAX_SIZE));
+        check(requestedPage, requestedSize);
+        return new PageQuery(requestedPage, requestedSize);
     }
 }

@@ -45,6 +45,14 @@ class PagingTest {
     }
 
     @Test
+    void reportsEveryBadParameterAtOnce() {
+        assertThatThrownBy(() -> PageQuery.of(-1, 0))
+            .isInstanceOfSatisfying(InvalidInputException.class,
+                e -> assertThat(e.issues()).containsExactly(
+                    new FieldIssue("page", "validation.Min"), new FieldIssue("size", "validation.Min")));
+    }
+
+    @Test
     void worksOutTheNumberOfPages() {
         PageResult<String> r = PageResult.of(List.of("a"), PageQuery.of(0, 20), 41);
         assertThat(r.totalPages()).isEqualTo(3);

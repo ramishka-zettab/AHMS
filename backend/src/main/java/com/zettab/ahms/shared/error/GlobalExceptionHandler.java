@@ -11,6 +11,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.lang.Nullable;
+import org.springframework.validation.FieldError;
+import org.springframework.validation.ObjectError;
 import org.springframework.validation.method.ParameterErrors;
 import org.springframework.validation.method.ParameterValidationResult;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -59,9 +61,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @Override
     protected ResponseEntity<Object> handleMethodArgumentNotValid(
             MethodArgumentNotValidException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
-        List<FieldIssue> issues = ex.getBindingResult().getFieldErrors().stream()
-            .map(e -> FieldIssue.of(e.getField(), e.getCode()))
-            .toList();
+        List<FieldIssue> issues = new ArrayList<>();
+        addIssues(issues, ex.getBindingResult().getFieldErrors(), ex.getBindingResult().getGlobalErrors());
         return validationFailed(issues, headers);
     }
 
@@ -77,7 +78,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         List<FieldIssue> issues = new ArrayList<>();
         for (ParameterValidationResult result : ex.getParameterValidationResults()) {
             if (result instanceof ParameterErrors errors) {
-                errors.getFieldErrors().forEach(e -> issues.add(FieldIssue.of(e.getField(), e.getCode())));
+                addIssues(issues, errors.getFieldErrors(), errors.getGlobalErrors());
             } else {
                 String name = result.getMethodParameter().getParameterName();
                 for (MessageSourceResolvable error : result.getResolvableErrors()) {
@@ -88,6 +89,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             }
         }
         return validationFailed(issues, headers);
+    }
+
+    /** Field errors name their field; class-level (cross-field) errors are named after the object they belong to. */
+    private static void addIssues(List<FieldIssue> issues, List<FieldError> fieldErrors, List<ObjectError> globalErrors) {
+        fieldErrors.forEach(e -> issues.add(FieldIssue.of(e.getField(), e.getCode())));
+        globalErrors.forEach(e -> issues.add(FieldIssue.of(e.getObjectName(), e.getCode())));
     }
 
     private ResponseEntity<Object> validationFailed(List<FieldIssue> issues, HttpHeaders headers) {
@@ -101,6 +108,9 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         HttpStatus known = HttpStatus.resolve(statusCode.value());
         String code = known != null ? known.name() : "HTTP_" + statusCode.value();
         ApiError error = new ApiError(code, HTTP_KEY_PREFIX + statusCode.value(), List.of(), TraceId.currentOrNew());
+        if (statusCode.is5xxServerError()) {
+            LOG.error("Server error {} traceId={}", statusCode.value(), error.traceId(), new RedactedException(ex, 0));
+        }
         return ResponseEntity.status(statusCode).headers(headers).body(error);
     }
 }

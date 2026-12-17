@@ -40,7 +40,7 @@ cd backend && ./mvnw verify      # unit tests, then integration tests (Testconta
 cd frontend && npm test          # frontend tests
 ```
 
-Integration tests need PostgreSQL. With Docker they start one themselves (Testcontainers). Without Docker, create an empty throwaway database whose name ends in `_test` (for example `ahms_test`; the tests refuse other names), set `AHMS_TEST_DB_URL`, `AHMS_TEST_DB_USER` and `AHMS_TEST_DB_PASSWORD` (see `.env.example`), and run the same command. If neither is available the integration tests are skipped and say so.
+Integration tests need PostgreSQL. With Docker they start one themselves (Testcontainers). Without Docker, create an empty throwaway database whose name ends in `_test` (for example `ahms_test`; the tests refuse other names), export `AHMS_TEST_DB_URL`, `AHMS_TEST_DB_USER` and `AHMS_TEST_DB_PASSWORD` in your shell (they are not read from `.env`; see `.env.example`), and run the same command. If neither is available the integration tests are skipped and say so.
 
 ## Where things are
 

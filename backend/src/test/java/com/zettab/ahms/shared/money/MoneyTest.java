@@ -28,6 +28,12 @@ class MoneyTest {
     }
 
     @Test
+    void refusesAbsurdExponentsQuickly() {
+        org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(2), () ->
+            assertThatThrownBy(() -> Money.of("1E+999999999")).isInstanceOf(ArithmeticException.class));
+    }
+
+    @Test
     void sameValueIsEqualWhateverTheInputScale() {
         assertThat(Money.of("1.5")).isEqualTo(Money.of("1.50"));
         assertThat(Money.of("1.5").hashCode()).isEqualTo(Money.of("1.50").hashCode());

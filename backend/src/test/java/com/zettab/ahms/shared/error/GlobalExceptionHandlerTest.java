@@ -70,6 +70,42 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void crossFieldFailuresAreNotDropped() throws Exception {
+        Method m = getClass().getDeclaredMethod("target", String.class);
+        BeanPropertyBindingResult result = new BeanPropertyBindingResult(new Object(), "body");
+        result.addError(new org.springframework.validation.ObjectError(
+            "body", new String[] {"EndAfterStart"}, null, "end must be after start"));
+
+        ApiError body = (ApiError) handler.handleException(
+            new MethodArgumentNotValidException(new MethodParameter(m, 0), result), request).getBody();
+
+        assertThat(body.code()).isEqualTo("VALIDATION_FAILED");
+        assertThat(body.fieldErrors()).containsExactly(new FieldIssue("body", "validation.EndAfterStart"));
+    }
+
+    @Test
+    void serverErrorsFromSpringAreLoggedUnderTheirTraceId() throws Exception {
+        MDC.put("traceId", "t123");
+        var logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(GlobalExceptionHandler.class);
+        var appender = new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        ResponseEntity<Object> response;
+        try {
+            response = handler.handleException(
+                new org.springframework.http.converter.HttpMessageNotWritableException("secret value"), request);
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
+        assertThat(((ApiError) response.getBody()).traceId()).isEqualTo("t123");
+        assertThat(appender.list).hasSize(1);
+        assertThat(appender.list.get(0).getFormattedMessage()).contains("t123").doesNotContain("secret");
+        assertThat(appender.list.get(0).getThrowableProxy().getMessage()).doesNotContain("secret");
+    }
+
+    @Test
     void validationFailuresListEachField() throws Exception {
         Method m = getClass().getDeclaredMethod("target", String.class);
         BeanPropertyBindingResult result = new BeanPropertyBindingResult(new Object(), "body");
