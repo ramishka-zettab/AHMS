@@ -19,10 +19,14 @@ for tool in java mvn docker; do
   command -v "$tool" >/dev/null || { echo "Missing tool: $tool" >&2; exit 2; }
 done
 docker info >/dev/null 2>&1 || { echo "Docker is not running" >&2; exit 2; }
+MVN_OUT="$(mvn -v 2>&1)"
+MVN_VER="$(sed -nE '1s/.*Apache Maven ([0-9]+)\.([0-9]+).*/\1 \2/p' <<<"$MVN_OUT")"
+read -r MVN_MAJOR MVN_MINOR <<<"$MVN_VER"
+{ [ "${MVN_MAJOR:-0}" -gt 3 ] || { [ "${MVN_MAJOR:-0}" -eq 3 ] && [ "${MVN_MINOR:-0}" -ge 9 ]; }; } || { echo "Maven 3.9+ is required:" >&2; echo "$MVN_OUT" | head -1 >&2; exit 2; }
 java -version 2>&1 | head -1 | grep -q '"21' || { echo "JDK 21 is required:" >&2; java -version >&2; exit 2; }
 
 WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK"' EXIT
+trap 'status=$?; if [ "$status" -eq 0 ]; then rm -rf "$WORK"; else echo "Check failed. The project is kept in $WORK (see target/surefire-reports)" >&2; fi' EXIT
 PKG=com/zettab/ahms/check
 mkdir -p "$WORK/src/main/java/$PKG" "$WORK/src/main/resources/db/migration" "$WORK/src/test/java/$PKG"
 

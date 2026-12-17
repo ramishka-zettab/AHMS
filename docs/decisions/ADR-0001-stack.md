@@ -27,7 +27,7 @@ The plan and the lost Phase 0 skeleton disagreed on several choices (conflicts C
 | Java | 21 (LTS) | Matches the plan; above the Spring Boot 4 baseline of 17 | Java 25 (LTS) is a later option |
 | Database | PostgreSQL 18.7 | Current 18.x minor on the PostgreSQL release page; minor upgrades need no dump/reload | Pin the minor in Docker Compose |
 | Migrations | Flyway, version managed by the Spring Boot 4.2.0 BOM (12.11.0) | One managed version; do not override it (Flyway 13.x exists but is not managed) | None found |
-| Frontend | Node 24 LTS, Vue 3 + TypeScript + Vite, Vuetify 3, Pinia, vue-i18n | Matches the plan | Vuetify 4, TypeScript 7 and Pinia 4 are now the npm `latest`; versions below are the newest published; the pinned set was installed, built and type-checked together (see "Still to verify") |
+| Frontend | Node 24 LTS, Vue 3 + TypeScript + Vite, Vuetify 3, Pinia, vue-i18n | Matches the plan | Vuetify 4, TypeScript 7 and Pinia 4 are now the npm `latest`, but TypeScript is held at 6.0.3 because `vue-tsc` 3.4.3 (the `.vue` type checker) requires `typescript <7` and fails with 7.0.2; the other versions below are the newest published; the pinned set was installed, built and type-checked together (see "Still to verify") |
 | Reports | JasperReports 7.0.x line | Matches the plan | Loads on Spring Boot 4.2.0 in the backend check; PDF rendering is not tested until AHMS-102; 7.1.1 exists as a later option |
 | Tests | Testcontainers for Java 2.0.x, managed by the Spring Boot BOM | One managed version | Module names changed in 2.x (for example `testcontainers-postgresql`); use the BOM, not 1.x artifacts |
 | Dev environment | WSL2 with a native Linux path (for example `~/work/ahms`) | The plan advises it; Docker, file watching and Maven run faster and match the Linux servers | Each member needs WSL2 and Docker; check every machine builds |
@@ -55,7 +55,8 @@ The plan and the lost Phase 0 skeleton disagreed on several choices (conflicts C
 | Vuetify | 3.13.8 (newest 3.x) | npm |
 | Vite | 8.4.4 | npm |
 | `@vitejs/plugin-vue` | 6.1.1 | npm |
-| TypeScript | 7.0.2 | npm |
+| TypeScript | 6.0.3 (newest 6.x; `vue-tsc` 3.4.3 needs `<7`) | npm |
+| vue-tsc | 3.4.3 | npm |
 | Pinia | 4.1.1 | npm |
 | vue-i18n | 11.5.2 | npm |
 
@@ -63,7 +64,7 @@ Versions marked "managed" are not written in `pom.xml`; the Spring Boot BOM supp
 
 ### Still to verify before this ADR is Accepted
 - A minimal backend build proving Flyway, springdoc, JasperReports and Testcontainers work together on Spring Boot 4.2.0. **Mostly done, one part still open.** Done on 2026-12-17, without Docker: the throwaway project from `scripts/adr-0001-backend-check.sh` (JDK 21.0.13, Maven 3.9.16) ran with a portable PostgreSQL 18.7 server on localhost instead of a container. `mvn verify` gave BUILD SUCCESS with 3 tests passing: Flyway applied the baseline migration to PostgreSQL 18.7, springdoc served `/v3/api-docs` containing the test route, and JasperReports 7.0.8 loaded. Maven resolved exactly Flyway 12.11.0, springdoc 3.3.0, JasperReports 7.0.8 and Testcontainers 2.0.5. **Still open:** the script as committed (Testcontainers starting a `postgres:18.7` container) has never run, because Docker is not available on that machine; Testcontainers was only resolved and compiled. A member with Docker must run `scripts/adr-0001-backend-check.sh` unmodified before this ADR is Accepted.
-- ~~A minimal frontend build with the versions above.~~ **Done on 2026-12-17:** a scratch app using exactly Vue 3.5.47, Vuetify 3.13.8, Pinia 4.1.1, vue-i18n 11.5.2, Vite 8.4.4, `@vitejs/plugin-vue` 6.1.1 and TypeScript 7.0.2 installed without errors, `vite build` succeeded and `tsc --noEmit` passed. It ran on Node 24.15.0, not the pinned 24.24.0, and did not include `vue-tsc` or the real app. Repeat on 24.24.0 in AHMS-83. `@vitejs/plugin-vue` 6.1.1 is a pin added by this check.
+- ~~A minimal frontend build with the versions above.~~ **Done on 2026-12-17, on Node 24.24.0** (the pinned version; checksum-verified portable zip): a scratch app using exactly Vue 3.5.47, Vuetify 3.13.8, Pinia 4.1.1, vue-i18n 11.5.2, Vite 8.4.4, `@vitejs/plugin-vue` 6.1.1, TypeScript 6.0.3 and `vue-tsc` 3.4.3 installed with no invalid peer dependencies, `vite build` succeeded, and `tsc --noEmit` and `vue-tsc --noEmit` (with a `<script setup lang="ts">` component) passed. `vue-tsc` also reported a deliberate type error in a `.vue` file, so it does check. **Finding:** the first pin, TypeScript 7.0.2, does not work with `vue-tsc` 3.4.3 (it needs `typescript <7`; `vue-tsc` crashed with `ERR_PACKAGE_PATH_NOT_EXPORTED`), so TypeScript is pinned to 6.0.3. Move to TypeScript 7 only when a `vue-tsc` release supports it. `@vitejs/plugin-vue` 6.1.1 is a pin added by this check. The real app is still to be built in AHMS-83.
 - Every member's machine builds under WSL2.
 - Review by M2 and M3; approval by the team lead.
 
