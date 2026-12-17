@@ -61,7 +61,7 @@ Load the `ahms-domain-rules` skill ([.claude/skills/ahms-domain-rules/SKILL.md](
 - Edit a Flyway migration that has been applied. Add a new one.
 - Commit secrets, `.env`, or real patient data. Test data is synthetic.
 - Add a dependency without asking, pinning its version, and naming it in the PR.
-- Push to `main` or `dev`, force-push, or merge a PR. A human merges.
+- Push to `main` or `dev`, or force-push. Never merge into `main`: a human does, after 1 approval. Merging into `dev` is allowed only after the review-fix loop in CLAUDE.md ends clean with green CI. Stop and ask first if the PR touches auth, permissions, payments, file upload or personal data.
 - Claim something works without running the check and reading its output.
 
 ## Picking and naming a task

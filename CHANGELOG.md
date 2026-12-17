@@ -8,6 +8,7 @@ All notable changes to this project are recorded here.
 - AHMS-22: ADR-0001 now has options with a reason and a risk for the package root and the dev environment, links from the `docs/README.md` index, and a correct source for the Spring Boot 4.1.3 release date, so the ADR meets its own "every option has a reason and a risk" criterion. Found in the review on PR #7.
 
 ### Changed
+- `AGENTS.md` "Never do" list now matches `CLAUDE.md` on merging: Claude may merge into `dev` only after a clean review-fix loop with green CI, never into `main`. The old line said a human always merges, which contradicted the rule merged in the review-fix-loop change.
 - `CLAUDE.md` has a new "Model routing" section: analysis, brainstorming and design use Opus 5.5 at medium effort; code, implementation, PR review and review fixes use Sonnet 5.5 at medium effort. This keeps deep thinking on the stronger model and routine work cheaper.
 - `CLAUDE.md` has a new "Review-fix loop": Claude reviews a PR in a fresh sub-agent, comments real findings on GitHub, fixes them, and re-reviews (up to 5 rounds). It merges into `dev` only after a clean round with tests, lint, build and CI green. It never merges into `main`, and stops to ask on auth, permissions, payments, upload or personal-data changes. This replaces the old "Claude never merges" rule for `dev`, so reviews no longer wait on manual hand-offs.
 - The Jira key (`AHMS-<n>`) is now the only task number. The `CLAUDE.md` naming examples use the real backend-skeleton issue (`AHMS-77`), so nobody mistakes `AHMS-15` (an epic) for a task.
