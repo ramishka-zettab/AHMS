@@ -8,7 +8,7 @@ For any agent (Claude Code, Codex, Copilot and others). This file is the short e
 - Nine staff roles share one patient record. Screens and printed documents are in English, Sinhala and Tamil.
 - Hosted on a cloud server. Every hospital computer keeps working offline and uploads its queued changes later.
 - **The software records what clinicians decide.** It never diagnoses, prescribes, or invents a clinical threshold, tax rate or charging policy.
-- Stack (proposed in `docs/decisions/ADR-0001-stack.md`, AHMS-22; not merged yet, see PR #7): Java 21 and Spring Boot, PostgreSQL, Flyway, Vue 3 with TypeScript and Vuetify. Until that ADR is accepted, ask before choosing a technology or adding a dependency.
+- Stack (decided in [docs/decisions/](docs/decisions/), ADR-0001 from AHMS-22; check its status there): Java 21 and Spring Boot, PostgreSQL, Flyway, Vue 3 with TypeScript and Vuetify. Until that ADR is accepted, ask before choosing a technology or adding a dependency.
 
 ## Repo map
 
@@ -32,7 +32,7 @@ git switch -c feature/AHMS-<n>-<short-kebab-name> origin/dev   # start a task
 git status
 ```
 
-The backend, frontend and CI commands below do not exist yet. Each appears with its task; add it to this table in the same PR that creates it, and run it before you list it.
+The backend, frontend and CI commands below do not exist yet. Each appears with its task. When a task makes a command real, update this table and the matching section of [README.md](README.md) in the same PR, and run the command before you list it.
 
 | Need | Command | Available after |
 |------|---------|-----------------|
@@ -45,7 +45,7 @@ The backend, frontend and CI commands below do not exist yet. Each appears with 
 | Frontend tests | `cd frontend && npm test` | AHMS-83 |
 | Lint and CI checks | set by the CI pipeline | AHMS-92 |
 
-[README.md](README.md) has the quick start. `scripts/setup` creates `.env` from `.env.example`; never commit `.env`. The README's compose step predates `scripts/setup`; prefer the script.
+[README.md](README.md) has the quick start. `scripts/setup` creates `.env` from `.env.example`; never commit `.env`.
 
 ## Domain rules
 
