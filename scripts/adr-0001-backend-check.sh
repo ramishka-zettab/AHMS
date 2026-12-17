@@ -23,8 +23,16 @@ MVN_OUT="$(mvn -v 2>&1)"
 MVN_VER="$(sed -nE '1s/.*Apache Maven ([0-9]+)\.([0-9]+).*/\1 \2/p' <<<"$MVN_OUT")"
 read -r MVN_MAJOR MVN_MINOR <<<"$MVN_VER"
 { [ "${MVN_MAJOR:-0}" -gt 3 ] || { [ "${MVN_MAJOR:-0}" -eq 3 ] && [ "${MVN_MINOR:-0}" -ge 9 ]; }; } || { echo "Maven 3.9+ is required:" >&2; echo "$MVN_OUT" | head -1 >&2; exit 2; }
-JAVA_OUT="$(java -version 2>&1)"
-grep -q -m1 '"21' <<<"$JAVA_OUT" || { echo "JDK 21 is required:" >&2; echo "$JAVA_OUT" >&2; exit 2; }
+# Maven builds with the JDK it reports (JAVA_HOME), which can differ from `java` on PATH.
+grep -qE '^Java version: 21([.,[:space:]]|$)' <<<"$MVN_OUT" || { echo "JDK 21 is required for Maven (check JAVA_HOME):" >&2; grep -E '^(Java version|Maven home)' <<<"$MVN_OUT" >&2; exit 2; }
+
+# The pins above must match the ADR table, so a bump in one place cannot pass silently.
+ADR="$(dirname "${BASH_SOURCE[0]}")/../docs/decisions/ADR-0001-stack.md"
+adr_pin() { grep -F "| $1" "$ADR" | grep -qF "| $2 |" || { echo "ADR-0001 does not list $1 at version $2; update the script or the ADR" >&2; exit 2; }; }
+adr_pin "Spring Boot |" "$SPRING_BOOT"
+adr_pin "springdoc-openapi (" "$SPRINGDOC"
+adr_pin "JasperReports |" "$JASPERREPORTS"
+adr_pin "PostgreSQL (server) |" "${POSTGRES_IMAGE#postgres:}"
 
 WORK="$(mktemp -d)"
 trap 'status=$?; if [ "$status" -eq 0 ]; then rm -rf "$WORK"; else echo "Check failed. The project is kept in $WORK (see target/surefire-reports)" >&2; fi' EXIT

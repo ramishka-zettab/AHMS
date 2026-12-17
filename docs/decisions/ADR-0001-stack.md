@@ -60,7 +60,7 @@ The plan and the lost Phase 0 skeleton disagreed on several choices (conflicts C
 | Pinia | 4.1.1 | npm |
 | vue-i18n | 11.5.2 | npm |
 
-Versions marked "managed" are not written in `pom.xml`; the Spring Boot BOM supplies them. Everything else is pinned exactly (no ranges).
+Versions marked "managed" are not written in `pom.xml`; the Spring Boot BOM supplies them. Everything else is pinned exactly (no ranges). The npm and Node pins are enforced when the frontend skeleton (AHMS-83) writes exact versions in `package.json` and a `.nvmrc`; until then they are the verified set, not an enforced one.
 
 ### Still to verify before this ADR is Accepted
 - A minimal backend build proving Flyway, springdoc, JasperReports and Testcontainers work together on Spring Boot 4.2.0. **Mostly done, one part still open.** Done on 2026-12-17, without Docker: the throwaway project from `scripts/adr-0001-backend-check.sh` (JDK 21.0.13, Maven 3.9.16) ran with a portable PostgreSQL 18.7 server on localhost instead of a container. `mvn verify` gave BUILD SUCCESS with 3 tests passing: Flyway applied the baseline migration to PostgreSQL 18.7, springdoc served `/v3/api-docs` containing the test route, and JasperReports 7.0.8 loaded. Maven resolved exactly Flyway 12.11.0, springdoc 3.3.0, JasperReports 7.0.8 and Testcontainers 2.0.5. **Still open:** the script as committed (Testcontainers starting a `postgres:18.7` container) has never run, because Docker is not available on that machine; Testcontainers was only resolved and compiled. A member with Docker must run `scripts/adr-0001-backend-check.sh` unmodified before this ADR is Accepted.
