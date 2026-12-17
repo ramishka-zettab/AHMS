@@ -1,7 +1,7 @@
 # ADR-0001: Technology stack, versions, package root and dev environment
 
 - **Status:** Proposed (not approved). Needs review by M2 and M3 and approval by the team lead.
-- **Jira:** AHMS-22 (also records the code-home decision from AHMS-18). Open confirmations: AHMS-213 (Spring Boot line, C1) and AHMS-214 (package root, C2).
+- **Jira:** AHMS-22 (also records the code-home decision from AHMS-18). Confirmed on 2026-12-17: AHMS-213 (Spring Boot line, C1) and AHMS-214 (package root, C2).
 - **Date:** 2026-12-17
 - **Approver:** team lead (pending)
 
