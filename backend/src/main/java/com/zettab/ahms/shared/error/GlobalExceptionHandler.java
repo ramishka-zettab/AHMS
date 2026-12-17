@@ -22,8 +22,8 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 
 /**
  * Turns every error into {@link ApiError}. Standard web errors (404, 405, 415 ...) come from the Spring base class;
- * anything unexpected becomes a 500 with no details. Logs name the exception class and where it was thrown, never its
- * message, because messages can carry personal data.
+ * anything unexpected becomes a 500 with no details. Logs keep the full stack trace and cause chain but only exception
+ * class names, never messages, because messages can carry personal data.
  */
 @RestControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
@@ -36,11 +36,23 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     static final String VALIDATION_KEY = "error.validation";
     static final String HTTP_KEY_PREFIX = "error.http.";
 
+    /** A copy of an exception for the log: same stack and cause chain, but only class names, never messages. */
+    private static final class RedactedException extends RuntimeException {
+        private static final int MAX_CAUSE_DEPTH = 10;
+
+        RedactedException(Throwable original, int depth) {
+            super(original.getClass().getName(),
+                original.getCause() != null && depth < MAX_CAUSE_DEPTH
+                    ? new RedactedException(original.getCause(), depth + 1) : null,
+                false, true);
+            setStackTrace(original.getStackTrace());
+        }
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Object> handleUnexpected(Exception ex, WebRequest request) {
         ApiError body = new ApiError(INTERNAL_CODE, INTERNAL_KEY, List.of(), TraceId.currentOrNew());
-        StackTraceElement origin = ex.getStackTrace().length > 0 ? ex.getStackTrace()[0] : null;
-        LOG.error("Unexpected error {} at {} traceId={}", ex.getClass().getName(), origin, body.traceId());
+        LOG.error("Unexpected error traceId={}", body.traceId(), new RedactedException(ex, 0));
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(body);
     }
 

@@ -21,6 +21,13 @@ class MoneyTest {
     }
 
     @Test
+    void refusesWhatTheDatabaseColumnCannotHold() {
+        assertThat(Money.of("999999999999.99")).isEqualTo(Money.of("999999999999.99"));   // 12 + 2 digits: fits numeric(14,2)
+        assertThatThrownBy(() -> Money.of("1000000000000.00")).isInstanceOf(ArithmeticException.class);
+        assertThatThrownBy(() -> Money.of("-1000000000000.00")).isInstanceOf(ArithmeticException.class);
+    }
+
+    @Test
     void sameValueIsEqualWhateverTheInputScale() {
         assertThat(Money.of("1.5")).isEqualTo(Money.of("1.50"));
         assertThat(Money.of("1.5").hashCode()).isEqualTo(Money.of("1.50").hashCode());

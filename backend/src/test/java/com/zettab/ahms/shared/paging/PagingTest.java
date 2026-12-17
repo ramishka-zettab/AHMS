@@ -30,6 +30,11 @@ class PagingTest {
     }
 
     @Test
+    void theConstructorEnforcesTheCapToo() {
+        assertThat(new PageQuery(0, 1_000_000).size()).isEqualTo(PageQuery.MAX_SIZE);
+    }
+
+    @Test
     void rejectsNegativePageAndNonPositiveSize() {
         assertThatThrownBy(() -> PageQuery.of(-1, 10))
             .isInstanceOfSatisfying(InvalidInputException.class,

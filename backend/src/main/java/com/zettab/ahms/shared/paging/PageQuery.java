@@ -17,6 +17,7 @@ public record PageQuery(int page, int size) {
         if (size < 1) {
             throw invalid("size");
         }
+        size = Math.min(size, MAX_SIZE);
     }
 
     private static InvalidInputException invalid(String field) {

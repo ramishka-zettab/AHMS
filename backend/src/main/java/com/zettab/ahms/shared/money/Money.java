@@ -12,10 +12,15 @@ import java.util.Objects;
 public record Money(BigDecimal amount) implements Comparable<Money> {
 
     public static final int SCALE = 2;
+    /** Total digits of numeric(14,2): 12 before the decimal point and 2 after. */
+    public static final int MAX_DIGITS = 14;
 
     public Money {
         Objects.requireNonNull(amount, "amount");
         amount = amount.setScale(SCALE, RoundingMode.UNNECESSARY);
+        if (amount.precision() > MAX_DIGITS) {
+            throw new ArithmeticException("amount does not fit numeric(14,2)");   // never print the amount itself
+        }
     }
 
     public static Money of(BigDecimal amount) {

@@ -49,6 +49,27 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void unexpectedErrorsAreLoggedWithTheirStackButNotTheirMessage() throws Exception {
+        var logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(GlobalExceptionHandler.class);
+        var appender = new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            handler.handleUnexpected(new IllegalStateException("patient Nimal 071-1234567"), request);
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        var event = appender.list.get(0);
+        var proxy = event.getThrowableProxy();
+        assertThat(proxy).isNotNull();
+        assertThat(proxy.getMessage()).isEqualTo("java.lang.IllegalStateException");   // class name only
+        assertThat(proxy.getStackTraceElementProxyArray()).isNotEmpty();
+        assertThat(event.getFormattedMessage()).doesNotContain("Nimal");
+        assertThat(proxy.getMessage()).doesNotContain("Nimal").doesNotContain("071");
+    }
+
+    @Test
     void validationFailuresListEachField() throws Exception {
         Method m = getClass().getDeclaredMethod("target", String.class);
         BeanPropertyBindingResult result = new BeanPropertyBindingResult(new Object(), "body");

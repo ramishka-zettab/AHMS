@@ -4,5 +4,7 @@ logging:
     format:
       console: ecs
 springdoc:
+  api-docs:
+    enabled: true
   swagger-ui:
     enabled: false
