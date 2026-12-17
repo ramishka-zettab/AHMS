@@ -52,4 +52,4 @@ cd frontend && npm test          # frontend tests
 
 ## How we work
 
-Every change follows the quality flow in [CLAUDE.md](CLAUDE.md): a Jira issue (`AHMS-<n>`), a branch from `dev`, tests first, a changelog entry, and a pull request into `dev` that a human merges. AI agents also read [AGENTS.md](AGENTS.md) and [SKILLS.md](SKILLS.md). The documentation index will be `docs/README.md` (AHMS-36).
+Every change follows the quality flow in [CLAUDE.md](CLAUDE.md): a Jira issue (`AHMS-<n>`), a branch from `dev`, tests first, a changelog entry, and a pull request into `dev` that a human merges. AI agents also read [AGENTS.md](AGENTS.md) and [SKILLS.md](SKILLS.md). The documentation index is [docs/README.md](docs/README.md).

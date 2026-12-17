@@ -8,7 +8,7 @@ For any agent (Claude Code, Codex, Copilot and others). This file is the short e
 - Nine staff roles share one patient record. Screens and printed documents are in English, Sinhala and Tamil.
 - Hosted on a cloud server. Every hospital computer keeps working offline and uploads its queued changes later.
 - **The software records what clinicians decide.** It never diagnoses, prescribes, or invents a clinical threshold, tax rate or charging policy.
-- Stack (proposed in `docs/decisions/ADR-0001-stack.md`, AHMS-22): Java 21 and Spring Boot, PostgreSQL, Flyway, Vue 3 with TypeScript and Vuetify. Until that ADR is accepted, ask before choosing a technology or adding a dependency.
+- Stack (proposed in `docs/decisions/ADR-0001-stack.md`, AHMS-22; not merged yet, see PR #7): Java 21 and Spring Boot, PostgreSQL, Flyway, Vue 3 with TypeScript and Vuetify. Until that ADR is accepted, ask before choosing a technology or adding a dependency.
 
 ## Repo map
 
@@ -32,24 +32,26 @@ git switch -c feature/AHMS-<n>-<short-kebab-name> origin/dev   # start a task
 git status
 ```
 
-Build, test, lint and run commands do not exist yet. Each appears with its task; add it to this table in the same PR that creates it, and run it before you list it.
+The backend, frontend and CI commands below do not exist yet. Each appears with its task; add it to this table in the same PR that creates it, and run it before you list it.
 
 | Need | Command | Available after |
 |------|---------|-----------------|
-| Start the local database | `cd infra && docker compose up -d` | AHMS-88 |
+| Set up and start the local database (creates `.env`, generates secrets) | `scripts/setup` | on `dev` (AHMS-88) |
+| Wipe and recreate the local database | `scripts/reset-db` | on `dev` (AHMS-88) |
+| Test the two scripts above (stub Docker) | `bash scripts/tests/test-dev-scripts.sh` | on `dev` (AHMS-88) |
 | Run the backend | `cd backend && ./mvnw spring-boot:run` | AHMS-77 |
 | Backend tests | `cd backend && ./mvnw verify` | AHMS-77 |
 | Run the frontend | `cd frontend && npm install && npm run dev` | AHMS-83 |
 | Frontend tests | `cd frontend && npm test` | AHMS-83 |
 | Lint and CI checks | set by the CI pipeline | AHMS-92 |
 
-[README.md](README.md) has the quick start. Copy `.env.example` to `.env` locally; never commit `.env`.
+[README.md](README.md) has the quick start. `scripts/setup` creates `.env` from `.env.example`; never commit `.env`. The README's compose step predates `scripts/setup`; prefer the script.
 
 ## Domain rules
 
-Load the `ahms-domain-rules` skill ([.claude/skills/ahms-domain-rules/SKILL.md](.claude/skills/ahms-domain-rules/SKILL.md)) **before** any change that touches patients, clinical data, stock, money, beds or packages. It holds the rules, what enforces each, and the red flags. They are not repeated here so they cannot drift.
+Load the `ahms-domain-rules` skill ([.claude/skills/ahms-domain-rules/SKILL.md](.claude/skills/ahms-domain-rules/SKILL.md)) **before** any change that touches patients, clinical data, stock, money, beds or packages. It holds the rules, what enforces each, and the red flags. The list below is a short summary of the red lines; if it and the skill ever differ, the skill wins.
 
-## Never do
+## Never do (summary; the skill is authoritative)
 
 - Invent a clinical rule, tax rate, price, limit or threshold, or put one in code. Prices, taxes and limits are settings in the database.
 - Edit or delete anything financial, a stock quantity, or an audit record. Corrections are new reversing rows.
