@@ -53,6 +53,7 @@ Use **option A**: JasperReports 7.0.8 with Noto Sans, Noto Sans Sinhala and Noto
 - AHMS-146 can start from `sample-report.jrxml` and `fonts.xml`. AHMS-58 (`ahms-i18n-print` skill) can state the rule: embedded Noto fonts, one font family per script.
 - Each text field uses one font. A field that mixes scripts needs its own handling (not tested).
 - The three font families add about 2 MB to the repository.
+- `jasperreports_extension.properties` and `fonts.xml` live in the test resources and apply to every test in the module. AHMS-146 must replace them with its own files under the application resources, not add a second `jasperreports_extension.properties` next to them.
 
 ## Not verified (open)
 

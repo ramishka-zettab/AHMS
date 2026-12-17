@@ -35,8 +35,20 @@ class ChromiumPdfSpikeTest {
         candidates.addAll(List.of(
             "C:/Program Files/Google/Chrome/Application/chrome.exe",
             "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+            "C:/Program Files/Microsoft/Edge/Application/msedge.exe",
+            "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe",
             "/usr/bin/chromium", "/usr/bin/chromium-browser", "/usr/bin/google-chrome"));
-        return candidates.stream().map(Path::of).filter(Files::isExecutable).findFirst().orElse(null);
+        for (String candidate : candidates) {
+            try {
+                Path path = Path.of(candidate);
+                if (Files.isExecutable(path)) {
+                    return path;
+                }
+            } catch (java.nio.file.InvalidPathException e) {
+                // a malformed AHMS_CHROMIUM value means "no browser", so the test is skipped
+            }
+        }
+        return null;
     }
 
     @Test
