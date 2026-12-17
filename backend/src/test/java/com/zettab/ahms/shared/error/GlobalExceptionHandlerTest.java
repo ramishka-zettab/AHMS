@@ -105,6 +105,24 @@ class GlobalExceptionHandlerTest {
         assertThat(appender.list.get(0).getThrowableProxy().getMessage()).doesNotContain("secret");
     }
 
+    @org.springframework.web.bind.annotation.ResponseStatus(HttpStatus.NOT_FOUND)
+    static class ThingGoneException extends RuntimeException {
+        ThingGoneException() {
+            super("thing 42 of patient Nimal");
+        }
+    }
+
+    @Test
+    void exceptionsThatCarryTheirOwnStatusKeepIt() throws Exception {
+        ResponseEntity<Object> response = handler.handleUnexpected(new ThingGoneException(), request);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        ApiError body = (ApiError) response.getBody();
+        assertThat(body.code()).isEqualTo("NOT_FOUND");
+        assertThat(body.messageKey()).isEqualTo("error.http.404");
+        assertThat(body.toString()).doesNotContain("Nimal");
+    }
+
     @Test
     void validationFailuresListEachField() throws Exception {
         Method m = getClass().getDeclaredMethod("target", String.class);

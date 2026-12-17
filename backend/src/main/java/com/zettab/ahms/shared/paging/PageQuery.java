@@ -5,7 +5,11 @@ import com.zettab.ahms.shared.error.InvalidInputException;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Which page a client asks for. Pages start at 0. */
+/**
+ * Which page a client asks for. Pages start at 0.
+ * Controllers take {@code Integer page, Integer size} parameters and call {@link #of}; binding this record
+ * directly would skip the defaults.
+ */
 public record PageQuery(int page, int size) {
 
     public static final int DEFAULT_SIZE = 20;

@@ -8,6 +8,8 @@ import java.util.Objects;
  * An amount of money in LKR with exactly two decimals (matches numeric(14,2) in the database).
  * It never rounds silently: a value with more than two decimals is an error.
  * Multiplying (tax, discounts) is not offered here because the rounding rule is a business decision.
+ * Code that reads an amount from a request must catch NumberFormatException and ArithmeticException and report
+ * them as {@code InvalidInputException}, otherwise the client sees a 500.
  */
 public record Money(BigDecimal amount) implements Comparable<Money> {
 
@@ -17,6 +19,10 @@ public record Money(BigDecimal amount) implements Comparable<Money> {
 
     public Money {
         Objects.requireNonNull(amount, "amount");
+        // Judge the size first: setScale on something like 1E+500000000 would build an enormous number.
+        if (amount.precision() - amount.scale() > MAX_DIGITS - SCALE) {
+            throw new ArithmeticException("amount does not fit numeric(14,2)");
+        }
         amount = amount.setScale(SCALE, RoundingMode.UNNECESSARY);
         if (amount.precision() > MAX_DIGITS) {
             throw new ArithmeticException("amount does not fit numeric(14,2)");   // never print the amount itself

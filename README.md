@@ -14,6 +14,8 @@ These versions are proposed in ADR-0001 (AHMS-22), which is still a draft. They 
 - `openssl` (used by `scripts/setup` to generate local secrets)
 - Windows users: ADR-0001 proposes WSL2 on a native Linux path (for example `~/work/ahms`), not under `/mnt/c`. Where WSL2 and Docker are not possible, the backend also builds natively on Windows with JDK 21 (`backend/mvnw.cmd`, or `./mvnw` in Git Bash) and a locally installed PostgreSQL; set `AHMS_TEST_DB_URL` for the integration tests (see Tests). Check the PostgreSQL version you use: ADR-0001 pins 18.7, and the Testcontainers tests use that exact image.
 
+  Without Docker, `scripts/setup` cannot start the database, so do it by hand: create an empty database and user in your PostgreSQL, copy `.env.example` to `.env`, fill `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and `DB_PASSWORD` (bare `KEY=value` lines, no quotes), then run `cd backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=local` from the `backend` folder.
+
 ## Quick start (steps 1 and 2 work now; step 3 needs AHMS-83)
 
 ```bash
