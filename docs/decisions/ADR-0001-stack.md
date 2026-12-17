@@ -18,7 +18,7 @@ The plan and the lost Phase 0 skeleton disagreed on several choices (conflicts C
 | 3.5.x | What the plan text says | Free support ended 30 Jun 2026 (last open-source release 3.5.16); no free security fixes for a new system |
 | 4.0.x | Supported | Oldest 4.x line; shortest remaining support |
 | 4.1.x (4.1.3) | Supported, mature patch level | Already superseded by 4.2 (released the same day as 4.1.3) |
-| **4.2.x (4.2.0)** | Current GA line (released 2026-11-19); what the skeleton used; springdoc-openapi 3.3.0 is built on it | Newest: only a `.0` release, so no patch releases yet. Library compatibility is checked below but the build has not been run |
+| **4.2.x (4.2.0)** | Current GA line (released 2026-11-19); what the skeleton used; springdoc-openapi 3.3.0 is built on it | Newest: only a `.0` release, so no patch releases yet. The backend check project built and passed its tests on it (see "Still to verify") |
 
 ### Other stack choices
 
@@ -27,8 +27,8 @@ The plan and the lost Phase 0 skeleton disagreed on several choices (conflicts C
 | Java | 21 (LTS) | Matches the plan; above the Spring Boot 4 baseline of 17 | Java 25 (LTS) is a later option |
 | Database | PostgreSQL 18.7 | Current 18.x minor on the PostgreSQL release page; minor upgrades need no dump/reload | Pin the minor in Docker Compose |
 | Migrations | Flyway, version managed by the Spring Boot 4.2.0 BOM (12.11.0) | One managed version; do not override it (Flyway 13.x exists but is not managed) | None found |
-| Frontend | Node 24 LTS, Vue 3 + TypeScript + Vite, Vuetify 3, Pinia, vue-i18n | Matches the plan | Vuetify 4, TypeScript 7 and Pinia 4 are now the npm `latest`; versions below are the newest published, not yet built together |
-| Reports | JasperReports 7.0.x line | Matches the plan | Spring Boot 4 compatibility not verified; 7.1.1 exists as a later option |
+| Frontend | Node 24 LTS, Vue 3 + TypeScript + Vite, Vuetify 3, Pinia, vue-i18n | Matches the plan | Vuetify 4, TypeScript 7 and Pinia 4 are now the npm `latest`; versions below are the newest published; the pinned set was installed, built and type-checked together (see "Still to verify") |
+| Reports | JasperReports 7.0.x line | Matches the plan | Loads on Spring Boot 4.2.0 in the backend check; PDF rendering is not tested until AHMS-102; 7.1.1 exists as a later option |
 | Tests | Testcontainers for Java 2.0.x, managed by the Spring Boot BOM | One managed version | Module names changed in 2.x (for example `testcontainers-postgresql`); use the BOM, not 1.x artifacts |
 | Dev environment | WSL2 with a native Linux path (for example `~/work/ahms`) | The plan advises it; Docker, file watching and Maven run faster and match the Linux servers | Each member needs WSL2 and Docker; check every machine builds |
 

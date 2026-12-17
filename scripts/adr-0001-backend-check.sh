@@ -9,6 +9,7 @@
 # Writes nothing into the repository; the project lives in a temp folder.
 set -euo pipefail
 
+# Keep these versions in step with the table in docs/decisions/ADR-0001-stack.md.
 SPRING_BOOT=4.2.0
 SPRINGDOC=3.3.0
 JASPERREPORTS=7.0.8
