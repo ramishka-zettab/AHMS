@@ -23,7 +23,8 @@ MVN_OUT="$(mvn -v 2>&1)"
 MVN_VER="$(sed -nE '1s/.*Apache Maven ([0-9]+)\.([0-9]+).*/\1 \2/p' <<<"$MVN_OUT")"
 read -r MVN_MAJOR MVN_MINOR <<<"$MVN_VER"
 { [ "${MVN_MAJOR:-0}" -gt 3 ] || { [ "${MVN_MAJOR:-0}" -eq 3 ] && [ "${MVN_MINOR:-0}" -ge 9 ]; }; } || { echo "Maven 3.9+ is required:" >&2; echo "$MVN_OUT" | head -1 >&2; exit 2; }
-java -version 2>&1 | head -1 | grep -q '"21' || { echo "JDK 21 is required:" >&2; java -version >&2; exit 2; }
+JAVA_OUT="$(java -version 2>&1)"
+grep -q -m1 '"21' <<<"$JAVA_OUT" || { echo "JDK 21 is required:" >&2; echo "$JAVA_OUT" >&2; exit 2; }
 
 WORK="$(mktemp -d)"
 trap 'status=$?; if [ "$status" -eq 0 ]; then rm -rf "$WORK"; else echo "Check failed. The project is kept in $WORK (see target/surefire-reports)" >&2; fi' EXIT
