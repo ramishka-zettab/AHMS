@@ -68,6 +68,12 @@ rm -f .env
 out="$(bash scripts/setup 2>&1)"
 check "setup does not warn when no volume exists" "! echo \"\$out\" | grep -q WARNING"
 
+# --- quoted-empty secret and a .env without DB_PORT
+printf 'DB_NAME=ahms\nDB_PASSWORD=""\nJWT_SECRET=%s%s\n' "'" "'" > .env
+bash scripts/setup >/dev/null
+check "setup fills DB_PASSWORD=\"\"" "[ \"\$(value DB_PASSWORD | wc -c)\" -gt 20 ]"
+check "setup fills JWT_SECRET=''" "[ \"\$(value JWT_SECRET | wc -c)\" -gt 40 ]"
+
 # --- compose file renders (only where Docker really exists)
 if [ -z "${STUB_ONLY:-}" ] && "$REAL_DOCKER" compose version >/dev/null 2>&1; then
   check "docker compose config renders" "DB_NAME=x DB_USER=x DB_PASSWORD=x \"$REAL_DOCKER\" compose -f \"$REPO/infra/docker-compose.yml\" config >/dev/null"
@@ -83,7 +89,8 @@ free_port() {
   done
   echo "no free port found" >&2; exit 1
 }
-sed -i.bak "s/^DB_PORT=.*/DB_PORT=$(free_port)/" .env && rm -f .env.bak
+sed -i.bak '/^DB_PORT=/d' .env && rm -f .env.bak
+printf 'DB_PORT=%s\n' "$(free_port)" >> .env
 : > "$STUB_LOG"
 if echo "no" | bash scripts/reset-db >/dev/null 2>&1; then fail "reset-db aborts on 'no'"; else pass "reset-db aborts on 'no'"; fi
 out="$(bash scripts/reset-db </dev/null 2>&1 || true)"
@@ -95,6 +102,14 @@ check "reset-db starts a fresh database" "grep -q 'up -d --wait' \"$STUB_LOG\""
 : > "$STUB_LOG"
 bash scripts/reset-db --yes >/dev/null
 check "reset-db --yes skips the prompt" "grep -q 'down -v' \"$STUB_LOG\""
+# a .env without DB_PORT must still reach the confirmation and the wipe (default port 5432 is used)
+sed -i.bak '/^DB_PORT=/d' .env && rm -f .env.bak
+: > "$STUB_LOG"
+if (exec 3<>"/dev/tcp/127.0.0.1/5432") 2>/dev/null; then
+  echo "SKIP: reset-db without DB_PORT (port 5432 is in use on this machine)"
+else
+  out="$(bash scripts/reset-db --yes 2>&1)" && check "reset-db works when DB_PORT is missing from .env" "grep -q 'down -v' \"$STUB_LOG\"" || fail "reset-db works when DB_PORT is missing from .env"
+fi
 # a busy DB_PORT must stop reset-db before the volume is deleted
 PYTHON=""
 for candidate in python3 python; do
@@ -104,13 +119,13 @@ if [ -n "$PYTHON" ]; then
   coproc LISTENER { cd /; "$PYTHON" -I -c "
 import socket,sys,time
 s=socket.socket(); s.bind(('127.0.0.1',0)); s.listen(1)
-print(s.getsockname()[1], flush=True); time.sleep(8)"; }
+print(s.getsockname()[1], flush=True); sys.stdin.read()"; }
   read -r BUSY_PORT <&"${LISTENER[0]}"
   sed -i.bak "s/^DB_PORT=.*/DB_PORT=$BUSY_PORT/" .env && rm -f .env.bak
   : > "$STUB_LOG"
   if bash scripts/reset-db --yes >/dev/null 2>&1; then fail "reset-db stops when DB_PORT is busy"; else pass "reset-db stops when DB_PORT is busy"; fi
   check "reset-db did not delete the volume when DB_PORT is busy" "! grep -q 'down -v' \"$STUB_LOG\""
-  kill "$LISTENER_PID" 2>/dev/null || true
+  eval "exec ${LISTENER[1]}>&-"; wait "$LISTENER_PID" 2>/dev/null || true
 else
   echo "SKIP: busy-port check (no python)"
 fi

@@ -27,7 +27,7 @@ fi
 # Stop the container first (this keeps the data), then make sure the port is free
 # for the new database. If something else holds it, stop BEFORE deleting anything.
 "${COMPOSE[@]}" down
-PORT="$(grep -E '^DB_PORT=' "$ENV_FILE" | tail -1 | cut -d= -f2- | tr -d '[:space:]')"
+PORT="$(grep -E '^DB_PORT=' "$ENV_FILE" | tail -1 | cut -d= -f2- | tr -d '[:space:]\r' || true)"
 PORT="${PORT:-5432}"
 if (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null; then
   echo "Port $PORT on 127.0.0.1 is in use by another program. Nothing was deleted." >&2
