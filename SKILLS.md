@@ -8,7 +8,7 @@ Files live in `.claude/skills/<name>/SKILL.md`. Skills marked *planned* are writ
 
 | Skill | When to load it | What it enforces | File / task |
 |-------|-----------------|------------------|-------------|
-| `ahms-domain-rules` | Any change touching patients, clinical data, stock, money, beds or packages | The non-negotiable domain rules: records, never decides · one permanent patient ID · stock only via ledger, FEFO, expired blocked · idempotent charges · nothing financial edited or deleted · settings, not hard-coded values | [.claude/skills/ahms-domain-rules/SKILL.md](.claude/skills/ahms-domain-rules/SKILL.md) |
+| `ahms-domain-rules` | Any change touching patients, clinical data, stock, money, beds or packages | The 14 non-negotiable domain rules (clinical, stock, money, beds, settings, data scope); the list is in the skill file | [.claude/skills/ahms-domain-rules/SKILL.md](.claude/skills/ahms-domain-rules/SKILL.md) |
 | `ahms-backend-module` | Adding or changing a backend module, endpoint or service | Package layout, DTOs, permission key and data scope on every endpoint, one error shape, audit | *planned*, AHMS-55 |
 | `ahms-db-migration` | Any schema change | Flyway naming, schema ownership, never edit an applied migration | *planned*, AHMS-55 |
 | `ahms-frontend-screen` | Adding or changing a screen | Folder per module, i18n keys, permission-driven menu, offline banner | *planned*, AHMS-58 |
