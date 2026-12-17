@@ -8,7 +8,7 @@ For any agent (Claude Code, Codex, Copilot and others). This file is the short e
 - Nine staff roles share one patient record. Screens and printed documents are in English, Sinhala and Tamil.
 - Hosted on a cloud server. Every hospital computer keeps working offline and uploads its queued changes later.
 - **The software records what clinicians decide.** It never diagnoses, prescribes, or invents a clinical threshold, tax rate or charging policy.
-- Stack (decided in [docs/decisions/](docs/decisions/), ADR-0001 from AHMS-22; check its status there): Java 21 and Spring Boot, PostgreSQL, Flyway, Vue 3 with TypeScript and Vuetify. Until that ADR is accepted, ask before choosing a technology or adding a dependency.
+- Stack (recorded in [docs/decisions/](docs/decisions/), ADR-0001 from AHMS-22; check its status there): Java 21 and Spring Boot, PostgreSQL, Flyway, Vue 3 with TypeScript and Vuetify. Until that ADR is accepted, ask before choosing a technology or adding a dependency.
 
 ## Repo map
 
