@@ -33,7 +33,7 @@ The plan and the lost Phase 0 skeleton disagreed on several choices (conflicts C
 |---|---|---|
 | **WSL2 on a native Linux path** (for example `~/work/ahms`) | The plan advises it; Docker, file watching and Maven run faster and match the Linux servers | Each member needs WSL2 and Docker; check every machine builds |
 | WSL2 with the code under `/mnt/c` | Files visible from Windows tools | The plan says to avoid it: slow file access and unreliable file watching |
-| Windows native | No WSL2 setup | Paths, line endings and scripts differ from the Linux servers; the `scripts/*.sh` helpers need a POSIX shell |
+| Windows native | No WSL2 setup | Paths, line endings and scripts differ from the Linux servers; the shell helpers in `scripts/` need a POSIX shell |
 
 ### Other stack choices
 
