@@ -1,6 +1,9 @@
 # Line endings: LF everywhere, so builds and diffs match on Windows (WSL2) and Linux.
 * text=auto eol=lf
 
+# Windows batch files need CRLF
+*.cmd text eol=crlf
+
 # Binary files
 *.png binary
 *.jpg binary

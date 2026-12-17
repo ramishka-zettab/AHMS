@@ -1,0 +1,10 @@
+# Production: all values from the environment. JSON logs, and no API description or Swagger UI is served.
+logging:
+  structured:
+    format:
+      console: ecs
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
