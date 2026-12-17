@@ -25,8 +25,8 @@ For trivial changes (a typo, a one-line config), skip straight to steps 5, 7 and
 | 6 | **Debug (if something breaks)** | `superpowers:systematic-debugging` | The root cause is found and proven before any fix |
 | 7 | **Verify** | `superpowers:verification-before-completion` | Tests, lint and build were actually run and their output read. No "should work" |
 | 8 | **Document** | (see [Documentation](#documentation)) | `CHANGELOG.md` has an entry and affected docs are updated, in the same branch as the code |
-| 9 | **Review** | `superpowers:requesting-code-review`, then `superpowers:receiving-code-review` | Review uses the [PR review checklist](#pr-review-checklist); findings are fixed or answered with reasons |
-| 10 | **Finish** | `superpowers:finishing-a-development-branch` | PR opened into `dev`. Claude never merges; a human does |
+| 9 | **Review** | `superpowers:requesting-code-review`, then `superpowers:receiving-code-review` | Run the [Review-fix loop](#review-fix-loop): the last review round finds no real findings |
+| 10 | **Finish** | `superpowers:finishing-a-development-branch` | PR opened into `dev`. After a clean review, Claude merges it into `dev` under the [merge conditions](#review-fix-loop). Never into `main` |
 
 For larger plans with independent tasks, step 5 can run through `superpowers:subagent-driven-development` or `superpowers:executing-plans`.
 
@@ -36,7 +36,7 @@ Jira site `zettabv2.atlassian.net`, project **`AHMS`** (statuses: To Do → In P
 
 1. **Start of work:** look up the user's open `AHMS` issues (`project = AHMS AND assignee = currentUser() AND statusCategory != Done`). If there are several, list them and let the user choose; never guess. Move the chosen issue to **In Progress**.
 2. **Branch name** carries the issue key, e.g. `feature/AHMS-12-short-name`; PR title and commits start with the key.
-3. **Done:** move the issue to **Done** only after its PR is **merged into `dev`**, checked on GitHub. Not when the PR is opened or approved. Claude never merges; a human does.
+3. **Done:** move the issue to **Done** only after its PR is **merged into `dev`**, checked on GitHub. Not when the PR is opened or approved. Claude may merge PRs into `dev` after a clean review (see [Review-fix loop](#review-fix-loop)); a human merges into `main`.
 4. If the Jira status and the real state disagree (issue not assigned, transition not available, PR not merged), say so and ask. Do not force it.
 5. Status changes are done through the Atlassian connector, using the transitions Jira reports for the issue. No Jira token is written to code, logs or docs.
 
@@ -79,8 +79,8 @@ Jira site `zettabv2.atlassian.net`, project **`AHMS`** (statuses: To Do → In P
 ## AI working rules
 
 - **Verification:** never claim "done", "fixed" or "passing" without running the check and reading its output. Show the evidence.
-- **Maker-Checker:** code Claude writes is reviewed by a separate review pass (step 9), then by a human. Nobody approves their own PR.
-- **Human in charge:** Claude proposes; the user decides. Ask before anything destructive or hard to reverse (deleting data, migrations on shared databases, force-push, merging, deploying).
+- **Maker-Checker:** code Claude writes is reviewed by a separate review pass (step 9), run by a fresh sub-agent that did not write the fix. Nobody approves their own PR.
+- **Human in charge:** Claude proposes; the user decides. Ask before anything destructive or hard to reverse (deleting data, migrations on shared databases, force-push, merging into `main`, deploying). The one standing exception is the merge of a cleanly reviewed PR into `dev`, as set out in the [Review-fix loop](#review-fix-loop).
 - **Honest reporting:** if a step was skipped or a test fails, say so plainly.
 
 ## Documentation
@@ -99,7 +99,7 @@ Keep docs short and factual: what was done, why, and how to use it. No duplicate
 - `dev`: changes arrive only through a PR.
 - `main`: changes arrive only through a PR from `dev`, with at least 1 approval.
 - Flow: `feature/*` → PR → `dev` → PR (reviewed) → `main`.
-- Claude opens PRs but never merges them, and never pushes directly to `main` or `dev`.
+- Claude opens PRs and may merge them into `dev` only after the [Review-fix loop](#review-fix-loop) ends clean. Claude never merges into `main` and never pushes directly to `main` or `dev`.
 - After a PR is merged, delete its source branch (local and remote). Never delete `main` or `dev`, and never delete a branch whose PR is still open or that has unmerged commits.
 
 ## PR review checklist
@@ -111,3 +111,31 @@ Every PR review (by Claude or a human) answers these three headings:
 3. **Criteria check:** each acceptance criterion from the spec or plan, marked met / not met, with where it is met.
 
 A PR with an unresolved Gap or an unmet Criterion is not approved.
+
+## Model routing
+
+| Kind of work | Model | Effort |
+|---|---|---|
+| Analysis, deep investigation, brainstorming, thinking: clarifying requirements, design and ADR decisions, root-cause debugging, planning | Opus 5.5 | Medium |
+| Code and implementation: tests, code, edits, builds, docs and changelog | Sonnet 5.5 | Medium |
+| PR review and review fixes (the [Review-fix loop](#review-fix-loop)) | Sonnet 5.5 | Medium |
+
+- Claude sets the model and effort on each sub-agent it starts, following this table.
+- A task that mixes both is split: brainstorm and plan on Opus, implementation on Sonnet.
+- Claude cannot switch the main session's model. When the work changes type, it tells the user which model fits, and the user switches with `/model`.
+
+## Review-fix loop
+
+Applies to every PR into `dev`. Claude runs it without stopping to ask the user between rounds.
+
+1. **Review** the PR with the [PR review checklist](#pr-review-checklist), in a fresh sub-agent (not the one that wrote the code).
+2. **Real findings only:** a real finding is a defect, unmet criterion, security issue, hard-coded value, or missing test/doc/changelog that can be shown from the code or output. Style nits and guesses are not findings.
+3. **Comment:** post each real finding as a comment on the GitHub PR (file, line, what is wrong, why).
+4. **Fix** every real finding on the PR branch (tests first where the fix changes behaviour), run tests, lint and build, push, then comment on the PR what was fixed and in which commit. A finding that is not fixed gets a comment giving the reason.
+5. **Repeat** from step 1 on the new state of the PR. Keep looping until a round finds no real findings.
+6. **Round limit:** at most 5 rounds. If real findings remain after round 5, stop and report to the user.
+7. **Merge into `dev`** only when all of these hold: the last round found no real findings; tests, lint and build were run and their output read; CI checks are green; the PR is not blocked by branch protection. Use a squash or rebase merge. Then follow the Jira and branch-deletion rules.
+
+**Stop and ask the user** (do not auto-merge) when the PR touches auth, permissions, payments, file upload or personal data (run `/security-review` first), or when a fix would change scope beyond the request.
+
+Never merge into `main`: that needs a human and at least 1 approval.
