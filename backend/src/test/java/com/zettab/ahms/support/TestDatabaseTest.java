@@ -26,4 +26,14 @@ class TestDatabaseTest {
                 .hasMessageContaining("_test");
         }
     }
+
+    @Test
+    void refusesMissingOrBlankCredentials() {
+        for (String value : new String[] {null, "", "   "}) {
+            assertThatThrownBy(() -> TestDatabase.requireValue("AHMS_TEST_DB_USER", value))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("AHMS_TEST_DB_USER");
+        }
+        assertThat(TestDatabase.requireValue("AHMS_TEST_DB_USER", "ahms_test")).isEqualTo("ahms_test");
+    }
 }

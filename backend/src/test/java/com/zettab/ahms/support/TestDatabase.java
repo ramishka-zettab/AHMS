@@ -58,9 +58,12 @@ final class TestDatabase {
     }
 
     private static String require(String name) {
-        String value = System.getenv(name);
-        if (value == null) {
-            throw new IllegalStateException(name + " must be set together with " + ENV_URL);
+        return requireValue(name, System.getenv(name));
+    }
+
+    static String requireValue(String name, String value) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalStateException(name + " must be set (not blank) together with " + ENV_URL);
         }
         return value;
     }
