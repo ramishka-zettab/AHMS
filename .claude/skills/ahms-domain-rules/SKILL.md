@@ -7,7 +7,7 @@ description: Use when a change touches patients, clinical notes, prescriptions, 
 
 These rules are non-negotiable. Each needs an enforcement point (a database constraint, a transaction, or a server-side check where a constraint cannot express it), application logic and an automated test. If a request conflicts with one, stop and say so; do not work around it, even under time pressure ("just for today", "don't overthink it").
 
-Sources: the AHMS system plan ([PLAN], https://claude.ai/artifact/47qhrAZr3YZWpood5CkrGo, sections named below), `CLAUDE.md` (No hard-coding, Security).
+Sources: the AHMS system plan ([PLAN], https://claude.ai/artifact/47qhrAZr3YZWpood5CkrGo, sections named below), `CLAUDE.md` (No hard-coding, Security). If the [PLAN] link cannot be opened, this table and `CLAUDE.md` are the rules to follow; ask before relaxing any of them.
 
 ## The rules
 
