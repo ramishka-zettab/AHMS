@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# Tests scripts/setup and scripts/reset-db against a stub `docker`, so no Docker is needed.
+# Run: bash scripts/tests/test-dev-scripts.sh
+set -euo pipefail
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+FAILS=0
+REAL_DOCKER="$(command -v docker || echo docker-not-installed)"
+
+pass() { echo "PASS: $1"; }
+fail() { echo "FAIL: $1"; FAILS=$((FAILS + 1)); }
+check() { if eval "$2"; then pass "$1"; else fail "$1"; fi; }
+
+# A throwaway copy of the repo files the scripts need, with a stub docker on PATH.
+mkdir -p "$WORK/repo/scripts" "$WORK/repo/infra" "$WORK/bin"
+cp "$REPO/scripts/setup" "$REPO/scripts/reset-db" "$WORK/repo/scripts/"
+cp "$REPO/.env.example" "$WORK/repo/.env.example"
+cp "$REPO/infra/docker-compose.yml" "$WORK/repo/infra/"
+cat > "$WORK/bin/docker" <<'EOF'
+#!/usr/bin/env bash
+echo "docker $*" >> "$STUB_LOG"
+EOF
+chmod +x "$WORK/bin/docker"
+export PATH="$WORK/bin:$PATH" STUB_LOG="$WORK/docker.log"
+cd "$WORK/repo"
+
+value() { grep -E "^$1=" .env | head -1 | cut -d= -f2-; }
+
+# --- .env.example has no secrets
+for key in DB_PASSWORD JWT_SECRET JIRA_API_TOKEN; do
+  check ".env.example leaves $key blank" "[ -z \"\$(grep -E '^$key=' .env.example | cut -d= -f2-)\" ] && grep -qE '^$key=' .env.example"
+done
+check ".env.example has no STORAGE_ value" "! grep -E '^STORAGE_[A-Z_]+=.+' .env.example"
+
+# --- setup: first run
+bash scripts/setup >/dev/null
+check "setup creates .env" "[ -f .env ]"
+check "setup generates DB_PASSWORD" "[ \"\$(value DB_PASSWORD | wc -c)\" -gt 20 ]"
+check "setup generates JWT_SECRET" "[ \"\$(value JWT_SECRET | wc -c)\" -gt 40 ]"
+check "setup starts compose and waits for healthy" "grep -q 'compose .*up -d --wait' \"$STUB_LOG\""
+
+# --- setup: second run keeps secrets
+PW1="$(value DB_PASSWORD)"; JWT1="$(value JWT_SECRET)"
+bash scripts/setup >/dev/null
+check "setup keeps an existing DB_PASSWORD" "[ \"\$(value DB_PASSWORD)\" = \"$PW1\" ]"
+check "setup keeps an existing JWT_SECRET" "[ \"\$(value JWT_SECRET)\" = \"$JWT1\" ]"
+
+# --- setup: CRLF .env with a blank DB_PASSWORD and no JWT_SECRET line
+printf 'DB_NAME=ahms\r\nDB_PASSWORD=\r\n' > .env
+bash scripts/setup >/dev/null
+check "setup fills a blank DB_PASSWORD in a CRLF .env" "[ \"\$(value DB_PASSWORD | wc -c)\" -gt 20 ]"
+check "setup adds a missing JWT_SECRET" "[ \"\$(value JWT_SECRET | wc -c)\" -gt 40 ]"
+check "setup keeps other keys in a CRLF .env" "[ \"\$(value DB_NAME)\" = ahms ]"
+
+# --- compose file renders (only where Docker really exists)
+if [ -z "${STUB_ONLY:-}" ] && "$REAL_DOCKER" compose version >/dev/null 2>&1; then
+  check "docker compose config renders" "DB_NAME=x DB_USER=x DB_PASSWORD=x \"$REAL_DOCKER\" compose -f \"$REPO/infra/docker-compose.yml\" config >/dev/null"
+else
+  echo "SKIP: docker compose config (no Docker on this machine)"
+fi
+
+# --- reset-db
+: > "$STUB_LOG"
+if echo "no" | bash scripts/reset-db >/dev/null 2>&1; then fail "reset-db aborts on 'no'"; else pass "reset-db aborts on 'no'"; fi
+check "reset-db did not touch Docker when aborted" "[ ! -s \"$STUB_LOG\" ]"
+echo "yes" | bash scripts/reset-db >/dev/null
+check "reset-db removes the volume (down -v)" "grep -q 'down -v' \"$STUB_LOG\""
+check "reset-db starts a fresh database" "grep -q 'up -d --wait' \"$STUB_LOG\""
+: > "$STUB_LOG"
+bash scripts/reset-db --yes >/dev/null
+check "reset-db --yes skips the prompt" "grep -q 'down -v' \"$STUB_LOG\""
+rm .env
+if bash scripts/reset-db --yes >/dev/null 2>&1; then fail "reset-db needs .env"; else pass "reset-db needs .env"; fi
+
+echo
+if [ "$FAILS" -eq 0 ]; then echo "All checks passed."; else echo "$FAILS check(s) failed."; exit 1; fi

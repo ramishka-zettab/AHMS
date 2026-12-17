@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Deletes the LOCAL database volume and starts a fresh, empty database.
+# Usage: scripts/reset-db [--yes]
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ENV_FILE="$ROOT/.env"
+COMPOSE=(docker compose --env-file "$ENV_FILE" -f "$ROOT/infra/docker-compose.yml")
+
+if [ ! -f "$ENV_FILE" ]; then
+  echo "No .env found. Run scripts/setup first." >&2
+  exit 1
+fi
+
+if [ "${1:-}" != "--yes" ]; then
+  echo "This deletes the Docker volume ahms_pgdata: ALL data in the local AHMS database."
+  read -r -p "Type 'yes' to continue: " answer
+  if [ "$answer" != "yes" ]; then
+    echo "Aborted. Nothing was changed." >&2
+    exit 1
+  fi
+fi
+
+"${COMPOSE[@]}" down -v
+"${COMPOSE[@]}" up -d --wait
+echo "Local database was reset and is healthy."

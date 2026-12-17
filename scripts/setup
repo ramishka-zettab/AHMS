@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# One-command local setup: creates .env, generates local secrets, starts the database.
+# Safe to run again: existing values in .env are never overwritten.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ENV_FILE="$ROOT/.env"
+COMPOSE=(docker compose --env-file "$ENV_FILE" -f "$ROOT/infra/docker-compose.yml")
+
+need() { command -v "$1" >/dev/null 2>&1 || { echo "Missing required tool: $1" >&2; exit 1; }; }
+need docker
+need openssl
+
+if [ ! -f "$ENV_FILE" ]; then
+  cp "$ROOT/.env.example" "$ENV_FILE"
+  echo "Created .env from .env.example"
+  if docker volume inspect ahms_pgdata >/dev/null 2>&1; then
+    echo "WARNING: an old database volume (ahms_pgdata) exists. It still has the OLD password," >&2
+    echo "so the backend will fail to log in. Run scripts/reset-db to start fresh." >&2
+  fi
+fi
+chmod 600 "$ENV_FILE" 2>/dev/null || true
+
+# Set KEY only when it is blank or missing (also copes with CRLF line endings).
+# Values are hex, so they are safe in any shell or URL.
+fill_if_blank() {
+  local key="$1" bytes="$2" tmp
+  tmp="$(mktemp)"
+  awk -v k="$key" -v v="$(openssl rand -hex "$bytes")" '
+    { sub(/\r$/, "") }
+    $0 ~ "^" k "=[ \t]*$" { print k "=" v; done = 1; changed = 1; next }
+    $0 ~ "^" k "=" { done = 1 }
+    { print }
+    END { if (!done) { print k "=" v; changed = 1 } exit changed ? 0 : 3 }
+  ' "$ENV_FILE" > "$tmp" && { cat "$tmp" > "$ENV_FILE"; echo "Generated $key"; } || true
+  rm -f "$tmp"
+}
+fill_if_blank DB_PASSWORD 24
+fill_if_blank JWT_SECRET 32
+
+"${COMPOSE[@]}" up -d --wait
+echo "Database is healthy on 127.0.0.1 (port from DB_PORT in .env)."
