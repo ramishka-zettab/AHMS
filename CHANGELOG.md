@@ -5,13 +5,13 @@ All notable changes to this project are recorded here.
 ## [Unreleased]
 
 ### Changed
-- AHMS-22: `docs/decisions/ADR-0001-stack.md` (proposed): code home is this repo, Spring Boot 4.2.0 (4.1.x is already superseded), package root `com.zettab.ahms`. Dev environment is WSL2. Backend and frontend versions are pinned from Maven Central and npm; a minimal frontend build with these versions passed (TypeScript is pinned to 6.0.3 because `vue-tsc` does not support 7 yet); the backend check project (JDK 21, Maven 3.9.16) passed its 3 tests against a local PostgreSQL 18.7 (Flyway, springdoc, JasperReports); only Testcontainers' container start was not run, because there is no Docker. Spring Boot 4.2.0 and `com.zettab.ahms` were confirmed in AHMS-213 and AHMS-214.
 - The Jira key (`AHMS-<n>`) is now the only task number. The `CLAUDE.md` naming examples use the real backend-skeleton issue (`AHMS-77`), so nobody mistakes `AHMS-15` (an epic) for a task.
 - `CLAUDE.md` has a new "Naming" section with one format for branches, commits, PR titles and changelog lines, all carrying the Jira key (`AHMS-<n>`), so work can be traced back to its issue.
 - `CLAUDE.md` has a new "Jira workflow" section: at the start Claude picks the user's assigned `AHMS` issue and sets it to In Progress; after the PR is merged into `dev` it sets the issue to Done. This keeps Jira in step with the real work.
 - `CLAUDE.md` branch rules now say to delete a branch (local and remote) once its PR is merged, to keep the repo tidy.
 
 ### Added
+- AHMS-22: `docs/decisions/ADR-0001-stack.md` (proposed): code home is this repo, Spring Boot 4.2.0, package root `com.zettab.ahms`, dev environment WSL2, all versions pinned. Still open: running the backend check with Docker, and team approval.
 - AHMS-22: `scripts/adr-0001-backend-check.sh`: one command that builds a throwaway project with the ADR-0001 versions and tests Flyway, springdoc, JasperReports and Testcontainers together, so any member with WSL2 and Docker can prove the backend stack. The Testcontainers version of its test has not been run yet; the same project passed against a local PostgreSQL 18.7.
 - AHMS-51: `SKILLS.md`, an index of the project skills and the installed skill sets, so agents know which skill to load for a task.
 - AHMS-51: the `ahms-domain-rules` skill in `.claude/skills/`, so agents load the non-negotiable domain rules (ledger-only stock, idempotent charges, no hard-coded tax or prices, and others) before touching clinical, stock or money code.

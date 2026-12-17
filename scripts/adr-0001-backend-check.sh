@@ -6,7 +6,8 @@
 #
 # Needs: JDK 21, Maven 3.9+, Docker running (run it inside WSL2).
 # Usage: scripts/adr-0001-backend-check.sh
-# Writes nothing into the repository; the project lives in a temp folder.
+# Writes nothing into the repository; the project lives in a temp folder. It does use
+# the Maven cache (~/.m2) and pulls the postgres image, and keeps the temp project on failure.
 set -euo pipefail
 
 # Keep these versions in step with the table in docs/decisions/ADR-0001-stack.md.
@@ -26,7 +27,8 @@ read -r MVN_MAJOR MVN_MINOR <<<"$MVN_VER"
 # Maven builds with the JDK it reports (JAVA_HOME), which can differ from `java` on PATH.
 grep -qE '^Java version: 21([.,[:space:]]|$)' <<<"$MVN_OUT" || { echo "JDK 21 is required for Maven (check JAVA_HOME):" >&2; grep -E '^(Java version|Maven home)' <<<"$MVN_OUT" >&2; exit 2; }
 
-# The pins above must match the ADR table, so a bump in one place cannot pass silently.
+# The four pins above must match the ADR table. Versions the Spring Boot BOM manages
+# (Flyway, Testcontainers, JDBC driver) are not compared here.
 ADR="$(dirname "${BASH_SOURCE[0]}")/../docs/decisions/ADR-0001-stack.md"
 adr_pin() { grep -F "| $1" "$ADR" | grep -qF "| $2 |" || { echo "ADR-0001 does not list $1 at version $2; update the script or the ADR" >&2; exit 2; }; }
 adr_pin "Spring Boot |" "$SPRING_BOOT"
