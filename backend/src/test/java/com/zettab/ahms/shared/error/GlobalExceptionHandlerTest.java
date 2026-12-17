@@ -70,6 +70,50 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void invalidInputIsAClientErrorWithItsFields() throws Exception {
+        ResponseEntity<Object> response = handler.handleInvalidInput(
+            new InvalidInputException(List.of(new FieldIssue("page", "validation.Min"))), request);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        ApiError body = (ApiError) response.getBody();
+        assertThat(body.code()).isEqualTo("VALIDATION_FAILED");
+        assertThat(body.fieldErrors()).containsExactly(new FieldIssue("page", "validation.Min"));
+    }
+
+    @Test
+    void aMissingConstraintCodeFallsBackToAGenericKey() throws Exception {
+        Method m = getClass().getDeclaredMethod("target", String.class);
+        BeanPropertyBindingResult result = new BeanPropertyBindingResult(new Object(), "body");
+        result.addError(new FieldError("body", "x", null, false, null, null, "bad"));
+
+        ApiError body = (ApiError) handler.handleException(
+            new MethodArgumentNotValidException(new MethodParameter(m, 0), result), request).getBody();
+
+        assertThat(body.fieldErrors()).containsExactly(new FieldIssue("x", "validation.invalid"));
+    }
+
+    @SuppressWarnings("unused")
+    void paged(@jakarta.validation.constraints.Min(1) int size) { }
+
+    @Test
+    void parameterValidationKeepsTheParameterName() throws Exception {
+        Method m = getClass().getDeclaredMethod("paged", int.class);
+        MethodParameter parameter = new MethodParameter(m, 0);
+        parameter.initParameterNameDiscovery(new org.springframework.core.DefaultParameterNameDiscoverer());
+        var error = new org.springframework.context.support.DefaultMessageSourceResolvable(
+            new String[] {"Min.size", "Min.int", "Min"}, "must be >= 1");
+        var validation = new org.springframework.validation.method.ParameterValidationResult(
+            parameter, 0, List.of(error), null, null, null, (e, t) -> null);
+        var ex = new org.springframework.web.method.annotation.HandlerMethodValidationException(
+            org.springframework.validation.method.MethodValidationResult.create(this, m, List.of(validation)));
+
+        ApiError body = (ApiError) handler.handleException(ex, request).getBody();
+
+        assertThat(body.code()).isEqualTo("VALIDATION_FAILED");
+        assertThat(body.fieldErrors()).containsExactly(new FieldIssue("size", "validation.Min"));
+    }
+
+    @Test
     void standardWebErrorsUseTheSameShape() throws Exception {
         ResponseEntity<Object> response =
             handler.handleException(new NoResourceFoundException(HttpMethod.GET, "/nope", "nope"), request);

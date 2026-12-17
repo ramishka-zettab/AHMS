@@ -3,6 +3,8 @@ package com.zettab.ahms.shared.paging;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.zettab.ahms.shared.error.FieldIssue;
+import com.zettab.ahms.shared.error.InvalidInputException;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -29,8 +31,12 @@ class PagingTest {
 
     @Test
     void rejectsNegativePageAndNonPositiveSize() {
-        assertThatThrownBy(() -> PageQuery.of(-1, 10)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> PageQuery.of(0, 0)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> PageQuery.of(-1, 10))
+            .isInstanceOfSatisfying(InvalidInputException.class,
+                e -> assertThat(e.issues()).containsExactly(new FieldIssue("page", "validation.Min")));
+        assertThatThrownBy(() -> PageQuery.of(0, 0))
+            .isInstanceOfSatisfying(InvalidInputException.class,
+                e -> assertThat(e.issues()).containsExactly(new FieldIssue("size", "validation.Min")));
     }
 
     @Test

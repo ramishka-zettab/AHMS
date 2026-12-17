@@ -23,13 +23,13 @@ Every error, from every endpoint, has this body:
 |---|---|
 | `code` | Stable, upper-case, for programs. `VALIDATION_FAILED`, `INTERNAL_ERROR`, or the HTTP status name (`NOT_FOUND`, `METHOD_NOT_ALLOWED` ...). |
 | `messageKey` | A key the frontend translates (English, Sinhala, Tamil). The server never sends display text. |
-| `fieldErrors` | One entry per invalid input field, with its own message key. Empty for other errors. Never contains the rejected value. |
-| `traceId` | Also sent in the `X-Trace-Id` response header and written on every log line of that request. Quote it when reporting a problem. |
+| `fieldErrors` | One entry per invalid input field or request parameter, with its own message key (`validation.<constraint>`, for example `validation.NotBlank`, `validation.Min`; `validation.invalid` when the constraint is unknown). Empty for other errors. Never contains the rejected value. |
+| `traceId` | Also sent in the `X-Trace-Id` response header and written on every log line of that request (text logs show `[trace=<id>]`; JSON logs carry a `traceId` field). Quote it when reporting a problem. |
 
 Unexpected errors return `500 INTERNAL_ERROR` with no details. Logs record the exception class and where it was thrown, never its message, because messages can contain personal data.
 
 ## Paging
-Query parameters `page` (starts at 0, default 0) and `size` (default 20, at most 100; larger values are capped). Responses use:
+Query parameters `page` (starts at 0, default 0) and `size` (default 20, at most 100; larger values are capped). A negative `page` or a `size` below 1 is a `400 VALIDATION_FAILED` naming the field. Responses use:
 
 ```json
 { "items": [], "page": 0, "size": 20, "totalItems": 41, "totalPages": 3 }

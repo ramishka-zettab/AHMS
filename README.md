@@ -12,7 +12,7 @@ These versions are proposed in ADR-0001 (AHMS-22), which is still a draft. They 
 - Node.js 24 LTS
 - Docker with Docker Compose v2.1 or later (`docker compose up --wait`)
 - `openssl` (used by `scripts/setup` to generate local secrets)
-- Windows users: work inside WSL2 on a native Linux path (for example `~/work/ahms`), not under `/mnt/c` (proposed in ADR-0001)
+- Windows users: ADR-0001 proposes WSL2 on a native Linux path (for example `~/work/ahms`), not under `/mnt/c`. Where WSL2 and Docker are not possible, the backend also builds natively on Windows with JDK 21 (`backend/mvnw.cmd`, or `./mvnw` in Git Bash) and a locally installed PostgreSQL; set `AHMS_TEST_DB_URL` for the integration tests (see Tests). Check the PostgreSQL version you use: ADR-0001 pins 18.7, and the Testcontainers tests use that exact image.
 
 ## Quick start (steps 1 and 2 work now; step 3 needs AHMS-83)
 
@@ -40,7 +40,7 @@ cd backend && ./mvnw verify      # unit tests, then integration tests (Testconta
 cd frontend && npm test          # frontend tests
 ```
 
-Integration tests need PostgreSQL. With Docker they start one themselves (Testcontainers). Without Docker, create an empty throwaway database (for example `ahms_test`), set `AHMS_TEST_DB_URL`, `AHMS_TEST_DB_USER` and `AHMS_TEST_DB_PASSWORD` (see `.env.example`), and run the same command. If neither is available the integration tests are skipped and say so.
+Integration tests need PostgreSQL. With Docker they start one themselves (Testcontainers). Without Docker, create an empty throwaway database whose name ends in `_test` (for example `ahms_test`; the tests refuse other names), set `AHMS_TEST_DB_URL`, `AHMS_TEST_DB_USER` and `AHMS_TEST_DB_PASSWORD` (see `.env.example`), and run the same command. If neither is available the integration tests are skipped and say so.
 
 ## Where things are
 

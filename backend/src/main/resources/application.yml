@@ -19,6 +19,10 @@ spring:
   flyway:
     enabled: true
 
+logging:
+  pattern:
+    level: "%5p [trace=%X{traceId:-}]"   # text logs show the request's trace id (JSON logs include it already)
+
 management:
   endpoints:
     web:

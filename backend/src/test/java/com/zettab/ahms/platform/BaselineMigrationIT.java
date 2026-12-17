@@ -20,7 +20,7 @@ class BaselineMigrationIT extends PostgresIntegrationTest {
     @Test
     void flywayAppliedTheBaselineToAnEmptyDatabase() {
         Integer applied = jdbc.queryForObject(
-            "SELECT count(*) FROM flyway_schema_history WHERE version = '001' AND success", Integer.class);
+            "SELECT count(*) FROM flyway_schema_history WHERE script = 'V001__baseline_schemas.sql' AND success", Integer.class);
         assertThat(applied).isEqualTo(1);
     }
 

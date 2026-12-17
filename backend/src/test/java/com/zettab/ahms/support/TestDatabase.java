@@ -35,7 +35,7 @@ final class TestDatabase {
     }
 
     static String url() {
-        return isExternal() ? System.getenv(ENV_URL) : container().getJdbcUrl();
+        return isExternal() ? requireThrowawayDatabase(System.getenv(ENV_URL)) : container().getJdbcUrl();
     }
 
     static String username() {
@@ -44,6 +44,17 @@ final class TestDatabase {
 
     static String password() {
         return isExternal() ? require(ENV_PASSWORD) : container().getPassword();
+    }
+
+    /** Integration tests run migrations, so refuse any database that is not clearly a throwaway test one. */
+    static String requireThrowawayDatabase(String url) {
+        String withoutParams = url.split("\\?", 2)[0];
+        String name = withoutParams.substring(withoutParams.lastIndexOf('/') + 1);
+        if (!name.endsWith("_test")) {
+            throw new IllegalStateException(ENV_URL + " must point at a throwaway database whose name ends in _test"
+                + " (found '" + name + "')");
+        }
+        return url;
     }
 
     private static String require(String name) {

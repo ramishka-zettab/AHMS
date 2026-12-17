@@ -1,18 +1,23 @@
 package com.zettab.ahms.shared.error;
 
 import com.zettab.ahms.shared.trace.TraceId;
+import java.util.ArrayList;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.MessageSourceResolvable;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.lang.Nullable;
+import org.springframework.validation.method.ParameterErrors;
+import org.springframework.validation.method.ParameterValidationResult;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 /**
@@ -29,7 +34,6 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     static final String INTERNAL_KEY = "error.internal";
     static final String VALIDATION_CODE = "VALIDATION_FAILED";
     static final String VALIDATION_KEY = "error.validation";
-    static final String FIELD_KEY_PREFIX = "validation.";
     static final String HTTP_KEY_PREFIX = "error.http.";
 
     @ExceptionHandler(Exception.class)
@@ -44,8 +48,37 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     protected ResponseEntity<Object> handleMethodArgumentNotValid(
             MethodArgumentNotValidException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
         List<FieldIssue> issues = ex.getBindingResult().getFieldErrors().stream()
-            .map(e -> new FieldIssue(e.getField(), FIELD_KEY_PREFIX + e.getCode()))
+            .map(e -> FieldIssue.of(e.getField(), e.getCode()))
             .toList();
+        return validationFailed(issues, headers);
+    }
+
+    @ExceptionHandler(InvalidInputException.class)
+    public ResponseEntity<Object> handleInvalidInput(InvalidInputException ex, WebRequest request) {
+        return validationFailed(ex.issues(), new HttpHeaders());
+    }
+
+    /** Constraint annotations on controller parameters, for example {@code @RequestParam @Min(1) int size}. */
+    @Override
+    protected ResponseEntity<Object> handleHandlerMethodValidationException(
+            HandlerMethodValidationException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        List<FieldIssue> issues = new ArrayList<>();
+        for (ParameterValidationResult result : ex.getParameterValidationResults()) {
+            if (result instanceof ParameterErrors errors) {
+                errors.getFieldErrors().forEach(e -> issues.add(FieldIssue.of(e.getField(), e.getCode())));
+            } else {
+                String name = result.getMethodParameter().getParameterName();
+                for (MessageSourceResolvable error : result.getResolvableErrors()) {
+                    String[] codes = error.getCodes();
+                    String code = codes == null || codes.length == 0 ? null : codes[codes.length - 1];
+                    issues.add(FieldIssue.of(name != null ? name : "parameter", code));
+                }
+            }
+        }
+        return validationFailed(issues, headers);
+    }
+
+    private ResponseEntity<Object> validationFailed(List<FieldIssue> issues, HttpHeaders headers) {
         ApiError body = new ApiError(VALIDATION_CODE, VALIDATION_KEY, issues, TraceId.currentOrNew());
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).headers(headers).body(body);
     }
