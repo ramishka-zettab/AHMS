@@ -2,7 +2,7 @@
 
 AHMS is one web application for a single-branch Ayurvedic hospital in Sri Lanka. It covers patient registration, OPD, pharmacy, two stores (Head Office and Manufacturing), treatments and packages, inpatient care, billing and reports. It works in English, Sinhala and Tamil, and keeps working when a computer loses its connection. AHMS records what clinicians decide; it never diagnoses, prescribes or invents a tax rate or threshold.
 
-> **Status:** Sprint 0 (foundation). The backend and frontend do not exist yet. They are built in AHMS-77 and AHMS-83, and the Docker Compose file in AHMS-88. The commands below work only after those tasks are merged.
+> **Status:** Sprint 0 (foundation). The backend and frontend do not exist yet. They are built in AHMS-77 and AHMS-83. The database setup (step 1 below) works now (AHMS-88); steps 2 and 3 work only after those tasks are merged.
 
 ## Prerequisites
 
@@ -10,14 +10,16 @@ These versions are proposed in ADR-0001 (AHMS-22), which is still a draft. They 
 
 - Java 21
 - Node.js 24 LTS
-- Docker with Docker Compose
+- Docker with Docker Compose v2.1 or later (`docker compose up --wait`)
+- `openssl` (used by `scripts/setup` to generate local secrets)
 - Windows users: work inside WSL2 on a native Linux path (for example `~/work/ahms`), not under `/mnt/c` (proposed in ADR-0001)
 
-## Quick start (available after AHMS-88, AHMS-77 and AHMS-83)
+## Quick start (step 1 works now; steps 2 and 3 need AHMS-77 and AHMS-83)
 
 ```bash
-# 1. Start the local database (PostgreSQL, bound to 127.0.0.1 only)
-cd infra && docker compose up -d && cd ..
+# 1. Create .env, generate local secrets and start the database
+#    (PostgreSQL 18.7, bound to 127.0.0.1 only). Safe to run again.
+scripts/setup
 
 # 2. Run the backend (migrates an empty database on start)
 cd backend && ./mvnw spring-boot:run
@@ -26,7 +28,10 @@ cd backend && ./mvnw spring-boot:run
 cd frontend && npm install && npm run dev
 ```
 
-Copy `.env.example` to `.env` and fill in values locally. Never commit `.env`.
+`scripts/setup` copies `.env.example` to `.env` and generates `DB_PASSWORD` and `JWT_SECRET` locally. Never commit `.env`.
+
+To wipe the local database and start empty: `scripts/reset-db` (asks for confirmation; `--yes` skips it).
+To check the scripts without Docker: `bash scripts/tests/test-dev-scripts.sh`.
 
 ## Tests
 

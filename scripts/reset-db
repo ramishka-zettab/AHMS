@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Deletes the LOCAL database volume and starts a fresh, empty database.
+# Usage: scripts/reset-db [--yes]
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ENV_FILE="$ROOT/.env"
+COMPOSE=(docker compose --env-file "$ENV_FILE" -f "$ROOT/infra/docker-compose.yml")
+
+if [ ! -f "$ENV_FILE" ]; then
+  echo "No .env found. Run scripts/setup first." >&2
+  exit 1
+fi
+
+if [ "${1:-}" != "--yes" ]; then
+  echo "This deletes the Docker volume ahms_pgdata: ALL data in the local AHMS database."
+  read -r -p "Type 'yes' to continue: " answer || answer=""
+  if [ "$answer" != "yes" ]; then
+    echo "Aborted. Nothing was changed." >&2
+    exit 1
+  fi
+fi
+
+# Check the config is valid BEFORE deleting anything (blank DB_PASSWORD, bad values).
+"${COMPOSE[@]}" config -q
+
+# Stop the container first (this keeps the data), then make sure the port is free
+# for the new database. If something else holds it, stop BEFORE deleting anything.
+"${COMPOSE[@]}" down
+PORT="$(grep -E '^DB_PORT=' "$ENV_FILE" | tail -1 | cut -d= -f2- | tr -d '[:space:]\r' || true)"
+PORT="${PORT:-5432}"
+if (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null; then
+  echo "Port $PORT on 127.0.0.1 is in use by another program. Nothing was deleted." >&2
+  echo "The database container is stopped; free the port (or change DB_PORT in .env), then run scripts/setup." >&2
+  exit 1
+fi
+
+"${COMPOSE[@]}" down -v
+"${COMPOSE[@]}" up -d --wait
+echo "Local database was reset and is healthy."

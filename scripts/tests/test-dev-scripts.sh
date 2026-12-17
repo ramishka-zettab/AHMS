@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+# Tests scripts/setup and scripts/reset-db against a stub `docker`, so no Docker is needed.
+# Run: bash scripts/tests/test-dev-scripts.sh
+set -euo pipefail
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+WORK="$(mktemp -d)"
+trap 'cd "$REPO"; rm -rf "$WORK"' EXIT
+FAILS=0
+REAL_DOCKER="$(command -v docker || echo docker-not-installed)"
+
+pass() { echo "PASS: $1"; }
+fail() { echo "FAIL: $1"; FAILS=$((FAILS + 1)); }
+check() { if eval "$2"; then pass "$1"; else fail "$1"; fi; }
+
+# A throwaway copy of the repo files the scripts need, with a stub docker on PATH.
+mkdir -p "$WORK/repo/scripts" "$WORK/repo/infra" "$WORK/bin"
+cp "$REPO/scripts/setup" "$REPO/scripts/reset-db" "$WORK/repo/scripts/"
+cp "$REPO/.env.example" "$WORK/repo/.env.example"
+cp "$REPO/infra/docker-compose.yml" "$WORK/repo/infra/"
+cat > "$WORK/bin/docker" <<'EOF'
+#!/usr/bin/env bash
+echo "docker $*" >> "$STUB_LOG"
+# `docker volume inspect NAME` succeeds only for the volume named in STUB_VOLUME.
+if [ "${1:-}" = "volume" ] && [ "${2:-}" = "inspect" ]; then
+  [ "${3:-}" = "${STUB_VOLUME:-}" ] || exit 1
+fi
+exit 0
+EOF
+chmod +x "$WORK/bin/docker"
+export PATH="$WORK/bin:$PATH" STUB_LOG="$WORK/docker.log"
+cd "$WORK/repo"
+
+value() { grep -E "^$1=" .env | head -1 | cut -d= -f2-; }
+
+# --- .env.example has no secrets
+for key in DB_PASSWORD JWT_SECRET JIRA_API_TOKEN; do
+  check ".env.example leaves $key blank" "[ -z \"\$(grep -E '^$key=' .env.example | cut -d= -f2-)\" ] && grep -qE '^$key=' .env.example"
+done
+check ".env.example has no STORAGE_ value" "! grep -E '^STORAGE_[A-Z_]+=.+' .env.example"
+
+# --- setup: first run
+bash scripts/setup >/dev/null
+check "setup creates .env" "[ -f .env ]"
+check "setup generates DB_PASSWORD" "[ \"\$(value DB_PASSWORD | wc -c)\" -gt 20 ]"
+check "setup generates JWT_SECRET" "[ \"\$(value JWT_SECRET | wc -c)\" -gt 40 ]"
+check "setup starts compose and waits for healthy" "grep -q 'compose .*up -d --wait' \"$STUB_LOG\""
+
+# --- setup: second run keeps secrets
+PW1="$(value DB_PASSWORD)"; JWT1="$(value JWT_SECRET)"
+bash scripts/setup >/dev/null
+check "setup keeps an existing DB_PASSWORD" "[ \"\$(value DB_PASSWORD)\" = \"$PW1\" ]"
+check "setup keeps an existing JWT_SECRET" "[ \"\$(value JWT_SECRET)\" = \"$JWT1\" ]"
+
+# --- setup: CRLF .env with a blank DB_PASSWORD and no JWT_SECRET line
+printf 'DB_NAME=ahms\r\nDB_PASSWORD=\r\n' > .env
+bash scripts/setup >/dev/null
+check "setup fills a blank DB_PASSWORD in a CRLF .env" "[ \"\$(value DB_PASSWORD | wc -c)\" -gt 20 ]"
+check "setup adds a missing JWT_SECRET" "[ \"\$(value JWT_SECRET | wc -c)\" -gt 40 ]"
+check "setup keeps other keys in a CRLF .env" "[ \"\$(value DB_NAME)\" = ahms ]"
+
+# --- stale-volume warning uses the volume name the compose file really declares
+check "compose pins the volume name to ahms_pgdata" "grep -q 'name: ahms_pgdata' infra/docker-compose.yml"
+rm -f .env
+out="$(STUB_VOLUME=ahms_pgdata bash scripts/setup 2>&1)"
+check "setup warns when the old volume exists" "echo \"\$out\" | grep -q WARNING"
+rm -f .env
+out="$(bash scripts/setup 2>&1)"
+check "setup does not warn when no volume exists" "! echo \"\$out\" | grep -q WARNING"
+
+# --- quoted-empty secret and a .env without DB_PORT
+printf 'DB_NAME=ahms\nDB_PASSWORD=""\nJWT_SECRET=%s%s\n' "'" "'" > .env
+bash scripts/setup >/dev/null
+check "setup fills DB_PASSWORD=\"\"" "[ \"\$(value DB_PASSWORD | wc -c)\" -gt 20 ]"
+check "setup fills JWT_SECRET=''" "[ \"\$(value JWT_SECRET | wc -c)\" -gt 40 ]"
+
+# --- compose file renders (only where Docker really exists)
+if [ -z "${STUB_ONLY:-}" ] && "$REAL_DOCKER" compose version >/dev/null 2>&1; then
+  check "docker compose config renders" "DB_NAME=x DB_USER=x DB_PASSWORD=x \"$REAL_DOCKER\" compose -f \"$REPO/infra/docker-compose.yml\" config >/dev/null"
+else
+  echo "SKIP: docker compose config (no Docker on this machine)"
+fi
+
+# --- reset-db (uses a port that is free on this machine, whatever else is running)
+free_port() {
+  local p
+  for p in $(seq 49300 49400); do
+    (exec 3<>"/dev/tcp/127.0.0.1/$p") 2>/dev/null || { echo "$p"; return; }
+  done
+  echo "no free port found" >&2; exit 1
+}
+sed -i.bak '/^DB_PORT=/d' .env && rm -f .env.bak
+printf 'DB_PORT=%s\n' "$(free_port)" >> .env
+: > "$STUB_LOG"
+if echo "no" | bash scripts/reset-db >/dev/null 2>&1; then fail "reset-db aborts on 'no'"; else pass "reset-db aborts on 'no'"; fi
+out="$(bash scripts/reset-db </dev/null 2>&1 || true)"
+check "reset-db explains itself when stdin is closed" "echo \"\$out\" | grep -q Aborted"
+check "reset-db did not touch Docker when aborted" "[ ! -s \"$STUB_LOG\" ]"
+echo "yes" | bash scripts/reset-db >/dev/null
+check "reset-db removes the volume (down -v)" "grep -q 'down -v' \"$STUB_LOG\""
+check "reset-db starts a fresh database" "grep -q 'up -d --wait' \"$STUB_LOG\""
+: > "$STUB_LOG"
+bash scripts/reset-db --yes >/dev/null
+check "reset-db --yes skips the prompt" "grep -q 'down -v' \"$STUB_LOG\""
+# a .env without DB_PORT must still reach the confirmation and the wipe (default port 5432 is used)
+sed -i.bak '/^DB_PORT=/d' .env && rm -f .env.bak
+: > "$STUB_LOG"
+if (exec 3<>"/dev/tcp/127.0.0.1/5432") 2>/dev/null; then
+  echo "SKIP: reset-db without DB_PORT (port 5432 is in use on this machine)"
+else
+  out="$(bash scripts/reset-db --yes 2>&1)" && check "reset-db works when DB_PORT is missing from .env" "grep -q 'down -v' \"$STUB_LOG\"" || fail "reset-db works when DB_PORT is missing from .env"
+fi
+# a busy DB_PORT must stop reset-db before the volume is deleted
+PYTHON=""
+for candidate in python3 python; do
+  if command -v "$candidate" >/dev/null 2>&1 && "$candidate" -I -c "import socket" >/dev/null 2>&1; then PYTHON="$candidate"; break; fi
+done
+if [ -n "$PYTHON" ]; then
+  coproc LISTENER { cd /; "$PYTHON" -I -c "
+import socket,sys,time
+s=socket.socket(); s.bind(('127.0.0.1',0)); s.listen(1)
+print(s.getsockname()[1], flush=True); sys.stdin.read()"; }
+  read -r BUSY_PORT <&"${LISTENER[0]}"
+  sed -i.bak "s/^DB_PORT=.*/DB_PORT=$BUSY_PORT/" .env && rm -f .env.bak
+  : > "$STUB_LOG"
+  if bash scripts/reset-db --yes >/dev/null 2>&1; then fail "reset-db stops when DB_PORT is busy"; else pass "reset-db stops when DB_PORT is busy"; fi
+  check "reset-db did not delete the volume when DB_PORT is busy" "! grep -q 'down -v' \"$STUB_LOG\""
+  eval "exec ${LISTENER[1]}>&-"; wait "$LISTENER_PID" 2>/dev/null || true
+else
+  echo "SKIP: busy-port check (no python)"
+fi
+rm .env
+if bash scripts/reset-db --yes >/dev/null 2>&1; then fail "reset-db needs .env"; else pass "reset-db needs .env"; fi
+
+echo
+if [ "$FAILS" -eq 0 ]; then echo "All checks passed."; else echo "$FAILS check(s) failed."; exit 1; fi
