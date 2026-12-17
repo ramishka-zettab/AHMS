@@ -4,6 +4,9 @@ All notable changes to this project are recorded here.
 
 ## [Unreleased]
 
+### Fixed
+- AHMS-22: ADR-0001 now has options with a reason and a risk for the package root and the dev environment, links from the `docs/README.md` index, and a correct source for the Spring Boot 4.1.3 release date, so the ADR meets its own "every option has a reason and a risk" criterion. Found in the review on PR #7.
+
 ### Changed
 - The Jira key (`AHMS-<n>`) is now the only task number. The `CLAUDE.md` naming examples use the real backend-skeleton issue (`AHMS-77`), so nobody mistakes `AHMS-15` (an epic) for a task.
 - `CLAUDE.md` has a new "Naming" section with one format for branches, commits, PR titles and changelog lines, all carrying the Jira key (`AHMS-<n>`), so work can be traced back to its issue.
