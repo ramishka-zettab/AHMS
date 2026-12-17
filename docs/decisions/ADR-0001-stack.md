@@ -20,6 +20,21 @@ The plan and the lost Phase 0 skeleton disagreed on several choices (conflicts C
 | 4.1.x (4.1.3) | Supported, mature patch level | Already superseded by 4.2 (released the same day as 4.1.3) |
 | **4.2.x (4.2.0)** | Current GA line (released 2026-11-19); what the skeleton used; springdoc-openapi 3.3.0 is built on it | Newest: only a `.0` release, so no patch releases yet. The backend check project built and passed its tests on it (see "Still to verify") |
 
+### Package root (conflict C2)
+
+| Option | Reason | Risk |
+|---|---|---|
+| `com.company.ahms` | What the plan text says | `company` is a placeholder, not a real name; renaming later touches every file and import |
+| **`com.zettab.ahms`** | Names the real organisation; what the lost skeleton used | None found; nothing is built yet, so no rename cost |
+
+### Dev environment
+
+| Option | Reason | Risk |
+|---|---|---|
+| **WSL2 on a native Linux path** (for example `~/work/ahms`) | The plan advises it; Docker, file watching and Maven run faster and match the Linux servers | Each member needs WSL2 and Docker; check every machine builds |
+| WSL2 with the code under `/mnt/c` | Files visible from Windows tools | The plan says to avoid it: slow file access and unreliable file watching |
+| Windows native | No WSL2 setup | Paths, line endings and scripts differ from the Linux servers; the `scripts/*.sh` helpers need a POSIX shell |
+
 ### Other stack choices
 
 | Item | Choice | Reason | Risk |
@@ -30,7 +45,6 @@ The plan and the lost Phase 0 skeleton disagreed on several choices (conflicts C
 | Frontend | Node 24 LTS, Vue 3 + TypeScript + Vite, Vuetify 3, Pinia, vue-i18n | Matches the plan | Vuetify 4, TypeScript 7 and Pinia 4 are now the npm `latest`, but TypeScript is held at 6.0.3 because `vue-tsc` 3.4.3 (the `.vue` type checker) requires `typescript <7` and fails with 7.0.2; the other versions below are the newest published; the pinned set was installed, built and type-checked together (see "Still to verify") |
 | Reports | JasperReports 7.0.x line | Matches the plan | Loads on Spring Boot 4.2.0 in the backend check; PDF rendering is not tested until AHMS-102; 7.1.1 exists as a later option |
 | Tests | Testcontainers for Java 2.0.x, managed by the Spring Boot BOM | One managed version | Module names changed in 2.x (for example `testcontainers-postgresql`); use the BOM, not 1.x artifacts |
-| Dev environment | WSL2 with a native Linux path (for example `~/work/ahms`) | The plan advises it; Docker, file watching and Maven run faster and match the Linux servers | Each member needs WSL2 and Docker; check every machine builds |
 
 ## Decision
 
@@ -76,6 +90,7 @@ Versions marked "managed" are not written in `pom.xml`; the Spring Boot BOM supp
 ## Sources
 - Spring Boot 3.5 end of support and 3.5.16: https://spring.io/blog/2026/06/25/spring-boot-3-5-16-available-now/
 - Spring Boot 4.1.0 / 4.1.1: https://spring.io/blog/2026/06/10/spring-boot-4/ , https://spring.io/blog/2026/08/20/spring-boot-4-1-1-available-now/
-- Spring Boot 4.2.0, 4.1.3 and the managed versions: https://repo1.maven.org/maven2/org/springframework/boot/spring-boot-dependencies/4.2.0/spring-boot-dependencies-4.2.0.pom
+- Spring Boot 4.2.0 and the managed versions: https://repo1.maven.org/maven2/org/springframework/boot/spring-boot-dependencies/4.2.0/spring-boot-dependencies-4.2.0.pom
+- Spring Boot 4.1.3 and 4.2.0 published together (both artifacts dated 2026-11-19 on Maven Central): https://repo1.maven.org/maven2/org/springframework/boot/spring-boot/4.1.3/ and https://repo1.maven.org/maven2/org/springframework/boot/spring-boot/4.2.0/
 - springdoc-openapi 3.3.0 parent: https://repo1.maven.org/maven2/org/springdoc/springdoc-openapi/3.3.0/springdoc-openapi-3.3.0.pom
 - PostgreSQL 18.7: https://www.postgresql.org/docs/18/release-18-7.html
