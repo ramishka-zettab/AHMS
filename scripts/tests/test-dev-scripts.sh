@@ -5,7 +5,7 @@ set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK"' EXIT
+trap 'cd "$REPO"; rm -rf "$WORK"' EXIT
 FAILS=0
 REAL_DOCKER="$(command -v docker || echo docker-not-installed)"
 
@@ -75,7 +75,15 @@ else
   echo "SKIP: docker compose config (no Docker on this machine)"
 fi
 
-# --- reset-db
+# --- reset-db (uses a port that is free on this machine, whatever else is running)
+free_port() {
+  local p
+  for p in $(seq 49300 49400); do
+    (exec 3<>"/dev/tcp/127.0.0.1/$p") 2>/dev/null || { echo "$p"; return; }
+  done
+  echo "no free port found" >&2; exit 1
+}
+sed -i.bak "s/^DB_PORT=.*/DB_PORT=$(free_port)/" .env && rm -f .env.bak
 : > "$STUB_LOG"
 if echo "no" | bash scripts/reset-db >/dev/null 2>&1; then fail "reset-db aborts on 'no'"; else pass "reset-db aborts on 'no'"; fi
 out="$(bash scripts/reset-db </dev/null 2>&1 || true)"
@@ -87,6 +95,25 @@ check "reset-db starts a fresh database" "grep -q 'up -d --wait' \"$STUB_LOG\""
 : > "$STUB_LOG"
 bash scripts/reset-db --yes >/dev/null
 check "reset-db --yes skips the prompt" "grep -q 'down -v' \"$STUB_LOG\""
+# a busy DB_PORT must stop reset-db before the volume is deleted
+PYTHON=""
+for candidate in python3 python; do
+  if command -v "$candidate" >/dev/null 2>&1 && "$candidate" -I -c "import socket" >/dev/null 2>&1; then PYTHON="$candidate"; break; fi
+done
+if [ -n "$PYTHON" ]; then
+  coproc LISTENER { cd /; "$PYTHON" -I -c "
+import socket,sys,time
+s=socket.socket(); s.bind(('127.0.0.1',0)); s.listen(1)
+print(s.getsockname()[1], flush=True); time.sleep(8)"; }
+  read -r BUSY_PORT <&"${LISTENER[0]}"
+  sed -i.bak "s/^DB_PORT=.*/DB_PORT=$BUSY_PORT/" .env && rm -f .env.bak
+  : > "$STUB_LOG"
+  if bash scripts/reset-db --yes >/dev/null 2>&1; then fail "reset-db stops when DB_PORT is busy"; else pass "reset-db stops when DB_PORT is busy"; fi
+  check "reset-db did not delete the volume when DB_PORT is busy" "! grep -q 'down -v' \"$STUB_LOG\""
+  kill "$LISTENER_PID" 2>/dev/null || true
+else
+  echo "SKIP: busy-port check (no python)"
+fi
 rm .env
 if bash scripts/reset-db --yes >/dev/null 2>&1; then fail "reset-db needs .env"; else pass "reset-db needs .env"; fi
 
