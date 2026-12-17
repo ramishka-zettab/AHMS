@@ -1,0 +1,30 @@
+# Local development database. Start it with scripts/setup (see README).
+# Values come from the repo-root .env (copy of .env.example); no secrets live in this file.
+# Compose only reads that file when told to, so start it with scripts/setup,
+# or run: docker compose --env-file ../.env up -d --wait (from infra/).
+name: ahms
+
+services:
+  db:
+    image: postgres:18.7  # pinned in ADR-0001
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:?set DB_NAME in .env}
+      POSTGRES_USER: ${DB_USER:?set DB_USER in .env}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env (scripts/setup generates one)}
+    ports:
+      # Bound to this machine only; never exposed on the network.
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
+    volumes:
+      # PostgreSQL 18 images keep data under /var/lib/postgresql/<major>/docker.
+      - ahms_pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+volumes:
+  ahms_pgdata:
+    name: ahms_pgdata  # fixed name: scripts/setup and scripts/reset-db refer to it
