@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jasperReport name="ahms-pdf-spike" language="java" pageWidth="595" pageHeight="842"
+              columnWidth="515" leftMargin="40" rightMargin="40" topMargin="40" bottomMargin="40">
+  <parameter name="reportDate" class="java.lang.String"/>
+  <parameter name="patientEn" class="java.lang.String"/>
+  <parameter name="patientSi" class="java.lang.String"/>
+  <parameter name="patientTa" class="java.lang.String"/>
+  <field name="no" class="java.lang.Integer"/>
+  <field name="en" class="java.lang.String"/>
+  <field name="si" class="java.lang.String"/>
+  <field name="ta" class="java.lang.String"/>
+  <field name="amount" class="java.math.BigDecimal"/>
+  <variable name="total" class="java.math.BigDecimal" calculation="Sum">
+    <expression>$F{amount}</expression>
+  </variable>
+  <title height="130">
+    <element kind="staticText" x="0" y="0" width="515" height="30" fontName="Noto Sans" fontSize="18" bold="true">
+      <text>AHMS sample report (PDF spike, AHMS-102)</text>
+    </element>
+    <element kind="textField" x="0" y="34" width="515" height="18" fontName="Noto Sans" fontSize="10">
+      <expression>"Date: " + $P{reportDate}</expression>
+    </element>
+    <element kind="staticText" x="0" y="58" width="110" height="20" fontName="Noto Sans" fontSize="11" bold="true">
+      <text>Patient (English)</text>
+    </element>
+    <element kind="textField" x="115" y="58" width="400" height="20" fontName="Noto Sans" fontSize="12">
+      <expression>$P{patientEn}</expression>
+    </element>
+    <element kind="staticText" x="0" y="82" width="110" height="20" fontName="Noto Sans" fontSize="11" bold="true">
+      <text>Patient (Sinhala)</text>
+    </element>
+    <element kind="textField" x="115" y="82" width="400" height="22" fontName="Noto Sans Sinhala" fontSize="13">
+      <expression>$P{patientSi}</expression>
+    </element>
+    <element kind="staticText" x="0" y="106" width="110" height="20" fontName="Noto Sans" fontSize="11" bold="true">
+      <text>Patient (Tamil)</text>
+    </element>
+    <element kind="textField" x="115" y="106" width="400" height="22" fontName="Noto Sans Tamil" fontSize="13">
+      <expression>$P{patientTa}</expression>
+    </element>
+  </title>
+  <columnHeader height="24">
+    <element kind="staticText" x="0" y="0" width="30" height="22" fontName="Noto Sans" fontSize="10" bold="true" hTextAlign="Right"><text>No</text></element>
+    <element kind="staticText" x="40" y="0" width="110" height="22" fontName="Noto Sans" fontSize="10" bold="true"><text>English</text></element>
+    <element kind="staticText" x="155" y="0" width="115" height="22" fontName="Noto Sans" fontSize="10" bold="true"><text>Sinhala</text></element>
+    <element kind="staticText" x="275" y="0" width="130" height="22" fontName="Noto Sans" fontSize="10" bold="true"><text>Tamil</text></element>
+    <element kind="staticText" x="410" y="0" width="105" height="22" fontName="Noto Sans" fontSize="10" bold="true" hTextAlign="Right"><text>Amount (LKR)</text></element>
+  </columnHeader>
+  <detail>
+    <band height="26">
+      <element kind="textField" x="0" y="0" width="30" height="24" fontName="Noto Sans" fontSize="10" hTextAlign="Right"><expression>$F{no}</expression></element>
+      <element kind="textField" x="40" y="0" width="110" height="24" fontName="Noto Sans" fontSize="10"><expression>$F{en}</expression></element>
+      <element kind="textField" x="155" y="0" width="115" height="24" fontName="Noto Sans Sinhala" fontSize="12"><expression>$F{si}</expression></element>
+      <element kind="textField" x="275" y="0" width="130" height="24" fontName="Noto Sans Tamil" fontSize="12"><expression>$F{ta}</expression></element>
+      <element kind="textField" x="410" y="0" width="105" height="24" fontName="Noto Sans" fontSize="10" hTextAlign="Right" pattern="#,##0.00"><expression>$F{amount}</expression></element>
+    </band>
+  </detail>
+  <summary height="40">
+    <element kind="staticText" x="275" y="10" width="130" height="22" fontName="Noto Sans" fontSize="11" bold="true" hTextAlign="Right"><text>Total (LKR)</text></element>
+    <element kind="textField" x="410" y="10" width="105" height="22" fontName="Noto Sans" fontSize="11" bold="true" hTextAlign="Right" pattern="#,##0.00"><expression>$V{total}</expression></element>
+  </summary>
+</jasperReport>

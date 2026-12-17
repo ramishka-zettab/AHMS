@@ -1,0 +1,66 @@
+# ADR-0003: PDF reporting for Sinhala and Tamil
+
+- **Status:** Proposed (not approved). The native-reader check (step 2 of AHMS-102) is **not done**, see "Not verified".
+- **Jira:** AHMS-102 (spike). Decisions: Q7 (translation sign-off by the hospital).
+- **Date:** 2026-12-17
+- **Approver:** team lead (pending)
+
+## Context
+
+Every printed document must work in English, Sinhala and Tamil. The plan lists Sinhala and Tamil PDF rendering in JasperReports as a known risk: Sinhala and Tamil letters join into conjuncts and take vowel signs on several sides, and a PDF library that does not shape them prints broken text. ADR-0001 chose JasperReports 7.0.8 but said PDF output was untested until this spike.
+
+## What was tested
+
+One A4 sample page built twice from the same data and the same Noto fonts (Regular and Bold of Noto Sans, Noto Sans Sinhala and Noto Sans Tamil, SIL Open Font License, files and licences in `backend/src/test/resources/pdf-spike/fonts/`):
+
+- a header, a date, a patient name in each script, a 20-row table with an LKR column and a total;
+- the table holds 20 words per language that cover the hard cases: Sinhala `ද්‍රව්‍ය`, `ස්ත්‍රී`, `ශ්‍රී`, `ක්ෂණික`, `සෞඛ්‍යය`, `ප්‍රශ්න`; Tamil `சௌக்கியம்`, `பொருள்`, `ஆயுர்வேதம்`, `பஞ்சகர்மா`, `மருத்துவமனை`. The word list is `words.tsv` (the Sinhala conjunct joiner U+200D is in the file).
+
+| | Version |
+|---|---|
+| JasperReports (+ `jasperreports-pdf`, `jasperreports-jdt`) | 7.0.8 |
+| Java | Temurin 21.0.13.1 on Windows 11 |
+| PDFBox (used by the tests to render and read the PDFs) | 3.0.8 |
+| Chromium | Google Chrome 159.0.8154.59, headless |
+
+Fonts were downloaded from the `notofonts` GitHub releases (NotoSansSinhala v3.000, NotoSansTamil v2.004, NotoSans v2.015). GitHub publishes no checksums for them, so `fonts/SHA256SUMS` records what was observed on download and lets anyone detect a later change; it was not checked against a publisher.
+
+## Results
+
+| Check | JasperReports 7.0.8 | Headless Chromium |
+|---|---|---|
+| A4 page, fonts embedded | Yes (test asserts it) | Yes |
+| Looks shaped correctly | Yes. All 40 words look the same as Chromium's, side by side (`compare-words-*.png`) | Reference (HarfBuzz) |
+| Words come back on copy / search (PDFBox text extraction, 40 words) | **40 of 40** (test asserts it) | 31 of 40 (Sinhala 11/20, Tamil 20/20) |
+| Extra install | None, pure Java | A Chromium or Chrome binary on every server |
+
+"Looks the same" was judged by eye by the person who wrote the spike, comparing glyph shapes between two engines. It is not a language check.
+
+## Options
+
+| Option | Reason | Risk |
+|---|---|---|
+| **A. JasperReports 7.0.8 with embedded Noto fonts** | Shapes correctly in the test; matches the plan and ADR-0001; templates are `.jrxml` files; the text in the PDF can be copied and searched; no extra program on the server | Only tested on Windows with Temurin 21; a Linux server and paragraphs that wrap are not tested |
+| B. HTML to PDF with headless Chromium | Also shapes correctly; templates are plain HTML and CSS | A browser on every server (size, updates, security patches); PDF text extraction of Sinhala was weaker; no Jasper tooling or data adapters (speed was not measured) |
+| C. JasperReports 7.1.1 | Newer | Not tested here; ADR-0001 keeps the 7.0.x line |
+
+## Decision (proposed)
+
+Use **option A**: JasperReports 7.0.8 with Noto Sans, Noto Sans Sinhala and Noto Sans Tamil (Regular and Bold) embedded, registered through a `jasperreports_extension.properties` and `fonts.xml` with `pdfEncoding=Identity-H` and `pdfEmbedded=true`, as in the spike. Chromium stays a documented fallback, not a dependency. The jar versions stay at test scope until the report framework (AHMS-146) moves them into the application.
+
+## Consequences
+
+- AHMS-146 can start from `sample-report.jrxml` and `fonts.xml`. AHMS-58 (`ahms-i18n-print` skill) can state the rule: embedded Noto fonts, one font family per script.
+- Each text field uses one font. A field that mixes scripts needs its own handling (not tested).
+- The three font families add about 2 MB to the repository.
+
+## Not verified (open)
+
+1. **Native reader (ticket step 2).** The 40 words were chosen by the spike author and judged by eye. Nobody who reads Sinhala or Tamil has checked them. The hospital's sign-off (Q7) is also still open. Until then this ADR cannot be Accepted.
+2. **Linux server.** Only run on Windows. The same test should run in CI on Linux before AHMS-146 relies on it.
+3. **Not tested:** wrapped paragraphs and line breaking, bold in Sinhala or Tamil, multi-page tables, mixed scripts in one field, PDF/A, speed and memory with large reports.
+4. The Chromium test is skipped where no browser is found, so it is evidence for this spike, not a permanent CI gate.
+
+## Evidence
+
+In this folder: `jasper.pdf`, `chromium.pdf`, `jasper-page.png` and `compare-words-1-10.png` / `compare-words-11-20.png` (JasperReports and Chromium side by side, Sinhala then Tamil). Tests: `PdfSpikeTest`, `ChromiumPdfSpikeTest` in `backend/src/test/java/com/zettab/ahms/spike/`.
