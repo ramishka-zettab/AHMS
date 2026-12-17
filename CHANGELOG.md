@@ -13,6 +13,8 @@ All notable changes to this project are recorded here.
 
 ### Added
 - `scripts/adr-0001-backend-check.sh`: one command that builds a throwaway project with the ADR-0001 versions and tests Flyway, springdoc, JasperReports and Testcontainers together, so any member with WSL2 and Docker can prove the backend stack (AHMS-22). The Testcontainers version of its test has not been run yet; the same project passed against a local PostgreSQL 18.7.
+- AHMS-51: `SKILLS.md`, an index of the project skills and the installed skill sets, so agents know which skill to load for a task.
+- AHMS-51: the `ahms-domain-rules` skill in `.claude/skills/`, so agents load the non-negotiable domain rules (ledger-only stock, idempotent charges, no hard-coded tax or prices, and others) before touching clinical, stock or money code.
 - `docs/decisions/code-home.md`: this GitHub repo is the single code home; the old Phase 0 skeleton folder was not found, so `backend/` and `frontend/` start fresh (AHMS-18).
 - `docs/README.md` (index of folders, templates and documents still to come) and three templates: ADR, module page and runbook, so every doc starts from the same shape (AHMS-36).
 - Repository layout from the plan (`backend/`, `frontend/`, `infra/`, `scripts/`, `docs/` subfolders, `.claude/skills/`), `.editorconfig`, `.gitattributes` (LF line endings), a fuller `.gitignore` for Java, Node and IDE files, and a root `README.md`, so every task lands in one obvious place (AHMS-34).
