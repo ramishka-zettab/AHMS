@@ -12,6 +12,7 @@ import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import javax.imageio.ImageIO;
@@ -19,6 +20,7 @@ import javax.imageio.ImageIO;
 import net.sf.jasperreports.engine.JasperCompileManager;
 import net.sf.jasperreports.engine.JasperExportManager;
 import net.sf.jasperreports.engine.JasperFillManager;
+import net.sf.jasperreports.engine.JRParameter;
 import net.sf.jasperreports.engine.JasperPrint;
 import net.sf.jasperreports.engine.JasperReport;
 import net.sf.jasperreports.engine.data.JRMapCollectionDataSource;
@@ -43,7 +45,7 @@ class PdfSpikeTest {
     static List<String[]> words() throws Exception {
         List<String[]> rows = new ArrayList<>();
         try (InputStream in = PdfSpikeTest.class.getResourceAsStream("/pdf-spike/words.tsv")) {
-            for (String line : new String(in.readAllBytes(), StandardCharsets.UTF_8).split("\n")) {
+            for (String line : new String(in.readAllBytes(), StandardCharsets.UTF_8).split("\\R")) {
                 if (!line.isBlank()) {
                     rows.add(line.split("\t", -1));
                 }
@@ -67,6 +69,7 @@ class PdfSpikeTest {
             data.add(row);
         }
         Map<String, Object> params = new HashMap<>();
+        params.put(JRParameter.REPORT_LOCALE, Locale.ENGLISH);   // number format must not depend on the machine
         params.put("reportDate", "2026-12-17");
         params.put("patientEn", "Kamal Perera (sample)");
         params.put("patientSi", "කමල් පෙරේරා");

@@ -7,6 +7,7 @@ import java.awt.image.BufferedImage;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.text.Normalizer;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
@@ -16,6 +17,7 @@ import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.rendering.ImageType;
 import org.apache.pdfbox.rendering.PDFRenderer;
+import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -44,7 +46,7 @@ class ChromiumPdfSpikeTest {
 
         Path out = PdfSpikeTest.OUT;
         Files.createDirectories(out);
-        Path fonts = Path.of("src", "test", "resources", "pdf-spike", "fonts").toAbsolutePath();
+        Path fonts = Path.of(getClass().getResource("/pdf-spike/fonts/NotoSans-Regular.ttf").toURI()).getParent();
         StringBuilder rows = new StringBuilder();
         int n = 0;
         for (String[] w : PdfSpikeTest.words()) {
@@ -79,23 +81,23 @@ class ChromiumPdfSpikeTest {
 
         // A fresh profile per run: a browser left over from an earlier run would otherwise take the job and exit.
         Path profile = Files.createTempDirectory("ahms-chromium-");
-        Process p = new ProcessBuilder(browser.toString(), "--headless=new", "--disable-gpu", "--no-pdf-header-footer",
-            "--user-data-dir=" + profile, "--print-to-pdf=" + pdf, page.toAbsolutePath().toUri().toString())
-            .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+        Process p = null;
         try {
-            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
-            while (!Files.exists(pdf) && System.nanoTime() < deadline) {
-                Thread.sleep(200);
+            List<String> cmd = new java.util.ArrayList<>(List.of(browser.toString(), "--headless=new", "--disable-gpu",
+                "--no-pdf-header-footer", "--user-data-dir=" + profile, "--print-to-pdf=" + pdf));
+            if ("root".equals(System.getProperty("user.name"))) {
+                cmd.add("--no-sandbox");   // Chrome refuses to start as root otherwise (containers)
             }
-            assertThat(pdf).as("browser wrote the PDF").exists();
-            Thread.sleep(500);   // let the browser finish writing
+            cmd.add(page.toAbsolutePath().toUri().toString());
+            p = new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+            waitUntilWritten(pdf, 60);
         } finally {
-            p.descendants().forEach(ProcessHandle::destroyForcibly);   // headless Chrome outlives --print-to-pdf
-            p.destroyForcibly();
-            p.waitFor(10, TimeUnit.SECONDS);
-            try (var tree = Files.walk(profile)) {
-                tree.sorted(java.util.Comparator.reverseOrder()).forEach(f -> f.toFile().delete());   // best effort
+            if (p != null) {
+                p.descendants().forEach(ProcessHandle::destroyForcibly);   // headless Chrome outlives --print-to-pdf
+                p.destroyForcibly();
+                p.waitFor(10, TimeUnit.SECONDS);
             }
+            deleteQuietly(profile);
         }
 
         try (PDDocument doc = Loader.loadPDF(pdf.toFile())) {
@@ -103,6 +105,38 @@ class ChromiumPdfSpikeTest {
             assertThat(doc.getPage(0).getMediaBox().getWidth()).isBetween(594f, 596f);
             BufferedImage image = new PDFRenderer(doc).renderImage(0, 4f, ImageType.RGB);
             ImageIO.write(image, "png", out.resolve("chromium.png").toFile());
+            // Measured for ADR-0003 (not asserted: it describes the browser, it is not a requirement of ours).
+            String plain = Normalizer.normalize(new PDFTextStripper().getText(doc).replace("\u200d", ""), Normalizer.Form.NFC);
+            int si = 0;
+            int ta = 0;
+            for (String[] w : PdfSpikeTest.words()) {
+                si += plain.contains(Normalizer.normalize(w[1].replace("\u200d", ""), Normalizer.Form.NFC)) ? 1 : 0;
+                ta += plain.contains(Normalizer.normalize(w[2], Normalizer.Form.NFC)) ? 1 : 0;
+            }
+            Files.writeString(out.resolve("chromium-extraction.txt"), "sinhala " + si + "/20, tamil " + ta + "/20\n");
+        }
+    }
+
+    /** Chrome creates the file before it has finished writing, so wait until the size stops changing. */
+    private static void waitUntilWritten(Path pdf, int seconds) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds);
+        long last = -1;
+        while (System.nanoTime() < deadline) {
+            long size = Files.exists(pdf) ? Files.size(pdf) : -1;
+            if (size > 0 && size == last) {
+                return;
+            }
+            last = size;
+            Thread.sleep(400);
+        }
+        throw new AssertionError("browser did not finish writing " + pdf + " within " + seconds + " s");
+    }
+
+    private static void deleteQuietly(Path dir) {
+        try (var tree = Files.walk(dir)) {
+            tree.sorted(java.util.Comparator.reverseOrder()).forEach(f -> f.toFile().delete());
+        } catch (java.io.IOException | RuntimeException ignored) {
+            // best effort: a leftover temp folder must not hide the real result
         }
     }
 }
