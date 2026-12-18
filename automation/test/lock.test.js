@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { acquireLock, releaseLock } = require('../lib/lock');
+const { acquireLock, releaseLock, defaultIsAlive } = require('../lib/lock');
 
 function lockPath(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ahms-lock-'));
@@ -45,4 +45,32 @@ test('release by another pid leaves lock', (t) => {
 
 test('release with no lock file does not throw', (t) => {
   releaseLock(lockPath(t), 111);
+});
+
+test('defaultIsAlive is true for the current process', () => {
+  assert.equal(defaultIsAlive(process.pid), true);
+});
+
+test('takeover does not steal a lock acquired by a rival mid-takeover', (t) => {
+  const f = lockPath(t);
+  acquireLock(f, 111, () => true);
+  let rivalRan = false;
+  const isAlive = (pid) => {
+    if (pid === 111 && !rivalRan) {
+      rivalRan = true;
+      assert.equal(acquireLock(f, 333, () => false), true); // rival takes over first
+      return false; // we still saw 111 as dead
+    }
+    return pid === 333;
+  };
+  assert.equal(acquireLock(f, 222, isAlive), false);
+  assert.equal(fs.readFileSync(f, 'utf8').trim(), '333');
+  assert.deepEqual(fs.readdirSync(path.dirname(f)), ['runner.lock']);
+});
+
+test('no empty lock file is ever visible after acquire', (t) => {
+  const f = lockPath(t);
+  acquireLock(f, 111, () => true);
+  assert.equal(fs.readFileSync(f, 'utf8'), '111');
+  assert.deepEqual(fs.readdirSync(path.dirname(f)), ['runner.lock']);
 });
