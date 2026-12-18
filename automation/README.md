@@ -107,6 +107,7 @@ Answer in the dashboard under "Needs you" (do not edit the file by hand). The da
 
 ## What the allowlist does and does not protect
 
+- For backend issues the list also allows the Maven wrapper (`./mvnw`, `mvnw`, `mvnw.cmd`) and `docker compose`. Both can run any code: a Maven build runs the project's build and plugins; `docker compose` also allows `run`, `exec`, `cp` and any `-f <file>`, and `compose run` can mount folders of your PC. That is no narrower than `node` and `npm`. Plain `docker` and `java` are not allowed. What a backend run can do: build and test (`./mvnw verify`, the tests start their own database with Testcontainers) and start the database with `docker compose` when a `.env` already exists. `bash scripts/setup` (first-time `.env` and secrets) is not allowed: a person runs it once. Whether Java and Docker are installed is only reported to the run in its context on each pass (`lib/tools.js`); the run itself skips issues that need a missing tool (`master-prompt.md`), the runner does not enforce it.
 - `allowed-tools.json` and `disallowed-tools.json` are a guard rail, not a sandbox. A run can still run arbitrary code through `node` and `npm` as your Windows user, so run the runner only on a PC and account where you accept that.
 - The deny list blocks force-push, pushes to `main` or `dev`, `gh api`, `gh auth`, `gh repo delete` and `gh release`. Merging a reviewed PR into `dev` (`gh pr merge`) stays allowed on purpose.
 - Keep changes under `automation/` reviewed by a human: they change what a run may do.
