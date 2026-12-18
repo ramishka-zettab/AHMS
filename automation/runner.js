@@ -3,8 +3,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
-const { paths, loadSettings, getControl, setControl } = require('./lib/state');
-const { releaseLock } = require('./lib/lock');
+const { paths, readJson, writeJson, loadSettings, getControl, setControl } = require('./lib/state');
+const { releaseLock, readPid, defaultIsAlive } = require('./lib/lock');
 const { resolveClaudeCommand } = require('./lib/claude-run');
 const { runPass } = require('./lib/loop');
 const { listQuestions } = require('./lib/needs-human');
@@ -14,6 +14,9 @@ const { detectTools } = require('./lib/tools');
 const TOKEN_BYTES = 24;
 const SLEEP_STEP_MS = 1000;
 const GIT_PULL_TIMEOUT_MS = 60000;
+const PAUSE_SLEEP_MS = 5000;
+const ERROR_BACKOFF_MAX_MS = 5 * 60000;
+const IDLE_ACTIONS = ['stopped', 'paused'];
 
 function gitPull(repoDir) {
   try {
@@ -33,8 +36,12 @@ async function main(options = {}) {
   const tools = detectTools(options.exec);
   const token = crypto.randomBytes(TOKEN_BYTES).toString('hex');
 
+  const isAlive = options.isAlive || defaultIsAlive;
   let current = null;
   let stopped = false;
+  // Windows children outlive a crashed parent: never leave a Claude run behind on exit.
+  const onExit = () => { if (current) current.kill(); };
+  process.on('exit', onExit);
   const controller = {
     stopNow() {
       setControl(rootDir, 'stop');
@@ -57,6 +64,20 @@ async function main(options = {}) {
   server.on('error', (err) => console.error(`Dashboard error: ${err.message}`));
   console.log(`AHMS runner dashboard: http://127.0.0.1:${server.address().port}`);
 
+  // The port is the one-runner mutex, so a lock file not held by this process is stale
+  // (for example a reused pid).
+  if (readPid(p.lock) !== process.pid) fs.rmSync(p.lock, { force: true });
+
+  // A Claude run from a previous (crashed) runner may still be going: do not start a second one.
+  let orphanPid = null;
+  const prevStatus = readJson(p.status, {}) || {};
+  if (prevStatus.state === 'running' && Number.isInteger(prevStatus.pid) && prevStatus.pid !== process.pid && isAlive(prevStatus.pid)) {
+    orphanPid = prevStatus.pid;
+    setControl(rootDir, 'stop');
+    writeJson(p.status, { state: 'error', since: now().toISOString(), issue: prevStatus.issue || null, pid: null, usageResumeAt: null,
+      message: `previous Claude run (pid ${orphanPid}) still running; stop it or wait, then press Start` });
+  }
+
   const sleepInterruptible = async (ms) => {
     const startControl = getControl(rootDir);
     const end = Date.now() + ms;
@@ -66,8 +87,14 @@ async function main(options = {}) {
   };
 
   const loop = (async () => {
+    let errorDelayMs = PAUSE_SLEEP_MS;
     while (!stopped) {
+      if (orphanPid) {
+        if (isAlive(orphanPid)) { await sleepInterruptible(SLEEP_STEP_MS); continue; }
+        orphanPid = null;
+      }
       let sleepMs = SLEEP_STEP_MS;
+      let action = 'error';
       try {
         const settings = loadSettings(rootDir);
         const deps = {
@@ -77,17 +104,25 @@ async function main(options = {}) {
           answeredIssues: listQuestions(rootDir).filter((q) => q.answer !== null).map((q) => q.issue),
           onRunStart: (handle) => { current = handle; },
         };
-        sleepMs = (await runPass(deps)).sleepMs;
+        const r = await runPass(deps);
+        sleepMs = r.sleepMs;
+        action = r.action;
+        errorDelayMs = PAUSE_SLEEP_MS;
       } catch (err) {
         console.error(`runner pass error: ${err.message}`);
+        sleepMs = errorDelayMs;
+        errorDelayMs = Math.min(errorDelayMs * 2, ERROR_BACKOFF_MAX_MS);
       }
       current = null;
+      // Stop or Pause pressed during the run: show it at once instead of after the long sleep.
+      if (!IDLE_ACTIONS.includes(action) && action !== 'error' && getControl(rootDir) !== 'run') continue;
       await sleepInterruptible(sleepMs);
     }
   })();
 
   const stop = async () => {
     stopped = true;
+    process.off('exit', onExit);
     if (current) current.kill();
     await loop;
     releaseLock(p.lock);

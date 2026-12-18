@@ -39,14 +39,15 @@ async function until(fn, ms = 10000) {
   throw new Error('timed out waiting');
 }
 
-async function start(t, mode) {
+async function start(t, mode, opts = {}) {
   const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ahms-run-'));
   fs.mkdirSync(path.join(rootDir, 'public'));
   fs.copyFileSync(path.join(AUTOMATION, 'config.example.json'), path.join(rootDir, 'config.example.json'));
   fs.copyFileSync(path.join(AUTOMATION, 'public', 'index.html'), path.join(rootDir, 'public', 'index.html'));
   const ok = () => Buffer.from('ok');
+  if (opts.before) opts.before(rootDir);
   const r = await main({
-    rootDir, port: 0, skipGitPull: true, exec: ok,
+    rootDir, port: 0, skipGitPull: true, exec: ok, ...(opts.main || {}),
     claude: { cmd: process.execPath, argsPrefix: [FAKE] },
     env: { FAKE_MODE: mode },
   });
@@ -77,5 +78,51 @@ test('stop-now kills a hanging run and records it as stopped', async (t) => {
   await until(() => readHistory(rootDir).length === 1);
   assert.strictEqual(readHistory(rootDir)[0].outcome, 'stopped');
   assert.throws(() => process.kill(pid, 0));
+  await stop();
+});
+
+const readStatus = (rootDir) => { try { return JSON.parse(fs.readFileSync(paths(rootDir).status, 'utf8')); } catch { return {}; } };
+const writeState = (rootDir, name, value) => {
+  fs.mkdirSync(paths(rootDir).stateDir, { recursive: true });
+  fs.writeFileSync(path.join(paths(rootDir).stateDir, name), JSON.stringify(value));
+};
+
+test('Stop pressed during a run shows stopped soon after the run ends, not after the long sleep', async (t) => {
+  const { rootDir, port, token, stop } = await start(t, 'hang', {
+    before: (dir) => writeState(dir, 'settings.json', { runTimeoutMin: 0.03 }),
+  });
+  await req(port, 'POST', '/api/control', token, { command: 'run' });
+  await until(() => readStatus(rootDir).state === 'running');
+  await req(port, 'POST', '/api/control', token, { command: 'stop' });
+  await until(() => readHistory(rootDir).length === 1);
+  await until(() => readStatus(rootDir).state === 'stopped', 3000);
+  assert.strictEqual(readHistory(rootDir)[0].outcome, 'timeout');
+  await stop();
+});
+
+test('a stale lock (reused pid) is removed at startup so runs are not stalled', async (t) => {
+  const { rootDir, port, token, stop } = await start(t, 'no-issue', {
+    before: (dir) => { fs.mkdirSync(paths(dir).stateDir, { recursive: true }); fs.writeFileSync(paths(dir).lock, String(process.ppid)); },
+  });
+  await req(port, 'POST', '/api/control', token, { command: 'run' });
+  await until(() => readHistory(rootDir).length === 1);
+  await stop();
+});
+
+test('a still-running Claude from the previous runner blocks new runs until it is gone', async (t) => {
+  let alive = true;
+  const { rootDir, port, token, stop } = await start(t, 'no-issue', {
+    before: (dir) => writeState(dir, 'status.json', { state: 'running', pid: 424242, issue: 'AHMS-1' }),
+    main: { isAlive: (pid) => pid === 424242 && alive },
+  });
+  assert.strictEqual(readStatus(rootDir).state, 'error');
+  assert.match(readStatus(rootDir).message, /previous Claude run \(pid 424242\) still running/);
+  assert.strictEqual(JSON.parse(fs.readFileSync(paths(rootDir).control, 'utf8')).cmd, 'stop');
+  await req(port, 'POST', '/api/control', token, { command: 'run' });
+  await new Promise((r) => setTimeout(r, 1500));
+  assert.strictEqual(readHistory(rootDir).length, 0);
+  assert.strictEqual(readStatus(rootDir).state, 'error');
+  alive = false;
+  await until(() => readHistory(rootDir).length === 1);
   await stop();
 });
