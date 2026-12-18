@@ -85,6 +85,15 @@ function clearPendingJira(rootDir) {
   writeJson(paths(rootDir).pendingJira, { block: [], unblock: [] });
 }
 
+function removePendingJira(rootDir, sent) {
+  const pending = getPendingJira(rootDir);
+  const gone = (kind) => (Array.isArray(sent && sent[kind]) ? sent[kind] : []);
+  writeJson(paths(rootDir).pendingJira, {
+    block: pending.block.filter((i) => !gone('block').includes(i)),
+    unblock: pending.unblock.filter((i) => !gone('unblock').includes(i)),
+  });
+}
+
 module.exports = {
   appendRun,
   readHistory,
@@ -96,4 +105,5 @@ module.exports = {
   getPendingJira,
   queueJira,
   clearPendingJira,
+  removePendingJira,
 };

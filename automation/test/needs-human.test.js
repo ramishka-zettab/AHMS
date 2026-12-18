@@ -78,3 +78,14 @@ test('throws when no open entry or empty answer', (t) => {
   fs.writeFileSync(paths(dir).needsHuman, '## AHMS-1 \u00b7 2026-01-01\nQ?\n');
   assert.throws(() => nh.answerQuestion(dir, 'AHMS-1', ' \r\n '), /empty/);
 });
+
+test('an Answer line with empty text is not an answer', (t) => {
+  const dir = tmpRoot(t);
+  fs.writeFileSync(paths(dir).needsHuman, '## AHMS-1 \u00b7 2026-01-01\nQ?\nAnswer: \n\n## AHMS-2 \u00b7 2026-01-01\nQ2?\nAnswer:\n');
+  const qs = nh.listQuestions(dir);
+  assert.equal(qs[0].answer, null);
+  assert.equal(qs[0].question, 'Q?');
+  assert.equal(qs[1].answer, null);
+  nh.answerQuestion(dir, 'AHMS-1', 'yes');
+  assert.equal(nh.listQuestions(dir)[0].answer, 'yes');
+});

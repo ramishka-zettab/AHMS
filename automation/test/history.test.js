@@ -105,3 +105,12 @@ test('queueJira opposite kind cancels the other; invalid kind throws', (t) => {
   assert.deepEqual(h.getPendingJira(dir), { block: [], unblock: ['AHMS-1'] });
   assert.throws(() => h.queueJira(dir, 'nope', 'AHMS-1'));
 });
+
+test('removePendingJira removes only the given entries', (t) => {
+  const dir = tmpRoot(t);
+  h.queueJira(dir, 'block', 'AHMS-1');
+  h.queueJira(dir, 'unblock', 'AHMS-2');
+  h.queueJira(dir, 'unblock', 'AHMS-3');
+  h.removePendingJira(dir, { block: ['AHMS-1'], unblock: ['AHMS-2'] });
+  assert.deepEqual(h.getPendingJira(dir), { block: [], unblock: ['AHMS-3'] });
+});

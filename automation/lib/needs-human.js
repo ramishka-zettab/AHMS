@@ -26,7 +26,8 @@ function readEntries(file) {
     } else if (cur) {
       const a = cur.answer === null ? ANSWER.exec(line) : null;
       if (a) {
-        cur.answer = a[1].trim();
+        const text = a[1].trim();
+        if (text) cur.answer = text; // an empty Answer line is not an answer and not part of the question
       } else if (cur.answer === null) {
         cur.qLines.push(line);
       }

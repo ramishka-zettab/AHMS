@@ -100,3 +100,25 @@ test('resolveClaudeCommand returns a cmd/argsPrefix shape', () => {
   assert.equal(r.cmd, 'definitely-not-a-real-cmd-xyz');
   assert.deepEqual(r.argsPrefix, []);
 });
+
+test('detectUsageLimit understands am/pm reset times', () => {
+  const now = new Date(2026, 5, 10, 10, 0);
+  const at = (text) => detectUsageLimit(`usage limit reached, ${text}`, now);
+  assert.deepEqual(at('resets 3:30pm'), new Date(2026, 5, 10, 15, 30));
+  assert.deepEqual(at('resets at 3pm'), new Date(2026, 5, 10, 15, 0));
+  assert.deepEqual(at('resets at 3:30 PM'), new Date(2026, 5, 10, 15, 30));
+  assert.deepEqual(at('resets 12am'), new Date(2026, 5, 11, 0, 0));
+  assert.deepEqual(at('resets 12:15 pm'), new Date(2026, 5, 10, 12, 15));
+  assert.equal(at('resets 13pm').getTime(), 0);
+  assert.equal(at('resets in 5 minutes').getTime(), 0);
+});
+
+test('a log write failure does not crash the run', async (t) => {
+  const dir = tmpDir(t);
+  const logFile = path.join(dir, 'logs', 'is-a-dir');
+  fs.mkdirSync(logFile, { recursive: true });
+  const h = run(dir, 'usage-limit', { logFile });
+  const res = await h.done;
+  assert.equal(res.exitCode, 2);
+  assert.match(res.logError, /EISDIR|EPERM|EACCES/);
+});

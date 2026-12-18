@@ -6,7 +6,7 @@ const { spawn, spawnSync } = require('node:child_process');
 const TAIL_BYTES = 64 * 1024;
 const USAGE_RE = /usage limit|rate limit/i;
 const ISO_RE = /resets?\b[^\n\d]*(\d{4}-\d{2}-\d{2}T[\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)/i;
-const CLOCK_RE = /resets?\s+(?:at\s+)?(\d{1,2}):(\d{2})/i;
+const CLOCK_RE = /resets?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b/i;
 
 function buildArgs(settings, promptText, allowedTools) {
   return ['-p', promptText, '--model', settings.model, '--allowedTools', ...allowedTools,
@@ -23,10 +23,14 @@ function detectUsageLimit(text, now) {
     if (!Number.isNaN(d.getTime())) return d;
   }
   const clock = CLOCK_RE.exec(text);
-  if (clock) {
-    const h = Number(clock[1]);
-    const m = Number(clock[2]);
-    if (h < 24 && m < 60) {
+  // a bare number ("resets 5 ...") is not a clock time: need minutes or am/pm
+  if (clock && (clock[2] !== undefined || clock[3])) {
+    let h = Number(clock[1]);
+    const m = Number(clock[2] || 0);
+    const meridiem = clock[3] && clock[3].toLowerCase();
+    const valid = meridiem ? h >= 1 && h <= 12 : h < 24;
+    if (meridiem) h = (h % 12) + (meridiem === 'pm' ? 12 : 0);
+    if (valid && m < 60) {
       const d = new Date(now);
       d.setHours(h, m, 0, 0);
       if (d.getTime() <= now.getTime()) d.setDate(d.getDate() + 1);
@@ -60,8 +64,16 @@ function startRun({ cmd, args, cwd, logFile, timeoutMs, env, now }) {
   let tail = '';
   let killed = false;
   let timedOut = false;
+  let logError = null;
+  // A log write failure must not crash the runner: keep the run going and record it.
+  log.on('error', (err) => {
+    if (!logError) {
+      logError = err.message;
+      tail += `\n[log error] ${err.message}\n`;
+    }
+  });
   const onData = (chunk) => {
-    log.write(chunk);
+    if (!log.destroyed) log.write(chunk);
     tail = (tail + chunk.toString('utf8')).slice(-TAIL_BYTES);
   };
   child.stdout.on('data', onData);
@@ -79,16 +91,19 @@ function startRun({ cmd, args, cwd, logFile, timeoutMs, env, now }) {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      log.end(() => resolve({
+      const resolveNow = () => resolve({
         exitCode,
         timedOut,
         killed,
+        logError,
         usageLimitResetAt: detectUsageLimit(tail, now || new Date()),
-      }));
+      });
+      if (log.destroyed) resolveNow();
+      else log.end((err) => { if (err && !logError) logError = err.message; resolveNow(); });
     };
     child.on('error', (err) => {
       tail += `\n[spawn error] ${err.message}\n`;
-      log.write(`\n[spawn error] ${err.message}\n`);
+      if (!log.destroyed) log.write(`\n[spawn error] ${err.message}\n`);
       finish(null);
     });
     child.on('close', (code) => finish(code));
