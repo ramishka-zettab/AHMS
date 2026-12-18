@@ -34,7 +34,7 @@ For larger plans with independent tasks, step 5 can run through `superpowers:sub
 
 Jira site `zettabv2.atlassian.net`, project **`AHMS`** (statuses: To Do → In Progress → Done). Only work on `AHMS` issues; the same user may also have issues in other projects (e.g. `WFM`), which are ignored here.
 
-1. **Start of work:** look up the user's open `AHMS` issues (`project = AHMS AND assignee = currentUser() AND statusCategory != Done`). If there are several, list them and let the user choose; never guess. Move the chosen issue to **In Progress**.
+1. **Start of work:** look up the user's open `AHMS` issues (`project = AHMS AND assignee = currentUser() AND statusCategory != Done`). If there are several, take the highest priority one (see [Autonomous mode](#autonomous-mode)); if the user names an issue, use that one. Move the chosen issue to **In Progress**.
 2. **Branch name** carries the issue key, e.g. `feature/AHMS-12-short-name`; PR title and commits start with the key.
 3. **Done:** move the issue to **Done** only after its PR is **merged into `dev`**, checked on GitHub. Not when the PR is opened or approved. Claude may merge PRs into `dev` after a clean review (see [Review-fix loop](#review-fix-loop)); a human merges into `main`.
 4. If the Jira status and the real state disagree (issue not assigned, transition not available, PR not merged), say so and ask. Do not force it.
@@ -80,7 +80,7 @@ Jira site `zettabv2.atlassian.net`, project **`AHMS`** (statuses: To Do → In P
 
 - **Verification:** never claim "done", "fixed" or "passing" without running the check and reading its output. Show the evidence.
 - **Maker-Checker:** code Claude writes is reviewed by a separate review pass (step 9), run by a fresh sub-agent that did not write the fix. Nobody approves their own PR.
-- **Human in charge:** Claude proposes; the user decides. Ask before anything destructive or hard to reverse (deleting data, migrations on shared databases, force-push, merging into `main`, deploying). The one standing exception is the merge of a cleanly reviewed PR into `dev`, as set out in the [Review-fix loop](#review-fix-loop).
+- **Human in charge:** the user decides what is built (in their requirements) and does the final review of `dev` before `main`. Ask before anything destructive or hard to reverse (deleting data, migrations on shared databases, force-push, merging into `main`, deploying). The one standing exception is the merge of a cleanly reviewed PR into `dev`, as set out in the [Review-fix loop](#review-fix-loop). How to ask without stopping all work is in [Autonomous mode](#autonomous-mode).
 - **Honest reporting:** if a step was skipped or a test fails, say so plainly.
 
 ## Documentation
@@ -133,9 +133,25 @@ Applies to every PR into `dev`. Claude runs it without stopping to ask the user 
 3. **Comment:** post each real finding as a comment on the GitHub PR (file, line, what is wrong, why).
 4. **Fix** every real finding on the PR branch (tests first where the fix changes behaviour), run tests, lint and build, push, then comment on the PR what was fixed and in which commit. A finding that is not fixed gets a comment giving the reason.
 5. **Repeat** from step 1 on the new state of the PR. Keep looping until a round finds no real findings.
-6. **Round limit:** at most 5 rounds. If real findings remain after round 5, stop and report to the user.
+6. **Round limit:** at most 5 rounds. If real findings remain after round 5, do not merge: report to the user (in [autonomous mode](#autonomous-mode): record it in `automation/needs-human.md`, mark the issue blocked, move on).
 7. **Merge into `dev`** only when all of these hold: the last round found no real findings; tests, lint and build were run and their output read; CI checks are green; the PR is not blocked by branch protection. Use a squash or rebase merge. Then follow the Jira and branch-deletion rules.
 
-**Stop and ask the user** (do not auto-merge) when the PR touches auth, permissions, payments, file upload or personal data (run `/security-review` first), or when a fix would change scope beyond the request.
+**Sensitive PRs:** when the PR touches auth, permissions, payments, file upload or personal data, run `/security-review` before the first review round and fix its real findings like any other finding. The PR is then merged under the same conditions as any other PR; it does not wait for the user. The user's full human review of `dev` before `main` is the human check for it.
 
-Never merge into `main`: that needs a human and at least 1 approval.
+**Scope:** a fix must not change scope beyond the request. If a finding needs more than the request allows, do not widen the PR: create a Jira issue for the extra work and comment on the PR why it is out of scope.
+
+Never merge into `main`: that needs a human and at least 1 approval. The user does that merge, after their own full review of `dev`.
+
+## Autonomous mode
+
+The user has written the requirements in advance (their artifacts) and reviews the finished result on `dev` before merging into `main`. So Claude does the work end to end without asking the user for approval between steps:
+
+- **Allowed without asking:** pick the next issue, branch, plan, code, test, review, fix, merge into `dev`, delete the merged branch, move the Jira issue, and create a Jira issue for a problem found that has none.
+- **Picking an issue:** when several `AHMS` issues are open, take the highest priority one; if a branch or PR of Claude's already exists for an issue, finish that first. Do not wait for the user to choose.
+- **Ask the user only for:**
+  - things only a human can do (logins, one-time codes, approvals a tool cannot give);
+  - a requirement that is missing or contradicts another one;
+  - a [Human in charge](#ai-working-rules) action: deleting real data, migrations on a shared or production database, deploys, force-push.
+- **Asking never stops the whole run:** write the question and the issue key to `automation/needs-human.md` (create it if missing), mark that issue blocked in Jira with a comment, and continue with another issue.
+- **Limits:** at most 5 review rounds per PR (round limit above); an issue that fails 3 runs in a row is marked blocked and skipped; never merge into `main`, never push to `main` or `dev`, never weaken a test to pass.
+- **Everything else in this file still applies.** Autonomous mode removes the waiting for approval, not the checks: tests, lint, build, review rounds and the changelog entry are still required before every merge.
