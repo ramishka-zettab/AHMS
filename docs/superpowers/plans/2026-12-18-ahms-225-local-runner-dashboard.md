@@ -195,3 +195,33 @@
 - [ ] **Step 3: Dry run (with the user watching).** From the feature branch, start the runner with the real `claude`, `maxRunsPerDay: 1`. Expected: one small real To Do issue goes through to a merge into `dev`, or the run writes a clear `needs-human` question. Check: Jira access works headless, the allowlist covers the flow (widen only what was needed), progress shows on the dashboard. Record what happened in "What changed from the plan".
 - [ ] **Step 4:** Commit, push, open PR `AHMS-225: Local 24/7 dev runner and control dashboard` into `dev` with Evidence / Gaps / Criteria check and the dashboard screenshot.
 - [ ] **Step 5:** Review-fix loop (CLAUDE.md), merge into `dev`, Jira AHMS-225 → Done, delete branch and worktree.
+
+## What changed from the plan
+
+**Controller rulings**
+- R1: `paths()` also returns `pendingJira` (`state/pending-jira.json`).
+- R2: history exports `readHistory(rootDir)` (the server needs merged/blocked counts).
+- R3: `last-result.json` counts as fresh because the runner deletes it (and `progress.json`) before each run.
+- R4: a run's issue is last-result.issue, else progress.json issue, else null; the master prompt tells the run to write progress.json as soon as it picks an issue.
+- R5: needs-human API is `listQuestions(rootDir)` and `answerQuestion(rootDir, issue, answer)`.
+- R6: fake-claude `no-issue` writes `{issue: null, outcome: "no-issue"}`.
+- R7: `resets at HH:MM` means the next occurrence of that local time (am/pm added in the final wave).
+- R8: test command is `node --test "automation/test/*.test.js"` (Node 24 treats a bare directory as a module); the plan's `node --test automation/test/` no longer works.
+- R9: the loop honours a usage-limit reset only when the exit code is non-zero and there is no fresh last-result.
+- R10: `runPass` deps add `claude {cmd, argsPrefix}`, `env`, `onRunStart(handle)`; outcome order is killed, timedOut, fresh last-result, non-zero plus usage text, else failed.
+- R11: needs-human entry format is `## AHMS-<n> · <YYYY-MM-DD>`, question lines, blank line; answers are `Answer: <text>` lines; absolute path through `RUNNER_NEEDS_HUMAN`.
+- R12: `createServer` returns a server that is still starting to listen; callers await `listening`.
+
+**Review-driven fixes per task**
+- Lock: race-safe takeover and create (atomic hard-link, rename-based stale takeover).
+- Loop: usage wait is kept across Pause/Stop; needs-human path made absolute and format fixed; thrown errors set an `error` status; dashboard keeps typed input when a save fails.
+
+**Final whole-branch review wave**
+- Resume-first now honours the skip list, `runner-blocked`, unanswered questions and assignment; no duplicate questions.
+- Pending Jira changes: only the entries sent in a run's prompt are removed, and only when the run wrote a result; changes queued during a run survive.
+- Stop/Pause during a run shows at once; Now line, status messages, lock-held error, render-error recovery on the dashboard.
+- Stale lock removed at startup (port is the mutex); previous orphan Claude run blocks new runs; child killed on runner exit; log write errors no longer crash a run; error back-off (5 s doubling to 5 min).
+- Run-file read errors no longer blame the previous run's issue; unknown outcomes count as failed.
+- Added tests for timeout, pause during a run and needs-human outcomes; am/pm reset times; empty `Answer:` line is no answer; README corrected (state persists across restarts, answer through the dashboard).
+
+Dry run: pending (with the user)

@@ -29,11 +29,11 @@ cd ..\ahms-runner
 node automation\runner.js
 ```
 
-Open the dashboard at http://127.0.0.1:4317. The runner starts in **Stopped**; nothing runs until you press **Start**.
+Open the dashboard at http://127.0.0.1:4317. The very first start is **Stopped**; nothing runs until you press **Start**. The choice (Start, Pause, Stop) is remembered in `state/control.json`, so after a restart or reboot the runner carries on as it was. This is intended for 24/7 use. If the previous runner crashed while a Claude run was still going, the new runner notices (the old process id is still alive), shows an error, sets itself to Stopped and does not start a second run until the old one has ended; then press Start.
 
 ## Start at log-on (Task Scheduler)
 
-Create a task with: trigger "At log on" (your user); action "Start a program", program `node.exe` (full path, from `where node`), arguments `automation\runner.js`, "Start in" the runner folder (for example `C:\Users\<you>\Downloads\Zettab\ahms-runner`); under Settings, "If the task fails, restart every 1 minute", and untick "Stop the task if it runs longer than". It still starts Stopped, so press Start on the dashboard.
+Create a task with: trigger "At log on" (your user); action "Start a program", program `node.exe` (full path, from `where node`), arguments `automation\runner.js`, "Start in" the runner folder (for example `C:\Users\<you>\Downloads\Zettab\ahms-runner`); under Settings, "If the task fails, restart every 1 minute", and untick "Stop the task if it runs longer than". After the first Start it resumes on its own after a restart (see above).
 
 ## Dashboard buttons
 
@@ -89,10 +89,9 @@ When a run needs a human (a decision, a missing requirement, an access step), it
 ```
 ## AHMS-123 · 2026-12-18
 Which tax rate applies to package refunds?
-Answer: 
 ```
 
-Type the answer in the dashboard under "Needs you", or edit the file and put the text after `Answer:` on its own line. The runner then continues that issue first on a later pass.
+Answer in the dashboard under "Needs you" (do not edit the file by hand). The dashboard adds the `Answer:` line, and the runner then continues that issue first on a later pass. An `Answer:` line with no text counts as no answer.
 
 ## Stopping everything
 
@@ -112,5 +111,5 @@ Type the answer in the dashboard under "Needs you", or edit the file and put the
 - Claude usage limits pause the loop until the reset time (or `usageWaitMin`).
 - The allowlist may need widening after the first dry run; a blocked command fails that step and shows in the log.
 - Jira access in a headless run is not proven until the first dry run.
-- Closing the console window kills the program without cleanup. The next start recovers the stale lock, but a half-done branch is only cleaned up by the next run.
+- Closing the console window kills the program without cleanup. The next start removes the stale lock, but a half-done branch is only cleaned up by the next run.
 - Only one runner can use a given folder at a time (the lock). Do not run it in the folder you work in.

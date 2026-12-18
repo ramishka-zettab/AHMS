@@ -105,8 +105,8 @@ pre { margin:0; max-height:320px; overflow:auto; white-space:pre-wrap; word-brea
     b.textContent = s.state.toUpperCase();
     b.className = 'badge s-' + s.state;
     var d = [];
-    if (s.state === 'waiting-usage' && s.usageResumeAt) d.push('resumes ' + new Date(s.usageResumeAt).toLocaleString());
-    if (s.state === 'error' && s.message) d.push('error: ' + s.message);
+    if (s.state === 'waiting-usage' && s.usageResumeAt && !s.message) d.push('resumes ' + new Date(s.usageResumeAt).toLocaleString());
+    if (s.message) d.push((s.state === 'error' ? 'error: ' : '') + s.message);
     $('detail').textContent = d.join(' | ');
     $('detail').className = s.state === 'error' ? 'err' : 'muted';
     var box = $('buttons');
@@ -124,7 +124,10 @@ pre { margin:0; max-height:320px; overflow:auto; white-space:pre-wrap; word-brea
     var s = d.status, p = d.progress, now = $('now');
     now.replaceChildren();
     var issue = (p && p.issue) || s.issue;
-    if (!issue) { now.appendChild(el('div', 'No issue in progress.', 'muted')); }
+    if (s.state !== 'running') {
+      if (s.issue) now.appendChild(el('div', 'Last run: ' + s.issue + (s.outcome ? ' \u2014 ' + s.outcome : '')));
+      else now.appendChild(el('div', 'No issue in progress.', 'muted'));
+    } else if (!issue) { now.appendChild(el('div', 'No issue in progress.', 'muted')); }
     else {
       var line = 'Current: ' + issue;
       if (p) {
@@ -210,8 +213,10 @@ pre { margin:0; max-height:320px; overflow:auto; white-space:pre-wrap; word-brea
   var inFlight = null;
   function refresh() {
     if (inFlight) return inFlight;
-    inFlight = api('GET', '/api/status').then(function (d) { last = d; show('conn', false); render(d); },
-      function () { show('conn', true); }).then(function () { inFlight = null; });
+    inFlight = api('GET', '/api/status').then(function (d) {
+      last = d; show('conn', false);
+      try { render(d); } catch (e) { showError('Page error: ' + e.message); }
+    }, function () { show('conn', true); }).finally(function () { inFlight = null; });
     return inFlight;
   }
 
