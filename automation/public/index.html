@@ -30,6 +30,26 @@ input { font:inherit; padding:5px 8px; border:1px solid var(--line); border-radi
 .settings { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:8px; }
 .settings label { display:flex; flex-direction:column; font-size:13px; color:var(--muted); }
 .settings input { width:100%; }
+.pipe { list-style:none; margin:10px 0 4px; padding:0; display:grid; grid-template-columns:repeat(auto-fit,minmax(104px,1fr)); gap:6px; }
+.pipe li { border:1px solid var(--line); border-radius:6px; padding:6px 8px; font-size:13px; color:var(--muted); background:var(--bg); }
+.pipe li b { display:block; font-size:11px; letter-spacing:.04em; opacity:.8; }
+.pipe li.done { color:var(--ok); border-color:var(--ok); }
+.pipe li.cur { color:var(--fg); border-color:var(--accent); box-shadow:0 0 0 2px var(--accent) inset; animation:pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity:.65; } }
+.bar { height:8px; border-radius:4px; background:var(--bg); border:1px solid var(--line); overflow:hidden; margin-top:6px; }
+.bar i { display:block; height:100%; background:var(--accent); transition:width .6s; }
+.chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+.chip { font-size:12px; padding:2px 8px; border-radius:10px; border:1px solid var(--line); color:var(--muted); }
+.chip.o-merged { color:var(--ok); border-color:var(--ok); } .chip.o-failed, .chip.o-timeout { color:var(--bad); border-color:var(--bad); }
+.chip.o-needs-human, .chip.o-usage-limit { color:var(--warn); border-color:var(--warn); }
+#feed { list-style:none; margin:0; padding:0; max-height:360px; overflow:auto; font-size:13px; }
+#feed li { display:flex; gap:8px; padding:3px 0; border-top:1px solid var(--line); }
+#feed li:first-child { border-top:0; }
+#feed .tag { flex:0 0 58px; font-size:11px; text-transform:uppercase; letter-spacing:.04em; padding-top:2px; color:var(--muted); }
+#feed .k-say .tag { color:var(--accent); } #feed .k-say .txt { font-weight:600; }
+#feed .k-denied .tag { color:var(--warn); } #feed .k-error .tag { color:var(--bad); } #feed .k-result .tag { color:var(--ok); }
+#feed .txt { flex:1; word-break:break-word; }
+details summary { cursor:pointer; color:var(--muted); font-size:14px; }
 pre { margin:0; max-height:320px; overflow:auto; white-space:pre-wrap; word-break:break-word; font:12px/1.4 ui-monospace, Consolas, monospace; }
 </style>
 </head>
@@ -44,12 +64,17 @@ pre { margin:0; max-height:320px; overflow:auto; white-space:pre-wrap; word-brea
   </header>
   <div id="conn" class="err" role="alert">Connection lost. Retrying...</div>
   <div id="msg" class="err" role="alert"></div>
-  <section><h2>Now</h2><div id="now"></div><div id="today" class="muted"></div></section>
+  <section><h2>Now</h2><div id="now"></div>
+    <ol id="pipe" class="pipe" aria-label="Quality flow steps"></ol>
+    <div class="bar" role="progressbar" aria-label="Run progress" aria-valuemin="0" aria-valuemax="100"><i id="barfill" style="width:0%"></i></div>
+    <div id="today" class="muted"></div>
+    <div id="recent" class="chips"></div></section>
+  <section><h2>What Claude is doing</h2><ul id="feed"></ul></section>
   <section><h2>Needs you</h2><div id="questions"></div></section>
   <section><h2>Skipped issues</h2><div id="skip"></div>
     <form id="skipForm" class="row"><input id="skipIssue" placeholder="AHMS-123" aria-label="Issue to skip" required><button>Skip issue</button></form></section>
   <section><h2>Settings</h2><form id="settingsForm"><div id="settings" class="settings"></div><div class="row"><button>Save settings</button></div></form></section>
-  <section><h2>Log</h2><pre id="log"></pre></section>
+  <section><details><summary>Raw log (for debugging)</summary><pre id="log"></pre></details></section>
 </main>
 <script>
 (function () {
@@ -142,6 +167,51 @@ pre { margin:0; max-height:320px; overflow:auto; white-space:pre-wrap; word-brea
     $('today').textContent = 'Today: ' + t.runs + ' runs | ' + t.merged + ' merged into dev | ' + t.blocked + ' blocked | limit ' + lim;
   }
 
+  var STEPS = ['Understand', 'Clarify', 'Branch', 'Plan', 'Implement', 'Debug', 'Verify', 'Document', 'Review', 'Finish'];
+
+  function renderPipeline(d) {
+    var s = d.status, p = d.progress, running = s.state === 'running';
+    var cur = running && p && p.step ? Number(p.step) : 0;
+    var merged = !running && s.outcome === 'merged';
+    var box = $('pipe');
+    box.replaceChildren();
+    STEPS.forEach(function (name, i) {
+      var n = i + 1;
+      var li = el('li', null, merged || (cur && n < cur) ? 'done' : (cur === n ? 'cur' : ''));
+      li.appendChild(el('b', 'STEP ' + n));
+      var label = name;
+      if (name === 'Review' && cur === n && p.reviewRound !== undefined && p.reviewRound !== null) label += ' \u00b7 round ' + p.reviewRound;
+      li.appendChild(document.createTextNode((merged || (cur && n < cur) ? '\u2713 ' : '') + label));
+      box.appendChild(li);
+    });
+    var pct = merged ? 100 : (cur ? Math.round(((cur - 1) + 0.5) / STEPS.length * 100) : 0);
+    $('barfill').style.width = pct + '%';
+    $('barfill').parentNode.setAttribute('aria-valuenow', String(pct));
+  }
+
+  function renderRecent(list) {
+    var box = $('recent');
+    box.replaceChildren();
+    (list || []).forEach(function (r) {
+      box.appendChild(el('span', (r.issue || 'no issue') + ' \u00b7 ' + r.outcome, 'chip o-' + r.outcome));
+    });
+  }
+
+  var FEED_TAGS = { say: 'Claude', tool: 'Tool', denied: 'Blocked', error: 'Error', result: 'Done' };
+  function renderFeed(items) {
+    var feed = $('feed');
+    var atBottom = feed.scrollTop + feed.clientHeight >= feed.scrollHeight - 20;
+    feed.replaceChildren();
+    if (!items || !items.length) { feed.appendChild(el('li', 'Nothing yet. Press Start to begin a run.', 'muted')); return; }
+    items.forEach(function (it) {
+      var li = el('li', null, 'k-' + it.kind);
+      li.appendChild(el('span', FEED_TAGS[it.kind] || it.kind, 'tag'));
+      li.appendChild(el('span', it.text, 'txt'));
+      feed.appendChild(li);
+    });
+    if (atBottom) feed.scrollTop = feed.scrollHeight;
+  }
+
   function renderQuestions(list) {
     var box = $('questions');
     box.replaceChildren();
@@ -201,6 +271,9 @@ pre { margin:0; max-height:320px; overflow:auto; white-space:pre-wrap; word-brea
   function render(d) {
     renderHeader(d.status);
     renderNow(d);
+    renderPipeline(d);
+    renderRecent(d.recent);
+    renderFeed(d.activity);
     if (!document.querySelector('#questions input:focus')) renderQuestions(d.questions);
     renderSkip(d.skip);
     renderSettings(d.settings);

@@ -22,3 +22,11 @@ test('dashboard page resets polling after render errors and shows last run when 
   assert.match(page, /Last run: /);
   assert.match(page, /if \(s\.message\) d\.push/);
 });
+
+test('dashboard page shows the 10-step pipeline, recent runs and the activity feed', () => {
+  assert.match(page, /id="pipe"/);
+  assert.match(page, /'Understand', 'Clarify', 'Branch', 'Plan', 'Implement', 'Debug', 'Verify', 'Document', 'Review', 'Finish'/);
+  assert.match(page, /function renderFeed/);
+  assert.match(page, /d\.activity/);
+  assert.match(page, /<details><summary>Raw log/);
+});

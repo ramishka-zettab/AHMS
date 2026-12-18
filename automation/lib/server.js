@@ -6,10 +6,13 @@ const crypto = require('node:crypto');
 const { readJson, writeJson, paths, loadSettings, setControl } = require('./state');
 const { readHistory, runsOn, getSkip, addSkip, removeSkip, queueJira } = require('./history');
 const { listQuestions, answerQuestion } = require('./needs-human');
+const { readActivity } = require('./activity');
 
 const BIND_HOST = '127.0.0.1';
 const MAX_BODY_BYTES = 16 * 1024;
 const LOG_TAIL_LINES = 200;
+const ACTIVITY_ITEMS = 40;
+const RECENT_RUNS = 8;
 const ISSUE_KEY = /^AHMS-\d+$/;
 const SETTING_KEYS = ['runTimeoutMin', 'maxRunsPerDay', 'maxFailuresInRow', 'usageWaitMin', 'sleepAfterRunMin', 'sleepNoIssueMin'];
 const PAGE_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'";
@@ -95,7 +98,8 @@ function createServer({ rootDir, port, token, controller }) {
 
   function status() {
     const now = new Date();
-    const todays = readHistory(rootDir).filter((r) => sameDay(r.startedAt, now));
+    const history = readHistory(rootDir);
+    const todays = history.filter((r) => sameDay(r.startedAt, now));
     const { claudeCmd, ...settings } = loadSettings(rootDir);
     return {
       status: readJson(p.status, { state: 'stopped' }),
@@ -109,6 +113,8 @@ function createServer({ rootDir, port, token, controller }) {
       skip: getSkip(rootDir),
       questions: listQuestions(rootDir),
       logTail: newestLogTail(p.logsDir),
+      activity: readActivity(p.logsDir, ACTIVITY_ITEMS),
+      recent: history.slice(-RECENT_RUNS).reverse().map((r) => ({ issue: r.issue, outcome: r.outcome, startedAt: r.startedAt })),
     };
   }
 
