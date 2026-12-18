@@ -22,3 +22,5 @@ coverage/
 !.vscode/extensions.json
 .DS_Store
 Thumbs.db
+automation/state/
+automation/needs-human.md
