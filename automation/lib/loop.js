@@ -12,6 +12,7 @@ const KEEP_PENDING_AFTER = ['stopped', 'usage-limit', 'timeout'];
 const COUNTED_FAILURES = ['failed', 'timeout'];
 const RUN_OUTCOMES = ['merged', 'needs-human', 'no-issue', 'failed'];
 const AUTOMATION_DIR = path.join(__dirname, '..');
+const RUNS_DIR_NAME = 'ahms-runs'; // sibling of the runner folder; matches master-prompt.md
 
 function buildPrompt(template, ctx) {
   const { skip, pendingJira, tools, answeredIssues, stateDir, needsHuman } = ctx;
@@ -121,10 +122,13 @@ async function runPass(deps) {
     startedAt = deps.now();
     started = true;
     logFile = path.join(p.logsDir, startedAt.toISOString().replace(/[:.]/g, '-') + '.log');
+    const runnerDir = path.dirname(rootDir);
+    const runsDir = path.join(path.dirname(runnerDir), RUNS_DIR_NAME);
+    fs.mkdirSync(runsDir, { recursive: true });
     const handle = startRun({
       cmd: deps.claude.cmd,
-      args: [...deps.claude.argsPrefix, ...claudeRun.buildArgs(settings, prompt, allowedTools)],
-      cwd: path.dirname(rootDir),
+      args: [...deps.claude.argsPrefix, ...claudeRun.buildArgs(settings, prompt, allowedTools, [runsDir])],
+      cwd: runnerDir,
       logFile,
       timeoutMs: settings.runTimeoutMin * MIN_MS,
       env: { ...process.env, ...(deps.env || {}), RUNNER_STATE_DIR: p.stateDir, RUNNER_NEEDS_HUMAN: p.needsHuman },

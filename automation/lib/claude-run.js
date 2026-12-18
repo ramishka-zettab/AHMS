@@ -8,8 +8,10 @@ const USAGE_RE = /usage limit|rate limit/i;
 const ISO_RE = /resets?\b[^\n\d]*(\d{4}-\d{2}-\d{2}T[\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)/i;
 const CLOCK_RE = /resets?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b/i;
 
-function buildArgs(settings, promptText, allowedTools) {
-  return ['-p', promptText, '--model', settings.model, '--allowedTools', ...allowedTools,
+// addDirs: extra folders the run may work in (its git worktrees live outside the runner folder)
+function buildArgs(settings, promptText, allowedTools, addDirs = []) {
+  const extra = addDirs.length ? ['--add-dir', ...addDirs] : [];
+  return ['-p', promptText, '--model', settings.model, '--allowedTools', ...allowedTools, ...extra,
     '--output-format', 'stream-json', '--verbose'];
 }
 

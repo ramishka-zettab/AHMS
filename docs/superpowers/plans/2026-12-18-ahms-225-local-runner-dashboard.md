@@ -192,7 +192,7 @@
 
 - [ ] **Step 1:** Write the docs and changelog entry.
 - [ ] **Step 2:** Run `node --test automation/test/` → all PASS; read the output.
-- [ ] **Step 3: Dry run (with the user watching).** From the feature branch, start the runner with the real `claude`, `maxRunsPerDay: 1`. Expected: one small real To Do issue goes through to a merge into `dev`, or the run writes a clear `needs-human` question. Check: Jira access works headless, the allowlist covers the flow (widen only what was needed), progress shows on the dashboard. Record what happened in "What changed from the plan".
+- [x] **Step 3: Dry run (with the user watching).** From the feature branch, start the runner with the real `claude`, `maxRunsPerDay: 1`. Expected: one small real To Do issue goes through to a merge into `dev`, or the run writes a clear `needs-human` question. Check: Jira access works headless, the allowlist covers the flow (widen only what was needed), progress shows on the dashboard. Record what happened in "What changed from the plan".
 - [ ] **Step 4:** Commit, push, open PR `AHMS-225: Local 24/7 dev runner and control dashboard` into `dev` with Evidence / Gaps / Criteria check and the dashboard screenshot.
 - [ ] **Step 5:** Review-fix loop (CLAUDE.md), merge into `dev`, Jira AHMS-225 → Done, delete branch and worktree.
 
@@ -224,4 +224,8 @@
 - Run-file read errors no longer blame the previous run's issue; unknown outcomes count as failed.
 - Added tests for timeout, pause during a run and needs-human outcomes; am/pm reset times; empty `Answer:` line is no answer; README corrected (state persists across restarts, answer through the dashboard).
 
-Dry run: pending (with the user)
+Dry run (2026-12-18, with the user watching, real `claude`, `maxRunsPerDay: 1`): the runner picked AHMS-66 by itself and finished the full flow in about 10 minutes: branch, PR #23 (label `runner`), one review round with no findings, squash-merged into `dev`, Jira Done, branch deleted. Findings:
+- Headless Jira access works through the `claude.ai Atlassian` connector (`mcp__claude_ai_Atlassian__*`); the allowlist covered the whole flow.
+- Claude works in a worktree next to the runner folder (`../ahms-runs/AHMS-<n>`), which is outside its working directory: Claude Code refused `cd` into it and some writes (14 permission-denied events; the run worked around them). Fixed: the runner now passes `--add-dir <parent>/ahms-runs` (`buildArgs` fourth argument) and creates the folder.
+- The dashboard was extended after the dry run at the user's request: step pipeline with progress bar, recent-run chips and a readable activity feed built from the run log (`lib/activity.js`); the raw log is folded away.
+- The first check of the log missed the permission-denied events (they are `system` events, not tool errors); check `permission_denied` when reviewing a run.

@@ -122,3 +122,9 @@ test('a log write failure does not crash the run', async (t) => {
   assert.equal(res.exitCode, 2);
   assert.match(res.logError, /EISDIR|EPERM|EACCES/);
 });
+
+test('buildArgs adds --add-dir for extra work folders, before the output flags', () => {
+  const args = buildArgs({ model: 'm1' }, 'do it', ['Read'], ['C:/x/ahms-runs']);
+  assert.deepEqual(args, ['-p', 'do it', '--model', 'm1', '--allowedTools', 'Read',
+    '--add-dir', 'C:/x/ahms-runs', '--output-format', 'stream-json', '--verbose']);
+});
