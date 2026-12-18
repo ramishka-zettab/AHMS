@@ -1,0 +1,192 @@
+'use strict';
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const { readJson, writeJson, paths, loadSettings, setControl } = require('./state');
+const { readHistory, runsOn, getSkip, addSkip, removeSkip, queueJira } = require('./history');
+const { listQuestions, answerQuestion } = require('./needs-human');
+
+const BIND_HOST = '127.0.0.1';
+const MAX_BODY_BYTES = 16 * 1024;
+const LOG_TAIL_LINES = 200;
+const ISSUE_KEY = /^AHMS-\d+$/;
+const SETTING_KEYS = ['runTimeoutMin', 'maxRunsPerDay', 'maxFailuresInRow', 'usageWaitMin', 'sleepAfterRunMin', 'sleepNoIssueMin'];
+const PAGE_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'";
+
+class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function sameDay(iso, now) {
+  const d = new Date(iso);
+  return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+}
+
+function newestLogTail(logsDir) {
+  let names;
+  try {
+    names = fs.readdirSync(logsDir);
+  } catch {
+    return '';
+  }
+  let best = null;
+  for (const name of names) {
+    const file = path.join(logsDir, name);
+    const st = fs.statSync(file, { throwIfNoEntry: false });
+    if (st && st.isFile() && (!best || st.mtimeMs > best.mtimeMs)) best = { file, mtimeMs: st.mtimeMs };
+  }
+  if (!best) return '';
+  return fs.readFileSync(best.file, 'utf8').split(/\r?\n/).slice(-LOG_TAIL_LINES).join('\n');
+}
+
+function safeEqual(a, b) {
+  const x = Buffer.from(String(a));
+  const y = Buffer.from(String(b));
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    let tooBig = false;
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > MAX_BODY_BYTES) tooBig = true;
+      else chunks.push(c);
+    });
+    req.on('end', () => {
+      if (tooBig) return reject(new HttpError(413, 'body too large'));
+      try {
+        const v = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+        if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error('not an object');
+        resolve(v);
+      } catch {
+        reject(new HttpError(400, 'invalid JSON'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function issueOf(body) {
+  if (typeof body.issue !== 'string' || !ISSUE_KEY.test(body.issue)) throw new HttpError(400, 'invalid issue key');
+  return body.issue;
+}
+
+function createServer({ rootDir, port, token, controller }) {
+  const p = paths(rootDir);
+  let boundPort = port;
+
+  const hostOk = (host) => host === `127.0.0.1:${boundPort}` || host === `localhost:${boundPort}`;
+  const originOk = (origin) =>
+    origin === undefined || origin === `http://127.0.0.1:${boundPort}` || origin === `http://localhost:${boundPort}`;
+
+  function send(res, status, body, headers) {
+    res.writeHead(status, headers);
+    res.end(body);
+  }
+  const sendJson = (res, status, obj) =>
+    send(res, status, JSON.stringify(obj), { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+
+  function status() {
+    const now = new Date();
+    const todays = readHistory(rootDir).filter((r) => sameDay(r.startedAt, now));
+    const { claudeCmd, ...settings } = loadSettings(rootDir);
+    return {
+      status: readJson(p.status, { state: 'stopped' }),
+      progress: readJson(p.progress, null),
+      settings,
+      today: {
+        runs: runsOn(rootDir, now),
+        merged: todays.filter((r) => r.outcome === 'merged').length,
+        blocked: getSkip(rootDir).length,
+      },
+      skip: getSkip(rootDir),
+      questions: listQuestions(rootDir),
+      logTail: newestLogTail(p.logsDir),
+    };
+  }
+
+  const posts = {
+    '/api/control': (body) => {
+      if (['run', 'pause', 'stop'].includes(body.command)) setControl(rootDir, body.command);
+      else if (body.command === 'stop-now') controller.stopNow();
+      else throw new HttpError(400, 'unknown command');
+    },
+    '/api/skip': (body) => addSkip(rootDir, issueOf(body)),
+    '/api/retry': (body) => {
+      const issue = issueOf(body);
+      removeSkip(rootDir, issue);
+      queueJira(rootDir, 'unblock', issue);
+    },
+    '/api/answer': (body) => {
+      const issue = issueOf(body);
+      try {
+        answerQuestion(rootDir, issue, body.answer);
+      } catch (e) {
+        throw new HttpError(400, e.message);
+      }
+    },
+    '/api/settings': (body) => {
+      const keys = Object.keys(body);
+      if (!keys.length) throw new HttpError(400, 'no settings given');
+      for (const k of keys) {
+        if (!SETTING_KEYS.includes(k)) throw new HttpError(400, `unknown setting: ${k}`);
+        if (!Number.isInteger(body[k]) || body[k] <= 0) throw new HttpError(400, `${k} must be a positive integer`);
+      }
+      writeJson(p.settings, { ...readJson(p.settings, {}), ...body });
+    },
+  };
+
+  async function handle(req, res) {
+    if (!hostOk(req.headers.host)) throw new HttpError(403, 'forbidden');
+    const url = new URL(req.url, 'http://x').pathname;
+    if (req.method === 'GET') {
+      if (url === '/api/status') return sendJson(res, 200, status());
+      if (url === '/') {
+        let html;
+        try {
+          html = fs.readFileSync(path.join(rootDir, 'public', 'index.html'), 'utf8');
+        } catch {
+          throw new HttpError(404, 'not found');
+        }
+        return send(res, 200, html.split('__TOKEN__').join(token), {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'X-Frame-Options': 'DENY',
+          'Content-Security-Policy': PAGE_CSP,
+        });
+      }
+      throw new HttpError(404, 'not found');
+    }
+    if (req.method === 'POST') {
+      if (!originOk(req.headers.origin)) throw new HttpError(403, 'forbidden');
+      const sent = req.headers['x-runner-token'];
+      if (typeof sent !== 'string' || !safeEqual(sent, token)) throw new HttpError(403, 'forbidden');
+      const action = Object.prototype.hasOwnProperty.call(posts, url) ? posts[url] : null;
+      if (!action) throw new HttpError(404, 'not found');
+      action(await readBody(req));
+      return sendJson(res, 200, { ok: true });
+    }
+    throw new HttpError(404, 'not found');
+  }
+
+  const server = http.createServer((req, res) => {
+    handle(req, res).catch((e) => {
+      const known = e instanceof HttpError;
+      req.resume();
+      sendJson(res, known ? e.status : 500, { error: known ? e.message : 'internal' });
+    });
+  });
+  server.listen(port, BIND_HOST, () => {
+    boundPort = server.address().port;
+  });
+  return server;
+}
+
+module.exports = { createServer };
