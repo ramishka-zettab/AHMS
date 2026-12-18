@@ -74,8 +74,8 @@ async function main(options = {}) {
   if (prevStatus.state === 'running' && Number.isInteger(prevStatus.pid) && prevStatus.pid !== process.pid && isAlive(prevStatus.pid)) {
     orphanPid = prevStatus.pid;
     setControl(rootDir, 'stop');
-    writeJson(p.status, { state: 'error', since: now().toISOString(), issue: prevStatus.issue || null, pid: null, usageResumeAt: null,
-      message: `previous Claude run (pid ${orphanPid}) still running; stop it or wait, then press Start` });
+    writeJson(p.status, { state: 'error', since: now().toISOString(), issue: null, pid: null, usageResumeAt: null,
+      message: `previous Claude run (pid ${orphanPid}) still running; if no Claude run is really going, press Start (or delete automation/state/status.json)` });
   }
 
   const sleepInterruptible = async (ms) => {
@@ -90,7 +90,8 @@ async function main(options = {}) {
     let errorDelayMs = PAUSE_SLEEP_MS;
     while (!stopped) {
       if (orphanPid) {
-        if (isAlive(orphanPid)) { await sleepInterruptible(SLEEP_STEP_MS); continue; }
+        // Start pressed after the check is a deliberate override (the pid may have been reused).
+        if (getControl(rootDir) !== 'run' && isAlive(orphanPid)) { await sleepInterruptible(SLEEP_STEP_MS); continue; }
         orphanPid = null;
       }
       let sleepMs = SLEEP_STEP_MS;

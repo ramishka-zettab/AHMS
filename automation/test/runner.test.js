@@ -109,20 +109,33 @@ test('a stale lock (reused pid) is removed at startup so runs are not stalled', 
   await stop();
 });
 
-test('a still-running Claude from the previous runner blocks new runs until it is gone', async (t) => {
+test('a still-running Claude from the previous runner blocks new runs until Start or until it is gone', async (t) => {
   let alive = true;
-  const { rootDir, port, token, stop } = await start(t, 'no-issue', {
+  const { rootDir, stop } = await start(t, 'no-issue', {
     before: (dir) => writeState(dir, 'status.json', { state: 'running', pid: 424242, issue: 'AHMS-1' }),
     main: { isAlive: (pid) => pid === 424242 && alive },
   });
-  assert.strictEqual(readStatus(rootDir).state, 'error');
-  assert.match(readStatus(rootDir).message, /previous Claude run \(pid 424242\) still running/);
+  const st = readStatus(rootDir);
+  assert.strictEqual(st.state, 'error');
+  assert.match(st.message, /previous Claude run \(pid 424242\) still running/);
+  assert.match(st.message, /status\.json/);
+  assert.ok(!st.issue, 'an orphan error must not look like a last run');
   assert.strictEqual(JSON.parse(fs.readFileSync(paths(rootDir).control, 'utf8')).cmd, 'stop');
-  await req(port, 'POST', '/api/control', token, { command: 'run' });
   await new Promise((r) => setTimeout(r, 1500));
   assert.strictEqual(readHistory(rootDir).length, 0);
   assert.strictEqual(readStatus(rootDir).state, 'error');
   alive = false;
+  await stop();
+});
+
+test('pressing Start overrides an orphan check whose pid may have been reused', async (t) => {
+  const { rootDir, port, token, stop } = await start(t, 'no-issue', {
+    before: (dir) => writeState(dir, 'status.json', { state: 'running', pid: 424242, issue: 'AHMS-1' }),
+    main: { isAlive: (pid) => pid === 424242 },
+  });
+  assert.strictEqual(readStatus(rootDir).state, 'error');
+  await req(port, 'POST', '/api/control', token, { command: 'run' });
   await until(() => readHistory(rootDir).length === 1);
+  assert.notStrictEqual(readStatus(rootDir).state, 'error');
   await stop();
 });
