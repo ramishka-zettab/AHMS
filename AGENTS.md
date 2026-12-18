@@ -33,6 +33,8 @@ git status
 scripts/setup          # create .env, generate local secrets, start the database
 scripts/reset-db       # wipe and recreate the local database (asks first)
 bash scripts/tests/test-dev-scripts.sh   # test both scripts with a stub Docker
+node automation/runner.js                # local issue runner and dashboard (http://127.0.0.1:4317), see automation/README.md
+node --test "automation/test/*.test.js" # runner tests (a bare directory path does not work on Node 24)
 ```
 
 The scripts are Bash and need Docker Compose v2.1+ and `openssl`. On Windows, use WSL2 on a native Linux path, not `/mnt/c` (see Prerequisites in [README.md](README.md)).

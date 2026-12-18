@@ -1,0 +1,15 @@
+[
+  "Read",
+  "Edit",
+  "Write",
+  "Glob",
+  "Grep",
+  "Bash(git:*)",
+  "Bash(gh:*)",
+  "Bash(node:*)",
+  "Bash(npm:*)",
+  "mcp__claude_ai_Atlassian__*",
+  "mcp__atlassian__*",
+  "Agent",
+  "Skill"
+]

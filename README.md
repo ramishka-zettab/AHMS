@@ -53,6 +53,7 @@ Integration tests need PostgreSQL. With Docker they start one themselves (Testco
 | `infra/` | Docker Compose, reverse proxy, backup scripts |
 | `scripts/` | Developer helper scripts |
 | `docs/` | All lasting documentation (decisions, architecture, hospital questions, runbooks) |
+| `automation/` | Local runner that works through Jira issues with Claude Code, plus its dashboard (see [automation/README.md](automation/README.md)) |
 
 ## How we work
 
