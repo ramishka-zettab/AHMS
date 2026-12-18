@@ -253,14 +253,15 @@ pre { margin:0; max-height:320px; overflow:auto; white-space:pre-wrap; word-brea
     });
   }
 
-  function renderSettings(settings) {
+  function renderSettings(settings, limits) {
     var box = $('settings');
     SETTING_KEYS.forEach(function (k) {
       var inp = document.querySelector('[data-key="' + k + '"]');
       if (!inp) {
-        var lab = el('label', k);
+        var lab = el('label', k + (limits && limits[k] ? ' (1\u2013' + limits[k] + ')' : ''));
         inp = el('input'); inp.type = 'number'; inp.min = '1'; inp.step = '1'; inp.required = true;
         inp.setAttribute('data-key', k);
+        if (limits && limits[k]) { inp.max = String(limits[k]); }
         lab.appendChild(inp); box.appendChild(lab);
       }
       if (document.activeElement !== inp && inp.getAttribute('data-dirty') !== '1') inp.value = settings[k];
@@ -276,7 +277,7 @@ pre { margin:0; max-height:320px; overflow:auto; white-space:pre-wrap; word-brea
     renderFeed(d.activity);
     if (!document.querySelector('#questions input:focus')) renderQuestions(d.questions);
     renderSkip(d.skip);
-    renderSettings(d.settings);
+    renderSettings(d.settings, d.limits);
     var log = $('log');
     var atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 20;
     log.textContent = d.logTail || '';

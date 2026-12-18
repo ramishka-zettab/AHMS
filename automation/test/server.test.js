@@ -154,6 +154,21 @@ test('settings rejects negative and unknown keys, writes nothing', async (t) => 
   assert.ok(!fs.existsSync(paths(rootDir).settings));
 });
 
+test('settings above the per-key maximum are rejected with a clear message', async (t) => {
+  const { server, rootDir } = await setup(t);
+  const r = await post(server, '/api/settings', { runTimeoutMin: 40000 });
+  assert.strictEqual(r.status, 400);
+  assert.match(r.body, /runTimeoutMin must be between 1 and 1440/);
+  assert.strictEqual((await post(server, '/api/settings', { runTimeoutMin: 1440 })).status, 200);
+  assert.ok(!('runTimeoutMin' in readJson(paths(rootDir).settings)) || readJson(paths(rootDir).settings).runTimeoutMin === 1440);
+});
+
+test('status exposes the setting limits for the page', async (t) => {
+  const { server } = await setup(t);
+  const s = JSON.parse((await request(server, { url: '/api/status' })).body);
+  assert.strictEqual(s.limits.runTimeoutMin, 1440);
+});
+
 test('settings valid values merge into existing overrides', async (t) => {
   const { server, rootDir } = await setup(t);
   fs.mkdirSync(paths(rootDir).stateDir, { recursive: true });

@@ -395,3 +395,16 @@ test('an unknown outcome in last-result.json is treated as failed', async () => 
   assert.equal(history.readHistory(c.rootDir)[0].issue, 'AHMS-4');
   cleanup(c);
 });
+
+test('a hand-edited huge timeout is clamped so the timer cannot overflow', async () => {
+  const c = setup('merged', { settings: { runTimeoutMin: 99999999, sleepAfterRunMin: 99999999 } });
+  let seen = null;
+  c.deps.startRun = (o) => {
+    seen = o;
+    return { pid: 1, kill() {}, done: Promise.resolve({ exitCode: 0, timedOut: false, killed: false, logError: null, usageLimitResetAt: null }) };
+  };
+  const r = await runPass(c.deps);
+  assert.ok(seen.timeoutMs > 0 && seen.timeoutMs <= 2 ** 31 - 1);
+  assert.ok(r.sleepMs <= 2 ** 31 - 1);
+  cleanup(c);
+});

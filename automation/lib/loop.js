@@ -7,6 +7,7 @@ const history = require('./history');
 const claudeRun = require('./claude-run');
 
 const PAUSE_SLEEP_MS = 5000;
+const MAX_TIMER_MS = 2 ** 31 - 1; // setTimeout above this fires at once
 const MIN_MS = 60000;
 const KEEP_PENDING_AFTER = ['stopped', 'usage-limit', 'timeout'];
 const COUNTED_FAILURES = ['failed', 'timeout'];
@@ -38,6 +39,9 @@ function buildPrompt(template, ctx) {
 `;
 }
 
+// minutes -> ms, capped so a hand-edited settings.json cannot overflow a timer
+const minToMs = (min) => Math.min(min * MIN_MS, MAX_TIMER_MS);
+
 function msUntilMidnight(now) {
   const next = new Date(now);
   next.setHours(24, 0, 0, 0);
@@ -62,7 +66,7 @@ async function runPass(deps) {
     writeJson(p.status, status);
     if (deps.onState) deps.onState(status);
   };
-  const result = (action, sleepMs) => ({ action, sleepMs });
+  const result = (action, sleepMs) => ({ action, sleepMs: Math.min(sleepMs, MAX_TIMER_MS) });
 
   const control = getControl(rootDir);
   if (control === 'stop') {
@@ -130,7 +134,7 @@ async function runPass(deps) {
       args: [...deps.claude.argsPrefix, ...claudeRun.buildArgs(settings, prompt, allowedTools, [runsDir])],
       cwd: runnerDir,
       logFile,
-      timeoutMs: settings.runTimeoutMin * MIN_MS,
+      timeoutMs: minToMs(settings.runTimeoutMin),
       env: { ...process.env, ...(deps.env || {}), RUNNER_STATE_DIR: p.stateDir, RUNNER_NEEDS_HUMAN: p.needsHuman },
       now: startedAt,
     });
@@ -148,7 +152,7 @@ async function runPass(deps) {
     else if (exit.exitCode !== 0 && exit.usageLimitResetAt) {
       outcome = 'usage-limit';
       const reset = exit.usageLimitResetAt;
-      usageResume = reset.getTime() > 0 ? reset : new Date(deps.now().getTime() + settings.usageWaitMin * MIN_MS);
+      usageResume = reset.getTime() > 0 ? reset : new Date(deps.now().getTime() + minToMs(settings.usageWaitMin));
     } else outcome = 'failed';
 
     const issue = (fresh && fresh.issue) || (progress && progress.issue) || null;
@@ -170,7 +174,7 @@ async function runPass(deps) {
     }
     setStatus('idle', { issue, outcome, message: `last run: ${issue || 'no issue'} ${outcome}` });
     const sleepMin = outcome === 'no-issue' ? settings.sleepNoIssueMin : settings.sleepAfterRunMin;
-    return result('ran', sleepMin * MIN_MS);
+    return result('ran', minToMs(sleepMin));
   } catch (err) {
     const issue = started
       ? (readJson(p.lastResult, null) || {}).issue || (readJson(p.progress, null) || {}).issue || null
@@ -181,7 +185,7 @@ async function runPass(deps) {
       });
     }
     setStatus('error', { issue, message: err.message });
-    return result('ran', settings.sleepAfterRunMin * MIN_MS);
+    return result('ran', minToMs(settings.sleepAfterRunMin));
   } finally {
     releaseLock(p.lock);
   }

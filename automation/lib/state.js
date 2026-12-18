@@ -2,6 +2,16 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
+// Per-key maximums (minutes or counts) for the numeric settings; one map for the API, the page and the loop.
+const SETTING_MAX = {
+  runTimeoutMin: 1440,
+  maxRunsPerDay: 500,
+  maxFailuresInRow: 20,
+  usageWaitMin: 1440,
+  sleepAfterRunMin: 1440,
+  sleepNoIssueMin: 1440,
+};
+
 const CONTROL_VALUES = ['run', 'pause', 'stop'];
 
 function readJson(file, fallback) {
@@ -57,4 +67,4 @@ function setControl(rootDir, cmd) {
   writeJson(paths(rootDir).control, { cmd });
 }
 
-module.exports = { readJson, writeJson, paths, loadSettings, getControl, setControl };
+module.exports = { SETTING_MAX, readJson, writeJson, paths, loadSettings, getControl, setControl };

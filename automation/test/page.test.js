@@ -30,3 +30,7 @@ test('dashboard page shows the 10-step pipeline, recent runs and the activity fe
   assert.match(page, /d\.activity/);
   assert.match(page, /<details><summary>Raw log/);
 });
+
+test('dashboard settings inputs get their max from the status limits', () => {
+  assert.match(page, /inp\.max = String\(limits\[k\]\)/);
+});

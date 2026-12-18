@@ -3,7 +3,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { readJson, writeJson, paths, loadSettings, setControl } = require('./state');
+const { readJson, writeJson, paths, loadSettings, setControl, SETTING_MAX } = require('./state');
 const { readHistory, runsOn, getSkip, addSkip, removeSkip, queueJira, markReset } = require('./history');
 const { listQuestions, answerQuestion } = require('./needs-human');
 const { readActivity } = require('./activity');
@@ -15,7 +15,7 @@ const LOG_TAIL_BYTES = 256 * 1024; // never read a whole large log on each poll
 const ACTIVITY_ITEMS = 40;
 const RECENT_RUNS = 8;
 const ISSUE_KEY = /^AHMS-\d+$/;
-const SETTING_KEYS = ['runTimeoutMin', 'maxRunsPerDay', 'maxFailuresInRow', 'usageWaitMin', 'sleepAfterRunMin', 'sleepNoIssueMin'];
+const SETTING_KEYS = Object.keys(SETTING_MAX);
 const PAGE_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'";
 
 class HttpError extends Error {
@@ -121,6 +121,7 @@ function createServer({ rootDir, port, token, controller }) {
       status: readJson(p.status, { state: 'stopped' }),
       progress: readJson(p.progress, null),
       settings,
+      limits: SETTING_MAX,
       today: {
         runs: runsOn(rootDir, now),
         merged: todays.filter((r) => r.outcome === 'merged').length,
@@ -161,6 +162,7 @@ function createServer({ rootDir, port, token, controller }) {
       for (const k of keys) {
         if (!SETTING_KEYS.includes(k)) throw new HttpError(400, `unknown setting: ${k}`);
         if (!Number.isInteger(body[k]) || body[k] <= 0) throw new HttpError(400, `${k} must be a positive integer`);
+        if (body[k] > SETTING_MAX[k]) throw new HttpError(400, `${k} must be between 1 and ${SETTING_MAX[k]}`);
       }
       writeJson(p.settings, { ...readJson(p.settings, {}), ...body });
     },
