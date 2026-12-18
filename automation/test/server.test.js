@@ -214,3 +214,14 @@ test('body over 16 KB -> 413; bad JSON -> 400; unknown route -> 404', async (t) 
   assert.strictEqual((await request(server, { url: '/nope' })).status, 404);
   assert.strictEqual((await post(server, '/api/nope', {})).status, 404);
 });
+
+test('GET / serves page with token injected and no __TOKEN__ left', async (t) => {
+  const { rootDir, server } = await setup(t);
+  fs.mkdirSync(path.join(rootDir, 'public'), { recursive: true });
+  fs.copyFileSync(path.join(__dirname, '..', 'public', 'index.html'), path.join(rootDir, 'public', 'index.html'));
+  const r = await request(server, { url: '/' });
+  assert.strictEqual(r.status, 200);
+  assert.ok(r.body.includes(TOKEN));
+  assert.ok(!r.body.includes('__TOKEN__'));
+  assert.ok(r.body.includes('X-Runner-Token'));
+});

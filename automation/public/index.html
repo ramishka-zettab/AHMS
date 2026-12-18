@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AHMS runner</title>
+<style>
+:root { color-scheme: light dark; --bg:#f6f7f9; --fg:#1d2127; --card:#fff; --line:#d5d9e0; --muted:#5f6875; --accent:#2457c5; --bad:#b3261e; --ok:#1e7a3c; --warn:#a15c00; }
+@media (prefers-color-scheme: dark) { :root { --bg:#14171c; --fg:#e6e9ee; --card:#1d2128; --line:#333a45; --muted:#9aa3b0; --accent:#7ea6ff; --bad:#ff8a80; --ok:#6fd08c; --warn:#ffb74d; } }
+* { box-sizing: border-box; }
+body { margin:0; padding:16px; background:var(--bg); color:var(--fg); font:15px/1.45 system-ui, sans-serif; }
+main { max-width: 960px; margin: 0 auto; display:grid; gap:12px; }
+section, header { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px 16px; }
+h1 { font-size:18px; margin:0; }
+h2 { font-size:14px; margin:0 0 8px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); }
+header { display:flex; flex-wrap:wrap; align-items:center; gap:12px; }
+.badge { font-weight:700; padding:2px 10px; border-radius:12px; border:1px solid var(--line); }
+.s-running { color:var(--ok); } .s-error { color:var(--bad); } .s-paused, .s-waiting-usage { color:var(--warn); }
+.spacer { flex:1; }
+button { font:inherit; padding:5px 12px; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--fg); cursor:pointer; }
+button:hover { border-color:var(--accent); }
+button.danger { color:var(--bad); }
+input { font:inherit; padding:5px 8px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--fg); }
+.muted { color:var(--muted); }
+.err { color:var(--bad); font-weight:600; }
+#conn, #msg { display:none; }
+.row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:6px 0; }
+.q { border-top:1px solid var(--line); padding:8px 0; }
+.q .row input[type=text] { flex:1; min-width:200px; }
+.settings { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:8px; }
+.settings label { display:flex; flex-direction:column; font-size:13px; color:var(--muted); }
+.settings input { width:100%; }
+pre { margin:0; max-height:320px; overflow:auto; white-space:pre-wrap; word-break:break-word; font:12px/1.4 ui-monospace, Consolas, monospace; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>AHMS runner</h1>
+    <span id="badge" class="badge">...</span>
+    <span id="detail" class="muted"></span>
+    <span class="spacer"></span>
+    <span id="buttons" class="row"></span>
+  </header>
+  <div id="conn" class="err" role="alert">Connection lost. Retrying...</div>
+  <div id="msg" class="err" role="alert"></div>
+  <section><h2>Now</h2><div id="now"></div><div id="today" class="muted"></div></section>
+  <section><h2>Needs you</h2><div id="questions"></div></section>
+  <section><h2>Skipped issues</h2><div id="skip"></div>
+    <form id="skipForm" class="row"><input id="skipIssue" placeholder="AHMS-123" aria-label="Issue to skip" required><button>Skip issue</button></form></section>
+  <section><h2>Settings</h2><form id="settingsForm"><div id="settings" class="settings"></div><div class="row"><button>Save settings</button></div></form></section>
+  <section><h2>Log</h2><pre id="log"></pre></section>
+</main>
+<script>
+(function () {
+  'use strict';
+  var TOKEN = '__TOKEN__';
+  var SETTING_KEYS = ['runTimeoutMin', 'maxRunsPerDay', 'maxFailuresInRow', 'usageWaitMin', 'sleepAfterRunMin', 'sleepNoIssueMin'];
+  var $ = function (id) { return document.getElementById(id); };
+  var last = null;
+
+  function el(tag, text, cls) {
+    var e = document.createElement(tag);
+    if (text !== undefined && text !== null) e.textContent = String(text);
+    if (cls) e.className = cls;
+    return e;
+  }
+  function show(id, on) { $(id).style.display = on ? 'block' : 'none'; }
+  function showError(m) { $('msg').textContent = m; show('msg', !!m); }
+
+  function api(method, url, body) {
+    var opts = { method: method, headers: {} };
+    if (method === 'POST') {
+      opts.headers['Content-Type'] = 'application/json';
+      opts.headers['X-Runner-Token'] = TOKEN;
+      opts.body = JSON.stringify(body || {});
+    }
+    return fetch(url, opts).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+        return j;
+      });
+    });
+  }
+  function post(url, body) {
+    return api('POST', url, body).then(function () { showError(''); return refresh(); }, function (e) { showError(e.message); });
+  }
+
+  function elapsed(since) {
+    var t = Date.parse(since);
+    if (isNaN(t)) return '';
+    var m = Math.max(0, Math.floor((Date.now() - t) / 60000));
+    return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + (m % 60) + ' min';
+  }
+
+  function button(label, fn, cls) {
+    var b = el('button', label, cls);
+    b.type = 'button';
+    b.addEventListener('click', fn);
+    return b;
+  }
+
+  function renderHeader(s) {
+    var b = $('badge');
+    b.textContent = s.state.toUpperCase();
+    b.className = 'badge s-' + s.state;
+    var d = [];
+    if (s.since) d.push('for ' + elapsed(s.since));
+    if (s.state === 'waiting-usage' && s.usageResumeAt) d.push('resumes ' + new Date(s.usageResumeAt).toLocaleString());
+    if (s.state === 'error' && s.message) d.push('error: ' + s.message);
+    $('detail').textContent = d.join(' | ');
+    $('detail').className = s.state === 'error' ? 'err' : 'muted';
+    var box = $('buttons');
+    box.replaceChildren();
+    var go = s.state === 'paused' ? 'Resume' : (['stopped', 'idle', 'error'].indexOf(s.state) >= 0 ? 'Start' : null);
+    if (go) box.appendChild(button(go, function () { post('/api/control', { command: 'run' }); }));
+    box.appendChild(button('Pause', function () { post('/api/control', { command: 'pause' }); }));
+    box.appendChild(button('Stop', function () { post('/api/control', { command: 'stop' }); }));
+    box.appendChild(button('Stop now', function () {
+      if (confirm('Stop now kills the current run immediately. Continue?')) post('/api/control', { command: 'stop-now' });
+    }, 'danger'));
+  }
+
+  function renderNow(d) {
+    var s = d.status, p = d.progress, now = $('now');
+    now.replaceChildren();
+    var issue = (p && p.issue) || s.issue;
+    if (!issue) { now.appendChild(el('div', 'No issue in progress.', 'muted')); }
+    else {
+      var line = 'Current: ' + issue;
+      if (p) {
+        if (p.step !== undefined && p.step !== null) line += ' | step ' + p.step + '/10' + (p.stepName ? ' (' + p.stepName + ')' : '');
+        line += ' | review round ' + (p.reviewRound === undefined || p.reviewRound === null ? '-' : p.reviewRound);
+      }
+      if (s.since) line += ' | ' + elapsed(s.since);
+      now.appendChild(el('div', line));
+      if (p && p.lastTest) now.appendChild(el('div', 'Last test: ' + (typeof p.lastTest === 'string' ? p.lastTest : JSON.stringify(p.lastTest)), 'muted'));
+    }
+    var t = d.today, lim = d.settings.maxRunsPerDay;
+    $('today').textContent = 'Today: ' + t.runs + ' runs | ' + t.merged + ' merged into dev | ' + t.blocked + ' blocked | limit ' + lim;
+  }
+
+  function renderQuestions(list) {
+    var box = $('questions');
+    box.replaceChildren();
+    var open = list.filter(function (q) { return q.answer === null; }).length;
+    if (!list.length) { box.appendChild(el('div', 'No questions.', 'muted')); return; }
+    box.appendChild(el('div', open + ' open', 'muted'));
+    list.forEach(function (q) {
+      var w = el('div', null, 'q');
+      w.appendChild(el('div', q.issue + (q.date ? ' (' + q.date + ')' : '') + ': ' + q.question));
+      if (q.answer === null) {
+        var row = el('form', null, 'row');
+        var inp = el('input'); inp.type = 'text'; inp.placeholder = 'Your answer'; inp.required = true;
+        inp.setAttribute('aria-label', 'Answer for ' + q.issue);
+        var btn = el('button', 'Answer');
+        row.appendChild(inp); row.appendChild(btn);
+        row.addEventListener('submit', function (ev) {
+          ev.preventDefault();
+          post('/api/answer', { issue: q.issue, answer: inp.value });
+        });
+        w.appendChild(row);
+      } else {
+        w.appendChild(el('div', 'Answer: ' + q.answer, 'muted'));
+      }
+      box.appendChild(w);
+    });
+  }
+
+  function renderSkip(list) {
+    var box = $('skip');
+    box.replaceChildren();
+    if (!list.length) { box.appendChild(el('div', 'None.', 'muted')); return; }
+    list.forEach(function (issue) {
+      var row = el('div', null, 'row');
+      row.appendChild(el('span', issue));
+      row.appendChild(button('Retry', function () { post('/api/retry', { issue: issue }); }));
+      box.appendChild(row);
+    });
+  }
+
+  function renderSettings(settings) {
+    var box = $('settings');
+    SETTING_KEYS.forEach(function (k) {
+      var inp = document.querySelector('[data-key="' + k + '"]');
+      if (!inp) {
+        var lab = el('label', k);
+        inp = el('input'); inp.type = 'number'; inp.min = '1'; inp.step = '1'; inp.required = true;
+        inp.setAttribute('data-key', k);
+        lab.appendChild(inp); box.appendChild(lab);
+      }
+      if (document.activeElement !== inp && inp.getAttribute('data-dirty') !== '1') inp.value = settings[k];
+      inp.oninput = function () { inp.setAttribute('data-dirty', '1'); };
+    });
+  }
+
+  function render(d) {
+    renderHeader(d.status);
+    renderNow(d);
+    if (!document.querySelector('#questions input:focus')) renderQuestions(d.questions);
+    renderSkip(d.skip);
+    renderSettings(d.settings);
+    var log = $('log');
+    var atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 20;
+    log.textContent = d.logTail || '';
+    if (atBottom) log.scrollTop = log.scrollHeight;
+  }
+
+  function refresh() {
+    return api('GET', '/api/status').then(function (d) { last = d; show('conn', false); render(d); },
+      function () { show('conn', true); });
+  }
+
+  $('skipForm').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var v = $('skipIssue').value.trim();
+    if (v) post('/api/skip', { issue: v }).then(function () { $('skipIssue').value = ''; });
+  });
+  $('settingsForm').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var body = {};
+    SETTING_KEYS.forEach(function (k) {
+      var inp = document.querySelector('[data-key="' + k + '"]');
+      body[k] = Number(inp.value);
+    });
+    post('/api/settings', body).then(function () {
+      SETTING_KEYS.forEach(function (k) { document.querySelector('[data-key="' + k + '"]').removeAttribute('data-dirty'); });
+    });
+  });
+
+  refresh();
+  setInterval(refresh, 3000);
+})();
+</script>
+</body>
+</html>
