@@ -7,7 +7,7 @@ const path = require('node:path');
 const http = require('node:http');
 const { createServer } = require('../lib/server');
 const { getControl, readJson, paths } = require('../lib/state');
-const { appendRun, getSkip } = require('../lib/history');
+const { appendRun, getSkip, failuresInRow } = require('../lib/history');
 
 const TOKEN = 'tok-secret-123';
 
@@ -124,6 +124,14 @@ test('skip and retry', async (t) => {
   assert.strictEqual((await post(server, '/api/retry', { issue: 'AHMS-5' })).status, 200);
   assert.deepStrictEqual(getSkip(rootDir), []);
   assert.deepStrictEqual(readJson(paths(rootDir).pendingJira).unblock, ['AHMS-5']);
+});
+
+test('retry resets the failure streak', async (t) => {
+  const { server, rootDir } = await setup(t);
+  for (let i = 0; i < 3; i++) appendRun(rootDir, { issue: 'AHMS-5', outcome: 'failed', startedAt: new Date().toISOString() });
+  assert.strictEqual(failuresInRow(rootDir, 'AHMS-5'), 3);
+  await post(server, '/api/retry', { issue: 'AHMS-5' });
+  assert.strictEqual(failuresInRow(rootDir, 'AHMS-5'), 0);
 });
 
 test('answer writes the answer; no open question -> 400 without stack', async (t) => {

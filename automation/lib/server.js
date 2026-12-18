@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { readJson, writeJson, paths, loadSettings, setControl } = require('./state');
-const { readHistory, runsOn, getSkip, addSkip, removeSkip, queueJira } = require('./history');
+const { readHistory, runsOn, getSkip, addSkip, removeSkip, queueJira, markReset } = require('./history');
 const { listQuestions, answerQuestion } = require('./needs-human');
 const { readActivity } = require('./activity');
 
@@ -128,6 +128,7 @@ function createServer({ rootDir, port, token, controller }) {
     '/api/retry': (body) => {
       const issue = issueOf(body);
       removeSkip(rootDir, issue);
+      markReset(rootDir, issue);
       queueJira(rootDir, 'unblock', issue);
     },
     '/api/answer': (body) => {

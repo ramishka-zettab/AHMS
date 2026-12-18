@@ -1,7 +1,7 @@
 'use strict';
 const fs = require('node:fs');
 const { paths } = require('./state');
-const { removeSkip, queueJira } = require('./history');
+const { removeSkip, queueJira, markReset } = require('./history');
 
 const HEADING = /^## (AHMS-\d+) \u00b7 (\d{4}-\d{2}-\d{2})\s*$/;
 const ANSWER = /^Answer: ?(.*)$/;
@@ -68,6 +68,7 @@ function answerQuestion(rootDir, issue, answer) {
   fs.writeFileSync(tmp, parsed.lines.join('\n'));
   fs.renameSync(tmp, file);
   removeSkip(rootDir, issue);
+  markReset(rootDir, issue);
   queueJira(rootDir, 'unblock', issue);
 }
 

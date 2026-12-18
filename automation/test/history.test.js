@@ -114,3 +114,18 @@ test('removePendingJira removes only the given entries', (t) => {
   h.removePendingJira(dir, { block: ['AHMS-1'], unblock: ['AHMS-2'] });
   assert.deepEqual(h.getPendingJira(dir), { block: [], unblock: ['AHMS-3'] });
 });
+
+test('a reset marker breaks the failure streak but is not a run', (t) => {
+  const dir = tmpRoot(t);
+  const day = new Date(2026, 0, 1, 10, 0, 0);
+  run(dir, 'AHMS-1', 'failed');
+  run(dir, 'AHMS-1', 'failed');
+  run(dir, 'AHMS-1', 'failed');
+  assert.equal(h.failuresInRow(dir, 'AHMS-1'), 3);
+  h.markReset(dir, 'AHMS-1', day);
+  assert.equal(h.failuresInRow(dir, 'AHMS-1'), 0);
+  run(dir, 'AHMS-1', 'failed');
+  assert.equal(h.failuresInRow(dir, 'AHMS-1'), 1);
+  assert.equal(h.runsOn(dir, day), 4);
+  assert.ok(h.readHistory(dir).every((r) => r.outcome !== 'reset'));
+});

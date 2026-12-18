@@ -89,3 +89,11 @@ test('an Answer line with empty text is not an answer', (t) => {
   nh.answerQuestion(dir, 'AHMS-1', 'yes');
   assert.equal(nh.listQuestions(dir)[0].answer, 'yes');
 });
+
+test('answer resets the failure streak', (t) => {
+  const dir = tmpRoot(t);
+  fs.writeFileSync(paths(dir).needsHuman, '## AHMS-5 \u00b7 2026-01-01\nQ?\n');
+  for (let i = 0; i < 3; i++) h.appendRun(dir, { issue: 'AHMS-5', outcome: 'failed', startedAt: new Date().toISOString() });
+  nh.answerQuestion(dir, 'AHMS-5', 'go');
+  assert.equal(h.failuresInRow(dir, 'AHMS-5'), 0);
+});

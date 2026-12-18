@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const { readJson, writeJson, paths } = require('./state');
 
 const COUNTED = ['failed', 'timeout'];
+const RESET = 'reset';
 
 function appendRun(rootDir, run) {
   const p = paths(rootDir);
@@ -10,7 +11,7 @@ function appendRun(rootDir, run) {
   fs.appendFileSync(p.history, JSON.stringify(run) + '\n');
 }
 
-function readHistory(rootDir) {
+function readAll(rootDir) {
   let text;
   try {
     text = fs.readFileSync(paths(rootDir).history, 'utf8');
@@ -29,6 +30,16 @@ function readHistory(rootDir) {
   return runs;
 }
 
+// Runs only: reset markers (see markReset) are not runs.
+function readHistory(rootDir) {
+  return readAll(rootDir).filter((r) => r.outcome !== RESET);
+}
+
+// Retry and Answer call this: the failure streak for the issue starts again from zero.
+function markReset(rootDir, issue, now = new Date()) {
+  appendRun(rootDir, { issue, outcome: RESET, at: now.toISOString() });
+}
+
 function runsOn(rootDir, date) {
   const same = (d) =>
     d.getFullYear() === date.getFullYear() &&
@@ -38,11 +49,11 @@ function runsOn(rootDir, date) {
 }
 
 function failuresInRow(rootDir, issue) {
-  const runs = readHistory(rootDir).filter((r) => r.issue === issue);
+  const runs = readAll(rootDir).filter((r) => r.issue === issue);
   let count = 0;
   for (let i = runs.length - 1; i >= 0; i--) {
     const o = runs[i].outcome;
-    if (o === 'merged') break;
+    if (o === 'merged' || o === RESET) break;
     if (COUNTED.includes(o)) count++;
   }
   return count;
@@ -97,6 +108,7 @@ function removePendingJira(rootDir, sent) {
 module.exports = {
   appendRun,
   readHistory,
+  markReset,
   runsOn,
   failuresInRow,
   getSkip,
