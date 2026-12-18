@@ -83,7 +83,7 @@ pre { margin:0; max-height:320px; overflow:auto; white-space:pre-wrap; word-brea
     });
   }
   function post(url, body) {
-    return api('POST', url, body).then(function () { showError(''); return refresh(); }, function (e) { showError(e.message); });
+    return api('POST', url, body).then(function () { showError(''); return refresh().then(function () { return true; }); }, function (e) { showError(e.message); return false; });
   }
 
   function elapsed(since) {
@@ -105,7 +105,6 @@ pre { margin:0; max-height:320px; overflow:auto; white-space:pre-wrap; word-brea
     b.textContent = s.state.toUpperCase();
     b.className = 'badge s-' + s.state;
     var d = [];
-    if (s.since) d.push('for ' + elapsed(s.since));
     if (s.state === 'waiting-usage' && s.usageResumeAt) d.push('resumes ' + new Date(s.usageResumeAt).toLocaleString());
     if (s.state === 'error' && s.message) d.push('error: ' + s.message);
     $('detail').textContent = d.join(' | ');
@@ -157,7 +156,9 @@ pre { margin:0; max-height:320px; overflow:auto; white-space:pre-wrap; word-brea
         row.appendChild(inp); row.appendChild(btn);
         row.addEventListener('submit', function (ev) {
           ev.preventDefault();
-          post('/api/answer', { issue: q.issue, answer: inp.value });
+          post('/api/answer', { issue: q.issue, answer: inp.value }).then(function (ok) {
+            if (ok) { inp.blur(); refresh(); }
+          });
         });
         w.appendChild(row);
       } else {
@@ -206,15 +207,18 @@ pre { margin:0; max-height:320px; overflow:auto; white-space:pre-wrap; word-brea
     if (atBottom) log.scrollTop = log.scrollHeight;
   }
 
+  var inFlight = null;
   function refresh() {
-    return api('GET', '/api/status').then(function (d) { last = d; show('conn', false); render(d); },
-      function () { show('conn', true); });
+    if (inFlight) return inFlight;
+    inFlight = api('GET', '/api/status').then(function (d) { last = d; show('conn', false); render(d); },
+      function () { show('conn', true); }).then(function () { inFlight = null; });
+    return inFlight;
   }
 
   $('skipForm').addEventListener('submit', function (ev) {
     ev.preventDefault();
     var v = $('skipIssue').value.trim();
-    if (v) post('/api/skip', { issue: v }).then(function () { $('skipIssue').value = ''; });
+    if (v) post('/api/skip', { issue: v }).then(function (ok) { if (ok) $('skipIssue').value = ''; });
   });
   $('settingsForm').addEventListener('submit', function (ev) {
     ev.preventDefault();
@@ -223,7 +227,8 @@ pre { margin:0; max-height:320px; overflow:auto; white-space:pre-wrap; word-brea
       var inp = document.querySelector('[data-key="' + k + '"]');
       body[k] = Number(inp.value);
     });
-    post('/api/settings', body).then(function () {
+    post('/api/settings', body).then(function (ok) {
+      if (!ok) return;
       SETTING_KEYS.forEach(function (k) { document.querySelector('[data-key="' + k + '"]').removeAttribute('data-dirty'); });
     });
   });
