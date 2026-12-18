@@ -77,4 +77,4 @@ function releaseLock(lockFile, pid = process.pid) {
   }
 }
 
-module.exports = { acquireLock, releaseLock, defaultIsAlive };
+module.exports = { acquireLock, releaseLock, defaultIsAlive, readPid };

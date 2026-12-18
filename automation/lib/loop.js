@@ -2,7 +2,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { readJson, writeJson, paths, getControl } = require('./state');
-const { acquireLock, releaseLock } = require('./lock');
+const { acquireLock, releaseLock, readPid } = require('./lock');
 const history = require('./history');
 const claudeRun = require('./claude-run');
 
@@ -10,6 +10,7 @@ const PAUSE_SLEEP_MS = 5000;
 const MIN_MS = 60000;
 const KEEP_PENDING_AFTER = ['stopped', 'usage-limit', 'timeout'];
 const COUNTED_FAILURES = ['failed', 'timeout'];
+const RUN_OUTCOMES = ['merged', 'needs-human', 'no-issue', 'failed'];
 const AUTOMATION_DIR = path.join(__dirname, '..');
 
 function buildPrompt(template, ctx) {
@@ -50,6 +51,7 @@ async function runPass(deps) {
   const { rootDir, settings, tools } = deps;
   const p = paths(rootDir);
   const startRun = deps.startRun || claudeRun.startRun;
+  const automationDir = deps.automationDir || AUTOMATION_DIR;
 
   const setStatus = (state, extra = {}) => {
     const prev = readJson(p.status, {}) || {};
@@ -73,7 +75,8 @@ async function runPass(deps) {
 
   const resumeAt = (readJson(p.status, {}) || {}).usageResumeAt;
   if (resumeAt && new Date(resumeAt).getTime() > deps.now().getTime()) {
-    setStatus('waiting-usage', { usageResumeAt: resumeAt, message: 'waiting for the usage limit to reset' });
+    setStatus('waiting-usage', { usageResumeAt: resumeAt,
+      message: `usage limit reached; resumes at ${new Date(resumeAt).toLocaleString()}` });
     return result('waiting-usage', new Date(resumeAt).getTime() - deps.now().getTime());
   }
 
@@ -82,26 +85,41 @@ async function runPass(deps) {
     return result('limit', msUntilMidnight(deps.now()));
   }
 
-  if (!acquireLock(p.lock)) return result('locked', PAUSE_SLEEP_MS);
+  if (!acquireLock(p.lock)) {
+    setStatus('error', {
+      message: `lock held by pid ${readPid(p.lock)}; if no runner is running, delete automation/state/runner.lock`,
+    });
+    return result('locked', PAUSE_SLEEP_MS);
+  }
 
   let startedAt = deps.now();
   let logFile = null;
+  let started = false;
   try {
-    const template = fs.readFileSync(path.join(AUTOMATION_DIR, 'master-prompt.md'), 'utf8');
-    const allowedTools = JSON.parse(fs.readFileSync(path.join(AUTOMATION_DIR, 'allowed-tools.json'), 'utf8'));
+    // Old results first, so a failure below can never be blamed on the previous run's issue.
+    removeFile(p.progress);
+    removeFile(p.lastResult);
+
+    let template;
+    let allowedTools;
+    try {
+      template = fs.readFileSync(path.join(automationDir, 'master-prompt.md'), 'utf8');
+      allowedTools = JSON.parse(fs.readFileSync(path.join(automationDir, 'allowed-tools.json'), 'utf8'));
+    } catch (err) {
+      throw new Error(`cannot read master-prompt.md or allowed-tools.json: ${err.message}`);
+    }
+    const sentPending = history.getPendingJira(rootDir);
     const prompt = buildPrompt(template, {
       skip: history.getSkip(rootDir),
-      pendingJira: history.getPendingJira(rootDir),
+      pendingJira: sentPending,
       tools,
       answeredIssues: deps.answeredIssues || [],
       stateDir: p.stateDir,
       needsHuman: p.needsHuman,
     });
 
-    removeFile(p.progress);
-    removeFile(p.lastResult);
-
     startedAt = deps.now();
+    started = true;
     logFile = path.join(p.logsDir, startedAt.toISOString().replace(/[:.]/g, '-') + '.log');
     const handle = startRun({
       cmd: deps.claude.cmd,
@@ -122,7 +140,7 @@ async function runPass(deps) {
     let usageResume = null;
     if (exit.killed && !exit.timedOut) outcome = 'stopped';
     else if (exit.timedOut) outcome = 'timeout';
-    else if (fresh && fresh.outcome) outcome = fresh.outcome;
+    else if (fresh && fresh.outcome) outcome = RUN_OUTCOMES.includes(fresh.outcome) ? fresh.outcome : 'failed';
     else if (exit.exitCode !== 0 && exit.usageLimitResetAt) {
       outcome = 'usage-limit';
       const reset = exit.usageLimitResetAt;
@@ -130,7 +148,8 @@ async function runPass(deps) {
     } else outcome = 'failed';
 
     const issue = (fresh && fresh.issue) || (progress && progress.issue) || null;
-    if (!KEEP_PENDING_AFTER.includes(outcome)) history.clearPendingJira(rootDir);
+    // Only changes this run was told about, and only if it got far enough to apply them.
+    if (fresh && !KEEP_PENDING_AFTER.includes(outcome)) history.removePendingJira(rootDir, sentPending);
     history.appendRun(rootDir, {
       issue, outcome, startedAt: startedAt.toISOString(), endedAt: deps.now().toISOString(), log: logFile,
     });
@@ -141,14 +160,17 @@ async function runPass(deps) {
     }
 
     if (usageResume) {
-      setStatus('waiting-usage', { usageResumeAt: usageResume.toISOString(), message: 'usage limit reached' });
+      setStatus('waiting-usage', { usageResumeAt: usageResume.toISOString(),
+        message: `usage limit reached; resumes at ${usageResume.toLocaleString()}` });
       return result('ran', usageResume.getTime() - deps.now().getTime());
     }
-    setStatus('idle', { issue, message: `last run: ${outcome}` });
+    setStatus('idle', { issue, outcome, message: `last run: ${issue || 'no issue'} ${outcome}` });
     const sleepMin = outcome === 'no-issue' ? settings.sleepNoIssueMin : settings.sleepAfterRunMin;
     return result('ran', sleepMin * MIN_MS);
   } catch (err) {
-    const issue = (readJson(p.lastResult, null) || {}).issue || (readJson(p.progress, null) || {}).issue || null;
+    const issue = started
+      ? (readJson(p.lastResult, null) || {}).issue || (readJson(p.progress, null) || {}).issue || null
+      : null;
     if (issue) {
       history.appendRun(rootDir, {
         issue, outcome: 'failed', startedAt: startedAt.toISOString(), endedAt: deps.now().toISOString(), log: logFile,

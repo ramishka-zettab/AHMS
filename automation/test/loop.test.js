@@ -275,3 +275,123 @@ test('run gets absolute state and needs-human paths in env and prompt', async ()
   assert.ok(prompt.includes(c.p.needsHuman) && prompt.includes(c.p.stateDir));
   cleanup(c);
 });
+
+test('master prompt: resume-first excludes skipped, blocked, unanswered and unassigned issues', () => {
+  const template = fs.readFileSync(path.join(__dirname, '..', 'master-prompt.md'), 'utf8');
+  const text = buildPrompt(template, { skip: ['AHMS-5'], pendingJira: { block: [], unblock: [] }, tools: TOOLS, answeredIssues: [] });
+  assert.match(text, /not on the skip list/);
+  assert.match(text, /not labelled `runner-blocked`/);
+  assert.match(text, /no unanswered entry for that issue in `\$RUNNER_NEEDS_HUMAN`/);
+  assert.match(text, /still assigned to the user/);
+  assert.match(text, /do not add another/);
+  assert.match(text, /IMMEDIATELY/);
+});
+
+test('jira changes queued during a run survive; the ones sent in the prompt are removed', async () => {
+  const c = setup('merged', { deps: { onRunStart: () => history.queueJira(c.rootDir, 'unblock', 'AHMS-42') } });
+  history.queueJira(c.rootDir, 'unblock', 'AHMS-9');
+  history.queueJira(c.rootDir, 'block', 'AHMS-8');
+  await runPass(c.deps);
+  assert.deepEqual(history.getPendingJira(c.rootDir), { block: [], unblock: ['AHMS-42'] });
+  cleanup(c);
+});
+
+test('pending jira changes are kept when the run wrote no result', async () => {
+  const c = setup('crash');
+  history.queueJira(c.rootDir, 'unblock', 'AHMS-9');
+  await runPass(c.deps);
+  assert.equal(history.readHistory(c.rootDir)[0].outcome, 'failed');
+  assert.deepEqual(history.getPendingJira(c.rootDir).unblock, ['AHMS-9']);
+  cleanup(c);
+});
+
+test('locked pass sets an error status naming the holder', async () => {
+  const c = setup('merged');
+  fs.mkdirSync(c.p.stateDir, { recursive: true });
+  assert.ok(acquireLock(c.p.lock, process.pid));
+  await runPass(c.deps);
+  const s = readJson(c.p.status);
+  assert.equal(s.state, 'error');
+  assert.match(s.message, new RegExp(`lock held by pid ${process.pid}`));
+  assert.match(s.message, /delete automation\/state\/runner\.lock/);
+  cleanup(c);
+});
+
+test('daily limit and post-run messages are visible in status', async () => {
+  const c = setup('merged', { settings: { maxRunsPerDay: 1 } });
+  await runPass(c.deps);
+  assert.match(readJson(c.p.status).message, /AHMS-1.*merged/);
+  assert.equal(readJson(c.p.status).outcome, 'merged');
+  await runPass(c.deps);
+  assert.match(readJson(c.p.status).message, /daily limit of 1 runs reached/);
+  cleanup(c);
+});
+
+test('usage wait status message names the resume time', async () => {
+  const c = setup('usage-limit');
+  await runPass(c.deps);
+  assert.match(readJson(c.p.status).message, /usage limit reached; resumes at /);
+  cleanup(c);
+});
+
+test('unreadable run files give an error status, no history line, and ignore stale files', async () => {
+  const c = setup('merged');
+  const dir = path.join(c.base, 'auto-files');
+  fs.mkdirSync(dir);
+  fs.copyFileSync(path.join(__dirname, '..', 'master-prompt.md'), path.join(dir, 'master-prompt.md'));
+  fs.writeFileSync(path.join(dir, 'allowed-tools.json'), '{not json');
+  c.deps.automationDir = dir;
+  writeJson(c.p.progress, { issue: 'AHMS-77', step: 3 });
+  await runPass(c.deps);
+  await runPass(c.deps);
+  assert.equal(history.readHistory(c.rootDir).length, 0);
+  const s = readJson(c.p.status);
+  assert.equal(s.state, 'error');
+  assert.match(s.message, /allowed-tools\.json/);
+  assert.equal(fs.existsSync(c.p.lock), false);
+  cleanup(c);
+});
+
+test('a run past its time limit is recorded as timeout and counts as a failure', async () => {
+  const c = setup('hang', { settings: { runTimeoutMin: 0.02 } });
+  await runPass(c.deps);
+  assert.equal(history.readHistory(c.rootDir)[0].outcome, 'timeout');
+  assert.equal(history.failuresInRow(c.rootDir, 'AHMS-1'), 1);
+  assert.equal(fs.existsSync(c.p.lock), false);
+  cleanup(c);
+});
+
+test('pause during a run lets it finish and starts no new run', async () => {
+  const c = setup('merged', { deps: { onRunStart: () => setControl(c.rootDir, 'pause') } });
+  const r = await runPass(c.deps);
+  assert.equal(history.readHistory(c.rootDir)[0].outcome, 'merged');
+  assert.equal(r.action, 'ran');
+  assert.equal((await runPass(c.deps)).action, 'paused');
+  assert.equal(history.readHistory(c.rootDir).length, 1);
+  cleanup(c);
+});
+
+test('needs-human is not a failure and the next pass runs normally', async () => {
+  const c = setup('needs-human');
+  await runPass(c.deps);
+  assert.equal(history.readHistory(c.rootDir)[0].outcome, 'needs-human');
+  assert.equal(history.failuresInRow(c.rootDir, 'AHMS-1'), 0);
+  assert.deepEqual(history.getSkip(c.rootDir), []);
+  c.deps.env = { FAKE_MODE: 'merged' };
+  const r = await runPass(c.deps);
+  assert.equal(r.action, 'ran');
+  assert.equal(history.readHistory(c.rootDir).length, 2);
+  assert.equal(history.readHistory(c.rootDir)[1].outcome, 'merged');
+  cleanup(c);
+});
+
+test('an unknown outcome in last-result.json is treated as failed', async () => {
+  const c = setup('merged', {
+    deps: { startRun: () => { writeJson(paths(c.rootDir).lastResult, { issue: 'AHMS-4', outcome: 'banana' });
+      return { pid: 1, kill() {}, done: Promise.resolve({ exitCode: 0, timedOut: false, killed: false, usageLimitResetAt: null }) }; } },
+  });
+  await runPass(c.deps);
+  assert.equal(history.readHistory(c.rootDir)[0].outcome, 'failed');
+  assert.equal(history.readHistory(c.rootDir)[0].issue, 'AHMS-4');
+  cleanup(c);
+});
