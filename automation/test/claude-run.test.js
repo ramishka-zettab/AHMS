@@ -1,0 +1,102 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { buildArgs, startRun, detectUsageLimit, resolveClaudeCommand } = require('../lib/claude-run');
+
+const FAKE = path.join(__dirname, 'fake-claude.js');
+
+function tmpDir(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-run-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+function alive(pid) {
+  try { process.kill(pid, 0); return true; } catch { return false; }
+}
+
+function run(dir, mode, extra = {}) {
+  return startRun({
+    cmd: process.execPath,
+    args: [FAKE],
+    cwd: dir,
+    logFile: path.join(dir, 'logs', 'run.log'),
+    timeoutMs: 30000,
+    env: { ...process.env, FAKE_MODE: mode, RUNNER_STATE_DIR: path.join(dir, 'state') },
+    ...extra,
+  });
+}
+
+test('buildArgs includes model and allowlist and never skip-permissions', () => {
+  const args = buildArgs({ model: 'm1' }, 'do it', ['Read', 'Bash(git:*)']);
+  assert.deepEqual(args, ['-p', 'do it', '--model', 'm1', '--allowedTools', 'Read', 'Bash(git:*)',
+    '--output-format', 'stream-json', '--verbose']);
+  assert.ok(!args.includes('--dangerously-skip-permissions'));
+});
+
+test('timeout kills hang run', async (t) => {
+  const dir = tmpDir(t);
+  const r = run(dir, 'hang', { timeoutMs: 500 });
+  const exit = await r.done;
+  assert.equal(exit.timedOut, true);
+  assert.equal(exit.killed, true);
+  assert.equal(alive(r.pid), false);
+});
+
+test('kill() stops hang run', async (t) => {
+  const dir = tmpDir(t);
+  const r = run(dir, 'hang');
+  setTimeout(() => r.kill(), 300);
+  const exit = await r.done;
+  assert.equal(exit.killed, true);
+  assert.equal(exit.timedOut, false);
+  assert.equal(alive(r.pid), false);
+});
+
+test('usage-limit output detected', async (t) => {
+  const dir = tmpDir(t);
+  const now = new Date(); now.setHours(1, 0, 0, 0);
+  const exit = await run(dir, 'usage-limit', { now }).done;
+  assert.notEqual(exit.exitCode, 0);
+  assert.equal(exit.usageLimitResetAt.getHours(), 3);
+  assert.equal(exit.usageLimitResetAt.getMinutes(), 0);
+});
+
+test('detectUsageLimit: next occurrence, sentinel, ISO, no match', () => {
+  const text = 'Claude usage limit reached. Your limit resets at 03:00';
+  const early = new Date(2026, 5, 10, 1, 0);
+  const late = new Date(2026, 5, 10, 5, 0);
+  assert.deepEqual(detectUsageLimit(text, early), new Date(2026, 5, 10, 3, 0));
+  assert.deepEqual(detectUsageLimit(text, late), new Date(2026, 5, 11, 3, 0));
+  assert.equal(detectUsageLimit('rate limit hit', early).getTime(), 0);
+  assert.equal(detectUsageLimit('usage limit, resets 2026-06-10T09:30:00Z', early).toISOString(), '2026-06-10T09:30:00.000Z');
+  assert.equal(detectUsageLimit('all good', early), null);
+});
+
+test('log file receives output', async (t) => {
+  const dir = tmpDir(t);
+  const exit = await run(dir, 'usage-limit').done;
+  assert.ok(exit);
+  const log = fs.readFileSync(path.join(dir, 'logs', 'run.log'), 'utf8');
+  assert.match(log, /usage limit reached/);
+});
+
+test('fake merged mode writes last-result and exits 0; crash exits 1', async (t) => {
+  const dir = tmpDir(t);
+  const ok = await run(dir, 'merged').done;
+  assert.equal(ok.exitCode, 0);
+  const res = JSON.parse(fs.readFileSync(path.join(dir, 'state', 'last-result.json'), 'utf8'));
+  assert.deepEqual(res, { issue: 'AHMS-1', outcome: 'merged' });
+  const bad = await run(dir, 'crash').done;
+  assert.equal(bad.exitCode, 1);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'state', 'progress.json'), 'utf8')).issue, 'AHMS-1');
+});
+
+test('resolveClaudeCommand returns a cmd/argsPrefix shape', () => {
+  const r = resolveClaudeCommand('definitely-not-a-real-cmd-xyz');
+  assert.equal(r.cmd, 'definitely-not-a-real-cmd-xyz');
+  assert.deepEqual(r.argsPrefix, []);
+});
