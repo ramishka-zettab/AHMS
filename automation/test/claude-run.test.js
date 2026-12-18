@@ -128,3 +128,17 @@ test('buildArgs adds --add-dir for extra work folders, before the output flags',
   assert.deepEqual(args, ['-p', 'do it', '--model', 'm1', '--allowedTools', 'Read',
     '--add-dir', 'C:/x/ahms-runs', '--output-format', 'stream-json', '--verbose']);
 });
+
+test('detectUsageLimit only looks at the last 4 KB (the CLI final error, not earlier text)', () => {
+  const now = new Date(2026, 5, 10, 12, 0);
+  const early = 'the issue talks about a rate limit\n' + 'o'.repeat(5000);
+  assert.equal(detectUsageLimit(early, now), null);
+  const late = 'o'.repeat(5000) + '\nClaude usage limit reached';
+  assert.ok(detectUsageLimit(late, now) instanceof Date);
+});
+
+test('buildArgs adds --disallowedTools before --add-dir and the output flags', () => {
+  const args = buildArgs({ model: 'm1' }, 'do it', ['Read'], ['C:/x/runs'], ['Bash(gh api:*)']);
+  assert.deepEqual(args, ['-p', 'do it', '--model', 'm1', '--allowedTools', 'Read',
+    '--disallowedTools', 'Bash(gh api:*)', '--add-dir', 'C:/x/runs', '--output-format', 'stream-json', '--verbose']);
+});

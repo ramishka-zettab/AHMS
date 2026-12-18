@@ -4,20 +4,23 @@ const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 
 const TAIL_BYTES = 64 * 1024;
+const USAGE_SCAN_CHARS = 4 * 1024; // the CLI's own final error; earlier text is the model's and the issue's
 const USAGE_RE = /usage limit|rate limit/i;
 const ISO_RE = /resets?\b[^\n\d]*(\d{4}-\d{2}-\d{2}T[\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)/i;
 const CLOCK_RE = /resets?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b/i;
 
 // addDirs: extra folders the run may work in (its git worktrees live outside the runner folder)
-function buildArgs(settings, promptText, allowedTools, addDirs = []) {
+function buildArgs(settings, promptText, allowedTools, addDirs = [], disallowedTools = []) {
+  const denied = disallowedTools.length ? ['--disallowedTools', ...disallowedTools] : [];
   const extra = addDirs.length ? ['--add-dir', ...addDirs] : [];
-  return ['-p', promptText, '--model', settings.model, '--allowedTools', ...allowedTools, ...extra,
+  return ['-p', promptText, '--model', settings.model, '--allowedTools', ...allowedTools, ...denied, ...extra,
     '--output-format', 'stream-json', '--verbose'];
 }
 
 // Returns null (no usage-limit text), new Date(0) (limit hit, reset time unknown),
 // or the Date at which the limit resets.
-function detectUsageLimit(text, now) {
+function detectUsageLimit(fullText, now) {
+  const text = fullText.slice(-USAGE_SCAN_CHARS);
   if (!USAGE_RE.test(text)) return null;
   const iso = ISO_RE.exec(text);
   if (iso) {
