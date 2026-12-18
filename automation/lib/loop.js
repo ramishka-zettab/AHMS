@@ -13,13 +13,15 @@ const COUNTED_FAILURES = ['failed', 'timeout'];
 const AUTOMATION_DIR = path.join(__dirname, '..');
 
 function buildPrompt(template, ctx) {
-  const { skip, pendingJira, tools, answeredIssues } = ctx;
+  const { skip, pendingJira, tools, answeredIssues, stateDir, needsHuman } = ctx;
   const list = (a) => (a.length ? a.join(', ') : 'none');
   const yn = (v) => (v ? 'available' : 'not available');
   return `${template.trimEnd()}
 
 ## Run context
 
+- State folder (\`$RUNNER_STATE_DIR\`, absolute): ${stateDir || '(see the RUNNER_STATE_DIR environment variable)'}
+- Needs-human file (\`$RUNNER_NEEDS_HUMAN\`, absolute): ${needsHuman || '(see the RUNNER_NEEDS_HUMAN environment variable)'}
 - Skip list (do not pick these issues): ${list(skip)}
 - Issues answered by the user in needs-human.md (read the answer, then continue them): ${list(answeredIssues)}
 - Label changes to apply in Jira before picking an issue:
@@ -50,8 +52,10 @@ async function runPass(deps) {
   const startRun = deps.startRun || claudeRun.startRun;
 
   const setStatus = (state, extra = {}) => {
-    const status = { state, since: deps.now().toISOString(), issue: null, pid: null,
-      usageResumeAt: null, message: '', ...extra };
+    const prev = readJson(p.status, {}) || {};
+    const waitLeft = prev.usageResumeAt && new Date(prev.usageResumeAt).getTime() > deps.now().getTime();
+    const status = { state, since: prev.state === state && prev.since ? prev.since : deps.now().toISOString(),
+      issue: null, pid: null, usageResumeAt: waitLeft ? prev.usageResumeAt : null, message: '', ...extra };
     writeJson(p.status, status);
     if (deps.onState) deps.onState(status);
   };
@@ -80,6 +84,8 @@ async function runPass(deps) {
 
   if (!acquireLock(p.lock)) return result('locked', PAUSE_SLEEP_MS);
 
+  let startedAt = deps.now();
+  let logFile = null;
   try {
     const template = fs.readFileSync(path.join(AUTOMATION_DIR, 'master-prompt.md'), 'utf8');
     const allowedTools = JSON.parse(fs.readFileSync(path.join(AUTOMATION_DIR, 'allowed-tools.json'), 'utf8'));
@@ -88,20 +94,22 @@ async function runPass(deps) {
       pendingJira: history.getPendingJira(rootDir),
       tools,
       answeredIssues: deps.answeredIssues || [],
+      stateDir: p.stateDir,
+      needsHuman: p.needsHuman,
     });
 
     removeFile(p.progress);
     removeFile(p.lastResult);
 
-    const startedAt = deps.now();
-    const logFile = path.join(p.logsDir, startedAt.toISOString().replace(/[:.]/g, '-') + '.log');
+    startedAt = deps.now();
+    logFile = path.join(p.logsDir, startedAt.toISOString().replace(/[:.]/g, '-') + '.log');
     const handle = startRun({
       cmd: deps.claude.cmd,
       args: [...deps.claude.argsPrefix, ...claudeRun.buildArgs(settings, prompt, allowedTools)],
       cwd: path.dirname(rootDir),
       logFile,
       timeoutMs: settings.runTimeoutMin * MIN_MS,
-      env: { ...process.env, ...(deps.env || {}), RUNNER_STATE_DIR: p.stateDir },
+      env: { ...process.env, ...(deps.env || {}), RUNNER_STATE_DIR: p.stateDir, RUNNER_NEEDS_HUMAN: p.needsHuman },
       now: startedAt,
     });
     setStatus('running', { pid: handle.pid, message: 'run in progress' });
@@ -139,6 +147,15 @@ async function runPass(deps) {
     setStatus('idle', { issue, message: `last run: ${outcome}` });
     const sleepMin = outcome === 'no-issue' ? settings.sleepNoIssueMin : settings.sleepAfterRunMin;
     return result('ran', sleepMin * MIN_MS);
+  } catch (err) {
+    const issue = (readJson(p.lastResult, null) || {}).issue || (readJson(p.progress, null) || {}).issue || null;
+    if (issue) {
+      history.appendRun(rootDir, {
+        issue, outcome: 'failed', startedAt: startedAt.toISOString(), endedAt: deps.now().toISOString(), log: logFile,
+      });
+    }
+    setStatus('error', { issue, message: err.message });
+    return result('ran', settings.sleepAfterRunMin * MIN_MS);
   } finally {
     releaseLock(p.lock);
   }

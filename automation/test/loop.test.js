@@ -206,3 +206,72 @@ test('prompt contains skip list and tool availability', () => {
   assert.match(text, /docker: not available/);
   assert.match(text, /git: available/);
 });
+
+test('pause during a usage wait keeps the wait; resume does not run before reset', async () => {
+  const c = setup('usage-limit');
+  const r = await runPass(c.deps);
+  const resumeIso = readJson(c.p.status).usageResumeAt;
+  setControl(c.rootDir, 'pause');
+  await runPass(c.deps);
+  assert.equal(readJson(c.p.status).state, 'paused');
+  assert.equal(readJson(c.p.status).usageResumeAt, resumeIso);
+  setControl(c.rootDir, 'stop');
+  await runPass(c.deps);
+  assert.equal(readJson(c.p.status).usageResumeAt, resumeIso);
+  setControl(c.rootDir, 'run');
+  c.clock.advance(60000);
+  const r2 = await runPass(c.deps);
+  assert.equal(r2.action, 'waiting-usage');
+  assert.equal(history.readHistory(c.rootDir).length, 1);
+  c.clock.advance(r.sleepMs);
+  c.deps.env = { FAKE_MODE: 'merged' };
+  assert.equal((await runPass(c.deps)).action, 'ran');
+  assert.equal(readJson(c.p.status).usageResumeAt, null);
+  cleanup(c);
+});
+
+test('since is unchanged while the state is unchanged', async () => {
+  const c = setup('merged');
+  setControl(c.rootDir, 'pause');
+  await runPass(c.deps);
+  const since = readJson(c.p.status).since;
+  c.clock.advance(5000);
+  await runPass(c.deps);
+  assert.equal(readJson(c.p.status).since, since);
+  cleanup(c);
+});
+
+test('a throw inside the run sets error status, releases the lock and returns', async () => {
+  const c = setup('merged', { deps: { startRun: () => { throw new Error('boom'); } } });
+  const r = await runPass(c.deps);
+  assert.equal(r.action, 'ran');
+  assert.equal(r.sleepMs, 2 * 60000);
+  assert.equal(readJson(c.p.status).state, 'error');
+  assert.equal(readJson(c.p.status).message, 'boom');
+  assert.equal(fs.existsSync(c.p.lock), false);
+  assert.equal(history.readHistory(c.rootDir).length, 0);
+  cleanup(c);
+});
+
+test('a throw after the issue is known records a failed run', async () => {
+  const c = setup('merged', {
+    deps: { startRun: () => { writeJson(paths(c.rootDir).progress, { issue: 'AHMS-3', step: 1 }); throw new Error('x'); } },
+  });
+  await runPass(c.deps);
+  assert.equal(history.readHistory(c.rootDir)[0].issue, 'AHMS-3');
+  assert.equal(history.readHistory(c.rootDir)[0].outcome, 'failed');
+  cleanup(c);
+});
+
+test('run gets absolute state and needs-human paths in env and prompt', async () => {
+  let seen;
+  const c = setup('merged', {
+    deps: { startRun: (o) => { seen = o; return { pid: 1, kill() {}, done: Promise.resolve({ exitCode: 0, timedOut: false, killed: false, usageLimitResetAt: null }) }; } },
+  });
+  await runPass(c.deps);
+  assert.equal(seen.env.RUNNER_NEEDS_HUMAN, c.p.needsHuman);
+  assert.equal(seen.env.RUNNER_STATE_DIR, c.p.stateDir);
+  const prompt = seen.args[seen.args.indexOf('-p') + 1];
+  assert.ok(prompt.includes(c.p.needsHuman) && prompt.includes(c.p.stateDir));
+  cleanup(c);
+});
