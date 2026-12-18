@@ -193,6 +193,19 @@ test('status has the documented shape and no token or claudeCmd', async (t) => {
   assert.strictEqual(tail[199], 'line 299');
 });
 
+test('status logTail reads only the end of a very large log', async (t) => {
+  const { server, rootDir } = await setup(t);
+  fs.mkdirSync(paths(rootDir).logsDir, { recursive: true });
+  const big = Array.from({ length: 10 }, (_, i) => `L${i}:` + 'x'.repeat(100 * 1024));
+  fs.writeFileSync(path.join(paths(rootDir).logsDir, 'big.log'), big.join('\n'));
+  const s = JSON.parse((await request(server, { url: '/api/status' })).body);
+  const lines = s.logTail.split('\n');
+  assert.ok(lines.length <= 4, `read too much: ${lines.length} lines`);
+  assert.ok(lines[lines.length - 1].startsWith('L9:'));
+  assert.ok(lines.every((l) => /^L\d:x+$/.test(l)), 'a cut first line must be dropped');
+  assert.ok(s.logTail.length < 400 * 1024);
+});
+
 test('status logTail is empty with no logs', async (t) => {
   const { server } = await setup(t);
   const s = JSON.parse((await request(server, { url: '/api/status' })).body);

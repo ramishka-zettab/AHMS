@@ -11,6 +11,7 @@ const { readActivity } = require('./activity');
 const BIND_HOST = '127.0.0.1';
 const MAX_BODY_BYTES = 16 * 1024;
 const LOG_TAIL_LINES = 200;
+const LOG_TAIL_BYTES = 256 * 1024; // never read a whole large log on each poll
 const ACTIVITY_ITEMS = 40;
 const RECENT_RUNS = 8;
 const ISSUE_KEY = /^AHMS-\d+$/;
@@ -40,10 +41,25 @@ function newestLogTail(logsDir) {
   for (const name of names) {
     const file = path.join(logsDir, name);
     const st = fs.statSync(file, { throwIfNoEntry: false });
-    if (st && st.isFile() && (!best || st.mtimeMs > best.mtimeMs)) best = { file, mtimeMs: st.mtimeMs };
+    if (st && st.isFile() && (!best || st.mtimeMs > best.mtimeMs)) best = { file, size: st.size, mtimeMs: st.mtimeMs };
   }
   if (!best) return '';
-  return fs.readFileSync(best.file, 'utf8').split(/\r?\n/).slice(-LOG_TAIL_LINES).join('\n');
+  let text = '';
+  try {
+    const fd = fs.openSync(best.file, 'r');
+    try {
+      const start = Math.max(0, best.size - LOG_TAIL_BYTES);
+      const buf = Buffer.alloc(best.size - start);
+      fs.readSync(fd, buf, 0, buf.length, start);
+      text = buf.toString('utf8');
+      if (start > 0) text = text.slice(text.indexOf('\n') + 1); // drop a cut first line
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch {
+    return '';
+  }
+  return text.split(/\r?\n/).slice(-LOG_TAIL_LINES).join('\n');
 }
 
 function safeEqual(a, b) {
