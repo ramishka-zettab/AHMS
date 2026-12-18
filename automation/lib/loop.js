@@ -1,0 +1,147 @@
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const { readJson, writeJson, paths, getControl } = require('./state');
+const { acquireLock, releaseLock } = require('./lock');
+const history = require('./history');
+const claudeRun = require('./claude-run');
+
+const PAUSE_SLEEP_MS = 5000;
+const MIN_MS = 60000;
+const KEEP_PENDING_AFTER = ['stopped', 'usage-limit', 'timeout'];
+const COUNTED_FAILURES = ['failed', 'timeout'];
+const AUTOMATION_DIR = path.join(__dirname, '..');
+
+function buildPrompt(template, ctx) {
+  const { skip, pendingJira, tools, answeredIssues } = ctx;
+  const list = (a) => (a.length ? a.join(', ') : 'none');
+  const yn = (v) => (v ? 'available' : 'not available');
+  return `${template.trimEnd()}
+
+## Run context
+
+- Skip list (do not pick these issues): ${list(skip)}
+- Issues answered by the user in needs-human.md (read the answer, then continue them): ${list(answeredIssues)}
+- Label changes to apply in Jira before picking an issue:
+  - Add the \`runner-blocked\` label and a comment saying why to: ${list(pendingJira.block)}
+  - Remove the \`runner-blocked\` label from: ${list(pendingJira.unblock)}
+- Build tools on this PC:
+  - git: ${yn(tools.gitOk)}
+  - gh: ${yn(tools.ghOk)}
+  - java: ${yn(tools.java)}
+  - docker: ${yn(tools.docker)}
+  - wsl: ${yn(tools.wsl)}
+`;
+}
+
+function msUntilMidnight(now) {
+  const next = new Date(now);
+  next.setHours(24, 0, 0, 0);
+  return next.getTime() - now.getTime();
+}
+
+function removeFile(file) {
+  fs.rmSync(file, { force: true });
+}
+
+async function runPass(deps) {
+  const { rootDir, settings, tools } = deps;
+  const p = paths(rootDir);
+  const startRun = deps.startRun || claudeRun.startRun;
+
+  const setStatus = (state, extra = {}) => {
+    const status = { state, since: deps.now().toISOString(), issue: null, pid: null,
+      usageResumeAt: null, message: '', ...extra };
+    writeJson(p.status, status);
+    if (deps.onState) deps.onState(status);
+  };
+  const result = (action, sleepMs) => ({ action, sleepMs });
+
+  const control = getControl(rootDir);
+  if (control === 'stop') {
+    setStatus('stopped');
+    return result('stopped', PAUSE_SLEEP_MS);
+  }
+  if (control === 'pause') {
+    setStatus('paused');
+    return result('paused', PAUSE_SLEEP_MS);
+  }
+
+  const resumeAt = (readJson(p.status, {}) || {}).usageResumeAt;
+  if (resumeAt && new Date(resumeAt).getTime() > deps.now().getTime()) {
+    setStatus('waiting-usage', { usageResumeAt: resumeAt, message: 'waiting for the usage limit to reset' });
+    return result('waiting-usage', new Date(resumeAt).getTime() - deps.now().getTime());
+  }
+
+  if (history.runsOn(rootDir, deps.now()) >= settings.maxRunsPerDay) {
+    setStatus('idle', { message: `daily limit of ${settings.maxRunsPerDay} runs reached` });
+    return result('limit', msUntilMidnight(deps.now()));
+  }
+
+  if (!acquireLock(p.lock)) return result('locked', PAUSE_SLEEP_MS);
+
+  try {
+    const template = fs.readFileSync(path.join(AUTOMATION_DIR, 'master-prompt.md'), 'utf8');
+    const allowedTools = JSON.parse(fs.readFileSync(path.join(AUTOMATION_DIR, 'allowed-tools.json'), 'utf8'));
+    const prompt = buildPrompt(template, {
+      skip: history.getSkip(rootDir),
+      pendingJira: history.getPendingJira(rootDir),
+      tools,
+      answeredIssues: deps.answeredIssues || [],
+    });
+
+    removeFile(p.progress);
+    removeFile(p.lastResult);
+
+    const startedAt = deps.now();
+    const logFile = path.join(p.logsDir, startedAt.toISOString().replace(/[:.]/g, '-') + '.log');
+    const handle = startRun({
+      cmd: deps.claude.cmd,
+      args: [...deps.claude.argsPrefix, ...claudeRun.buildArgs(settings, prompt, allowedTools)],
+      cwd: path.dirname(rootDir),
+      logFile,
+      timeoutMs: settings.runTimeoutMin * MIN_MS,
+      env: { ...process.env, ...(deps.env || {}), RUNNER_STATE_DIR: p.stateDir },
+      now: startedAt,
+    });
+    setStatus('running', { pid: handle.pid, message: 'run in progress' });
+    if (deps.onRunStart) deps.onRunStart(handle);
+    const exit = await handle.done;
+
+    const fresh = readJson(p.lastResult, null);
+    const progress = readJson(p.progress, null);
+    let outcome;
+    let usageResume = null;
+    if (exit.killed && !exit.timedOut) outcome = 'stopped';
+    else if (exit.timedOut) outcome = 'timeout';
+    else if (fresh && fresh.outcome) outcome = fresh.outcome;
+    else if (exit.exitCode !== 0 && exit.usageLimitResetAt) {
+      outcome = 'usage-limit';
+      const reset = exit.usageLimitResetAt;
+      usageResume = reset.getTime() > 0 ? reset : new Date(deps.now().getTime() + settings.usageWaitMin * MIN_MS);
+    } else outcome = 'failed';
+
+    const issue = (fresh && fresh.issue) || (progress && progress.issue) || null;
+    if (!KEEP_PENDING_AFTER.includes(outcome)) history.clearPendingJira(rootDir);
+    history.appendRun(rootDir, {
+      issue, outcome, startedAt: startedAt.toISOString(), endedAt: deps.now().toISOString(), log: logFile,
+    });
+    if (issue && COUNTED_FAILURES.includes(outcome)
+        && history.failuresInRow(rootDir, issue) >= settings.maxFailuresInRow) {
+      history.addSkip(rootDir, issue);
+      history.queueJira(rootDir, 'block', issue);
+    }
+
+    if (usageResume) {
+      setStatus('waiting-usage', { usageResumeAt: usageResume.toISOString(), message: 'usage limit reached' });
+      return result('ran', usageResume.getTime() - deps.now().getTime());
+    }
+    setStatus('idle', { issue, message: `last run: ${outcome}` });
+    const sleepMin = outcome === 'no-issue' ? settings.sleepNoIssueMin : settings.sleepAfterRunMin;
+    return result('ran', sleepMin * MIN_MS);
+  } finally {
+    releaseLock(p.lock);
+  }
+}
+
+module.exports = { runPass, buildPrompt };
