@@ -107,11 +107,14 @@ async function runPass(deps) {
 
     let template;
     let allowedTools;
+    let disallowedTools;
     try {
       template = fs.readFileSync(path.join(automationDir, 'master-prompt.md'), 'utf8');
       allowedTools = JSON.parse(fs.readFileSync(path.join(automationDir, 'allowed-tools.json'), 'utf8'));
+      disallowedTools = JSON.parse(fs.readFileSync(path.join(automationDir, 'disallowed-tools.json'), 'utf8'));
+      if (!Array.isArray(disallowedTools)) throw new Error('disallowed-tools.json must be a JSON list');
     } catch (err) {
-      throw new Error(`cannot read master-prompt.md or allowed-tools.json: ${err.message}`);
+      throw new Error(`cannot read master-prompt.md, allowed-tools.json or disallowed-tools.json: ${err.message}`);
     }
     const sentPending = history.getPendingJira(rootDir);
     const prompt = buildPrompt(template, {
@@ -131,7 +134,7 @@ async function runPass(deps) {
     fs.mkdirSync(runsDir, { recursive: true });
     const handle = startRun({
       cmd: deps.claude.cmd,
-      args: [...deps.claude.argsPrefix, ...claudeRun.buildArgs(settings, prompt, allowedTools, [runsDir])],
+      args: [...deps.claude.argsPrefix, ...claudeRun.buildArgs(settings, prompt, allowedTools, [runsDir], disallowedTools)],
       cwd: runnerDir,
       logFile,
       timeoutMs: minToMs(settings.runTimeoutMin),

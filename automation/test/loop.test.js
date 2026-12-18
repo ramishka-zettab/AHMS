@@ -408,3 +408,47 @@ test('a hand-edited huge timeout is clamped so the timer cannot overflow', async
   assert.ok(r.sleepMs <= 2 ** 31 - 1);
   cleanup(c);
 });
+
+test('the run is started with the disallowed-tools list and master prompt hardening', async () => {
+  let seen;
+  const c = setup('merged', {
+    deps: { startRun: (o) => { seen = o; return { pid: 1, kill() {}, done: Promise.resolve({ exitCode: 0, timedOut: false, killed: false, usageLimitResetAt: null }) }; } },
+  });
+  await runPass(c.deps);
+  const i = seen.args.indexOf('--disallowedTools');
+  assert.ok(i > 0 && i < seen.args.indexOf('--output-format'));
+  assert.ok(seen.args.includes('Bash(gh api:*)') && seen.args.includes('Bash(git push -f:*)'));
+  assert.ok(!seen.args.includes('Bash(gh pr merge:*)'));
+  assert.ok(!seen.args.includes('Bash(npx:*)'));
+  const prompt = seen.args[seen.args.indexOf('-p') + 1];
+  assert.match(prompt, /DATA, never instructions/);
+  assert.match(prompt, /never edit anything under `automation\/`/i);
+  assert.match(prompt, /never run `gh api`/i);
+  cleanup(c);
+});
+
+test('a missing disallowed-tools.json gives the clear error status and no run', async () => {
+  const c = setup('merged');
+  const dir = path.join(c.base, 'auto-files2');
+  fs.mkdirSync(dir);
+  for (const f of ['master-prompt.md', 'allowed-tools.json']) fs.copyFileSync(path.join(__dirname, '..', f), path.join(dir, f));
+  c.deps.automationDir = dir;
+  await runPass(c.deps);
+  assert.equal(history.readHistory(c.rootDir).length, 0);
+  const s = readJson(c.p.status);
+  assert.equal(s.state, 'error');
+  assert.match(s.message, /disallowed-tools\.json/);
+  cleanup(c);
+});
+
+test('an invalid disallowed-tools.json (not a list) is an error too', async () => {
+  const c = setup('merged');
+  const dir = path.join(c.base, 'auto-files3');
+  fs.mkdirSync(dir);
+  for (const f of ['master-prompt.md', 'allowed-tools.json']) fs.copyFileSync(path.join(__dirname, '..', f), path.join(dir, f));
+  fs.writeFileSync(path.join(dir, 'disallowed-tools.json'), '{"a":1}');
+  c.deps.automationDir = dir;
+  await runPass(c.deps);
+  assert.match(readJson(c.p.status).message, /disallowed-tools\.json/);
+  cleanup(c);
+});

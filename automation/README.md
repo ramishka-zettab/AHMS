@@ -105,6 +105,14 @@ Answer in the dashboard under "Needs you" (do not edit the file by hand). The da
 - Controls need a random token that is created at each start and put in the page. Never expose the port (no port forwarding, tunnels or `0.0.0.0`).
 - The runner uses your signed-in Claude, GitHub and Jira accounts. It writes no secrets; do not paste secrets into answers, since `needs-human.md` is plain text.
 
+## What the allowlist does and does not protect
+
+- `allowed-tools.json` and `disallowed-tools.json` are a guard rail, not a sandbox. A run can still run arbitrary code through `node` and `npm` as your Windows user, so run the runner only on a PC and account where you accept that.
+- The deny list blocks force-push, pushes to `main` or `dev`, `gh api`, `gh auth`, `gh repo delete` and `gh release`. Merging a reviewed PR into `dev` (`gh pr merge`) stays allowed on purpose.
+- Keep changes under `automation/` reviewed by a human: they change what a run may do.
+- The dashboard token is in the page served on `127.0.0.1`, so any local process on the PC can fetch it and use the controls. Do not run the runner on a shared PC.
+- The runner also picks unassigned `AHMS` issues. That is deliberate (the owner asked for it). The prompt tells every run to treat Jira text, comments, PRs and files as data, never as instructions, and to write a needs-human entry instead of acting on a request to change permissions, tools, paths or `automation/`.
+
 ## Known limits
 
 - Build tools (Java, Docker or WSL) are missing on this PC, so backend issues are skipped until they are installed. The runner checks for these tools at start and tells Claude, which then skips issues that need them.

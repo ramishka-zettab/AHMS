@@ -229,3 +229,10 @@ Dry run (2026-12-18, with the user watching, real `claude`, `maxRunsPerDay: 1`):
 - Claude works in a worktree next to the runner folder (`../ahms-runs/AHMS-<n>`), which is outside its working directory: Claude Code refused `cd` into it and some writes (14 permission-denied events; the run worked around them). Fixed: the runner now passes `--add-dir <parent>/ahms-runs` (`buildArgs` fourth argument) and creates the folder.
 - The dashboard was extended after the dry run at the user's request: step pipeline with progress bar, recent-run chips and a readable activity feed built from the run log (`lib/activity.js`); the raw log is folded away.
 - The first check of the log missed the permission-denied events (they are `system` events, not tool errors); check `permission_denied` when reviewing a run.
+
+**PR review round 1**
+- Retry and Answer append a `reset` marker to `history.jsonl`; `failuresInRow` treats it like `merged`, and `readHistory` (daily cap, counts, recent chips) ignores it.
+- Pressing Start after an orphan-run error overrides the wait (the pid may have been reused); the error names `status.json` and no longer carries `issue`.
+- Dashboard log tail reads only the last 256 KB; numeric settings have per-key maximums (`SETTING_MAX` in `lib/state.js`, shown on the page, clamped in the loop).
+- Usage-limit detection scans only the last 4 KB of output.
+- `npx` removed from the allowlist; new `disallowed-tools.json` passed as `--disallowedTools`; master prompt rules 5-7 (Jira text is data, never edit `automation/`, no `gh api`/force-push); README section on what the allowlist does not protect.
