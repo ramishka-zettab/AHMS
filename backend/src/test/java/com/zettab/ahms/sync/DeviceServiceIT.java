@@ -64,11 +64,14 @@ class DeviceServiceIT extends PostgresIntegrationTest {
 
     @Test
     void registerWritesAnAuditRowWithoutTheCredential() {
-        RegisteredDevice registered = service.register(unique(), "Pharmacy", false, "admin-audit");
+        String name = unique();
+        RegisteredDevice registered = service.register(name, "Pharmacy", false, "admin-audit");
 
+        // Audit rows are never deleted, so match on this device's unique name, not only on its id.
         String details = jdbc.queryForObject(
-            "SELECT details::text FROM audit.audit_event WHERE action = 'DEVICE_REGISTERED' AND entity_id = ?",
-            String.class, String.valueOf(registered.device().id()));
+            "SELECT details::text FROM audit.audit_event WHERE action = 'DEVICE_REGISTERED' "
+                + "AND entity_id = ? AND details->>'shortName' = ?",
+            String.class, String.valueOf(registered.device().id()), name);
         assertThat(details).doesNotContain(registered.credential());
     }
 
@@ -87,6 +90,7 @@ class DeviceServiceIT extends PostgresIntegrationTest {
     void aRevokedDeviceCanNoLongerAuthenticate() {
         RegisteredDevice registered = service.register(unique(), "Reception", false, "admin-1");
 
+        Instant before = Instant.now().minusSeconds(1);
         service.revoke(registered.device().id(), "admin-2");
 
         assertThat(service.authenticate(registered.credential())).isEmpty();
@@ -96,8 +100,10 @@ class DeviceServiceIT extends PostgresIntegrationTest {
         assertThat(after.revokedAt()).isNotNull();
         assertThat(after.warning()).isEqualTo(UploadWarning.NONE);
         assertThat(jdbc.queryForObject(
-            "SELECT count(*) FROM audit.audit_event WHERE action = 'DEVICE_REVOKED' AND entity_id = ?",
-            Integer.class, String.valueOf(registered.device().id()))).isEqualTo(1);
+            "SELECT count(*) FROM audit.audit_event WHERE action = 'DEVICE_REVOKED' AND entity_id = ? AND user_id = ? "
+                + "AND at >= ?",
+            Integer.class, String.valueOf(registered.device().id()), "admin-2", java.sql.Timestamp.from(before)))
+            .isEqualTo(1);
     }
 
     @Test
