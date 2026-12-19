@@ -2,6 +2,8 @@
 ahms:
   audit:
     verify-cron: "-"   # the nightly chain check never fires during tests
+    viewer-api:
+      enabled: true
 
 springdoc:
   api-docs:
