@@ -127,6 +127,7 @@ public class SyncUploadService {
                 stopped = true;
             }
         }
+        devices.recordUpload(request.deviceId());
         return new Response(request.deviceId(), lastSeq(request.deviceId()), results);
     }
 

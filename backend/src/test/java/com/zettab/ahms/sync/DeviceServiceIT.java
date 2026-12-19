@@ -170,6 +170,45 @@ class DeviceServiceIT extends PostgresIntegrationTest {
     }
 
     @Test
+    void wardMainRuleIgnoresUnicodeSpaces() {
+        String ward = "Ward " + unique();
+        service.register(unique(), ward, true, "admin-1");
+
+        assertThatThrownBy(() -> service.register(unique(), ward.replace(" ", "\u00A0"), true, "admin-1"))
+            .isInstanceOfSatisfying(ResponseStatusException.class,
+                e -> assertThat(e.getStatusCode().value()).isEqualTo(409));
+        assertThatThrownBy(() -> service.register(unique(), "\u00A0\u2003", false, "admin-1"))
+            .hasMessage("Invalid input");
+    }
+
+    @Test
+    void isActiveIsTrueOnlyForARegisteredNotRevokedDevice() {
+        String name = unique();
+        RegisteredDevice registered = service.register(name, "Reception", false, "admin-1");
+
+        assertThat(service.isActive(name)).isTrue();
+        assertThat(service.isActive(unique())).isFalse();
+        assertThat(service.isActive("")).isFalse();
+        assertThat(service.isActive(null)).isFalse();
+
+        service.revoke(registered.device().id(), "admin-1");
+        assertThat(service.isActive(name)).isFalse();
+    }
+
+    @Test
+    void recordUploadByShortNameResetsTheWarning() {
+        Instant start = Instant.parse("2026-07-01T08:00:00Z");
+        String name = unique();
+        long id = serviceAt(start).register(name, "Reception", false, "admin-1").device().id();
+        jdbc.update("UPDATE sync.device SET registered_at = ? WHERE id = ?", java.sql.Timestamp.from(start), id);
+        assertThat(view(serviceAt(start.plus(Duration.ofHours(5))), id).warning()).isEqualTo(UploadWarning.WARNING);
+
+        serviceAt(start.plus(Duration.ofHours(5))).recordUpload(name);
+
+        assertThat(view(serviceAt(start.plus(Duration.ofHours(6))), id).warning()).isEqualTo(UploadWarning.NONE);
+    }
+
+    @Test
     void badInputIsRefused() {
         assertThatThrownBy(() -> service.register("rec 1", "Reception", false, "a"))
             .hasMessage("Invalid input");

@@ -38,13 +38,14 @@ import org.springframework.web.server.ResponseStatusException;
  * {@link #recordUpload} after a successful upload so the silence warnings reset.
  */
 @Service
-public class DeviceService {
+public class DeviceService implements DeviceRegistry {
 
     static final String REGISTERED = "DEVICE_REGISTERED";
     static final String REVOKED = "DEVICE_REVOKED";
     static final String ENTITY = "sync.device";
 
     private static final Pattern SHORT_NAME = Pattern.compile("[A-Z][A-Z0-9]{0,19}");
+    private static final Pattern WHITE_SPACE = Pattern.compile("[\\s\\p{Z}\\u200B\\uFEFF]+");
     private static final int MAX_DEPARTMENT = 50;
     private static final int CREDENTIAL_BYTES = 32;
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -80,7 +81,7 @@ public class DeviceService {
      */
     public RegisteredDevice register(String shortName, String department, boolean wardMain, String actor) {
         validate(shortName, department);
-        String dept = department.trim().replaceAll("\\s+", " ");   // one space between words, so "Ward  3" is "Ward 3"
+        String dept = normalise(department);
         String credential = newCredential();
         Instant now = clock.instant();
         try {
@@ -131,6 +132,21 @@ public class DeviceService {
             DEVICE, hash(credential)).stream().findFirst();
     }
 
+    /** True when a device with this short name is registered and not revoked (the sync upload API's check). */
+    @Override
+    public boolean isActive(String deviceId) {
+        return deviceId != null && Boolean.TRUE.equals(jdbc.queryForObject(
+            "SELECT EXISTS (SELECT 1 FROM sync.device WHERE short_name = ? AND status = 'ACTIVE')", Boolean.class,
+            deviceId));
+    }
+
+    /** Same as {@link #recordUpload(long)}, for the device's short name. */
+    @Override
+    public void recordUpload(String deviceId) {
+        jdbc.update("UPDATE sync.device SET last_upload_at = ? WHERE short_name = ? AND status = 'ACTIVE'",
+            Timestamp.from(clock.instant()), deviceId);
+    }
+
     /** Marks a successful upload from an active device, which resets its silence warnings. */
     public void recordUpload(long deviceId) {
         jdbc.update("UPDATE sync.device SET last_upload_at = ? WHERE id = ? AND status = 'ACTIVE'",
@@ -150,14 +166,22 @@ public class DeviceService {
         if (shortName == null || !SHORT_NAME.matcher(shortName).matches()) {
             issues.add(FieldIssue.of("shortName", "Pattern"));
         }
-        if (department == null || department.isBlank()) {
+        if (department == null || normalise(department).isEmpty()) {
             issues.add(FieldIssue.of("department", "NotBlank"));
-        } else if (department.trim().length() > MAX_DEPARTMENT) {
+        } else if (normalise(department).length() > MAX_DEPARTMENT) {
             issues.add(FieldIssue.of("department", "Size"));
         }
         if (!issues.isEmpty()) {
             throw new InvalidInputException(issues);
         }
+    }
+
+    /**
+     * Trims and collapses any run of white space (ASCII or Unicode, such as a non-breaking space from pasted text)
+     * to one space, so "Ward 3" and "Ward\u00A0\u00A03" are the same department for the ward-main rule.
+     */
+    static String normalise(String text) {
+        return WHITE_SPACE.matcher(text).replaceAll(" ").strip();
     }
 
     private static String newCredential() {
