@@ -176,7 +176,7 @@ erDiagram
     APP_USER ||--o{ USER_STORE_SCOPE : "may use"
 ```
 Built: everything except `SETTING` (AHMS-144; typed settings with history). Reference data (`REF_LIST`, `REF_ITEM`, AHMS-152: item codes are permanent, a trigger blocks code change and delete) and the
-number sequence tables (AHMS-149) also live in `core` and are not in the plan's entity list.
+number sequence table `core.number_sequence` (AHMS-149, `V010`, [number-sequences](number-sequences.md): one row per document type, counters only go up) also live in `core` and are not in the plan's entity list.
 
 ### patient
 ```mermaid
