@@ -58,7 +58,7 @@ async function main(options = {}) {
     },
     slotCount,
     reset() {
-      if (coord.anyRunning()) throw Object.assign(new Error('a run is going; stop it first'), { code: 'BUSY' });
+      if (coord.anyRunning() || [...orphanPids.values()].some((pid) => isAlive(pid))) throw Object.assign(new Error('a run is going; stop it first'), { code: 'BUSY' });
       const since = now().toISOString();
       for (let slot = 1; slot <= MAX_SLOTS; slot++) {
         const sp = slotPaths(rootDir, slot);

@@ -43,7 +43,7 @@ Create a task with: trigger "At log on" (your user); action "Start a program", p
 | Pause | Lets the runs of all slots finish, then waits |
 | Stop | Lets the runs of all slots finish, then stops the loops. The page stays up so you can press Start again |
 | Stop now | Asks to confirm, then kills every slot's running Claude process at once. The next run resumes or cleans up the half-done branch |
-| Reset | Asks to confirm. Clears errors, stuck state, leftover progress and results of every slot, the usage wait, failure counts and a stale lock, and sets the runner to Stopped (press Start after). It keeps branches, PRs, owned work, history, the skip list and your answers. Disabled while a run is going (refused with an error if one is) |
+| Reset | Asks to confirm. Clears errors, stuck state, leftover progress and results of every slot, the usage wait, failure counts and a stale lock, and sets the runner to Stopped (press Start after). It keeps branches, PRs, owned work, history, the skip list and your answers. Disabled while a run is going (refused with an error if one is, also while a Claude run from a previous runner is still alive) |
 | Skip issue | Adds an issue key (for example `AHMS-123`) to the skip list so the runner leaves it alone |
 | Retry | Removes an issue from the skip list and queues it for unblocking in Jira |
 | Answer | Answers a question under "Needs you" (see below) |
