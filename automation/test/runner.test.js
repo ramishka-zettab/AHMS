@@ -108,9 +108,22 @@ test('a stale lock (reused pid) is removed at startup so runs are not stalled', 
   const { rootDir, port, token, stop } = await start(t, 'no-issue', {
     before: (dir) => { fs.mkdirSync(paths(dir).stateDir, { recursive: true }); fs.writeFileSync(paths(dir).lock, String(process.ppid)); },
   });
+  // A pid-only lock (previous runner version) is stale: it is replaced by this runner's "<pid> <port>".
+  assert.strictEqual(fs.readFileSync(paths(rootDir).lock, 'utf8'), `${process.pid} ${port}`);
   await req(port, 'POST', '/api/control', token, { command: 'run' });
   await until(() => readHistory(rootDir).length === 1);
   await stop();
+});
+
+test('a lock naming a live pid whose port does not answer is stale, so the runner starts', async (t) => {
+  const probe = http.createServer();
+  await new Promise((r) => probe.listen(0, '127.0.0.1', r));
+  const deadPort = probe.address().port;
+  await new Promise((r) => probe.close(r));
+  const { rootDir, port } = await start(t, 'no-issue', {
+    before: (dir) => { fs.mkdirSync(paths(dir).stateDir, { recursive: true }); fs.writeFileSync(paths(dir).lock, `${process.ppid} ${deadPort}`); },
+  });
+  assert.strictEqual(fs.readFileSync(paths(rootDir).lock, 'utf8'), `${process.pid} ${port}`);
 });
 
 test('a still-running Claude from the previous runner blocks new runs until Start or until it is gone', async (t) => {
