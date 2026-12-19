@@ -1,0 +1,57 @@
+-- Permission catalogue (AHMS-118). Repeatable: runs again whenever this file changes.
+-- Adds new keys and refreshes description and area. It never deletes a key and never touches role grants.
+-- Source: [PLAN] "Permissions" matrix. store1.* and store2.* are expanded to view, receive, issue and count.
+-- [V10] role-builder keys are not here (follow-up AHMS-235). Full list with default roles: docs/security/rbac-permissions.md
+
+INSERT INTO core.permission (key, description, area)
+VALUES
+    ('patient.view',            'See a patient''s record', 'patient'),
+    ('patient.create',          'Register a new patient and edit demographics', 'patient'),
+    ('duplicate.review',        'Review and merge possible duplicate patient records', 'patient'),
+    ('appointment.manage',      'Book, change and cancel appointments and manage the queue', 'patient'),
+    ('consultation.view',       'View consultation notes', 'clinical'),
+    ('diagnosis.edit',          'Record and change a diagnosis', 'clinical'),
+    ('vitals.record',           'Record vital signs', 'clinical'),
+    ('therapy.session.record',  'Record a therapy session', 'clinical'),
+    ('admission.create',        'Admit a patient to a ward', 'inpatient'),
+    ('discharge.authorize',     'Authorise a patient''s discharge', 'inpatient'),
+    ('bed.allocate',            'Allocate a patient to a bed or move them to another bed', 'inpatient'),
+    ('nursing.note',            'Write nursing notes and rounds', 'inpatient'),
+    ('mar.administer',          'Record a medicine given on the medication administration record', 'inpatient'),
+    ('prescription.enter',      'Enter a prescription exactly as the doctor wrote it', 'pharmacy'),
+    ('prescription.verify',     'Check an entered prescription before it is dispensed', 'pharmacy'),
+    ('pharmacy.dispense',       'Dispense medicine at the pharmacy counter', 'pharmacy'),
+    ('inventory.receive',       'Receive stock into the pharmacy counter store', 'pharmacy'),
+    ('inventory.adjust',        'Adjust pharmacy counter stock after a count or loss', 'pharmacy'),
+    ('transfer.request',        'Request a stock transfer to the pharmacy counter', 'stores'),
+    ('transfer.issue',          'Issue stock on a transfer', 'stores'),
+    ('transfer.receive',        'Receive stock on a transfer', 'stores'),
+    ('store1.view',             'View Head Office store items, batches and ledger', 'stores'),
+    ('store1.receive',          'Receive stock into the Head Office store', 'stores'),
+    ('store1.issue',            'Issue stock from the Head Office store', 'stores'),
+    ('store1.count',            'Count stock in the Head Office store', 'stores'),
+    ('store2.view',             'View Manufacturing store materials, lots and ledger', 'stores'),
+    ('store2.receive',          'Receive materials into the Manufacturing store', 'stores'),
+    ('store2.issue',            'Issue materials from the Manufacturing store', 'stores'),
+    ('store2.count',            'Count stock in the Manufacturing store', 'stores'),
+    ('qc.approve',              'Approve or reject a quality check', 'stores'),
+    ('recipe.manage',           'Create and change production recipes', 'stores'),
+    ('production.record',       'Record a production run', 'stores'),
+    ('invoice.create',          'Create an invoice', 'billing'),
+    ('invoice.finalize',        'Finalise an invoice', 'billing'),
+    ('invoice.discount',        'Apply a discount to an invoice', 'billing'),
+    ('payment.receive',         'Receive a payment or an advance', 'billing'),
+    ('refund.request',          'Request a refund', 'billing'),
+    ('refund.approve',          'Approve a refund', 'billing'),
+    ('report.financial',        'View financial reports', 'reports'),
+    ('dayprint.print',          'Print the end-of-day sheet', 'reports'),
+    ('user.manage',             'Create, edit, lock and disable users', 'admin'),
+    ('role.manage',             'Create roles and change which permissions a role has', 'admin'),
+    ('user.scope.assign',       'Assign roles and store scope to users', 'admin'),
+    ('audit.view',              'Search and export the audit log', 'admin'),
+    ('settings.edit',           'Change system settings', 'admin'),
+    ('sync.status.view',        'See what is waiting to sync from this computer', 'sync'),
+    ('conflict.resolve',        'Resolve a sync conflict', 'sync')
+ON CONFLICT (key) DO UPDATE
+    SET description = EXCLUDED.description,
+        area        = EXCLUDED.area;
