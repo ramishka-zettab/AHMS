@@ -6,7 +6,7 @@
 
 Sources: the AHMS system plan (Technology, "Database conventions", "Schemas, entities and API groups", Rules, Money,
 Offline), the hospital questions register ([Q8](hospital/hospital-questions.md)), and the migrations already on `dev`
-(`V001` to `V009` and the three `R__` scripts). Where the plan is silent, this document records what those migrations
+(`V001` to `V010` and the three `R__` scripts). Where the plan is silent, this document records what those migrations
 already do. "Built" below means "in a migration on `dev`"; everything else is planned.
 
 ## 1. Conventions
@@ -98,7 +98,7 @@ Open: the plan's hero map still shows `PAT-2027-00001` and offline receipts with
 ### Concurrency and transactions
 - Editable entities use optimistic locking (the plan says only "optimistic locking"). Proposed: a
   `lock_version bigint NOT NULL DEFAULT 0` column mapped with JPA `@Version`, named apart from the clinical `version`
-  (amendments). No built table has one yet; the first module that needs it confirms the name.
+  (amendments). `patient.patient` is the first table with it (V010, AHMS-46), so the name is confirmed.
 - Stock and money changes run in one transaction with the record they belong to (dispensing and its stock movement
   and charge; a payment and its allocations). Retries are made safe by an idempotency key (charges, sync changes).
 - Hibernate only checks the schema (`ddl-auto=validate`); Flyway owns it.
@@ -181,9 +181,88 @@ number sequence tables (AHMS-149) also live in `core` and are not in the plan's 
 ### patient
 ```mermaid
 erDiagram
-    PATIENT ||--o{ PATIENT_CONTACT : has
+    PATIENT ||--o| PATIENT_CONTACT : has
+    PATIENT ||--o{ EMERGENCY_CONTACT : has
+    PATIENT ||--o{ ALLERGY : has
+    PATIENT ||--o{ CONSENT : gives
     PATIENT ||--o{ PATIENT_DOCUMENT : has
+    PATIENT_DOCUMENT |o--o{ CONSENT : evidences
+    PATIENT {
+        bigint id PK
+        varchar pid UK
+        varchar title_code
+        varchar first_name
+        varchar last_name
+        varchar sex_code
+        date date_of_birth
+        boolean dob_estimated
+        varchar nic
+        varchar preferred_language
+        varchar patient_type_default
+        varchar allergy_status
+        varchar referred_by_code
+        boolean quick_registered
+        varchar status
+        bigint lock_version
+        timestamptz created_at
+    }
+    PATIENT_CONTACT {
+        bigint id PK
+        bigint patient_id FK,UK
+        varchar mobile
+        varchar other_phone
+        varchar email
+        text address
+        varchar city_code
+        timestamptz created_at
+    }
+    EMERGENCY_CONTACT {
+        bigint id PK
+        bigint patient_id FK
+        varchar name
+        varchar relationship_code
+        varchar phone
+        timestamptz created_at
+    }
+    ALLERGY {
+        bigint id PK
+        bigint patient_id FK
+        varchar substance
+        varchar allergy_type_code
+        text reaction
+        varchar severity_code
+        varchar state
+        bigint recorded_by FK
+        timestamptz recorded_at
+    }
+    CONSENT {
+        bigint id PK
+        bigint patient_id FK
+        varchar consent_type
+        varchar signed_by
+        varchar guardian_name
+        timestamptz signed_at
+        bigint document_id FK
+        timestamptz created_at
+    }
+    PATIENT_DOCUMENT {
+        bigint id PK
+        bigint patient_id FK
+        varchar storage_key UK
+        varchar name
+        varchar content_type
+        bigint size_bytes
+        bigint uploaded_by FK
+        timestamptz uploaded_at
+    }
 ```
+Built (V010, AHMS-46), all six tables:
+- The PID is unique (`patient_pid_key`) and permanent: a trigger rejects any change of `pid`.
+- Nothing is deleted: a trigger rejects `DELETE` and `TRUNCATE` on every patient table and the rights are revoked. A record stops being used through `patient.status` or `allergy.state`.
+- A record cannot be moved to another patient (`patient_id` is fixed once written) and a document's `storage_key` never changes, so an `UPDATE` cannot take a record off a chart. A consent's document must belong to the same patient (composite foreign key).
+- Lookup codes have no foreign key and hold the item code of a reference list: `title_code` (`title`), `sex_code` (`gender`), `referred_by_code` (`referral_source`), `city_code` (`city`), `relationship_code` (`relationship`), `allergy_type_code` (`allergy_type`), `severity_code` (`allergy_severity`). The lists `city`, `allergy_type` and `allergy_severity` are seeded with no items; the hospital supplies them.
+- Phone numbers are digits only in the database. The length and pattern of the mobile number is a setting (AHMS-144) checked by the registration API (AHMS-49).
+- The required fields of decision Q9 are enforced by the registration API (AHMS-49), because quick registration may skip some. The database makes only `pid`, first name, sex, date of birth, language, patient type, allergy status and status mandatory.
 
 ### opd (appointments and visits)
 ```mermaid
@@ -375,7 +454,7 @@ not map rules to tasks, so keys were chosen from the task titles and each owner 
 | 4 | Permission keys are dotted lowercase; one grant per role and permission; a user may hold several roles | **Built.** `CHECK`, composite primary keys | AHMS-118 |
 | 5 | Every endpoint checks a permission that exists | Test, not a table rule | AHMS-126 |
 | 6 | A user's ward scope for nurses is stored per user | New table and loader | AHMS-240 |
-| 7 | Patient number is unique and permanent; likely duplicates are flagged, never merged automatically | `UNIQUE`; review queue | AHMS-46, AHMS-56 |
+| 7 | Patient number is unique and permanent; likely duplicates are flagged, never merged automatically | **Built (V010)** for the unique, permanent PID: `UNIQUE` plus a trigger that blocks any change. Review queue for duplicates still planned | AHMS-46, AHMS-56 |
 | 8 | Every readable number is unique, issued once, never reused; temporary offline numbers map to the permanent one on upload | `UNIQUE` columns; sequence service; mapping table | AHMS-149, AHMS-25 |
 | 9 | A bed never has two active allocations at once, online or offline; released only by the discharge workflow | Exclusion constraint on active allocation periods plus a transaction; concurrency test | AHMS-73, AHMS-91, AHMS-127 |
 | 10 | Inpatient orders stay blocked until allergy status is set | Application check on a stored status | AHMS-87, AHMS-103 |
