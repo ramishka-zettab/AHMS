@@ -1,0 +1,2 @@
+{"type":"system","subtype":"session_metadata","session_id":"00000000-0000-0000-0000-000000000000"}
+{"type":"result","subtype":"success","is_error":true,"api_error_status":429,"result":"You've hit your 5-hour limit · resets 6pm (Asia/Colombo)","stop_reason":"stop_sequence","session_id":"00000000-0000-0000-0000-000000000000"}

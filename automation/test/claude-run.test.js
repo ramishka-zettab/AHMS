@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { buildArgs, startRun, detectUsageLimit, resolveClaudeCommand } = require('../lib/claude-run');
+const { buildArgs, startRun, detectUsageLimit, isStrictUsageLimit, resolveClaudeCommand } = require('../lib/claude-run');
 
 const FAKE = path.join(__dirname, 'fake-claude.js');
 
@@ -74,6 +74,22 @@ test('detectUsageLimit: next occurrence, sentinel, ISO, no match', () => {
   assert.equal(detectUsageLimit('rate limit hit', early).getTime(), 0);
   assert.equal(detectUsageLimit('usage limit, resets 2026-06-10T09:30:00Z', early).toISOString(), '2026-06-10T09:30:00.000Z');
   assert.equal(detectUsageLimit('all good', early), null);
+});
+
+test('isStrictUsageLimit: only the plan-limit wording or a 429, not "rate limit" prose (AHMS-237)', () => {
+  const err = (extra) => `{"type":"result","is_error":true,${extra}}`;
+  assert.equal(isStrictUsageLimit(err('"result":"You\'ve hit your 5-hour limit \u00b7 resets 6pm"')), true);
+  assert.equal(isStrictUsageLimit(err('"api_error_status":429,"result":"x"')), true);
+  const ok = (text) => `{"type":"result","is_error":false,"api_error_status":null,"result":"${text}"}`;
+  assert.equal(isStrictUsageLimit(ok('If users hit your rate limit retry')), false);
+  assert.equal(isStrictUsageLimit(ok('you may hit your daily limit soon')), false);
+  // the strict text must be on the same line as is_error:true
+  assert.equal(isStrictUsageLimit('{"is_error":true,"result":"boom"}\nyou may hit your daily limit soon'), false);
+  // trimmed copy of a real run's last lines (ids blanked)
+  const sample = fs.readFileSync(path.join(__dirname, 'fixtures', 'usage-limit-result.jsonl'), 'utf8');
+  assert.equal(isStrictUsageLimit(sample), true);
+  assert.equal(isStrictUsageLimit('Added rate limit to the login endpoint'), false);
+  assert.equal(isStrictUsageLimit('Claude usage limit reached'), false);
 });
 
 test('log file receives output', async (t) => {
@@ -147,4 +163,19 @@ test('buildArgs adds --disallowedTools before --add-dir and the output flags', (
   const args = buildArgs({ model: 'm1' }, 'do it', ['Read'], ['C:/x/runs'], ['Bash(gh api:*)']);
   assert.deepEqual(args, ['-p', 'do it', '--model', 'm1', '--allowedTools', 'Read',
     '--disallowedTools', 'Bash(gh api:*)', '--add-dir', 'C:/x/runs', '--output-format', 'stream-json', '--verbose']);
+});
+
+test('detectUsageLimit understands the plan-limit message (AHMS-237)', () => {
+  const now = new Date(2026, 5, 10, 10, 0);
+  const real = 'You\'ve hit your 5-hour limit \u00b7 resets 6pm (Asia/Colombo)';
+  assert.deepEqual(detectUsageLimit(real, now), new Date(2026, 5, 10, 18, 0));
+  assert.deepEqual(detectUsageLimit(real, new Date(2026, 5, 10, 19, 0)), new Date(2026, 5, 11, 18, 0));
+  assert.ok(detectUsageLimit("You've hit your weekly limit \u00b7 resets 9am (Asia/Colombo)", now) instanceof Date);
+  assert.ok(detectUsageLimit("You've hit your Opus limit", now).getTime() === 0);
+  // a stream-json result with a 429 counts even without the wording
+  const json = '{"type":"result","is_error":true,"api_error_status":429,"result":"slow down"}';
+  assert.equal(detectUsageLimit(json, now).getTime(), 0);
+  // ordinary text about limits does not
+  assert.equal(detectUsageLimit('I raised the limit of the loop; users hit the page limit rarely', now), null);
+  assert.equal(detectUsageLimit('{"api_error_status":null,"result":"done"}', now), null);
 });
