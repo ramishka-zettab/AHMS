@@ -7,19 +7,44 @@
     "online": "Online",
     "offline": "Offline",
     "userMenu": "User",
-    "signedOut": "Not signed in"
+    "search": "Search patients by name, PID, phone or NIC"
   },
   "menu": {
     "home": "Home",
     "audit": "Audit log",
-    "referenceData": "Reference data"
+    "referenceData": "Reference data",
+    "patients": "Patients",
+    "appointments": "Appointments",
+    "consultations": "Consultations",
+    "beds": "Beds and wards",
+    "pharmacy": "Pharmacy",
+    "billing": "Billing",
+    "store1": "Head Office store",
+    "store2": "Manufacturing store",
+    "reports": "Reports",
+    "sync": "Sync",
+    "users": "Users",
+    "roles": "Roles and permissions",
+    "settings": "Settings"
   },
   "home": {
-    "title": "Welcome",
     "subtitle": "Hospital management system",
     "today": "Today",
     "number": "Number",
-    "amount": "Amount"
+    "amount": "Amount",
+    "welcome": "Welcome, {name}",
+    "roles": {
+      "generic": "Your dashboard arrives in a later release.",
+      "ADMIN": "Admin home: users, roles, settings and the audit log will appear here.",
+      "RECEPTION": "Reception home: patient registration and appointments will appear here.",
+      "DOCTOR": "Doctor home: your patients and consultations will appear here.",
+      "NURSE": "Nurse home: your ward and patients will appear here.",
+      "THERAPIST": "Therapist home: your therapy sessions will appear here.",
+      "PHARMACIST": "Pharmacy home: prescriptions to enter, verify and dispense will appear here.",
+      "CASHIER": "Cashier home: invoices and payments will appear here.",
+      "STORE1_KEEPER": "Head Office store home: stock and transfers will appear here.",
+      "STORE2_KEEPER": "Manufacturing store home: materials, production and transfers will appear here."
+    }
   },
   "notFound": {
     "title": "Page not found",
@@ -33,7 +58,11 @@
     "network": "Cannot reach the server.",
     "unknown": "Something went wrong.",
     "validation": "Some fields are not valid.",
-    "internal": "Unexpected error. Quote the trace ID when you report it."
+    "internal": "Unexpected error. Quote the trace ID when you report it.",
+    "http": {
+      "401": "Please sign in again.",
+      "403": "You do not have permission to do that."
+    }
   },
   "validation": {
     "invalid": "Invalid value"
@@ -81,5 +110,22 @@
     "cancel": "Cancel",
     "duplicate": "This code already exists in the list.",
     "preview": "Dropdown shows"
+  },
+  "auth": {
+    "signIn": "Sign in",
+    "signOut": "Sign out",
+    "username": "Username",
+    "password": "Password",
+    "error": {
+      "invalid": "Wrong username or password."
+    },
+    "lock": {
+      "title": "Session locked",
+      "body": "Locked after a period of inactivity, {name}. Enter your password to continue.",
+      "unlock": "Unlock"
+    }
+  },
+  "placeholder": {
+    "body": "This screen is built in a later release."
   }
 }

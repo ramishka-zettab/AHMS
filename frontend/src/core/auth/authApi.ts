@@ -1,0 +1,28 @@
+import { createHttpClient } from '../http/client'
+import type { SessionResponse } from './session'
+
+// A client with no refresh handler: a 401 on these calls is the answer, never a reason to refresh.
+const http = () => createHttpClient(__API_BASE_URL__)
+const AUTH_CALL = { skipAuthRefresh: true } as const
+
+export async function login(username: string, password: string): Promise<SessionResponse> {
+  const { data } = await http().post<SessionResponse>(
+    '/api/v1/auth/login',
+    { username, password },
+    AUTH_CALL,
+  )
+  return data
+}
+
+export async function refresh(refreshToken: string): Promise<SessionResponse> {
+  const { data } = await http().post<SessionResponse>(
+    '/api/v1/auth/refresh',
+    { refreshToken },
+    AUTH_CALL,
+  )
+  return data
+}
+
+export async function logout(refreshToken: string): Promise<void> {
+  await http().post('/api/v1/auth/logout', { refreshToken }, AUTH_CALL)
+}

@@ -1,6 +1,7 @@
 package com.zettab.ahms.security;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -39,7 +40,9 @@ public class PrincipalLoader {
         Map<String, ScopeLevel> scope = new HashMap<>();
         jdbc.query("SELECT location_code, level FROM core.user_store_scope WHERE user_id = ?",
             rs -> { scope.put(rs.getString("location_code"), ScopeLevel.valueOf(rs.getString("level"))); }, userId);
-        // Ward assignment is not stored yet (follow-up issue), so no wards.
-        return Optional.of(new AhmsPrincipal(String.valueOf(userId), grants, scope, Set.of()));
+        Set<String> wards = new HashSet<>();
+        jdbc.query("SELECT ward_code FROM core.user_ward WHERE user_id = ?",
+            rs -> { wards.add(rs.getString("ward_code")); }, userId);
+        return Optional.of(new AhmsPrincipal(String.valueOf(userId), grants, scope, wards));
     }
 }

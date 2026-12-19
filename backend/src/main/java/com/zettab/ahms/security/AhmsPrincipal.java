@@ -9,7 +9,7 @@ import java.util.Set;
  * @param userId     the user id (core.app_user.id) as text
  * @param grants     permission key to {@code limited}; a key is present only when some role grants it
  * @param storeScope store location code to the level the user has there
- * @param wardIds    wards the user is assigned to (empty until ward assignment exists)
+ * @param wardIds    ward codes the user is assigned to (core.user_ward); empty when none
  */
 public record AhmsPrincipal(
     String userId, Map<String, Boolean> grants, Map<String, ScopeLevel> storeScope, Set<String> wardIds) {

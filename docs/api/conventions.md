@@ -39,5 +39,16 @@ Query parameters `page` (starts at 0, default 0) and `size` (default 20, at most
 - Money is LKR with exactly two decimals (`numeric(14,2)` in the database, `Money` in code). A value with more than two decimals is rejected, never rounded silently.
 - Time is UTC on the wire and in the database (`timestamptz`). Code asks the injected `Clock` for "now"; it never calls `Instant.now()` directly, so tests can fix the time.
 
+## Sign-in contract (expected by the frontend)
+The frontend (AHMS-153) was built against this shape before the backend sign-in (AHMS-123) exists. AHMS-123 confirms or changes it; the client is in `frontend/src/core/auth/authApi.ts`.
+
+| Call | Body | Answer |
+|---|---|---|
+| `POST /api/v1/auth/login` | `{ "username", "password" }` | a session (below); wrong credentials `401` in the standard error shape |
+| `POST /api/v1/auth/refresh` | `{ "refreshToken" }` | a new session with a rotated refresh token; `401` when it is expired or revoked |
+| `POST /api/v1/auth/logout` | `{ "refreshToken" }` | `204`; revokes the refresh token |
+
+A session is `{ "accessToken", "refreshToken", "user": { "id", "username", "displayName", "roles": [{ "code", "name" }], "permissions": ["patient.view", ...], "idleTimeoutSeconds"? } }`. `permissions` are the permission keys the user holds through all roles; `idleTimeoutSeconds` is the idle-lock setting (the client uses 900, the Q4 answer, when it is absent). Calls send `Authorization: Bearer <accessToken>`; on a `401` the client refreshes once and retries. The access token and password are held in memory only; the refresh token is kept in `sessionStorage`.
+
 ## Configuration
 Database settings come from the environment only (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`). Profiles: `local` (reads the repo-root `.env`), `test`, `staging`, `prod`.

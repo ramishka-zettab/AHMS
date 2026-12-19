@@ -1,0 +1,42 @@
+# Sync upload API
+
+`POST /api/v1/sync/upload` takes the changes a computer made while offline (AHMS-157). Source: [PLAN] offline cards and the Q3 answer ("upload in small parts that resume after a drop").
+
+## Request
+```json
+{ "deviceId": "REC1",
+  "changes": [
+    { "seq": 12, "idempotencyKey": "6f1c...", "type": "patient.register",
+      "eventAt": "2026-12-18T08:00:00Z", "enteredAt": "2026-12-18T08:05:00Z", "payload": { } } ] }
+```
+- `seq`: the device's own running number, 1, 2, 3 ... never reused. The batch lists changes in increasing `seq`.
+- `idempotencyKey`: a unique key the device makes up per change (at most 100 characters).
+- `eventAt` is when it happened, `enteredAt` when the user entered it. Both reach the module's service and the audit row; the audit row's own `at` is when the server settled it.
+- At most `ahms.sync.max-batch-size` changes per request (100). A device sends a longer queue in parts.
+
+## Response (200)
+`{ "deviceId", "ackedSeq", "results": [ { "seq", "status", "code", "entityId", "replayed" } ] }`
+
+| status | meaning | device action |
+|---|---|---|
+| `APPLIED` | applied (or applied earlier: `replayed: true`) | done |
+| `REJECTED` | refused, final; the same answer comes back if sent again. Codes: a module's own code, `FORBIDDEN`, `UNKNOWN_CHANGE_TYPE`, `INVALID_TIME`, `IDEMPOTENCY_KEY_REUSED`, `SEQUENCE_ALREADY_USED` | move it to the conflict queue |
+| `NOT_PROCESSED` | not tried: `SEQUENCE_GAP` (a number is missing) or `EARLIER_CHANGE_STOPPED` | send again |
+| `ERROR` | the server failed on it (`SERVER_ERROR`); the batch stops here | send again |
+
+`ackedSeq` is the highest number settled for the device. **Resume** by sending the changes after it. Sending the whole batch again is also safe: settled changes answer with `replayed: true` and nothing is applied twice.
+
+Malformed batches (empty, too long, numbers not increasing, repeated keys, blank fields) get `400 VALIDATION_FAILED`. No sign-in gives `401`. An unregistered device gives `403`.
+
+## Rules
+- **Ordered per device:** a change is applied only when its `seq` is the next one after the last settled. The batch stops at the first change that cannot be settled now.
+- **Idempotent:** `sync.idempotency` keeps one row per `(device, key)` with a hash of the payload (never the payload: it can hold patient data). The same key with different content is `IDEMPOTENCY_KEY_REUSED`.
+- **One transaction per change:** the module's work, the idempotency row, the device cursor (`sync.device_cursor`) and the audit row commit together. Uploads from one device queue on the cursor row, so parallel uploads of the same batch apply each change once.
+- **Module rules still apply:** every change type has a `SyncChangeHandler` bean owned by its module, which calls the module's own service. The sync layer checks the handler's `requiredPermission()` for the signed-in user; data scope, validation and audit are the module's. A module refusal throws `ChangeRejectedException(code)`; an `InvalidInputException` or `AccessDeniedException` from the module's service counts the same (codes `VALIDATION_FAILED`, `FORBIDDEN`). Its work is rolled back and the change is recorded as `REJECTED`. Any other exception is a server failure (`ERROR`): the batch stops and the change is sent again.
+- **Audit:** `SYNC_CHANGE_APPLIED` / `SYNC_CHANGE_REJECTED` rows carry the device, user, address, change type, `seq`, `eventAt` and `enteredAt` (references only).
+- The endpoint is `@PublicEndpoint` for the architecture test only: it still needs a signed-in user, and the permission is per change type.
+
+## Not done here
+- **Device check:** the device registry is AHMS-155. Until it is merged, `DefaultDeviceRegistry` accepts any well-formed device id. AHMS-155 provides a `DeviceRegistry` bean, which replaces it; remove `DefaultDeviceRegistry` then. Binding a device to the signed-in user is also for AHMS-155.
+- **Handlers:** no module registers a handler yet. Each module issue adds its own.
+- Migration `V007` was the next free number on `dev` when this was merged; whoever merges second renumbers on rebase, as `docs/database.md` says.
