@@ -402,7 +402,11 @@ footer a{color:inherit}
 
   function renderTop(d) {
     var s = d.status;
-    $('pillTxt').textContent = s.state === 'waiting-usage' ? 'Waiting for usage limit' : s.state.charAt(0).toUpperCase() + s.state.slice(1);
+    var label = s.state === 'waiting-usage' ? 'Waiting for usage limit' : s.state.charAt(0).toUpperCase() + s.state.slice(1);
+    // A pause or stop pressed during a run waits for the run to end: say so, or the press looks ignored.
+    if (s.state === 'running' && s.control === 'pause') label += ', pausing after current runs';
+    else if (s.state === 'running' && s.control === 'stop') label += ', stopping after current runs';
+    $('pillTxt').textContent = label;
     $('pill').className = 'pill s-' + s.state;
     var msg = [];
     if (s.state === 'waiting-usage' && s.usageResumeAt) msg.push('resumes ' + new Date(s.usageResumeAt).toLocaleString());
@@ -412,6 +416,11 @@ footer a{color:inherit}
   }
 
   // ---- controls ----
+  var REQUEST_TIMEOUT_MS = 15000;
+  var posting = false;    // one command at a time: a second click while one is working is ignored
+  var controlsSig = null; // what the buttons were built from; they are rebuilt only when it changes
+  var slotsSig = null;
+  var skipSig = null;
   function showResult(text, isErr) {
     $('result').textContent = text || '';
     $('result').className = 'result' + (isErr ? ' err' : '');
@@ -423,20 +432,36 @@ footer a{color:inherit}
       opts.headers['X-Runner-Token'] = TOKEN;
       opts.body = JSON.stringify(body || {});
     }
+    // A runner that is stuck must not freeze the page: give up after a while and say so.
+    var timer = null;
+    if (typeof AbortController === 'function' && typeof setTimeout === 'function') {
+      var ac = new AbortController();
+      opts.signal = ac.signal;
+      timer = setTimeout(function () { ac.abort(); }, REQUEST_TIMEOUT_MS);
+    }
+    var done = function () { if (timer !== null) clearTimeout(timer); };
     return fetch(url, opts).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (j) {
         if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
         return j;
       });
+    }).then(function (j) { done(); return j; }, function (e) {
+      done();
+      if (e && e.name === 'AbortError') throw new Error('The runner did not answer in time. It may be busy; try again.');
+      throw e;
     });
   }
   // Every action shows what happened: the success text, or the server's error text.
   function post(url, body, okText) {
+    if (posting) return Promise.resolve(false);
+    posting = true;
     showResult('Working...', false);
     return api('POST', url, body).then(function () {
       showResult(okText, false);
-      return refresh().then(function () { return true; });
-    }, function (e) { showResult(e.message, true); return false; });
+      refresh(true); // not waited for: a slow status answer must not hold back the result
+      return true;
+    }, function (e) { showResult(e.message, true); return false; })
+      .then(function (ok) { posting = false; return ok; });
   }
   function button(label, tip, fn, cls) {
     var b = el('button', label, cls);
@@ -449,14 +474,22 @@ footer a{color:inherit}
 
   // One button set that follows the state: Start when stopped, Resume when paused, Pause and Stop while running.
   function renderControls(s) {
+    var st = s.state;
+    // What was asked last. An older server does not send it: then the state says it.
+    var ctl = s.control || ({ paused: 'pause', stopped: 'stop' })[st] || 'run';
+    // Rebuild only when the buttons would differ: replacing them every poll loses clicks that straddle a poll.
+    var sig = st + '|' + ctl;
+    if (sig === controlsSig) return;
+    controlsSig = sig;
     var box = $('buttons');
     box.replaceChildren();
-    var st = s.state;
-    if (st === 'paused') box.appendChild(button('Resume', 'Let the loop run again and wake sleeping slots', control('run', 'Resumed')));
-    else if (st === 'stopped') box.appendChild(button('Start', 'Let the loop run', control('run', 'Started')));
-    else if (st === 'idle' || st === 'error') box.appendChild(button('Start', 'Look for work now', control('run', 'Started')));
-    if (st !== 'stopped' && st !== 'paused') box.appendChild(button('Pause', 'Finish current runs, then wait', control('pause', 'Pausing after current runs\u2026')));
-    if (st !== 'stopped') box.appendChild(button('Stop', 'Finish current runs, then stop', control('stop', 'Stopping after current runs\u2026')));
+    if (ctl === 'pause') box.appendChild(button('Resume', 'Let the loop run again and wake sleeping slots', control('run', 'Resumed')));
+    else if (ctl === 'stop') {
+      if (st === 'running') box.appendChild(button('Keep running', 'Cancel the stop: the runs go on and the loop keeps running', control('run', 'Keeps running')));
+      else box.appendChild(button('Start', 'Let the loop run', control('run', 'Started')));
+    } else if (st === 'idle' || st === 'error') box.appendChild(button('Start', 'Look for work now', control('run', 'Started')));
+    if (ctl === 'run') box.appendChild(button('Pause', 'Finish current runs, then wait', control('pause', 'Pausing after current runs\u2026')));
+    if (ctl !== 'stop') box.appendChild(button('Stop', 'Finish current runs, then stop', control('stop', 'Stopping after current runs\u2026')));
     var kill = button('Force stop', 'Kill running jobs now', function () {
       if (confirm('Force stop kills the running jobs immediately. Continue?')) post('/api/control', { command: 'stop-now' }, 'Force stopped: running jobs killed');
     }, 'danger');
@@ -488,12 +521,19 @@ footer a{color:inherit}
 
   function renderSlots(d) {
     var box = $('slots');
+    // An older server sends no slots: show its top-level status as one panel.
+    var panelSlots = d.slots && d.slots.length ? d.slots : [{ slot: 1, status: d.status, progress: d.progress }];
+    // Rebuild only when something a panel shows has changed (the running clock is kept current by tick()).
+    var sig = JSON.stringify(panelSlots.map(function (sl) {
+      var v = slotView(d, sl);
+      return [sl.slot, sl.status, sl.progress, v.issue, v.outcome, v.step, v.round, v.now, v.done, sleepText(sl.status), openQuestionFor(d, v.issue), sl.slot === selectedSlot];
+    }));
+    if (sig === slotsSig) return;
+    slotsSig = sig;
     var ae = document.activeElement;
     var hadFocus = ae && ae.getAttribute ? ae.getAttribute('data-slot') : null;
     box.replaceChildren();
     clocks = [];
-    // An older server sends no slots: show its top-level status as one panel.
-    var panelSlots = d.slots && d.slots.length ? d.slots : [{ slot: 1, status: d.status, progress: d.progress }];
     panelSlots.forEach(function (sl) {
       var st = sl.status, v = slotView(d, sl);
       var c = el('div', null, 'sp');
@@ -633,6 +673,9 @@ footer a{color:inherit}
 
   function renderSkip(list) {
     var box = $('skip');
+    var sig = JSON.stringify(list);
+    if (sig === skipSig) return;
+    skipSig = sig;
     box.replaceChildren();
     if (!list.length) { box.appendChild(el('div', 'None.', 'sub')); return; }
     list.forEach(function (issue) {
@@ -762,8 +805,10 @@ footer a{color:inherit}
   }
 
   var inFlight = null;
-  function refresh() {
-    if (inFlight) return inFlight;
+  var again = false;
+  // force: an answer that began before a command may predate it, so fetch once more when it ends.
+  function refresh(force) {
+    if (inFlight) { if (force) again = true; return inFlight; }
     inFlight = api('GET', '/api/status').then(function (d) {
       last = d; lastOkAt = Date.now();
       $('lost').style.display = 'none';
@@ -771,7 +816,10 @@ footer a{color:inherit}
     }, function () {
       $('lost').textContent = 'Connection lost. Retrying...';
       $('lost').style.display = 'block';
-    }).finally(function () { inFlight = null; });
+    }).finally(function () {
+      inFlight = null;
+      if (again) { again = false; refresh(); }
+    });
     return inFlight;
   }
 

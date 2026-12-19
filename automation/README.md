@@ -39,14 +39,15 @@ Create a task with: trigger "At log on" (your user); action "Start a program", p
 
 One page at http://127.0.0.1:4317 (the old `/control` address redirects to it).
 
-**Buttons.** One set that follows the state, and every action shows its result (or the server's error) under the buttons.
+**Buttons.** One set that follows the state, and every action shows its result (or the server's error) under the buttons. Pause and Stop wait for the current runs, so the status shows "Running, pausing after current runs" (or "stopping") until they end. The buttons, slot panels and Retry buttons are only rebuilt when their data changes, and a request that gets no answer in 15 s shows an error.
 
 | Button | Shown | What it does |
 |---|---|---|
 | Start | Stopped, or idle/error | Lets the loop run, and wakes every sleeping slot at once |
-| Resume | Paused | Same as Start, after a Pause |
-| Pause | Not stopped or paused | Lets the runs of all slots finish, then waits |
-| Stop | Not stopped | Lets the runs of all slots finish, then stops the loops. The page stays up so you can press Start again |
+| Resume | Paused, or while a Pause is waiting for the runs to end | Same as Start, after a Pause; also cancels a Pause that has not finished yet |
+| Keep running | While a Stop is waiting for the runs to end | Cancels the Stop |
+| Pause | Running normally | Lets the runs of all slots finish, then waits |
+| Stop | Not stopped, and no Stop pending | Lets the runs of all slots finish, then stops the loops. The page stays up so you can press Start again |
 | Force stop | Always (enabled while a run is going) | The only red button. Asks to confirm, then kills every slot's running Claude process at once. The next run resumes or cleans up the half-done branch |
 | Reset | Always (disabled while a run is going) | Asks to confirm. Clears errors, stuck state, leftover progress and results of every slot, the usage wait, failure counts and a stale lock, and sets the runner to Stopped (press Start after). It keeps branches, PRs, owned work, history, the skip list and your answers. Refused with an error if a run is going, also while a Claude run from a previous runner is still alive |
 
