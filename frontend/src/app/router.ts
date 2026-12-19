@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory, type RouteRecordRaw, type RouterHistory } from 'vue-router'
 import { permissionGuard } from '../core/auth/permissionGuard'
 import AuditLogPage from '../modules/audit/AuditLogPage.vue'
+import NumberSequencesPage from '../modules/number-sequences/NumberSequencesPage.vue'
 import ReferenceDataAdminPage from '../modules/reference-data/ReferenceDataAdminPage.vue'
 import { MENU } from './menu'
 import HomePage from './pages/HomePage.vue'
@@ -41,6 +42,12 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         path: '/admin/reference-data',
         name: 'reference-data-admin',
         component: ReferenceDataAdminPage,
+        meta: { permission: 'settings.edit' },
+      },
+      {
+        path: '/admin/number-sequences',
+        name: 'number-sequences-admin',
+        component: NumberSequencesPage,
         meta: { permission: 'settings.edit' },
       },
       { path: '/no-access', name: 'no-access', component: NoAccessPage },

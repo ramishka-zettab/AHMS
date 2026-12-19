@@ -124,4 +124,10 @@ export const MENU: readonly MenuItem[] = [
     labelKey: 'menu.referenceData',
     permission: 'settings.edit',
   },
+  {
+    name: 'number-sequences-admin',
+    path: '/admin/number-sequences',
+    labelKey: 'menu.numberSequences',
+    permission: 'settings.edit',
+  },
 ]

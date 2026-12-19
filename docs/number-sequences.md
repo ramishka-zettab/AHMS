@@ -37,4 +37,4 @@ Visit, admission, transfer, lot and batch numbers in the issue are proposals wit
 | `PUT /api/v1/admin/number-sequences/{docType}` `{ "format" }` | change the format for numbers issued from now on; audited as `NUMBER_FORMAT_CHANGED`; an invalid format is `400` with field `format` and key `validation.NumberFormat…` |
 | `POST /api/v1/admin/number-sequences/{docType}/preview` `{ "format" }` | the next number with that format, nothing saved or used |
 
-The settings screen for this (edit and preview) is not built: it belongs with the settings module (AHMS-144).
+The screen for this exists at `/admin/number-sequences` (menu "Number formats", needs `settings.edit`; AHMS-246): it lists each document type with its format, reset rule, last value and next number, and edits a format with a live preview from the preview endpoint. The reset rule and the counter are shown but not editable. Server errors (`validation.NumberFormat…`) are shown translated in English, Sinhala and Tamil. AHMS-144 may later group it under settings.
