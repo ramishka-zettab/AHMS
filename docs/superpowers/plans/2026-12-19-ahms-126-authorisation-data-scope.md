@@ -127,3 +127,13 @@
 - Spec coverage: goals 1 (Task 3, 5), 2 (Task 2, 4), 3 (Task 4), 4 (Task 1, 3), 5 (Task 6). Non-goals untouched. Doctor/stock rule: Task 4 test. Audit viewer annotation: Task 5.
 - Names: `AhmsPrincipal`, `ScopeLevel`, `StoreAccess`, `DataScope`, `ScopeSql`, `SqlFragment`, `ScopeViolationException`, `RequestAuthenticator` are used with the same spelling in every task.
 - Proportion: signatures, test names and assertions only; bodies are left to the implementer.
+
+## What changed from the plan
+
+- **Task 1:** `SecurityConfig` also declares an `AuthenticationManager` bean that refuses everything (`noPasswordSignInYet`). Without it Spring Boot creates a default user with a generated password; the plan's "no generated password" test needs it gone. AHMS-123 replaces it.
+- **Task 1:** the test authenticator `HeaderRequestAuthenticator` builds an `AhmsAuthentication` (the token that carries the `AhmsPrincipal`), so it depends on Task 3's class; `AhmsAuthentication` was therefore created with the chain, not only in Task 3.
+- **Task 3:** a class `AccessRefusals` was added. It turns a refused request into an `AccessRefusalAuditor` call and is shared by the MVC exception handler and the chain's access-denied handler, so the audit logic exists once. It never throws, so a failed audit write cannot turn a 403 into a 500.
+- **Task 4:** `DataScope` also has `holds(String key)`, which `ScopeSql.ownedBy` needs to tell "not held" (`1 = 0`) from "held in full" (`1 = 1`). `doctorFromSeededDefaultsHasNoStoreAccess` lives in `ScopeSqlIT` (it needs the database), not in `DataScopeTest`; `DataScopeTest` also has `writeWithoutTheActionKeyIsRefusedEvenAtFullLevel`.
+- **Task 5:** `AuditLogControllerIT.chainStatusReportsTheTamperedRow` now calls `AuditChainVerifier.verify()` instead of `AuditLogController.chainStatus()`: it called the controller in-process, which is now behind the permission check and has no signed-in user. The HTTP test `chainStatusIsIntactOverHttp` still covers the controller. `UnguardedController` (fixture) has no Spring stereotype so it is never a live endpoint. `ProbeController` already carried `@PreAuthorize`, so it is covered by the rule without an exclusion. The export actor is taken with `@AuthenticationPrincipal AhmsPrincipal`; `UNAUTHENTICATED_ACTOR` stays as the fallback for a missing principal.
+- **Task 6:** `backend/README.md` does not exist, so nothing was changed there. The follow-up Jira issue (ward assignment storage) is created by the user, not in this branch.
+

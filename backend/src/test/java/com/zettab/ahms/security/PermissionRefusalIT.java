@@ -15,7 +15,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** Permission checks, the 403 body and the refusal audit row, against the test-only probe endpoints. */
+/**
+ * Permission checks, the 403 body and the refusal audit row, against the test-only probe endpoints. This is the
+ * pattern in docs/testing/negative-test-template.md.
+ */
 class PermissionRefusalIT extends PostgresIntegrationTest {
 
     @Value("${local.server.port}")

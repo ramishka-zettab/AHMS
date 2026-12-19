@@ -1,6 +1,6 @@
 # Data scope by role
 
-Source: the system plan, "Data scope" (AHMS-118). A role's permissions say what it may do. Its data scope says whose and which data it may see. Limited grants in [rbac-permissions.md](rbac-permissions.md) are narrowed by these rows. Enforcement is AHMS-126.
+Source: the system plan, "Data scope" (AHMS-118). A role's permissions say what it may do. Its data scope says whose and which data it may see. Limited grants in [rbac-permissions.md](rbac-permissions.md) are narrowed by these rows. How it is enforced is in [How it is enforced](#how-it-is-enforced).
 
 Review status: the team lead review of this table is pending.
 
@@ -19,3 +19,24 @@ Review status: the team lead review of this table is pending.
 Hospital question Q15 (may the pharmacist see store stock) is answered "set by permissions: admin decides per role". So the Pharmacist default stays as above and admin can change it.
 
 Per-user store scope is stored in `core.user_store_scope` (user, location code, level NONE, VIEW or FULL).
+
+## How it is enforced
+
+Added by AHMS-126. Two checks run on the server for every `/api` request. Hiding a menu item is not security.
+
+1. **Permission.** Each endpoint carries `@PreAuthorize("hasPermission(null, '<key>')")`. `AhmsPermissionEvaluator` answers it from the signed-in `AhmsPrincipal`, which `PrincipalLoader` builds from the identity tables (all roles added up, a full grant beats a limited one). A user with no roles holds nothing and is refused. An architecture test (`EndpointGuardArchTest`) fails the build when an endpoint has no `@PreAuthorize` (or `@PublicEndpoint`), and `PermissionKeysExistIT` fails when a key in `@PreAuthorize` is not in `core.permission`.
+2. **Data scope.** `DataScope.of(principal)` answers store, ward and own-record questions:
+   - READ a store location needs level VIEW or FULL in `core.user_store_scope`.
+   - WRITE needs level FULL, the action permission, and that the permission is not limited. So an Admin, whose store grants are limited, can read store data but not change it unless a store role adds the full grant.
+   - `ownRecordsOnly(key)` is true when the key is held only in the limited form (for example the therapist).
+   - `requireStore` and `requireWard` throw `ScopeViolationException`.
+
+A refusal returns 403 in the standard error shape (`FORBIDDEN`, `error.http.403`); nobody signed in returns 401 (`UNAUTHORIZED`, `error.http.401`). Every refusal writes an audit row with action `ACCESS_REFUSED` and reason `MISSING_PERMISSION` or `OUTSIDE_SCOPE`.
+
+### Reports, exports and prints
+
+Every list, search, report, export and print that reads scoped data must filter with `ScopeSql` (`storeIn` for store locations, `ownedBy` for own records). It adds bound parameters only and returns `1 = 0` when the user may see nothing, never all rows. Checking scope only in the screen is not enough.
+
+### Known gap: ward assignment
+
+The nurse rule ("own ward only") cannot be enforced on real data yet, because no table stores which ward a user is assigned to. `PrincipalLoader` therefore gives every user an empty `wardIds`, and `DataScope.requireWard` refuses every ward. This is the safe direction (a nurse sees no ward), not a hole, but the rule needs a ward-assignment table. That is a follow-up issue to AHMS-126.
