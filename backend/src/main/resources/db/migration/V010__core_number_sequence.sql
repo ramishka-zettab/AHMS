@@ -1,5 +1,5 @@
 -- Number sequence service (AHMS-149): one row per document type with its format and counter. Numbers are issued
--- by NumberSequenceService in a short transaction of their own, so a number is never handed out twice, even when the
+-- by NumberSequenceService in a short transaction of its own (a separate small connection pool), so a number is never handed out twice, even when the
 -- transaction of the caller rolls back (a gap is possible, a repeat is not). Seed: R__core_number_sequence.sql.
 
 CREATE TABLE core.number_sequence (
@@ -16,7 +16,8 @@ CREATE TABLE core.number_sequence (
     CONSTRAINT number_sequence_doc_type_format CHECK (doc_type ~ '^[A-Z][A-Z0-9_]*$'),
     CONSTRAINT number_sequence_reset CHECK (reset IN ('NEVER', 'YEARLY', 'DAILY')),
     CONSTRAINT number_sequence_format_has_counter CHECK (format ~ '\{N{3,12}\}'),
-    CONSTRAINT number_sequence_last_value CHECK (last_value >= 0)
+    CONSTRAINT number_sequence_last_value CHECK (last_value >= 0),
+    CONSTRAINT number_sequence_never_has_no_period CHECK (reset <> 'NEVER' OR last_reset IS NULL)
 );
 
 -- A counter only goes up inside a period and the period only moves forward, so a number can never be issued twice
@@ -29,7 +30,8 @@ BEGIN
     IF NEW.doc_type <> OLD.doc_type OR NEW.reset <> OLD.reset THEN
         RAISE EXCEPTION 'number_sequence doc_type and reset cannot change' USING ERRCODE = 'restrict_violation';
     END IF;
-    IF NEW.last_value < OLD.last_value AND NOT (NEW.last_reset IS NOT NULL AND NEW.last_reset > OLD.last_reset) THEN
+    IF NEW.last_value < OLD.last_value
+       AND NOT (OLD.last_reset IS NOT NULL AND NEW.last_reset IS NOT NULL AND NEW.last_reset > OLD.last_reset) THEN
         RAISE EXCEPTION 'number_sequence counter cannot go back inside a period' USING ERRCODE = 'restrict_violation';
     END IF;
     IF NEW.last_reset IS NOT NULL AND OLD.last_reset IS NOT NULL AND NEW.last_reset < OLD.last_reset THEN

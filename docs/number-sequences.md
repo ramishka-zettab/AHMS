@@ -9,7 +9,7 @@ Every readable number (patient, invoice, receipt, queue token, prescription pad)
 String patientNumber = numberSequence.next("PATIENT");
 String temporary = numberSequence.next("PATIENT_TEMP", device.shortName()); // formats with {DEVICE}
 ```
-`next` runs in a transaction of its own, takes the row lock of the document type for a moment, and commits at once. So parallel callers each get a different number, and a number stays used even if the caller's transaction rolls back (a gap is possible, a repeat is not). An unknown document type throws `IllegalArgumentException` (a programming error).
+`next` runs one statement that takes the row lock of the document type for a moment and commits at once, on a small connection pool of its own (4 connections, same database settings). Calling it inside your own transaction is fine and needs no care: it never asks the main pool for a second connection, so many callers inside transactions cannot starve each other. So parallel callers each get a different number, and a number stays used even if the caller's transaction rolls back (a gap is possible, a repeat is not). An unknown document type throws `IllegalArgumentException` (a programming error).
 
 ## Formats
 Tokens: `{YYYY}` year, `{NNN…}` counter padded to the number of N (3 to 12; a bigger counter is never cut off), `{DEVICE}` the issuing computer's short name. Literal text may use letters, digits, `.`, `_`, `/`, `-` and space. Exactly one counter is required; at most 60 characters; a `YEARLY` format must contain `{YYYY}` (otherwise a new year would repeat numbers). Checked by `NumberFormat`.

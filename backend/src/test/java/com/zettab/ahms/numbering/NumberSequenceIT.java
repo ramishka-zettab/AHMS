@@ -175,6 +175,40 @@ class NumberSequenceIT extends PostgresIntegrationTest {
     }
 
     @Test
+    void theDatabaseRefusesToMoveAnUnresetCounterBackByAddingAPeriodDate() {
+        String type = newType("B{NNN}", "NEVER");
+        service.next(type);
+        service.next(type);
+        assertThatThrownBy(() -> jdbc.update(
+            "UPDATE core.number_sequence SET last_value = 1, last_reset = DATE '2030-01-01' WHERE doc_type = ?", type))
+            .isInstanceOf(DataAccessException.class);
+    }
+
+    @Test
+    void manyCallersInsideTheirOwnTransactionsDoNotRunTheConnectionPoolDry() throws Exception {
+        String type = newType("P{NNNNNN}", "NEVER");
+        int callers = 40; // more than the pool of the main database connection
+        ExecutorService pool = Executors.newFixedThreadPool(callers);
+        TransactionTemplate outer = new TransactionTemplate(transactions);
+        try {
+            List<Callable<String>> calls = new ArrayList<>();
+            for (int i = 0; i < callers; i++) {
+                calls.add(() -> outer.execute(status -> {
+                    jdbc.queryForObject("SELECT 1", Integer.class); // the caller now holds its connection
+                    return service.next(type);
+                }));
+            }
+            Set<String> numbers = new java.util.HashSet<>();
+            for (Future<String> f : pool.invokeAll(calls, 25, java.util.concurrent.TimeUnit.SECONDS)) {
+                numbers.add(f.get());
+            }
+            assertThat(numbers).hasSize(callers);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
     void theDatabaseRefusesAFormatWithoutACounter() {
         assertThatThrownBy(() -> newType("NOCOUNTER", "NEVER")).isInstanceOf(DataAccessException.class);
     }

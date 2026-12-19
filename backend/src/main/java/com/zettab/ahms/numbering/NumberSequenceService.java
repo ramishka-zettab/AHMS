@@ -2,26 +2,28 @@ package com.zettab.ahms.numbering;
 
 import com.zettab.ahms.audit.AuditEvent;
 import com.zettab.ahms.audit.AuditService;
+import com.zaxxer.hikari.HikariDataSource;
+import jakarta.annotation.PreDestroy;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Issues every readable number (patient, invoice, receipt, queue token, ...) so no two documents share one.
  * <p>
- * {@link #next} takes the row lock of the document type in a transaction of its own, so concurrent callers queue up
- * for a moment, each gets a different value, and the number stays used even if the caller's transaction rolls back
- * (a gap is possible, a repeat is not). The reset rule (never, each year, each day) is applied in the same SQL
+ * {@link #next} runs one statement that takes the row lock of the document type, on a connection from a small pool
+ * of its own, so it commits at once: concurrent callers queue up for a moment, each gets a different value, and the
+ * number stays used even if the caller's transaction rolls back (a gap is possible, a repeat is not). The separate
+ * pool matters: a caller inside a transaction already holds a connection of the main pool, and asking the same pool for
+ * a second one would stall every caller once the pool is used up. The reset rule (never, each year, each day) is applied in the same SQL
  * statement, using the hospital's calendar (Asia/Colombo). A clock that moves backwards never restarts a period.
  * Changing a format only affects numbers issued afterwards: callers store the number text, nothing recomputes it.
  */
@@ -41,18 +43,36 @@ public class NumberSequenceService {
         + "updated_at = now() FROM (SELECT ?::date AS today) t WHERE s.doc_type = ? "
         + "RETURNING s.last_value, s.format, s.reset, s.last_reset";
 
+    /** Allocation never waits for anything but a row lock held for a moment, so a few connections serve everyone. */
+    private static final int ALLOCATION_POOL_SIZE = 4;
+
     private final JdbcTemplate jdbc;
-    private final TransactionTemplate ownTransaction;
+    private final HikariDataSource allocationPool;
+    private final JdbcTemplate allocation;
     private final AuditService audit;
     private final Clock clock;
 
-    NumberSequenceService(JdbcTemplate jdbc, PlatformTransactionManager transactions, AuditService audit,
-            Clock clock) {
+    NumberSequenceService(JdbcTemplate jdbc, AuditService audit, Clock clock,
+            @Value("${spring.datasource.url}") String url, @Value("${spring.datasource.username}") String user,
+            @Value("${spring.datasource.password}") String password) {
         this.jdbc = jdbc;
-        this.ownTransaction = new TransactionTemplate(transactions);
-        this.ownTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.audit = audit;
         this.clock = clock;
+        HikariDataSource pool = new HikariDataSource();
+        pool.setPoolName("ahms-number-allocation");
+        pool.setJdbcUrl(url);
+        pool.setUsername(user);
+        pool.setPassword(password);
+        pool.setMaximumPoolSize(ALLOCATION_POOL_SIZE);
+        pool.setMinimumIdle(1);
+        pool.setAutoCommit(true); // the single UPDATE commits by itself
+        this.allocationPool = pool;
+        this.allocation = new JdbcTemplate(pool);
+    }
+
+    @PreDestroy
+    void close() {
+        allocationPool.close();
     }
 
     /** The next number for a document type whose format has no {@code {DEVICE}} token. */
@@ -66,14 +86,14 @@ public class NumberSequenceService {
     }
 
     String next(String docType, String deviceShortName, LocalDate today) {
-        Issued issued = ownTransaction.execute(status -> jdbc.query(ISSUE_SQL, rs -> {
+        Issued issued = allocation.query(ISSUE_SQL, rs -> {
             if (!rs.next()) {
                 throw new IllegalArgumentException("Unknown document type " + docType);
             }
             java.sql.Date lastReset = rs.getDate("last_reset");
             return new Issued(rs.getLong("last_value"), rs.getString("format"),
                 ResetRule.valueOf(rs.getString("reset")), lastReset == null ? null : lastReset.toLocalDate());
-        }, today, docType));
+        }, today, docType);
         int year = issued.reset() == ResetRule.YEARLY && issued.lastReset() != null ? issued.lastReset().getYear()
             : today.getYear();
         return NumberFormat.parse(issued.format(), issued.reset()).render(issued.value(), year, deviceShortName);
