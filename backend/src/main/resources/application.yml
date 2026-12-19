@@ -25,6 +25,13 @@ ahms:
     viewer-api:
       enabled: false              # audit search/export/chain-status API; needs the audit.view permission; stays off in staging and prod until sign-in exists (AHMS-123), see docs/modules/audit.md
 
+  sync:
+    device:
+      warn-after: 4h              # a computer silent this long shows a warning in the admin device list
+      alert-after: 24h            # ...and an alert after this long
+      api:
+        enabled: false            # device registry API (/api/v1/devices); needs settings.edit, but stays off until sign-in exists (AHMS-123)
+
 logging:
   pattern:
     level: "%5p [trace=%X{traceId:-}]"   # text logs show the request's trace id (JSON logs include it already)
