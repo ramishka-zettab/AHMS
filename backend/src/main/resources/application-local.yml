@@ -1,6 +1,11 @@
 # Developer machine. Reads the repo-root .env that scripts/setup creates (the file is optional).
 # The path is relative to where the app starts: ../.env when started from backend/, ./.env from the repo root
 # (or an IDE run configuration with the repo root as working directory).
+ahms:
+  audit:
+    viewer-api:
+      enabled: true
+
 springdoc:
   api-docs:
     enabled: true
