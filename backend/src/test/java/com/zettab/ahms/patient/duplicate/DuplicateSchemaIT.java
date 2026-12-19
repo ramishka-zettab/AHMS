@@ -139,7 +139,9 @@ class DuplicateSchemaIT extends PostgresIntegrationTest {
     void theStatusIsChecked() {
         long id = flag(patient(), patient());
 
-        assertThatThrownBy(() -> jdbc.update("UPDATE patient.duplicate_flag SET status = 'MERGED' WHERE id = ?", id))
+        assertThatThrownBy(() -> jdbc.update(
+            "UPDATE patient.duplicate_flag SET status = 'MERGED', decided_by = 'tester', decided_at = now() "
+                + "WHERE id = ?", id))
             .hasMessageContaining("duplicate_flag_status");
     }
 }

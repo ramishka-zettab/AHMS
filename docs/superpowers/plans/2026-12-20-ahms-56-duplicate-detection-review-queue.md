@@ -74,3 +74,14 @@ records and names the primary PID. No patient data is changed or merged (a full 
 - The settings admin screen for the weights (AHMS-144).
 - Calling the hook from registration or offline upload (AHMS-49, AHMS-25).
 - Any data merge (AHMS-78).
+
+## What changed from the plan
+
+- **Decision 3 (candidates).** The SQL candidate search matched first or last name by exact equality, which was narrower
+  than the scorer (a typo in both name parts, or punctuation differences, never became a candidate). SQL now finds
+  candidates by DOB, mobile and NIC only. A name pass in Java streams every other patient's name once per check and keeps
+  those whose normalised full name equals the subject's or is within `SIMILAR_NAME_MAX_EDITS`, with the scorer's own
+  normalisation and distance. The profiles of the union of ids are then loaded and scored. No new dependency or Postgres
+  extension.
+- **Indexes.** The two `lower(btrim(first_name))` and `lower(btrim(last_name))` indexes in V012 became unused and were
+  removed (V012 is not merged yet).

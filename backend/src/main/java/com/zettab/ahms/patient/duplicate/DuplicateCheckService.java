@@ -7,8 +7,10 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,8 +20,11 @@ import org.springframework.transaction.annotation.Transactional;
  * ever adds flags: it never changes, merges or deletes a patient record. Registration and the offline upload remap call
  * {@link #checkPatient} once the patient is saved (AHMS-49, AHMS-25).
  * <p>
- * The database picks the candidates (they share the date of birth, mobile number, NIC, or first or last name, compared
- * case-insensitively); {@link DuplicateScorer} then scores each one with the weights in {@code patient.duplicate_rule}.
+ * Candidates come from two passes. The database finds patients who share the date of birth, mobile number or NIC. A
+ * name pass in Java then keeps every patient whose normalised full name equals the subject's or is within
+ * {@code SIMILAR_NAME_MAX_EDITS} of it, using the same normalisation and distance as {@link DuplicateScorer}, so the
+ * search is never narrower than the scorer. The name pass streams every other patient's name once per check.
+ * {@link DuplicateScorer} then scores each candidate with the weights in {@code patient.duplicate_rule}.
  */
 @Service
 public class DuplicateCheckService {
@@ -55,7 +60,7 @@ public class DuplicateCheckService {
         DuplicateRules rules = loadRules();
 
         List<Long> created = new ArrayList<>();
-        for (PatientProfile candidate : candidates(subject)) {
+        for (PatientProfile candidate : candidates(subject, rules)) {
             DuplicateScore score = DuplicateScorer.score(subject, candidate, rules);
             if (score.flagged()) {
                 Long flagId = insertFlag(subject.id(), candidate.id(), score);
@@ -77,16 +82,40 @@ public class DuplicateCheckService {
         return DuplicateRules.from(values);
     }
 
-    private List<PatientProfile> candidates(PatientProfile subject) {
-        return jdbc.query("SELECT " + PROFILE_COLUMNS + PROFILE_FROM + " WHERE p.id <> ? AND ("
+    private List<PatientProfile> candidates(PatientProfile subject, DuplicateRules rules) {
+        Set<Long> ids = new HashSet<>(jdbc.queryForList("SELECT p.id" + PROFILE_FROM + " WHERE p.id <> ? AND ("
             + "p.date_of_birth = ? "
             + "OR (?::text <> '' AND c.mobile = ?) "
-            + "OR (?::text <> '' AND upper(p.nic) = upper(?)) "
-            + "OR (?::text <> '' AND lower(btrim(p.first_name)) = lower(btrim(?))) "
-            + "OR (?::text <> '' AND lower(btrim(p.last_name)) = lower(btrim(?))))",
-            (rs, i) -> profile(rs), subject.id(), Date.valueOf(subject.dateOfBirth()),
-            text(subject.mobile()), text(subject.mobile()), text(subject.nic()), text(subject.nic()),
-            text(subject.firstName()), text(subject.firstName()), text(subject.lastName()), text(subject.lastName()));
+            + "OR (?::text <> '' AND upper(p.nic) = upper(?)))", Long.class,
+            subject.id(), Date.valueOf(subject.dateOfBirth()),
+            text(subject.mobile()), text(subject.mobile()), text(subject.nic()), text(subject.nic())));
+        ids.addAll(similarNameIds(subject, rules.similarNameMaxEdits()));
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.query(con -> {
+            var ps = con.prepareStatement("SELECT " + PROFILE_COLUMNS + PROFILE_FROM + " WHERE p.id = ANY(?)");
+            ps.setArray(1, con.createArrayOf("bigint", ids.toArray()));
+            return ps;
+        }, (rs, i) -> profile(rs));
+    }
+
+    /** Ids of other patients whose normalised full name equals the subject's or is within maxEdits of it. */
+    private List<Long> similarNameIds(PatientProfile subject, int maxEdits) {
+        String name = NameNormaliser.normalise(text(subject.firstName()) + " " + text(subject.lastName()));
+        List<Long> ids = new ArrayList<>();
+        if (name.isEmpty()) {
+            return ids;
+        }
+        jdbc.query("SELECT id, first_name, last_name FROM patient.patient WHERE id <> ?", rs -> {
+            String other = NameNormaliser.normalise(text(rs.getString("first_name")) + " "
+                + text(rs.getString("last_name")));
+            if (!other.isEmpty() && Math.abs(other.length() - name.length()) <= maxEdits
+                && (other.equals(name) || NameNormaliser.distance(name, other) <= maxEdits)) {
+                ids.add(rs.getLong("id"));
+            }
+        }, subject.id());
+        return ids;
     }
 
     /** The new flag's id, or null when the pair already has a flag (also when another request just created it). */

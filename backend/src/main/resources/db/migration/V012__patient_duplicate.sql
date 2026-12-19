@@ -47,10 +47,8 @@ CREATE INDEX duplicate_flag_candidate_idx ON patient.duplicate_flag (candidate_p
 CREATE INDEX duplicate_flag_primary_idx ON patient.duplicate_flag (primary_patient_id)
     WHERE primary_patient_id IS NOT NULL;
 
--- The candidate search (DuplicateCheckService) looks other patients up by these columns.
+-- The candidate search (DuplicateCheckService) looks other patients up by these columns. Names are compared in Java.
 CREATE INDEX patient_date_of_birth_idx ON patient.patient (date_of_birth);
-CREATE INDEX patient_first_name_lower_idx ON patient.patient (lower(btrim(first_name)));
-CREATE INDEX patient_last_name_lower_idx ON patient.patient (lower(btrim(last_name)));
 CREATE INDEX patient_contact_mobile_idx ON patient.patient_contact (mobile) WHERE mobile IS NOT NULL;
 
 -- Flags are never deleted: a wrong flag is answered "not a duplicate", and the answer can be undone.

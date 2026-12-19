@@ -83,6 +83,47 @@ class DuplicateCheckServiceIT extends PostgresIntegrationTest {
     }
 
     @Test
+    void aTypoInBothNamePartsIsStillFlaggedAsASimilarName() {
+        DuplicateFixtures f = fixtures();
+        String first = DuplicateFixtures.uniqueName();
+        String last = DuplicateFixtures.uniqueName();
+        long existing = f.patient(first, last, DuplicateFixtures.uniqueDob(), null, null);
+        long incoming = f.patient(first + "x", last.substring(0, last.length() - 1), DuplicateFixtures.uniqueDob(),
+            null, null);
+
+        assertThat(service.checkPatient(incoming)).hasSize(1);
+        List<Map<String, Object>> flags = flagsOf(existing);
+        assertThat(flags).hasSize(1);
+        assertThat(flags.get(0).get("reasons")).isEqualTo("SIMILAR_NAME");
+    }
+
+    @Test
+    void namesThatDifferOnlyByPunctuationCaseAndSpacesAreTheSameName() {
+        DuplicateFixtures f = fixtures();
+        String first = DuplicateFixtures.uniqueName();
+        String last = DuplicateFixtures.uniqueName();
+        long existing = f.patient(first.toLowerCase(), last.toLowerCase(), DuplicateFixtures.uniqueDob(), null, null);
+        long incoming = f.patient(" " + first.toUpperCase() + ". ", last.toUpperCase(), DuplicateFixtures.uniqueDob(),
+            null, null);
+
+        assertThat(service.checkPatient(incoming)).hasSize(1);
+        List<Map<String, Object>> flags = flagsOf(existing);
+        assertThat(flags).hasSize(1);
+        assertThat(flags.get(0).get("reasons")).isEqualTo("SAME_NAME");
+    }
+
+    @Test
+    void aClearlyDifferentNameWithNothingElseSharedGetsNoFlag() {
+        DuplicateFixtures f = fixtures();
+        f.patient(DuplicateFixtures.uniqueName(), DuplicateFixtures.uniqueName(), DuplicateFixtures.uniqueDob(), null,
+            null);
+        long other = f.patient(DuplicateFixtures.uniqueName(), DuplicateFixtures.uniqueName(),
+            DuplicateFixtures.uniqueDob(), null, null);
+
+        assertThat(service.checkPatient(other)).isEmpty();
+    }
+
+    @Test
     void aSharedNicAloneIsFlaggedAndAMissingOneIsNot() {
         DuplicateFixtures f = fixtures();
         String nic = DuplicateFixtures.uniqueNic();
