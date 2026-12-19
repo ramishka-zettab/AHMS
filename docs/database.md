@@ -6,7 +6,7 @@
 
 Sources: the AHMS system plan (Technology, "Database conventions", "Schemas, entities and API groups", Rules, Money,
 Offline), the hospital questions register ([Q8](hospital/hospital-questions.md)), and the migrations already on `dev`
-(`V001` to `V006` and the three `R__` scripts). Where the plan is silent, this document records what those migrations
+(`V001` to `V007` and the three `R__` scripts). Where the plan is silent, this document records what those migrations
 already do. "Built" below means "in a migration on `dev`"; everything else is planned.
 
 ## 1. Conventions
@@ -320,7 +320,23 @@ erDiagram
     SYNC_BATCH ||--o{ CHANGE_LOG : contains
     CHANGE_LOG ||--o{ CONFLICT : "may clash as"
     DEVICE ||--o{ TEMP_NUMBER_MAP : "issued temporary numbers"
+    DEVICE_CURSOR {
+        varchar device_id PK "a reference, not an FK until AHMS-155"
+        bigint last_seq "every change up to here is settled"
+    }
+    IDEMPOTENCY {
+        varchar device_id PK
+        varchar idempotency_key PK
+        bigint seq "unique per device"
+        varchar status "APPLIED or REJECTED"
+        char payload_hash "SHA-256; the payload is never stored"
+        timestamptz event_at
+        timestamptz entered_at
+    }
+    DEVICE_CURSOR ||--o{ IDEMPOTENCY : "settled changes of"
 ```
+Built (V007, AHMS-157): `DEVICE_CURSOR` and `IDEMPOTENCY` back the sync upload API ([sync-upload](api/sync-upload.md)).
+`SYNC_BATCH` and `CHANGE_LOG` stay planned; the upload keeps one row per change instead.
 
 ### audit
 ```mermaid
@@ -375,7 +391,7 @@ not map rules to tasks, so keys were chosen from the task titles and each owner 
 | 22 | A payment's allocations never exceed the payment; an advance stays a liability until allocated | Transaction; `CHECK` on the allocated total | AHMS-119, AHMS-122 |
 | 23 | A package session is consumed once and reduces the entitlement without creating new revenue | Unique link session to entitlement use | AHMS-53, AHMS-69 |
 | 24 | The cashier session records expected and counted amounts; closing waits for the upload | Columns; service check against pending sync | AHMS-138 |
-| 25 | A change uploaded twice is recorded once; two edits of one record both survive as a conflict; money and stock are never overwritten automatically | Unique idempotency key per change; conflict table | AHMS-157, AHMS-28 |
+| 25 | A change uploaded twice is recorded once; two edits of one record both survive as a conflict; money and stock are never overwritten automatically | **Built for the idempotency key** (primary key `(device_id, idempotency_key)`, AHMS-157); conflict table still planned | AHMS-157, AHMS-28 |
 | 26 | Each device has a registered short name; receipt and temporary numbers carry it so they never clash | `UNIQUE` short name | AHMS-155 |
 | 27 | Retention periods are settings, and retention jobs act per record type | Settings rows; scheduled job | AHMS-144, AHMS-128 |
 

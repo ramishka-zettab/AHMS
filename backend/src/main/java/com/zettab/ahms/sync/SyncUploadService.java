@@ -1,0 +1,310 @@
+package com.zettab.ahms.sync;
+
+import com.zettab.ahms.audit.AuditEvent;
+import com.zettab.ahms.audit.AuditService;
+import com.zettab.ahms.security.AhmsPrincipal;
+import com.zettab.ahms.shared.error.FieldIssue;
+import com.zettab.ahms.shared.error.InvalidInputException;
+import com.zettab.ahms.sync.SyncUpload.Change;
+import com.zettab.ahms.sync.SyncUpload.Request;
+import com.zettab.ahms.sync.SyncUpload.Response;
+import com.zettab.ahms.sync.SyncUpload.Result;
+import com.zettab.ahms.sync.SyncUpload.Status;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * Takes uploaded offline changes from a device: ordered by the device's running number, safe to repeat (every
+ * change has an idempotency key) and resumable (send the batch again, settled changes just answer again).
+ *
+ * <p>Each change settles in its own transaction, together with its idempotency row, the device cursor and its
+ * audit row, so a cut connection or a crash never leaves a change half done. Concurrent uploads from one device
+ * queue on the cursor row.
+ */
+@Service
+public class SyncUploadService {
+
+    static final String APPLIED_AUDIT = "SYNC_CHANGE_APPLIED";
+    static final String REJECTED_AUDIT = "SYNC_CHANGE_REJECTED";
+    static final String AUDIT_ENTITY = "sync_change";
+
+    static final String CODE_FORBIDDEN = "FORBIDDEN";
+    static final String CODE_VALIDATION_FAILED = "VALIDATION_FAILED";
+    static final String CODE_UNKNOWN_TYPE = "UNKNOWN_CHANGE_TYPE";
+    static final String CODE_KEY_REUSED = "IDEMPOTENCY_KEY_REUSED";
+    static final String CODE_SEQUENCE_USED = "SEQUENCE_ALREADY_USED";
+    static final String CODE_SEQUENCE_GAP = "SEQUENCE_GAP";
+    static final String CODE_INVALID_TIME = "INVALID_TIME";
+    static final String CODE_EARLIER_STOPPED = "EARLIER_CHANGE_STOPPED";
+    static final String CODE_SERVER_ERROR = "SERVER_ERROR";
+
+    private static final int MAX_TEXT = 100;
+    private static final Logger LOG = LoggerFactory.getLogger(SyncUploadService.class);
+
+    private final JdbcTemplate jdbc;
+    private final TransactionTemplate tx;
+    private final AuditService audit;
+    private final Clock clock;
+    private final DeviceRegistry devices;
+    private final Map<String, SyncChangeHandler> handlers = new HashMap<>();
+    private final int maxBatchSize;
+    private final Duration futureTolerance;
+
+    SyncUploadService(JdbcTemplate jdbc, PlatformTransactionManager txManager, AuditService audit, Clock clock,
+            DeviceRegistry devices, List<SyncChangeHandler> handlerBeans,
+            @Value("${ahms.sync.max-batch-size}") int maxBatchSize,
+            @Value("${ahms.sync.future-tolerance}") Duration futureTolerance) {
+        this.jdbc = jdbc;
+        this.tx = new TransactionTemplate(txManager);
+        this.audit = audit;
+        this.clock = clock;
+        this.devices = devices;
+        this.maxBatchSize = maxBatchSize;
+        this.futureTolerance = futureTolerance;
+        for (SyncChangeHandler handler : handlerBeans) {
+            if (handlers.put(handler.changeType(), handler) != null) {
+                throw new IllegalStateException("Two sync handlers for change type " + handler.changeType());
+            }
+        }
+    }
+
+    /**
+     * Settles the batch in order and stops at the first change that cannot be settled now.
+     *
+     * @throws InvalidInputException when the batch itself is malformed
+     * @throws AccessDeniedException when the device is not an active registered device
+     */
+    public Response upload(AhmsPrincipal principal, String ipAddress, Request request) {
+        validate(request);
+        if (!devices.isActive(request.deviceId())) {
+            throw new AccessDeniedException("Device is not registered");
+        }
+        List<Result> results = new ArrayList<>();
+        boolean stopped = false;
+        for (Change change : request.changes()) {
+            if (stopped) {
+                results.add(new Result(change.seq(), Status.NOT_PROCESSED, CODE_EARLIER_STOPPED, null, false));
+                continue;
+            }
+            try {
+                Settled settled;
+                try {
+                    settled = tx.execute(s -> settle(principal, ipAddress, request.deviceId(), change, null));
+                } catch (ChangeRejectedException | InvalidInputException | AccessDeniedException e) {
+                    // A module refusal is final. Its work was rolled back with that transaction; settle the
+                    // refusal in a new one, so it never blocks the changes behind it.
+                    String code = refusalCode(e);
+                    settled = tx.execute(s -> settle(principal, ipAddress, request.deviceId(), change, code));
+                }
+                results.add(settled.result());
+                stopped = settled.stop();
+            } catch (RuntimeException e) {
+                // Class only: the message of a database or module error can hold patient data.
+                LOG.error("Sync change seq {} from a device failed: {}", change.seq(), e.getClass().getName());
+                results.add(new Result(change.seq(), Status.ERROR, CODE_SERVER_ERROR, null, false));
+                stopped = true;
+            }
+        }
+        return new Response(request.deviceId(), lastSeq(request.deviceId()), results);
+    }
+
+    /**
+     * @param moduleRefusal null on the first try; the module's rejection code when the change is settled again as
+     *                      rejected after the module refused it
+     */
+    private Settled settle(AhmsPrincipal principal, String ip, String deviceId, Change change,
+            String moduleRefusal) {
+        jdbc.update("INSERT INTO sync.device_cursor (device_id, last_seq, updated_at) VALUES (?, 0, ?) "
+            + "ON CONFLICT (device_id) DO NOTHING", deviceId, utc(now()));
+        long last = jdbc.queryForObject("SELECT last_seq FROM sync.device_cursor WHERE device_id = ? FOR UPDATE",
+            Long.class, deviceId);
+        String hash = sha256(change.payload().toString());
+
+        List<Stored> known = jdbc.query(
+            "SELECT seq, payload_hash, status, result_code, entity_id FROM sync.idempotency "
+                + "WHERE device_id = ? AND idempotency_key = ?",
+            (rs, n) -> new Stored(rs.getLong("seq"), rs.getString("payload_hash"), rs.getString("status"),
+                rs.getString("result_code"), rs.getString("entity_id")),
+            deviceId, change.idempotencyKey());
+        if (!known.isEmpty()) {
+            Stored stored = known.get(0);
+            if (stored.seq() != change.seq() || !stored.payloadHash().equals(hash)) {
+                return refusedWithoutRecord(change, CODE_KEY_REUSED);
+            }
+            return new Settled(new Result(change.seq(), Status.valueOf(stored.status()), stored.code(),
+                stored.entityId(), true), false);
+        }
+        if (change.seq() <= last) {
+            return refusedWithoutRecord(change, CODE_SEQUENCE_USED);
+        }
+        if (change.seq() > last + 1) {
+            return new Settled(new Result(change.seq(), Status.NOT_PROCESSED, CODE_SEQUENCE_GAP, null, false), true);
+        }
+
+        SyncChangeHandler handler = handlers.get(change.type());
+        String refusal = null;
+        String entityId = null;
+        if (moduleRefusal != null) {
+            refusal = moduleRefusal;
+        } else if (handler == null) {
+            refusal = CODE_UNKNOWN_TYPE;
+        } else if (!principal.holds(handler.requiredPermission())) {
+            refusal = CODE_FORBIDDEN;
+        } else if (tooFarAhead(change.eventAt()) || tooFarAhead(change.enteredAt())) {
+            refusal = CODE_INVALID_TIME;
+        } else {
+            ChangeContext context = new ChangeContext(principal, deviceId, ip, change.payload(), change.eventAt(),
+                change.enteredAt());
+            entityId = handler.apply(context);   // a ChangeRejectedException rolls this transaction back
+        }
+
+        Status status = refusal == null ? Status.APPLIED : Status.REJECTED;
+        record(principal, ip, deviceId, change, hash, status, refusal, entityId);
+        return new Settled(new Result(change.seq(), status, refusal, entityId, false), false);
+    }
+
+    private void record(AhmsPrincipal principal, String ip, String deviceId, Change change, String hash,
+            Status status, String code, String entityId) {
+        Instant received = now();
+        jdbc.update("INSERT INTO sync.idempotency (device_id, idempotency_key, seq, change_type, payload_hash, "
+            + "status, result_code, entity_id, event_at, entered_at, received_at, user_id) "
+            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            deviceId, change.idempotencyKey(), change.seq(), change.type(), hash, status.name(), code, entityId,
+            utc(change.eventAt()), utc(change.enteredAt()), utc(received), principal.userId());
+        jdbc.update("UPDATE sync.device_cursor SET last_seq = ?, updated_at = ? WHERE device_id = ?", change.seq(),
+            utc(received), deviceId);
+
+        Map<String, String> details = new HashMap<>();
+        details.put("changeType", change.type());
+        details.put("seq", Long.toString(change.seq()));
+        details.put("eventAt", change.eventAt().toString());
+        details.put("enteredAt", change.enteredAt().toString());
+        if (entityId != null) {
+            details.put("recordId", entityId);
+        }
+        if (code != null) {
+            details.put("code", code);
+        }
+        audit.record(new AuditEvent(principal.userId(), deviceId, ip,
+            status == Status.APPLIED ? APPLIED_AUDIT : REJECTED_AUDIT, AUDIT_ENTITY, change.idempotencyKey(), null,
+            null, details));
+    }
+
+    /** A clash that cannot be stored (the key or the number belongs to another change): answered, not recorded. */
+    private static Settled refusedWithoutRecord(Change change, String code) {
+        return new Settled(new Result(change.seq(), Status.REJECTED, code, null, false), false);
+    }
+
+    /** The module's own code, or the standard one when a module service refused through its usual exceptions. */
+    private static String refusalCode(RuntimeException e) {
+        if (e instanceof ChangeRejectedException rejected) {
+            return rejected.code();
+        }
+        return e instanceof AccessDeniedException ? CODE_FORBIDDEN : CODE_VALIDATION_FAILED;
+    }
+
+    private long lastSeq(String deviceId) {
+        List<Long> rows = jdbc.queryForList("SELECT last_seq FROM sync.device_cursor WHERE device_id = ?",
+            Long.class, deviceId);
+        return rows.isEmpty() ? 0 : rows.get(0);
+    }
+
+    private boolean tooFarAhead(Instant time) {
+        return time.isAfter(now().plus(futureTolerance));
+    }
+
+    private Instant now() {
+        return Instant.now(clock).truncatedTo(ChronoUnit.MICROS);
+    }
+
+    private static OffsetDateTime utc(Instant instant) {
+        return instant.atOffset(ZoneOffset.UTC);
+    }
+
+    private void validate(Request request) {
+        List<FieldIssue> issues = new ArrayList<>();
+        if (request == null || isBlank(request.deviceId()) || request.deviceId().length() > MAX_TEXT) {
+            issues.add(FieldIssue.of("deviceId", "NotBlank"));
+        }
+        List<Change> changes = request == null ? null : request.changes();
+        if (changes == null || changes.isEmpty()) {
+            issues.add(FieldIssue.of("changes", "NotEmpty"));
+        } else if (changes.size() > maxBatchSize) {
+            issues.add(FieldIssue.of("changes", "Size"));
+        } else {
+            Set<String> keys = new HashSet<>();
+            long previous = 0;
+            for (int i = 0; i < changes.size(); i++) {
+                Change c = changes.get(i);
+                String at = "changes[" + i + "].";
+                if (c == null) {
+                    issues.add(FieldIssue.of("changes[" + i + "]", "NotNull"));
+                    continue;
+                }
+                if (c.seq() == null || c.seq() < 1 || c.seq() <= previous) {
+                    issues.add(FieldIssue.of(at + "seq", "Min"));
+                } else {
+                    previous = c.seq();
+                }
+                if (isBlank(c.idempotencyKey()) || c.idempotencyKey().length() > MAX_TEXT
+                        || !keys.add(c.idempotencyKey())) {
+                    issues.add(FieldIssue.of(at + "idempotencyKey", "NotBlank"));
+                }
+                if (isBlank(c.type()) || c.type().length() > MAX_TEXT) {
+                    issues.add(FieldIssue.of(at + "type", "NotBlank"));
+                }
+                if (c.eventAt() == null) {
+                    issues.add(FieldIssue.of(at + "eventAt", "NotNull"));
+                }
+                if (c.enteredAt() == null) {
+                    issues.add(FieldIssue.of(at + "enteredAt", "NotNull"));
+                }
+                if (c.payload() == null || c.payload().isNull()) {
+                    issues.add(FieldIssue.of(at + "payload", "NotNull"));
+                }
+            }
+        }
+        if (!issues.isEmpty()) {
+            throw new InvalidInputException(issues);
+        }
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
+    }
+
+    private static String sha256(String text) {
+        try {
+            return HexFormat.of().formatHex(
+                MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is always available", e);
+        }
+    }
+
+    private record Stored(long seq, String payloadHash, String status, String code, String entityId) { }
+
+    private record Settled(Result result, boolean stop) { }
+}

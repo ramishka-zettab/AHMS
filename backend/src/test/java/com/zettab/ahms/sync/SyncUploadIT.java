@@ -1,0 +1,288 @@
+package com.zettab.ahms.sync;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.zettab.ahms.support.PostgresIntegrationTest;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+@Import(SyncTestHandlers.class)
+class SyncUploadIT extends PostgresIntegrationTest {
+
+    private static final String GRANTS = SyncTestHandlers.WRITE_PERMISSION + ":F";
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    @Value("${local.server.port}")
+    int port;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    String device;
+
+    @BeforeEach
+    void freshDevice() {
+        device = "DEV-" + UUID.randomUUID();
+        SyncTestHandlers.APPLIED.clear();
+        SyncTestHandlers.FAIL_ON_BOOM.set(false);
+    }
+
+    private static String change(long seq, String key, String type, String id) {
+        return "{\"seq\":" + seq + ",\"idempotencyKey\":\"" + key + "\",\"type\":\"" + type
+            + "\",\"eventAt\":\"2026-12-18T08:00:00Z\",\"enteredAt\":\"2026-12-18T08:05:00Z\","
+            + "\"payload\":{\"id\":\"" + id + "\"}}";
+    }
+
+    private String batch(String... changes) {
+        return "{\"deviceId\":\"" + device + "\",\"changes\":[" + String.join(",", changes) + "]}";
+    }
+
+    private HttpResponse<String> upload(String body, String user, String grants) throws Exception {
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/sync/upload"))
+            .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body));
+        if (user != null) {
+            request.header("X-Test-User", user).header("X-Test-Grants", grants);
+        }
+        return HttpClient.newHttpClient().send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private JsonNode ok(String body) throws Exception {
+        HttpResponse<String> response = upload(body, "u-sync", GRANTS);
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        return JSON.readTree(response.body());
+    }
+
+    private static List<String> statuses(JsonNode response) {
+        List<String> out = new ArrayList<>();
+        response.get("results").forEach(r -> out.add(r.get("status").asString()));
+        return out;
+    }
+
+    @Test
+    void theSameBatchSentTwiceIsStoredOnce() throws Exception {
+        String body = batch(change(1, "k1", "test.note", "a"), change(2, "k2", "test.note", "b"));
+
+        JsonNode first = ok(body);
+        JsonNode second = ok(body);
+
+        assertThat(statuses(first)).containsExactly("APPLIED", "APPLIED");
+        assertThat(statuses(second)).containsExactly("APPLIED", "APPLIED");
+        assertThat(second.get("results").get(0).get("replayed").asBoolean()).isTrue();
+        assertThat(first.get("results").get(0).get("replayed").asBoolean()).isFalse();
+        assertThat(second.get("results").get(1).get("entityId").asString()).isEqualTo("N-b");
+        assertThat(SyncTestHandlers.APPLIED).hasSize(2);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM sync.idempotency WHERE device_id = ?", Integer.class, device))
+            .isEqualTo(2);
+        assertThat(second.get("ackedSeq").asLong()).isEqualTo(2);
+    }
+
+    @Test
+    void aBatchCutShortResumesFromTheLastAcknowledgedChange() throws Exception {
+        ok(batch(change(1, "k1", "test.note", "a"), change(2, "k2", "test.note", "b")));
+
+        JsonNode resumed = ok(batch(change(1, "k1", "test.note", "a"), change(2, "k2", "test.note", "b"),
+            change(3, "k3", "test.note", "c"), change(4, "k4", "test.note", "d")));
+
+        assertThat(resumed.get("results").get(0).get("replayed").asBoolean()).isTrue();
+        assertThat(resumed.get("results").get(1).get("replayed").asBoolean()).isTrue();
+        assertThat(resumed.get("results").get(2).get("replayed").asBoolean()).isFalse();
+        assertThat(statuses(resumed)).containsExactly("APPLIED", "APPLIED", "APPLIED", "APPLIED");
+        assertThat(resumed.get("ackedSeq").asLong()).isEqualTo(4);
+        assertThat(SyncTestHandlers.APPLIED).extracting(c -> c.payload().get("id").asString())
+            .containsExactly("a", "b", "c", "d");
+    }
+
+    @Test
+    void aServerFailureMidBatchStopsThereAndTheNextUploadContinues() throws Exception {
+        SyncTestHandlers.FAIL_ON_BOOM.set(true);
+        String body = batch(change(1, "k1", "test.note", "a"), change(2, "k2", "test.note", "b"),
+            change(3, "k3", "test.boom", "c"), change(4, "k4", "test.note", "d"));
+
+        JsonNode cut = ok(body);
+
+        assertThat(statuses(cut)).containsExactly("APPLIED", "APPLIED", "ERROR", "NOT_PROCESSED");
+        assertThat(cut.get("ackedSeq").asLong()).isEqualTo(2);
+
+        SyncTestHandlers.FAIL_ON_BOOM.set(false);
+        JsonNode resumed = ok(body);
+
+        assertThat(statuses(resumed)).containsExactly("APPLIED", "APPLIED", "APPLIED", "APPLIED");
+        assertThat(resumed.get("ackedSeq").asLong()).isEqualTo(4);
+        assertThat(SyncTestHandlers.APPLIED).hasSize(4);
+    }
+
+    @Test
+    void aMissingNumberStopsTheBatchBeforeTheGap() throws Exception {
+        JsonNode result = ok(batch(change(1, "k1", "test.note", "a"), change(3, "k3", "test.note", "c")));
+
+        assertThat(statuses(result)).containsExactly("APPLIED", "NOT_PROCESSED");
+        assertThat(result.get("results").get(1).get("code").asString()).isEqualTo("SEQUENCE_GAP");
+        assertThat(result.get("ackedSeq").asLong()).isEqualTo(1);
+    }
+
+    @Test
+    void aRefusedChangeIsFinalAndTheNextChangeStillGoesThrough() throws Exception {
+        String body = batch(change(1, "k1", "test.reject", "a"), change(2, "k2", "test.note", "b"));
+
+        JsonNode first = ok(body);
+        JsonNode again = ok(body);
+
+        assertThat(statuses(first)).containsExactly("REJECTED", "APPLIED");
+        assertThat(first.get("results").get(0).get("code").asString()).isEqualTo("RULE_BROKEN");
+        assertThat(statuses(again)).containsExactly("REJECTED", "APPLIED");
+        assertThat(again.get("results").get(0).get("replayed").asBoolean()).isTrue();
+        assertThat(SyncTestHandlers.APPLIED).hasSize(1);
+        assertThat(first.get("ackedSeq").asLong()).isEqualTo(2);
+    }
+
+    @Test
+    void whatARefusingModuleWroteIsRolledBackButTheRefusalIsRecorded() throws Exception {
+        JsonNode result = ok(batch(change(1, "k1", "test.write-then-reject", "a"), change(2, "k2", "test.note", "b")));
+
+        assertThat(statuses(result)).containsExactly("REJECTED", "APPLIED");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.sync_test_scratch WHERE ref = ?", Integer.class,
+            device)).isZero();
+        assertThat(jdbc.queryForObject("SELECT status FROM sync.idempotency WHERE device_id = ? AND seq = 1",
+            String.class, device)).isEqualTo("REJECTED");
+        assertThat(jdbc.queryForObject("SELECT last_seq FROM sync.device_cursor WHERE device_id = ?", Long.class,
+            device)).isEqualTo(2L);
+    }
+
+    @Test
+    void aModuleServiceRefusingByItsUsualExceptionsDoesNotBlockTheQueue() throws Exception {
+        JsonNode result = ok(batch(change(1, "k1", "test.invalid", "a"), change(2, "k2", "test.denied", "b"),
+            change(3, "k3", "test.note", "c")));
+
+        assertThat(statuses(result)).containsExactly("REJECTED", "REJECTED", "APPLIED");
+        assertThat(result.get("results").get(0).get("code").asString()).isEqualTo("VALIDATION_FAILED");
+        assertThat(result.get("results").get(1).get("code").asString()).isEqualTo("FORBIDDEN");
+        assertThat(result.get("ackedSeq").asLong()).isEqualTo(3);
+    }
+
+    @Test
+    void aChangeNeedsTheOwningModulesPermission() throws Exception {
+        HttpResponse<String> response = upload(batch(change(1, "k1", "test.note", "a")), "u-weak", "patient.view:F");
+
+        JsonNode result = JSON.readTree(response.body());
+        assertThat(statuses(result)).containsExactly("REJECTED");
+        assertThat(result.get("results").get(0).get("code").asString()).isEqualTo("FORBIDDEN");
+        assertThat(SyncTestHandlers.APPLIED).isEmpty();
+    }
+
+    @Test
+    void anUnknownChangeTypeIsRefused() throws Exception {
+        JsonNode result = ok(batch(change(1, "k1", "nobody.owns.this", "a")));
+
+        assertThat(result.get("results").get(0).get("code").asString()).isEqualTo("UNKNOWN_CHANGE_TYPE");
+        assertThat(statuses(result)).containsExactly("REJECTED");
+    }
+
+    @Test
+    void aKeyReusedForDifferentContentIsRefused() throws Exception {
+        ok(batch(change(1, "k1", "test.note", "a")));
+
+        JsonNode result = ok(batch(change(1, "k1", "test.note", "DIFFERENT")));
+
+        assertThat(statuses(result)).containsExactly("REJECTED");
+        assertThat(result.get("results").get(0).get("code").asString()).isEqualTo("IDEMPOTENCY_KEY_REUSED");
+        assertThat(SyncTestHandlers.APPLIED).hasSize(1);
+    }
+
+    @Test
+    void aTimeFarInTheFutureIsRefused() throws Exception {
+        String future = change(1, "k1", "test.note", "a").replace("2026-12-18T08:00:00Z", "2999-01-01T00:00:00Z");
+
+        JsonNode result = ok(batch(future));
+
+        assertThat(result.get("results").get(0).get("code").asString()).isEqualTo("INVALID_TIME");
+        assertThat(SyncTestHandlers.APPLIED).isEmpty();
+    }
+
+    @Test
+    void theHandlerGetsBothTimesAndTheAuditRowShowsBoth() throws Exception {
+        ok(batch(change(1, "k-audit-" + device, "test.note", "a")));
+
+        ChangeContext applied = SyncTestHandlers.APPLIED.get(0);
+        assertThat(applied.eventAt().toString()).isEqualTo("2026-12-18T08:00:00Z");
+        assertThat(applied.enteredAt().toString()).isEqualTo("2026-12-18T08:05:00Z");
+        assertThat(applied.deviceId()).isEqualTo(device);
+        assertThat(applied.principal().userId()).isEqualTo("u-sync");
+
+        String details = jdbc.queryForObject(
+            "SELECT details::text FROM audit.audit_event WHERE device_id = ? AND action = 'SYNC_CHANGE_APPLIED'",
+            String.class, device);
+        assertThat(details).contains("2026-12-18T08:00:00Z").contains("2026-12-18T08:05:00Z")
+            .contains("\"changeType\":\"test.note\"").doesNotContain("\"id\"");
+        String stored = jdbc.queryForObject(
+            "SELECT (event_at AT TIME ZONE 'UTC')::text || '|' || (entered_at AT TIME ZONE 'UTC')::text FROM sync.idempotency WHERE device_id = ?", String.class,
+            device);
+        assertThat(stored).contains("08:00:00").contains("08:05:00");
+    }
+
+    @Test
+    void twoUploadsOfTheSameBatchAtOnceApplyEachChangeOnce() throws Exception {
+        String body = batch(change(1, "k1", "test.note", "a"), change(2, "k2", "test.note", "b"),
+            change(3, "k3", "test.note", "c"));
+        CountDownLatch go = new CountDownLatch(1);
+        List<CompletableFuture<JsonNode>> calls = new ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            calls.add(CompletableFuture.supplyAsync(() -> {
+                try {
+                    go.await();
+                    return ok(body);
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+            }));
+        }
+        go.countDown();
+        for (CompletableFuture<JsonNode> call : calls) {
+            assertThat(statuses(call.get())).containsExactly("APPLIED", "APPLIED", "APPLIED");
+        }
+
+        assertThat(SyncTestHandlers.APPLIED).hasSize(3);
+    }
+
+    @Test
+    void badInputIsRefusedWithTheStandardError() throws Exception {
+        assertThat(upload(batch(), "u-sync", GRANTS).statusCode()).isEqualTo(400);
+        assertThat(upload(batch(change(0, "k", "test.note", "a")), "u-sync", GRANTS).statusCode()).isEqualTo(400);
+        assertThat(upload(batch(change(2, "k2", "test.note", "a"), change(1, "k1", "test.note", "b")), "u-sync",
+            GRANTS).statusCode()).isEqualTo(400);
+        assertThat(upload(batch(change(1, "k", "test.note", "a"), change(2, "k", "test.note", "b")), "u-sync",
+            GRANTS).statusCode()).isEqualTo(400);
+        assertThat(upload("{\"deviceId\":\" \",\"changes\":[" + change(1, "k", "test.note", "a") + "]}", "u-sync",
+            GRANTS).statusCode()).isEqualTo(400);
+        assertThat(SyncTestHandlers.APPLIED).isEmpty();
+    }
+
+    @Test
+    void anOversizeBatchIsRefused() throws Exception {
+        List<String> many = new ArrayList<>();
+        for (int i = 1; i <= 101; i++) {
+            many.add(change(i, "k" + i, "test.note", "a"));
+        }
+
+        assertThat(upload(batch(many.toArray(String[]::new)), "u-sync", GRANTS).statusCode()).isEqualTo(400);
+    }
+
+    @Test
+    void anAnonymousUploadIsRefused() throws Exception {
+        assertThat(upload(batch(change(1, "k1", "test.note", "a")), null, null).statusCode()).isEqualTo(401);
+    }
+}
