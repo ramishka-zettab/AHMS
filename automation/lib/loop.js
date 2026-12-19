@@ -97,13 +97,15 @@ async function runPass(deps) {
     return result('waiting-usage', resumeAt.getTime() - deps.now().getTime());
   }
 
-  if (history.runsOn(rootDir, deps.now()) >= settings.maxRunsPerDay) {
+  if (history.runsOn(rootDir, deps.now()) + coord.runningCount() >= settings.maxRunsPerDay) {
     setStatus('idle', { message: `daily limit of ${settings.maxRunsPerDay} runs reached` });
     return result('limit', msUntilMidnight(deps.now()));
   }
 
   if (!coord.tryBeginPick(slot, minToMs(settings.pickTimeoutMin))) {
-    setStatus('idle', { message: 'waiting for another slot to pick its issue' });
+    const last = readJson(sp.status, {}) || {};
+    setStatus('idle', { issue: last.issue || null, outcome: last.outcome,
+      message: 'waiting for another slot to pick its issue' });
     return result('waiting-pick', PAUSE_SLEEP_MS);
   }
 
@@ -167,7 +169,10 @@ async function runPass(deps) {
         const issue = (readJson(sp.progress, null) || {}).issue;
         if (!issue) return;
         coord.endPick(slot);
-        if (!coord.takenIssues(slot).includes(issue)) return;
+        if (!coord.takenIssues(slot).includes(issue)) {
+          if (shownMessage !== 'run in progress') { shownMessage = 'run in progress'; runningStatus(shownMessage); }
+          return;
+        }
         let holder = 'orphan';
         for (let m = 1; m <= MAX_SLOTS; m++) {
           if (m !== slot && (readJson(slotPaths(rootDir, m).progress, null) || {}).issue === issue) { holder = m; break; }

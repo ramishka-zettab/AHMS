@@ -554,3 +554,64 @@ test('a duplicate pick is shown in the slot status and the run is not killed', a
   await pass;
   cleanup(c);
 });
+
+test('waiting-pick keeps the last run info in the slot status', async () => {
+  const coord = createCoordinator({ rootDir: '', now: () => new Date() });
+  const c = setup('merged', { deps: { slot: 2, startRun: okRun([]) } });
+  writeJson(slotPaths(c.rootDir, 2).status, { state: 'idle', issue: 'AHMS-9', outcome: 'merged' });
+  coord.tryBeginPick(1, 600000);
+  c.deps.coord = coord;
+  await runPass(c.deps);
+  const s = readJson(slotPaths(c.rootDir, 2).status);
+  assert.equal(s.issue, 'AHMS-9');
+  assert.equal(s.outcome, 'merged');
+  cleanup(c);
+});
+
+test('daily limit counts runs in flight in other slots', async () => {
+  const seen = [];
+  const c = setup('merged', { settings: { maxRunsPerDay: 1 }, deps: { slot: 2, startRun: okRun(seen) } });
+  const coord = createCoordinator({ rootDir: c.rootDir, now: c.deps.now });
+  coord.setRunning(1, true);
+  c.deps.coord = coord;
+  assert.equal((await runPass(c.deps)).action, 'limit');
+  assert.equal(seen.length, 0);
+  cleanup(c);
+});
+
+test('a throw in startRun frees the pick, running flag and pending jira for another slot', async () => {
+  const c = setup('merged', { deps: { startRun: () => { throw new Error('boom'); } } });
+  const coord = createCoordinator({ rootDir: c.rootDir, now: c.deps.now });
+  c.deps.coord = coord;
+  await runPass(c.deps);
+  assert.equal(coord.tryBeginPick(2, 600000), true);
+  assert.equal(coord.anyRunning(), false);
+  assert.equal(coord.claimPendingJira(2), true);
+  cleanup(c);
+});
+
+test('the duplicate message clears when the issue is no longer taken', async () => {
+  const c = setup('hang', { deps: { slot: 2, env: { FAKE_MODE: 'hang', FAKE_ISSUE: 'AHMS-5' } } });
+  const coord = createCoordinator({ rootDir: c.rootDir, now: c.deps.now });
+  writeJson(c.s1.progress, { issue: 'AHMS-5', step: 2 });
+  coord.setRunning(1, true);
+  c.deps.coord = coord;
+  let handle;
+  c.deps.onRunStart = (h) => { handle = h; };
+  const s2 = slotPaths(c.rootDir, 2);
+  const pass = runPass(c.deps);
+  const waitFor = async (re) => {
+    const end = Date.now() + 8000;
+    while (Date.now() < end) {
+      if (re.test((readJson(s2.status, {}) || {}).message || '')) return true;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    return false;
+  };
+  assert.ok(await waitFor(/duplicate/));
+  coord.setRunning(1, false);
+  assert.ok(await waitFor(/^run in progress$/));
+  handle.kill();
+  await pass;
+  cleanup(c);
+});

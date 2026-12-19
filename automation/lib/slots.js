@@ -34,6 +34,9 @@ function createCoordinator({ rootDir, now }) {
       if (isRunning) running.set(slot, true);
       else running.delete(slot);
     },
+    runningCount() {
+      return running.size;
+    },
     anyRunning() {
       return running.size > 0;
     },

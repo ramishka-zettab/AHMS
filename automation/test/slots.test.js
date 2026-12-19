@@ -66,6 +66,16 @@ test('anyRunning follows setRunning', (t) => {
   assert.equal(coord.anyRunning(), false);
 });
 
+test('runningCount counts running slots', (t) => {
+  const { coord } = setup(t);
+  assert.equal(coord.runningCount(), 0);
+  coord.setRunning(1, true);
+  coord.setRunning(2, true);
+  assert.equal(coord.runningCount(), 2);
+  coord.setRunning(1, false);
+  assert.equal(coord.runningCount(), 1);
+});
+
 test('pending Jira is held by one slot at a time', (t) => {
   const { coord } = setup(t);
   assert.equal(coord.claimPendingJira(1), true);
