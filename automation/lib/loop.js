@@ -15,6 +15,8 @@ const KEEP_PENDING_AFTER = ['stopped', 'usage-limit', 'timeout'];
 const COUNTED_FAILURES = ['failed', 'timeout'];
 const RUN_OUTCOMES = ['merged', 'needs-human', 'no-issue', 'failed'];
 const AUTOMATION_DIR = path.join(__dirname, '..');
+// Claude Code offers the Artifact tool only when it thinks the desktop app started it (AHMS-233).
+const ARTIFACT_ENTRYPOINT = 'claude-desktop';
 const RUNS_DIR_NAME = 'ahms-runs'; // sibling of the runner folder; matches master-prompt.md
 
 function buildPrompt(template, ctx) {
@@ -166,7 +168,7 @@ async function runPass(deps) {
       cwd: runnerDir,
       logFile,
       timeoutMs: minToMs(settings.runTimeoutMin),
-      env: { ...process.env, ...(deps.env || {}), RUNNER_STATE_DIR: p.stateDir, RUNNER_SLOT_DIR: sp.dir, RUNNER_NEEDS_HUMAN: p.needsHuman },
+      env: { ...process.env, ...(deps.env || {}), RUNNER_STATE_DIR: p.stateDir, RUNNER_SLOT_DIR: sp.dir, RUNNER_NEEDS_HUMAN: p.needsHuman, CLAUDE_CODE_ENTRYPOINT: ARTIFACT_ENTRYPOINT },
       now: startedAt,
     });
     const runningStatus = (message) => setStatus('running', { pid: handle.pid, message });
