@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AHMS runner monitor</title>
+<title>AHMS runner</title>
 <style>
 :root{color-scheme:light dark;
 --bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f2f2f2);--mute:light-dark(#686868,#9b9b9b);
@@ -30,24 +30,44 @@ header{border-top:8px solid var(--ink)}
 @keyframes beat{50%{opacity:.25}}
 .live{color:var(--mute);font-size:14px}
 .lost{display:none;color:var(--red);font-weight:700;padding:8px 0}
-.hero{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:28px 48px;margin-top:28px;align-items:end}
-.key{font-size:clamp(36px,6vw,76px);white-space:nowrap;letter-spacing:-.01em}
-.title{font-size:clamp(18px,2.4vw,24px);font-weight:600;margin:6px 0 16px}
-.meta{display:flex;flex-wrap:wrap;gap:8px 28px;font-size:15px}
-.meta b{display:block;font-size:13px;color:var(--mute);font-weight:500}
-.bar{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:4px;margin-top:20px}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px}
+button{font:inherit;font-weight:700;font-size:15px;padding:7px 16px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}
+button:hover:not(:disabled){background:var(--soft)}
+button:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.danger{background:var(--red);border-color:var(--red);color:#fff}
+button.danger:hover:not(:disabled){background:var(--red);filter:brightness(.9)}
+.help{color:var(--mute);font-size:14px;margin:8px 0 0}
+.result{font-size:15px;font-weight:600;margin-top:8px;min-height:1.55em}
+.result.err{color:var(--red)}
+input{font:inherit;padding:6px 10px;border:2px solid var(--line);background:var(--bg);color:var(--ink)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.row input[type=text]{flex:1;min-width:200px}
+.sps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px}
+.sp{border:2px solid var(--line);padding:14px 16px;cursor:pointer;display:flex;flex-direction:column;gap:4px}
+.sp:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.sp[aria-pressed="true"]{border-color:var(--ink);background:var(--soft);box-shadow:0 0 0 2px var(--ink) inset}
+.sp .spn{font-size:13px;font-weight:700;color:var(--mute)}
+.sp .key{font-size:clamp(28px,3.4vw,40px)}
+.sp .title{font-size:17px;font-weight:600;margin:2px 0 6px}
+.sp .meta{display:flex;flex-direction:column;gap:2px;font-size:14px;color:var(--mute)}
+.sp .wait{color:var(--amber);font-weight:700;font-size:15px}
+.bar{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:3px;margin-top:10px}
 .bar i{height:8px;background:var(--line)}
-.bar i.d{background:var(--ink)}.bar i.n{background:var(--red)}
-.figs{border-top:3px solid var(--ink)}
-.figs div{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
-.figs span{color:var(--mute);font-size:15px}
-.figs strong{font-size:28px;font-weight:800;line-height:1;text-align:right;overflow-wrap:anywhere}
-.figs strong.r{color:var(--red)}.figs strong.g{color:var(--green)}.figs strong.small{font-size:16px;font-weight:700}
-.slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
-.slot{border:2px solid var(--line);padding:10px 14px;cursor:pointer;display:flex;flex-direction:column;gap:2px;font-size:15px}
-.slot b{font-size:16px}.slot span{color:var(--mute);font-size:14px}
-.slot:focus-visible{outline:2px solid var(--red);outline-offset:2px}
-.slot[aria-pressed="true"]{border-color:var(--ink);background:var(--soft);box-shadow:0 0 0 2px var(--ink) inset}
+.bar i.d{background:var(--ink)}.bar i.n{background:var(--red);animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.45}}
+.key{font-weight:800;line-height:1.05;letter-spacing:-.01em;overflow-wrap:anywhere}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px}
+.kpi{border-top:3px solid var(--ink);padding-top:8px}
+.kpi h3{font-size:14px;color:var(--mute);font-weight:600;margin:0 0 6px}
+.kpi div{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:3px 0}
+.kpi span{color:var(--mute);font-size:13px}
+.kpi strong{font-size:24px;font-weight:800;line-height:1.1;text-align:right}
+.kpi strong.r{color:var(--red)}.kpi strong.g{color:var(--green)}
+.settings{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}
+.settings label{display:flex;flex-direction:column;font-size:13px;color:var(--mute)}
+details summary{cursor:pointer;color:var(--mute);font-size:14px}
+pre{margin:0;max-height:320px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.4 ui-monospace,Consolas,monospace}
 .flowband{background:var(--soft);border-block:1px solid var(--line)}
 .scroll{overflow-x:auto}
 .flowsvg{display:block;width:100%;min-width:900px;height:auto}
@@ -97,12 +117,9 @@ td.tm{color:var(--mute);white-space:nowrap;font-variant-numeric:tabular-nums}
 .ok i{width:26px;height:26px;border-radius:50%;background:var(--green);color:#fff;display:grid;place-items:center;font-style:normal;font-size:15px;flex:none}
 .q{padding:8px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 .q b{color:var(--amber)}
-.lim{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px}
-.lim div{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-size:15px}
-.lim span{color:var(--mute)}
 footer{color:var(--mute);font-size:14px;border-top:1px solid var(--line)}
 footer a{color:inherit}
-@media(max-width:860px){.hero,.cols{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:860px){.cols{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.issues li{grid-template-columns:minmax(0,1fr) auto}.issues .id{grid-column:1/-1}.feed li{grid-template-columns:52px minmax(0,1fr)}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
@@ -115,36 +132,25 @@ footer a{color:inherit}
       <h1>AHMS runner</h1>
       <span class="pill" id="pill"><span class="dot"></span><span id="pillTxt">Loading</span></span>
     </div>
-    <div class="live"><span id="ago">Connecting...</span> &middot; <a href="/control">Open controls</a></div>
+    <div class="live" id="ago">Connecting...</div>
   </div>
   <div class="lost" id="lost" role="alert">Connection lost. Retrying...</div>
   <div class="live" id="stateMsg" style="margin-top:6px"></div>
-
-  <div class="hero">
-    <div>
-      <div class="live" id="nowLabel">Now working on</div>
-      <div class="key" id="key">-</div>
-      <div class="title" id="ttl"></div>
-      <div class="meta">
-        <div><b>Step</b><span id="mStep">-</span></div>
-        <div><b>Review round</b><span id="mRound">-</span></div>
-        <div><b>Running for</b><span id="mTime">-</span></div>
-      </div>
-      <div class="bar" id="bar" aria-label="Quality flow progress"></div>
-    </div>
-    <div class="figs">
-      <div><span>Runs today</span><strong id="fRuns">-</strong></div>
-      <div><span>Merged into dev today</span><strong class="g" id="fMerged">-</strong></div>
-      <div><span>Skipped, needs you</span><strong id="fBlocked">-</strong></div>
-      <div><span>Last test</span><strong class="small" id="fTest">-</strong></div>
-    </div>
-  </div>
+  <div class="ctl" id="buttons" role="group" aria-label="Runner controls"></div>
+  <p class="help">Stop finishes the current runs, then stops. Force stop kills running jobs now. Pause finishes the current runs, then waits. Start and Resume also wake sleeping slots at once.</p>
+  <div class="result" id="result" role="status" aria-live="polite"></div>
 </div></header>
 
-<section class="band" id="slotsBand" style="display:none;padding-bottom:0"><div class="wrap">
+<section class="band" style="padding-bottom:0"><div class="wrap">
   <h2>Slots</h2>
-  <p class="sub">Each slot is one run working in parallel. Pick one to see its flow, activity and step below.</p>
-  <div class="slots" id="slots"></div>
+  <p class="sub">Each slot is one run working in parallel. Click one to see its quality log, activity and recent runs below.</p>
+  <div class="sps" id="slots"></div>
+</div></section>
+
+<section class="band" style="padding-bottom:0"><div class="wrap">
+  <h2>Numbers</h2>
+  <p class="sub">Worked out from the run history, the quality log and the questions.</p>
+  <div class="kpis" id="kpis"></div>
 </div></section>
 
 <section class="band flowband"><div class="wrap">
@@ -181,19 +187,28 @@ footer a{color:inherit}
   <div class="panel">
     <h2>Needs you</h2>
     <div id="needs"></div>
-    <h3>Runner limits</h3>
-    <p class="sub">Change them on the control page.</p>
-    <div class="lim" id="lim"></div>
+    <h3>Skipped issues</h3>
+    <div id="skip"></div>
+    <form id="skipForm" class="row"><input id="skipIssue" placeholder="AHMS-123" aria-label="Issue to skip" required><button id="skipBtn" title="Leave this issue alone until you press Retry">Skip issue</button></form>
   </div>
 </div></section>
 
-<footer class="band"><div class="wrap">Read-only monitor, updates every 2 seconds. To start, pause or stop the runner or change its limits, open the <a href="/control">control page</a>.</div></footer>
+<section class="band" style="padding-top:0"><div class="wrap">
+  <h2>Settings</h2>
+  <form id="settingsForm"><div id="settings" class="settings"></div><div class="row"><button id="saveBtn" title="Save these limits; the loop reads them on its next pass">Save settings</button></div></form>
+  <details style="margin-top:14px"><summary>Raw log (for debugging)</summary><pre id="log"></pre></details>
+</div></section>
+
+<footer class="band"><div class="wrap">One page for the monitor and the controls, updating every 2 seconds. It is served on this PC only (127.0.0.1).</div></footer>
 
 <script>
 (function () {
   'use strict';
   var SVG_NS = 'http://www.w3.org/2000/svg';
   var NODE_W = 136, NODE_H = 64;
+  var TOKEN = '__TOKEN__';
+  var SETTING_KEYS = ['runTimeoutMin', 'maxRunsPerDay', 'maxFailuresInRow', 'usageWaitMin', 'sleepAfterRunMin', 'sleepNoIssueMin', 'parallelRuns', 'pickTimeoutMin'];
+  var STATE_WORDS = { stopped: 'Stopped', paused: 'Paused', 'waiting-usage': 'Waiting for usage limit', error: 'Error' };
   var $ = function (id) { return document.getElementById(id); };
 
   function el(tag, text, cls) {
@@ -246,17 +261,14 @@ footer a{color:inherit}
     'no-issue': ['No issue', 'info'], 'stopped': ['Stopped', 'info'], 'usage-limit': ['Usage limit', 'warn']
   };
   var BLOCKED_OUTCOMES = ['needs-human', 'failed', 'timeout'];
-  var LIMIT_LABELS = {
-    runTimeoutMin: ['Run timeout', ' min'], maxRunsPerDay: ['Runs per day', ''], maxFailuresInRow: ['Failures in a row', ''],
-    usageWaitMin: ['Usage wait', ' min'], parallelRuns: ['Parallel runs', ''], pickTimeoutMin: ['Pick timeout', ' min'], sleepAfterRunMin: ['Sleep after run', ' min'], sleepNoIssueMin: ['Sleep, no issue', ' min']
-  };
   var FEED_TAGS = { say: 'Claude', tool: 'Tool', denied: 'Blocked', error: 'Error', result: 'Done' };
   var MAX_ROUNDS = 5;
 
   var last = null;       // last good /api/status answer
   var selectedSlot = null;  // slot number whose run the chart, feed and key show
   var lastOkAt = 0;
-  var shown = null;      // status of the selected slot, for the running-for clock
+  var clocks = [];       // running-time labels of the slot panels, updated every second
+  var settingInputs = {};
   var seen = {};         // rows drawn last time, to flash only new ones
   var nextSeen = {};     // rows drawn in this render; becomes `seen` when the render ends
   var firstDraw = true;
@@ -388,7 +400,7 @@ footer a{color:inherit}
     });
   }
 
-  function renderTop(d, v, sel) {
+  function renderTop(d) {
     var s = d.status;
     $('pillTxt').textContent = s.state === 'waiting-usage' ? 'Waiting for usage limit' : s.state.charAt(0).toUpperCase() + s.state.slice(1);
     $('pill').className = 'pill s-' + s.state;
@@ -397,31 +409,258 @@ footer a{color:inherit}
     if (s.message) msg.push((s.state === 'error' ? 'Error: ' : '') + s.message);
     $('stateMsg').textContent = msg.join(' | ');
     $('stateMsg').style.color = s.state === 'error' ? 'var(--red)' : '';
-
-    $('nowLabel').textContent = v.running ? 'Now working on' : 'Last run';
-    $('key').textContent = v.issue || 'No issue';
-    var title = v.running ? (v.p && v.p.stepName ? v.p.stepName : (v.issue ? 'Starting' : 'Picking the next issue')) :
-      (v.outcome ? (OUTCOME[v.outcome] || [v.outcome])[0] : 'Waiting for the next run');
-    $('ttl').textContent = title;
-    $('mStep').textContent = !v.running && v.outcome === 'merged' ? 'Finished \u00b7 merged into dev' :
-      (v.step ? v.step + ' of 10 \u00b7 ' + STEP_NAMES[v.step - 1] : (v.running ? 'Picking an issue' : '-'));
-    $('mRound').textContent = v.round ? v.round + ' of ' + MAX_ROUNDS : 'Not started';
-    $('fRuns').textContent = d.today.runs + ' / ' + d.settings.maxRunsPerDay;
-    $('fMerged').textContent = d.today.merged;
-    $('fBlocked').textContent = d.today.blocked;
-    $('fBlocked').className = d.today.blocked ? 'r' : '';
-    var lt = v.p && v.p.lastTest;
-    $('fTest').textContent = lt ? (typeof lt === 'string' ? lt : JSON.stringify(lt)) : 'None yet';
-    var bar = $('bar');
-    bar.replaceChildren();
-    for (var i = 1; i <= 10; i++) {
-      var k = String(i);
-      bar.appendChild(el('i', null, v.now === k ? 'n' : (v.done[k] || (i === 6 && v.step > 6) ? 'd' : '')));
-    }
-    shown = sel.status;
-    tick();
   }
 
+  // ---- controls ----
+  function showResult(text, isErr) {
+    $('result').textContent = text || '';
+    $('result').className = 'result' + (isErr ? ' err' : '');
+  }
+  function api(method, url, body) {
+    var opts = { method: method, headers: {} };
+    if (method === 'POST') {
+      opts.headers['Content-Type'] = 'application/json';
+      opts.headers['X-Runner-Token'] = TOKEN;
+      opts.body = JSON.stringify(body || {});
+    }
+    return fetch(url, opts).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+        return j;
+      });
+    });
+  }
+  // Every action shows what happened: the success text, or the server's error text.
+  function post(url, body, okText) {
+    showResult('Working...', false);
+    return api('POST', url, body).then(function () {
+      showResult(okText, false);
+      return refresh().then(function () { return true; });
+    }, function (e) { showResult(e.message, true); return false; });
+  }
+  function button(label, tip, fn, cls) {
+    var b = el('button', label, cls);
+    b.type = 'button';
+    b.setAttribute('title', tip);
+    b.addEventListener('click', fn);
+    return b;
+  }
+  function control(command, okText) { return function () { post('/api/control', { command: command }, okText); }; }
+
+  // One button set that follows the state: Start when stopped, Resume when paused, Pause and Stop while running.
+  function renderControls(s) {
+    var box = $('buttons');
+    box.replaceChildren();
+    var st = s.state;
+    if (st === 'paused') box.appendChild(button('Resume', 'Let the loop run again and wake sleeping slots', control('run', 'Resumed')));
+    else if (st === 'stopped') box.appendChild(button('Start', 'Let the loop run', control('run', 'Started')));
+    else if (st === 'idle' || st === 'error') box.appendChild(button('Start', 'Look for work now', control('run', 'Started')));
+    if (st !== 'stopped' && st !== 'paused') box.appendChild(button('Pause', 'Finish current runs, then wait', control('pause', 'Pausing after current runs\u2026')));
+    if (st !== 'stopped') box.appendChild(button('Stop', 'Finish current runs, then stop', control('stop', 'Stopping after current runs\u2026')));
+    var kill = button('Force stop', 'Kill running jobs now', function () {
+      if (confirm('Force stop kills the running jobs immediately. Continue?')) post('/api/control', { command: 'stop-now' }, 'Force stopped: running jobs killed');
+    }, 'danger');
+    kill.disabled = st !== 'running';
+    box.appendChild(kill);
+    var reset = button('Reset', 'Clear errors and stuck state (only when nothing runs)', function () {
+      if (confirm('Reset clears errors, stuck state, leftover progress and failure counts. It keeps branches, PRs, owned work, history, the skip list and your answers. The runner will be Stopped; press Start afterwards. Continue?')) post('/api/control', { command: 'reset' }, 'Reset done. Press Start to run.');
+    });
+    reset.disabled = st === 'running';
+    box.appendChild(reset);
+  }
+
+  // ---- slot panels ----
+  function openQuestionFor(d, issue) {
+    return !!issue && (d.questions || []).some(function (q) { return q.issue === issue && q.answer === null; });
+  }
+  function sleepText(st) {
+    var t = Date.parse(st.nextCheckAt);
+    if (st.state !== 'idle' || isNaN(t) || t <= Date.now()) return null;
+    return 'Sleeping, next check in ' + Math.max(1, Math.ceil((t - Date.now()) / 60000)) + ' min';
+  }
+  // A slot's own view: its status and progress in the shape derive() reads.
+  function slotView(d, sl) {
+    var vd = {};
+    Object.keys(d).forEach(function (k) { vd[k] = d[k]; });
+    vd.status = sl.status; vd.progress = sl.progress;
+    return derive(vd);
+  }
+
+  function renderSlots(d) {
+    var box = $('slots');
+    var ae = document.activeElement;
+    var hadFocus = ae && ae.getAttribute ? ae.getAttribute('data-slot') : null;
+    box.replaceChildren();
+    clocks = [];
+    // An older server sends no slots: show its top-level status as one panel.
+    var panelSlots = d.slots && d.slots.length ? d.slots : [{ slot: 1, status: d.status, progress: d.progress }];
+    panelSlots.forEach(function (sl) {
+      var st = sl.status, v = slotView(d, sl);
+      var c = el('div', null, 'sp');
+      c.setAttribute('role', 'button');
+      c.setAttribute('tabindex', '0');
+      c.setAttribute('data-slot', String(sl.slot));
+      c.setAttribute('aria-pressed', sl.slot === selectedSlot ? 'true' : 'false');
+      c.appendChild(el('div', 'Slot ' + sl.slot, 'spn'));
+      c.appendChild(el('div', v.issue || '-', 'key'));
+      var meta = el('div', null, 'meta');
+      if (v.running) {
+        c.appendChild(el('div', v.p && v.p.stepName ? v.p.stepName : (v.issue ? 'Starting' : 'Picking the next issue'), 'title'));
+        meta.appendChild(el('span', v.step ? 'Step ' + v.step + ' of 10 \u00b7 ' + STEP_NAMES[v.step - 1] : 'Picking an issue'));
+        meta.appendChild(el('span', 'Review round ' + (v.round ? v.round + ' of ' + MAX_ROUNDS : 'not started')));
+        var t = el('span', 'Running for -', 'clock');
+        meta.appendChild(t);
+        clocks.push({ node: t, since: st.since });
+        if (v.p && v.p.lastTest) meta.appendChild(el('span', 'Last test: ' + (typeof v.p.lastTest === 'string' ? v.p.lastTest : JSON.stringify(v.p.lastTest))));
+      } else {
+        var sleep = sleepText(st);
+        var waiting = openQuestionFor(d, v.issue);
+        var lastRun = v.outcome ? (OUTCOME[v.outcome] || [v.outcome])[0] : (st.message || 'Idle');
+        c.appendChild(el('div', sleep || (waiting ? 'Waiting for you' : (st.state === 'idle' ? lastRun : STATE_WORDS[st.state] || st.state)), 'title'));
+        if (sleep && waiting) meta.appendChild(el('span', 'Waiting for you', 'wait'));
+        if (v.outcome && (sleep || waiting)) meta.appendChild(el('span', 'Last run: ' + lastRun));
+        if (v.outcome === 'merged') meta.appendChild(el('span', 'Finished \u00b7 merged into dev'));
+        else if (v.step) meta.appendChild(el('span', 'Stopped at step ' + v.step + ' of 10 \u00b7 ' + STEP_NAMES[v.step - 1]));
+      }
+      c.appendChild(meta);
+      var bar = el('div', null, 'bar');
+      bar.setAttribute('aria-label', 'Quality flow progress of slot ' + sl.slot);
+      for (var i = 1; i <= 10; i++) {
+        var k = String(i);
+        bar.appendChild(el('i', null, v.now === k ? 'n' : (v.done[k] || (i === 6 && v.step > 6) ? 'd' : '')));
+      }
+      c.appendChild(bar);
+      function choose() {
+        if (selectedSlot === sl.slot) return;
+        selectedSlot = sl.slot;
+        seen = {}; firstDraw = true; // another slot's rows are not "new"
+        if (last) render(last);
+      }
+      c.addEventListener('click', choose);
+      c.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); choose(); }
+      });
+      box.appendChild(c);
+      if (hadFocus === String(sl.slot) && c.focus) c.focus();
+    });
+  }
+
+  // ---- numbers ----
+  function dur(ms) {
+    if (ms === null || ms === undefined) return 'n/a';
+    var m = Math.round(ms / 60000);
+    return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + (m % 60) + ' min';
+  }
+  // [label, key in kpi.today/week, formatter, red when above zero]
+  var KPI_ROWS = [
+    ['Runs', 'runs', String], ['Merged into dev', 'merged', String], ['Failed or timed out', 'failed', String, true],
+    ['Average time to merge', 'avgMergeMs', dur],
+    ['Review rounds per merged PR', 'reviewRounds', function (v) { return v === null || v === undefined ? 'n/a' : (Math.round(v * 10) / 10).toString(); }],
+    ['Slot use', 'slotUsePct', function (v) { return v + '%'; }]
+  ];
+  function renderKpis(d) {
+    var box = $('kpis');
+    box.replaceChildren();
+    var k = d.kpi;
+    if (!k) return;
+    function card(label) {
+      var c = el('div', null, 'kpi');
+      c.appendChild(el('h3', label));
+      box.appendChild(c);
+      return c;
+    }
+    function fig(c, name, value, cls) {
+      var r = el('div');
+      r.appendChild(el('span', name));
+      r.appendChild(el('strong', value, cls));
+      c.appendChild(r);
+    }
+    KPI_ROWS.forEach(function (row) {
+      var c = card(row[0]);
+      c.setAttribute('data-kpi', row[1]);
+      fig(c, 'Today', row[2](k.today[row[1]]), row[3] && k.today[row[1]] ? 'r' : '');
+      fig(c, 'Last 7 days', row[2](k.week[row[1]]), row[3] && k.week[row[1]] ? 'r' : '');
+    });
+    var q = card('Needs you now');
+    q.setAttribute('data-kpi', 'openQuestions');
+    fig(q, 'Open questions', String(k.openQuestions), k.openQuestions ? 'r' : '');
+    var b = card('Blocked issues');
+    b.setAttribute('data-kpi', 'blocked');
+    fig(b, 'Skipped or waiting for you', String(k.blocked), k.blocked ? 'r' : '');
+  }
+
+  // ---- needs you, skip, settings ----
+  var questionsSig = null;
+  function renderNeeds(d) {
+    var box = $('needs');
+    var qs = d.questions || [];
+    // Rebuild only when the questions change, so a half-typed answer is not wiped by a poll.
+    var sig = JSON.stringify(qs);
+    if (sig === questionsSig) return;
+    questionsSig = sig;
+    box.replaceChildren();
+    var open = qs.filter(function (q) { return q.answer === null; });
+    if (!qs.length) {
+      var ok = el('div', null, 'ok');
+      ok.appendChild(el('i', '\u2713'));
+      ok.appendChild(el('span', 'No questions.'));
+      box.appendChild(ok);
+      return;
+    }
+    box.appendChild(el('div', open.length + ' open', 'sub'));
+    qs.forEach(function (q) {
+      var w = el('div', null, 'q');
+      w.appendChild(el('b', q.issue + (q.date ? ' (' + q.date + ')' : '') + ': '));
+      w.appendChild(document.createTextNode(q.question));
+      if (q.answer === null) {
+        var row = el('form', null, 'row');
+        var inp = el('input'); inp.type = 'text'; inp.placeholder = 'Your answer'; inp.required = true;
+        inp.setAttribute('aria-label', 'Answer for ' + q.issue);
+        var btn = el('button', 'Answer');
+        btn.setAttribute('title', 'Save your answer and wake the slots so the issue continues');
+        row.appendChild(inp); row.appendChild(btn);
+        row.addEventListener('submit', function (ev) {
+          ev.preventDefault();
+          post('/api/answer', { issue: q.issue, answer: inp.value }, 'Answer saved for ' + q.issue + '; slots woken');
+        });
+        w.appendChild(row);
+      } else {
+        w.appendChild(el('div', 'Answer: ' + q.answer, 'sub'));
+      }
+      box.appendChild(w);
+    });
+  }
+
+  function renderSkip(list) {
+    var box = $('skip');
+    box.replaceChildren();
+    if (!list.length) { box.appendChild(el('div', 'None.', 'sub')); return; }
+    list.forEach(function (issue) {
+      var row = el('div', null, 'row');
+      row.appendChild(el('b', issue));
+      row.appendChild(button('Retry', 'Take it off the skip list and try it again', function () {
+        post('/api/retry', { issue: issue }, 'Retry queued for ' + issue + '; slots woken');
+      }));
+      box.appendChild(row);
+    });
+  }
+
+  function renderSettings(settings, limits) {
+    var box = $('settings');
+    SETTING_KEYS.forEach(function (k) {
+      var inp = settingInputs[k];
+      if (!inp) {
+        var lab = el('label', k + (limits && limits[k] ? ' (1\u2013' + limits[k] + ')' : ''));
+        inp = el('input'); inp.type = 'number'; inp.min = '1'; inp.step = '1'; inp.required = true;
+        if (limits && limits[k]) inp.max = String(limits[k]);
+        inp.oninput = function () { inp.setAttribute('data-dirty', '1'); };
+        inp.setAttribute('data-key', k);
+        settingInputs[k] = inp;
+        lab.appendChild(inp); box.appendChild(lab);
+      }
+      if (document.activeElement !== inp && inp.getAttribute('data-dirty') !== '1' && settings[k] !== undefined) inp.value = settings[k];
+    });
+  }
   function renderQuality(d, v) {
     var body = $('qlog');
     body.replaceChildren();
@@ -471,41 +710,6 @@ footer a{color:inherit}
     });
   }
 
-  function renderNeeds(d) {
-    var box = $('needs');
-    box.replaceChildren();
-    var open = (d.questions || []).filter(function (q) { return q.answer === null; });
-    var skip = d.skip || [];
-    if (!open.length && !skip.length) {
-      var ok = el('div', null, 'ok');
-      ok.appendChild(el('i', '\u2713'));
-      ok.appendChild(el('span', 'No questions. Nothing is blocked.'));
-      box.appendChild(ok);
-    }
-    open.forEach(function (q) {
-      var w = el('div', null, 'q');
-      w.appendChild(el('b', q.issue + ': '));
-      w.appendChild(document.createTextNode(q.question));
-      box.appendChild(w);
-    });
-    if (open.length) box.appendChild(el('div', 'Answer these on the control page.', 'sub'));
-    if (skip.length) {
-      var w2 = el('div', null, 'q');
-      w2.appendChild(el('b', 'Skipped: '));
-      w2.appendChild(document.createTextNode(skip.join(', ')));
-      box.appendChild(w2);
-    }
-    var lim = $('lim');
-    lim.replaceChildren();
-    Object.keys(LIMIT_LABELS).forEach(function (k) {
-      if (d.settings[k] === undefined) return;
-      var row = el('div');
-      row.appendChild(el('span', LIMIT_LABELS[k][0]));
-      row.appendChild(document.createTextNode(d.settings[k] + LIMIT_LABELS[k][1]));
-      lim.appendChild(row);
-    });
-  }
-
   // The answer as seen for the selected slot: the one clicked, else the lowest running, else the first.
   // Without slots (an older server) the top-level fields are used as they are.
   function selectView(d) {
@@ -522,63 +726,37 @@ footer a{color:inherit}
     return v;
   }
 
-  function renderSlots(d) {
-    var box = $('slots');
-    var ae = document.activeElement;
-    var hadFocus = ae && ae.getAttribute ? ae.getAttribute('data-slot') : null;
-    box.replaceChildren();
-    $('slotsBand').style.display = d.slots && d.slots.length ? 'block' : 'none';
-    (d.slots || []).forEach(function (sl) {
-      var st = sl.status, p = sl.progress, issue = (p && p.issue) || st.issue;
-      var c = el('div', null, 'slot');
-      c.setAttribute('role', 'button');
-      c.setAttribute('tabindex', '0');
-      c.setAttribute('data-slot', String(sl.slot));
-      c.setAttribute('aria-pressed', sl.slot === selectedSlot ? 'true' : 'false');
-      c.appendChild(el('b', 'Slot ' + sl.slot + ' \u00b7 ' + st.state));
-      if (issue) {
-        c.appendChild(el('span', issue));
-        if (p && p.step !== undefined && p.step !== null) c.appendChild(el('span', 'step ' + p.step + '/10' + (p.stepName ? ' (' + p.stepName + ')' : '')));
-        c.appendChild(el('span', 'review round ' + (p && p.reviewRound !== undefined && p.reviewRound !== null ? p.reviewRound : '-')));
-      } else {
-        c.appendChild(el('span', st.message || 'idle'));
-      }
-      function choose() {
-        if (selectedSlot === sl.slot) return;
-        selectedSlot = sl.slot;
-        seen = {}; firstDraw = true; // another slot's rows are not "new"
-        if (last) render(last);
-      }
-      c.addEventListener('click', choose);
-      c.addEventListener('keydown', function (ev) {
-        if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); choose(); }
-      });
-      box.appendChild(c);
-      if (hadFocus === String(sl.slot) && c.focus) c.focus();
-    });
-  }
-
   function render(d) {
     var sel = selectView(d);
     var v = derive(sel);
     nextSeen = {};
-    renderTop(d, v, sel);
+    renderTop(d);
+    renderControls(d.status);
     renderSlots(d);
+    renderKpis(d);
     drawFlows(d);
     renderQuality(sel, v);
     renderFeed(sel.activity);
     renderRecent(sel, v);
     renderNeeds(d);
+    renderSkip(d.skip || []);
+    renderSettings(d.settings || {}, d.limits);
+    var log = $('log');
+    var atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 20;
+    log.textContent = sel.logTail || '';
+    if (atBottom) log.scrollTop = log.scrollHeight;
     seen = nextSeen;
     firstDraw = false;
+    tick();
   }
 
-  // Runs once a second between polls: the clock and the "updated" label.
+  // Runs once a second between polls: the running-time clocks and the "updated" label.
   function tick() {
     if (!last) return;
-    var s = shown || last.status;
-    var since = Date.parse(s.since);
-    $('mTime').textContent = s.state === 'running' && !isNaN(since) ? span(Date.now() - since) : '-';
+    clocks.forEach(function (c) {
+      var since = Date.parse(c.since);
+      c.node.textContent = 'Running for ' + (isNaN(since) ? '-' : span(Date.now() - since));
+    });
     var ago = Math.round((Date.now() - lastOkAt) / 1000);
     $('ago').textContent = 'Live \u00b7 updated ' + (ago < 2 ? 'just now' : ago + ' s ago');
   }
@@ -586,10 +764,7 @@ footer a{color:inherit}
   var inFlight = null;
   function refresh() {
     if (inFlight) return inFlight;
-    inFlight = fetch('/api/status', { cache: 'no-store' }).then(function (r) {
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      return r.json();
-    }).then(function (d) {
+    inFlight = api('GET', '/api/status').then(function (d) {
       last = d; lastOkAt = Date.now();
       $('lost').style.display = 'none';
       try { render(d); } catch (e) { $('lost').textContent = 'Page error: ' + e.message; $('lost').style.display = 'block'; }
@@ -599,6 +774,20 @@ footer a{color:inherit}
     }).finally(function () { inFlight = null; });
     return inFlight;
   }
+
+  $('skipForm').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var v = $('skipIssue').value.trim();
+    if (v) post('/api/skip', { issue: v }, 'Skipped ' + v).then(function (ok) { if (ok) $('skipIssue').value = ''; });
+  });
+  $('settingsForm').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var body = {};
+    SETTING_KEYS.forEach(function (k) { if (settingInputs[k]) body[k] = Number(settingInputs[k].value); });
+    post('/api/settings', body, 'Settings saved').then(function (ok) {
+      if (ok) SETTING_KEYS.forEach(function (k) { if (settingInputs[k]) settingInputs[k].removeAttribute('data-dirty'); });
+    });
+  });
 
   refresh();
   setInterval(refresh, 2000);

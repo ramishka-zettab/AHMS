@@ -42,6 +42,7 @@ function paths(rootDir) {
     slotsDir: path.join(stateDir, 'slots'),
     usageWait: json('usage-wait'),
     control: json('control'),
+    wake: json('wake'),
     status: json('status'),
     progress: json('progress'),
     lastResult: json('last-result'),
@@ -97,4 +98,15 @@ function setControl(rootDir, cmd) {
   writeJson(paths(rootDir).control, { cmd });
 }
 
-module.exports = { SETTING_MAX, MAX_SLOTS, slotPaths, migrateSingleSlot, readJson, writeJson, paths, loadSettings, getControl, setControl };
+// Wake signal: a counter the dashboard bumps (Start/Resume, an answer, Retry) so every sleeping slot
+// looks again at once. It only shortens a sleep; the loop still checks control, usage wait and limits.
+function getWake(rootDir) {
+  const n = (readJson(paths(rootDir).wake, {}) || {}).n;
+  return Number.isInteger(n) ? n : 0;
+}
+
+function bumpWake(rootDir) {
+  writeJson(paths(rootDir).wake, { n: getWake(rootDir) + 1 });
+}
+
+module.exports = { getWake, bumpWake, SETTING_MAX, MAX_SLOTS, slotPaths, migrateSingleSlot, readJson, writeJson, paths, loadSettings, getControl, setControl };

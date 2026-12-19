@@ -3,12 +3,13 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { readJson, writeJson, paths, slotPaths, loadSettings, getControl, setControl, SETTING_MAX, MAX_SLOTS } = require('./state');
+const { readJson, writeJson, paths, slotPaths, loadSettings, getControl, setControl, bumpWake, SETTING_MAX, MAX_SLOTS } = require('./state');
 const { readHistory, runsOn, getSkip, addSkip, removeSkip, queueJira, markReset } = require('./history');
 const { listQuestions, answerQuestion } = require('./needs-human');
 const { readActivity, logSlot } = require('./activity');
 const { createCoordinator } = require('./slots');
 const { readQuality } = require('./quality');
+const { computeKpi } = require('./kpi');
 
 const BIND_HOST = '127.0.0.1';
 const MAX_BODY_BYTES = 16 * 1024;
@@ -17,6 +18,7 @@ const LOG_TAIL_BYTES = 256 * 1024; // never read a whole large log on each poll
 const ACTIVITY_ITEMS = 40;
 const RECENT_RUNS = 8;
 const QUALITY_ITEMS = 100;
+const KPI_QUALITY_ITEMS = 5000; // the quality reader still stops at its own byte limit
 const ISSUE_KEY = /^AHMS-\d+$/;
 const SETTING_KEYS = Object.keys(SETTING_MAX);
 const PAGE_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'";
@@ -123,6 +125,7 @@ function createServer({ rootDir, port, token, controller, coord }) {
     const history = readHistory(rootDir);
     const todays = history.filter((r) => sameDay(r.startedAt, now));
     const { claudeCmd, ...settings } = loadSettings(rootDir);
+    const questions = listQuestions(rootDir);
     const slotNumbers = [];
     for (let n = 1; n <= MAX_SLOTS; n++) {
       const st = readJson(slotPaths(rootDir, n).status, { state: 'stopped' });
@@ -151,13 +154,18 @@ function createServer({ rootDir, port, token, controller, coord }) {
       slots,
       settings,
       limits: SETTING_MAX,
+      kpi: computeKpi({
+        history, quality: readQuality(rootDir, KPI_QUALITY_ITEMS), questions, skip: getSkip(rootDir), now,
+        slots: slotCount(),
+        running: slots.filter((s) => s.status.state === 'running').map((s) => ({ startedAt: s.status.since })),
+      }),
       today: {
         runs: runsOn(rootDir, now),
         merged: todays.filter((r) => r.outcome === 'merged').length,
         blocked: getSkip(rootDir).length,
       },
       skip: getSkip(rootDir),
-      questions: listQuestions(rootDir),
+      questions,
       logTail: main.logTail,
       activity: main.activity,
       quality: readQuality(rootDir, QUALITY_ITEMS),
@@ -167,7 +175,10 @@ function createServer({ rootDir, port, token, controller, coord }) {
 
   const posts = {
     '/api/control': (body) => {
-      if (['run', 'pause', 'stop'].includes(body.command)) setControl(rootDir, body.command);
+      if (['run', 'pause', 'stop'].includes(body.command)) {
+        setControl(rootDir, body.command);
+        if (body.command === 'run') bumpWake(rootDir); // Start/Resume also wakes sleeping slots when already running
+      }
       else if (body.command === 'stop-now') controller.stopNow();
       else if (body.command === 'reset') {
         try {
@@ -185,6 +196,7 @@ function createServer({ rootDir, port, token, controller, coord }) {
       removeSkip(rootDir, issue);
       markReset(rootDir, issue);
       queueJira(rootDir, 'unblock', issue);
+      bumpWake(rootDir);
     },
     '/api/answer': (body) => {
       const issue = issueOf(body);
@@ -193,6 +205,7 @@ function createServer({ rootDir, port, token, controller, coord }) {
       } catch (e) {
         throw new HttpError(400, e.message);
       }
+      bumpWake(rootDir);
     },
     '/api/settings': (body) => {
       const keys = Object.keys(body);
@@ -211,17 +224,17 @@ function createServer({ rootDir, port, token, controller, coord }) {
     const url = new URL(req.url, 'http://x').pathname;
     if (req.method === 'GET') {
       if (url === '/api/status') return sendJson(res, 200, status());
-      // `/` is the read-only monitor (no token is ever put in it); `/control` is the page with the buttons.
-      const pages = { '/': { file: 'monitor.html', withToken: false }, '/control': { file: 'index.html', withToken: true } };
-      const page = Object.prototype.hasOwnProperty.call(pages, url) ? pages[url] : null;
-      if (page) {
+      // One page holds the monitor and the controls. The token is put in it: the server is localhost-only
+      // and the Host check above already refuses other names (DNS rebinding).
+      if (url === '/control') return send(res, 302, '', { Location: '/', 'Cache-Control': 'no-store' });
+      if (url === '/') {
         let html;
         try {
-          html = fs.readFileSync(path.join(rootDir, 'public', page.file), 'utf8');
+          html = fs.readFileSync(path.join(rootDir, 'public', 'monitor.html'), 'utf8');
         } catch {
           throw new HttpError(404, 'not found');
         }
-        return send(res, 200, page.withToken ? html.split('__TOKEN__').join(token) : html, {
+        return send(res, 200, html.split('__TOKEN__').join(token), {
           'Content-Type': 'text/html; charset=utf-8',
           'Cache-Control': 'no-store',
           'X-Frame-Options': 'DENY',

@@ -5,6 +5,7 @@ const { readJson, writeJson, paths, slotPaths, getControl, MAX_SLOTS } = require
 const { createCoordinator } = require('./slots');
 const history = require('./history');
 const claudeRun = require('./claude-run');
+const { RUNS_DIR_NAME } = require('./worktrees');
 const { hookSettings } = require('../artifact-guard');
 
 const PAUSE_SLEEP_MS = 5000;
@@ -17,7 +18,6 @@ const RUN_OUTCOMES = ['merged', 'needs-human', 'no-issue', 'failed'];
 const AUTOMATION_DIR = path.join(__dirname, '..');
 // Claude Code offers the Artifact tool only when it thinks the desktop app started it (AHMS-233).
 const ARTIFACT_ENTRYPOINT = 'claude-desktop';
-const RUNS_DIR_NAME = 'ahms-runs'; // sibling of the runner folder; matches master-prompt.md
 
 function buildPrompt(template, ctx) {
   const { skip, pendingJira, tools, answeredIssues, stateDir, needsHuman, slotDir } = ctx;
@@ -204,7 +204,7 @@ async function runPass(deps) {
     if (exit.killed && !exit.timedOut) outcome = 'stopped';
     else if (exit.timedOut) outcome = 'timeout';
     else if (fresh && fresh.outcome) outcome = RUN_OUTCOMES.includes(fresh.outcome) ? fresh.outcome : 'failed';
-    else if (exit.exitCode !== 0 && exit.usageLimitResetAt) {
+    else if (exit.usageLimitResetAt && (exit.exitCode !== 0 || exit.usageLimitStrict)) { // exit 0 only counts for the strict plan-limit wording
       outcome = 'usage-limit';
       const reset = exit.usageLimitResetAt;
       usageResume = reset.getTime() > 0 ? reset : new Date(deps.now().getTime() + minToMs(settings.usageWaitMin));
@@ -216,6 +216,10 @@ async function runPass(deps) {
     history.appendRun(rootDir, {
       issue, outcome, slot, startedAt: startedAt.toISOString(), endedAt: deps.now().toISOString(), log: logFile,
     });
+    // A merged run's worktree is no longer needed. Cleanup must never change the outcome or fail the pass.
+    if (outcome === 'merged' && issue && deps.cleanupWorktrees) {
+      try { deps.cleanupWorktrees({ heldIssues: coord.takenIssues(slot) }); } catch { /* cleanup logs its own errors */ }
+    }
     if (issue && COUNTED_FAILURES.includes(outcome)
         && history.failuresInRow(rootDir, issue) >= settings.maxFailuresInRow) {
       history.addSkip(rootDir, issue);

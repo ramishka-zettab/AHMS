@@ -4,7 +4,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const http = require('node:http');
 const { execFileSync } = require('node:child_process');
-const { paths, slotPaths, MAX_SLOTS, migrateSingleSlot, readJson, writeJson, loadSettings, getControl, setControl } = require('./lib/state');
+const { paths, slotPaths, MAX_SLOTS, migrateSingleSlot, readJson, writeJson, loadSettings, getControl, setControl, getWake } = require('./lib/state');
 const { releaseLock, defaultIsAlive, readPid } = require('./lib/lock');
 const { readHistory, markReset, failuresInRow } = require('./lib/history');
 const { createCoordinator } = require('./lib/slots');
@@ -13,6 +13,8 @@ const { runPass } = require('./lib/loop');
 const { listQuestions } = require('./lib/needs-human');
 const { createServer } = require('./lib/server');
 const { detectTools } = require('./lib/tools');
+const { cleanupRunWorktrees, runsDirFor } = require('./lib/worktrees');
+const { latestOutcome } = require('./lib/history');
 
 const TOKEN_BYTES = 24;
 const SLEEP_STEP_MS = 1000;
@@ -20,6 +22,7 @@ const GIT_PULL_TIMEOUT_MS = 60000;
 const PAUSE_SLEEP_MS = 5000;
 const ERROR_BACKOFF_MAX_MS = 5 * 60000;
 const LOCK_PROBE_TIMEOUT_MS = 2000;
+const CLEANUP_INTERVAL_MS = 10 * 60000; // at most this often after ordinary passes (a merged pass cleans at once)
 const IDLE_ACTIONS = ['stopped', 'paused'];
 
 function gitPull(repoDir) {
@@ -95,6 +98,27 @@ async function main(options = {}) {
   migrateSingleSlot(rootDir);
   coord = createCoordinator({ rootDir, now });
 
+  // Removes worktrees of merged runs under ../ahms-runs. Errors are logged, never thrown; one cleanup at a time.
+  const runnerDir = path.dirname(rootDir);
+  const cleanupFn = options.cleanupWorktrees || cleanupRunWorktrees;
+  let cleaning = false;
+  let lastCleanup = 0;
+  const cleanupWorktrees = ({ heldIssues } = {}) => {
+    if (cleaning) return;
+    cleaning = true;
+    try {
+      cleanupFn({
+        runnerDir, runsDir: runsDirFor(runnerDir), latestOutcome: (issue) => latestOutcome(rootDir, issue),
+        heldIssues: heldIssues || coord.takenIssues(0), now, log: (m) => console.log(m),
+      });
+    } catch (err) {
+      console.error(`worktree cleanup failed: ${err.message}`);
+    } finally {
+      cleaning = false;
+      lastCleanup = Date.now();
+    }
+  };
+
   const startup = loadSettings(rootDir);
   const port = options.port !== undefined ? options.port : startup.port;
   const server = createServer({ rootDir, port, token, controller, coord });
@@ -138,6 +162,7 @@ async function main(options = {}) {
         message: `previous Claude run (pid ${prev.pid}) still running; if no Claude run is really going, press Start (or delete automation/state/slots/${slot}/status.json)` });
     }
   }
+  cleanupWorktrees(); // after the orphan check, so issues of a run left by a crashed runner count as held
   // Start pressed after the check is a deliberate override (the pid may have been reused).
   const orphansBlock = () => {
     if (orphanPids.size === 0) return false;
@@ -147,12 +172,21 @@ async function main(options = {}) {
     return false;
   };
 
-  const sleepInterruptible = async (ms) => {
+  // Sleeps up to `ms`; ends early when the control command changes or the wake counter moves
+  // (Start/Resume, an answer, Retry). `sinceWake` lets a pass start counting before it ran.
+  const sleepInterruptible = async (ms, sinceWake = getWake(rootDir)) => {
     const startControl = getControl(rootDir);
     const end = Date.now() + ms;
-    while (!stopped && Date.now() < end && getControl(rootDir) === startControl) {
+    while (!stopped && Date.now() < end && getControl(rootDir) === startControl && getWake(rootDir) === sinceWake) {
       await new Promise((r) => setTimeout(r, Math.min(SLEEP_STEP_MS, Math.max(end - Date.now(), 0))));
     }
+  };
+
+  // The dashboard shows "Sleeping, next check in N min": record when this slot will look again.
+  const markNextCheck = (slot, ms) => {
+    const sp = slotPaths(rootDir, slot);
+    const st = readJson(sp.status, null);
+    if (st && st.state !== 'running') writeJson(sp.status, { ...st, nextCheckAt: new Date(Date.now() + ms).toISOString() });
   };
 
   const runSlot = async (slot) => {
@@ -161,6 +195,7 @@ async function main(options = {}) {
       if (orphansBlock()) { await sleepInterruptible(SLEEP_STEP_MS); continue; }
       let sleepMs = SLEEP_STEP_MS;
       let action = 'error';
+      const wakeBefore = getWake(rootDir); // a wake during the run also skips the sleep after it
       try {
         const settings = loadSettings(rootDir);
         const deps = {
@@ -168,6 +203,7 @@ async function main(options = {}) {
           claude: options.claude || resolveClaudeCommand(settings.claudeCmd),
           env: { ...options.env, ...(options.envForSlot ? options.envForSlot(slot) : {}) },
           answeredIssues: listQuestions(rootDir).filter((q) => q.answer !== null).map((q) => q.issue),
+          cleanupWorktrees,
           onRunStart: (handle) => { handles.set(slot, handle); },
         };
         const r = await runPass(deps);
@@ -180,9 +216,11 @@ async function main(options = {}) {
         errorDelayMs = Math.min(errorDelayMs * 2, ERROR_BACKOFF_MAX_MS);
       }
       handles.delete(slot);
+      if (Date.now() - lastCleanup >= CLEANUP_INTERVAL_MS) cleanupWorktrees();
       // Stop or Pause pressed during the run: show it at once instead of after the long sleep.
       if (!IDLE_ACTIONS.includes(action) && action !== 'error' && getControl(rootDir) !== 'run') continue;
-      await sleepInterruptible(sleepMs);
+      if (!IDLE_ACTIONS.includes(action) && sleepMs > PAUSE_SLEEP_MS) markNextCheck(slot, sleepMs);
+      await sleepInterruptible(sleepMs, wakeBefore);
     }
   };
 

@@ -137,11 +137,24 @@ test('usage-limit with unknown reset waits usageWaitMin', async () => {
   cleanup(c);
 });
 
-test('usage text with exit 0 is not a limit', async () => {
+test('a detected usage limit is usage-limit even with exit 0, and is not a counted failure (AHMS-237)', async () => {
   const c = setup('merged', {
     deps: {
       startRun: () => ({ pid: 1, kill() {},
-        done: Promise.resolve({ exitCode: 0, timedOut: false, killed: false, usageLimitResetAt: new Date(0) }) }),
+        done: Promise.resolve({ exitCode: 0, timedOut: false, killed: false, usageLimitResetAt: new Date(0), usageLimitStrict: true }) }),
+    },
+  });
+  const r = await runPass(c.deps);
+  assert.equal(history.readHistory(c.rootDir)[0].outcome, 'usage-limit');
+  assert.equal(r.sleepMs, 30 * 60000);
+  cleanup(c);
+});
+
+test('legacy "rate limit" wording with exit 0 stays failed (AHMS-237)', async () => {
+  const c = setup('merged', {
+    deps: {
+      startRun: () => ({ pid: 1, kill() {},
+        done: Promise.resolve({ exitCode: 0, timedOut: false, killed: false, usageLimitResetAt: new Date(0), usageLimitStrict: false }) }),
     },
   });
   await runPass(c.deps);
@@ -646,5 +659,31 @@ test('the duplicate message clears when the issue is no longer taken', async () 
   assert.ok(await waitFor(/^run in progress$/));
   handle.kill();
   await pass;
+  cleanup(c);
+});
+
+test('a merged pass asks for worktree cleanup, excluding its own slot from the held issues', async () => {
+  const calls = [];
+  const c = setup('merged', { deps: { cleanupWorktrees: (a) => calls.push(a) } });
+  await runPass(c.deps);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].heldIssues, []);
+  cleanup(c);
+});
+
+test('other outcomes do not trigger worktree cleanup', async () => {
+  const calls = [];
+  const c = setup('no-issue', { deps: { cleanupWorktrees: (a) => calls.push(a) } });
+  await runPass(c.deps);
+  assert.equal(calls.length, 0);
+  cleanup(c);
+});
+
+test('a throwing worktree cleanup does not change the merged outcome', async () => {
+  const c = setup('merged', { deps: { cleanupWorktrees: () => { throw new Error('boom'); } } });
+  const r = await runPass(c.deps);
+  assert.equal(r.action, 'ran');
+  assert.equal(history.readHistory(c.rootDir)[0].outcome, 'merged');
+  assert.equal(readJson(c.s1.status).state, 'idle');
   cleanup(c);
 });
