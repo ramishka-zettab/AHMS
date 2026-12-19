@@ -32,6 +32,8 @@ The rules are in [CLAUDE.md](../CLAUDE.md#documentation) and are not repeated he
 | [modules/audit.md](modules/audit.md) | Audit log: append-only table, hash chain, nightly verification |
 | [runbooks/](runbooks/) | Deploy, backup and restore, offline incident, day-end print, downtime forms |
 | [security/](security/) | Permission catalogue, data-scope rules, PDPA |
+| [security/rbac-permissions.md](security/rbac-permissions.md) | Every permission key with its area, default roles and scope rule |
+| [security/data-scope.md](security/data-scope.md) | What each role can and cannot see |
 | [superpowers/](superpowers/) | Specs (`specs/`) and plans (`plans/`) written before a change |
 | [testing/](testing/) | Test strategy and the acceptance scenarios SC1–SC23 |
 | [user-guides/](user-guides/) | One guide per role, written in M14 |
@@ -46,5 +48,4 @@ These do not exist yet. Each moves into the table above as a link when its task 
 | `database.md` | AHMS-47 |
 | `decisions/ADR-0004-hosting.md` | AHMS-29 |
 | `decisions/ADR-0002-offline.md` | AHMS-98 |
-| `security/rbac-permissions.md` | AHMS-118 |
 | `testing/test-strategy.md` | AHMS-62 |

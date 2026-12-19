@@ -5,6 +5,7 @@ All notable changes to this project are recorded here.
 ## [Unreleased]
 
 ### Added
+- AHMS-118: identity schema in the `core` schema (`app_user`, `role`, `permission`, `role_permission`, `user_role`, `user_store_scope`) with the 47-key permission catalogue and the nine default roles with their grants from the system plan, so an empty database migrates with a working permission model. Defaults are inserted only once, so admin changes to grants survive; one user can hold several roles. `docs/security/rbac-permissions.md` lists every key and `docs/security/data-scope.md` the data scope per role (team lead review pending). [V10] role-builder keys are follow-up AHMS-235. ([plan](docs/superpowers/plans/2026-12-19-ahms-118-identity-schema-permissions.md))
 - AHMS-92: GitHub Actions CI (`.github/workflows/ci.yml`) runs `./mvnw verify` for the backend and `npm ci`, lint, tests and build for the frontend on every pull request into `dev` and `main`, and a pull request template asks for Evidence, Gaps, a Criteria check and the Definition of Done. Before, nothing checked a PR automatically. ([plan](docs/superpowers/plans/2026-12-19-ahms-92-ci-pipeline-pr-template.md))
 
 ### Fixed
