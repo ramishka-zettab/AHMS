@@ -47,7 +47,7 @@ async function main(options = {}) {
   process.on('exit', onExit);
   const slotCount = () => {
     const n = Number(loadSettings(rootDir).parallelRuns);
-    return Math.min(Math.max(Number.isInteger(n) ? n : 1, 1), MAX_SLOTS);
+    return Math.min(Math.max(Number.isInteger(n) ? n : MAX_SLOTS, 1), MAX_SLOTS);
   };
   const orphanPids = new Map(); // slot -> pid of a Claude run left by a previous runner
   let coord = null;
@@ -186,7 +186,7 @@ async function main(options = {}) {
     if (server.listening) await new Promise((resolve) => { server.close(resolve); server.closeAllConnections(); });
   };
 
-  return { server, stop, controller };
+  return { server, stop, controller, coord };
 }
 
 if (require.main === module) {

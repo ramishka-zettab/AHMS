@@ -247,3 +247,21 @@ test('reset when idle clears errors, progress, usage wait and the orphan flag, a
   assert.strictEqual(readHistory(rootDir).length, 2);
   await stop();
 });
+
+test('reset clears the orphan check so a later Start runs and no orphan issue stays reserved', async (t) => {
+  const { rootDir, port, token, controller, coord, stop } = await start(t, 'no-issue', {
+    before: (dir) => {
+      const sp = slotPaths(dir, 1);
+      fs.mkdirSync(sp.dir, { recursive: true });
+      fs.writeFileSync(sp.status, JSON.stringify({ state: 'running', pid: 424242, issue: 'AHMS-1' }));
+    },
+    main: { isAlive: (pid) => pid === 424242 },
+  });
+  assert.deepStrictEqual(coord.orphanIssues, ['AHMS-1']);
+  controller.reset();
+  assert.deepStrictEqual(coord.orphanIssues, []);
+  assert.strictEqual(readSlotStatus(rootDir, 1).state, 'stopped');
+  await req(port, 'POST', '/api/control', token, { command: 'run' });
+  await until(() => readHistory(rootDir).length === 1);
+  await stop();
+});
