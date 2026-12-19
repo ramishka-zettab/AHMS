@@ -12,4 +12,9 @@ export interface MenuItem {
 export const MENU: readonly MenuItem[] = [
   { to: { name: 'home' }, labelKey: 'menu.home' },
   { to: { name: 'audit' }, labelKey: 'menu.audit', permission: 'audit.view' },
+  {
+    to: { name: 'reference-data-admin' },
+    labelKey: 'menu.referenceData',
+    permission: 'settings.edit',
+  },
 ]

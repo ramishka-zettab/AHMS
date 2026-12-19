@@ -11,7 +11,8 @@
   },
   "menu": {
     "home": "Home",
-    "audit": "Audit log"
+    "audit": "Audit log",
+    "referenceData": "Reference data"
   },
   "home": {
     "title": "Welcome",
@@ -59,5 +60,26 @@
     "detailDetails": "Details",
     "empty": "No entries found.",
     "close": "Close"
+  },
+  "referenceData": {
+    "title": "Reference data",
+    "list": "List",
+    "code": "Code",
+    "codeHint": "Capital letters, digits and _. Cannot be changed later.",
+    "labelEn": "English",
+    "labelSi": "Sinhala",
+    "labelTa": "Tamil",
+    "active": "Active",
+    "yes": "Yes",
+    "no": "No",
+    "edit": "Edit",
+    "editing": "Edit {code}",
+    "activate": "Activate",
+    "deactivate": "Deactivate",
+    "add": "Add an item",
+    "save": "Save",
+    "cancel": "Cancel",
+    "duplicate": "This code already exists in the list.",
+    "preview": "Dropdown shows"
   }
 }

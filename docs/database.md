@@ -6,7 +6,7 @@
 
 Sources: the AHMS system plan (Technology, "Database conventions", "Schemas, entities and API groups", Rules, Money,
 Offline), the hospital questions register ([Q8](hospital/hospital-questions.md)), and the migrations already on `dev`
-(`V001` to `V005` and the two `R__` scripts). Where the plan is silent, this document records what those migrations
+(`V001` to `V006` and the three `R__` scripts). Where the plan is silent, this document records what those migrations
 already do. "Built" below means "in a migration on `dev`"; everything else is planned.
 
 ## 1. Conventions
@@ -72,8 +72,9 @@ Open: the plan's hero map still shows `PAT-2027-00001` and offline receipts with
 
 ### Text
 - Names, addresses and clinical free text are stored as typed in Unicode (UTF-8), never machine-translated.
-- Proposed: display names of lists that the hospital edits carry English, Sinhala and Tamil values, because the plan
-  requires all three languages in the interface. AHMS-152 (reference data) decides the shape.
+- Display names of lists that the hospital edits carry English, Sinhala and Tamil values, because the plan requires
+  all three languages in the interface. Built in `core.ref_item` (AHMS-152): `label_en` is required, `label_si` and
+  `label_ta` are nullable until the hospital supplies them, and readers fall back to English. See [reference-data.md](reference-data.md).
 
 ### Status columns and lookup lists
 - A fixed status is `varchar` with a named `CHECK` (`app_user.status` is `ACTIVE`, `LOCKED` or `DISABLED`), not a
@@ -174,7 +175,7 @@ erDiagram
     PERMISSION ||--o{ ROLE_PERMISSION : "granted by"
     APP_USER ||--o{ USER_STORE_SCOPE : "may use"
 ```
-Built: everything except `SETTING` (AHMS-144; typed settings with history). Reference data lists (AHMS-152) and the
+Built: everything except `SETTING` (AHMS-144; typed settings with history). Reference data (`REF_LIST`, `REF_ITEM`, AHMS-152: item codes are permanent, a trigger blocks code change and delete) and the
 number sequence tables (AHMS-149) also live in `core` and are not in the plan's entity list.
 
 ### patient
