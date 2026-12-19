@@ -29,6 +29,7 @@ The rules are in [CLAUDE.md](../CLAUDE.md#documentation) and are not repeated he
 | [hospital/hospital-questions.md](hospital/hospital-questions.md) | The hospital questions register (Q1–Q48) with answers, approver, date and the tasks each unblocks |
 | [i18n/](i18n/) | English, Sinhala and Tamil glossary and the translation workflow |
 | [modules/](modules/) | One page per module |
+| [modules/audit.md](modules/audit.md) | Audit log: append-only table, hash chain, nightly verification |
 | [runbooks/](runbooks/) | Deploy, backup and restore, offline incident, day-end print, downtime forms |
 | [security/](security/) | Permission catalogue, data-scope rules, PDPA |
 | [superpowers/](superpowers/) | Specs (`specs/`) and plans (`plans/`) written before a change |
