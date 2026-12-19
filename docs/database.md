@@ -25,7 +25,19 @@ already do. "Built" below means "in a migration on `dev`"; everything else is pl
 - `snake_case`, singular table names (`app_user`, `audit_event`). Reserved words are avoided (`user` is `app_user`;
   the audit column is `user_id`).
 - Constraints and indexes are named: a `CHECK` is `<table>_<what>` (`app_user_status`, `permission_key_format`),
-  a unique index `<table>_<column>_key` (`app_user_username_lower_key`), another index `<table>_<column>_idx`.
+  a unique index `<table>_<column>_key` (`app_user_username_lower_key`), another index `<table>_<column>_idx`. A plain
+  inline `UNIQUE` keeps PostgreSQL's default name, which has the same `<table>_<column>_key` form (`role_code_key`).
+
+### Foreign keys and constraints
+- Every relationship between tables of the same schema is a declared foreign key. Columns are `NOT NULL` unless a
+  missing value has a meaning (for example `audit_event.device_id`).
+- Join tables (`user_role`, `role_permission`, `user_store_scope`) use `ON DELETE CASCADE` toward the rows they
+  join, so removing a role or user removes its grants. Other tables keep the default (no cascade), so history cannot
+  vanish by deleting a parent. (The default for new tables is proposed; V003 only has the join-table case.)
+- A foreign key column that is not the first column of a key gets an index (`user_role_role_id_idx`,
+  `role_permission_permission_id_idx`).
+- Rules the database can enforce are `CHECK`, `UNIQUE` or exclusion constraints, with a test that proves them (see
+  [section 3](#3-database-level-integrity-rules)).
 
 ### Keys and readable numbers
 - **Built:** every table has `id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY` (join tables use a composite key).
@@ -53,12 +65,14 @@ Open: the plan's hero map still shows `PAT-2027-00001` and offline receipts with
 - Timestamps are `timestamptz` and stored in UTC. The JDBC time zone is UTC. They are shown in Asia/Colombo.
 - Clinical entries carry `event_at` (when it happened) beside `entered_at` (when it was typed), so late entries are
   labelled.
-- Created time is `created_at timestamptz NOT NULL DEFAULT now()`. Who changed what is in the audit log, not in
-  per-table columns.
+- Where a table records when a row was created, the column is `created_at timestamptz NOT NULL DEFAULT now()`
+  (`app_user`, `role`). Join tables and `permission` have none, and `audit_event` uses `at`. Who changed what is in the
+  audit log, not in per-table columns.
 
 ### Text
 - Names, addresses and clinical free text are stored as typed in Unicode (UTF-8), never machine-translated.
-- Display names of lists that the hospital edits have English, Sinhala and Tamil values (reference data, AHMS-152).
+- Proposed: display names of lists that the hospital edits carry English, Sinhala and Tamil values, because the plan
+  requires all three languages in the interface. AHMS-152 (reference data) decides the shape.
 
 ### Status columns and lookup lists
 - A fixed status is `varchar` with a named `CHECK` (`app_user.status` is `ACTIVE`, `LOCKED` or `DISABLED`), not a
@@ -80,8 +94,9 @@ Open: the plan's hero map still shows `PAT-2027-00001` and offline receipts with
   value (for example a removed `role_permission` grant).
 
 ### Concurrency and transactions
-- Editable entities use optimistic locking (a `lock_version bigint NOT NULL DEFAULT 0` column mapped with JPA
-  `@Version`). The name differs from the clinical `version` on purpose: one counts edits, the other counts amendments.
+- Editable entities use optimistic locking (the plan says only "optimistic locking"). Proposed: a
+  `lock_version bigint NOT NULL DEFAULT 0` column mapped with JPA `@Version`, named apart from the clinical `version`
+  (amendments). No built table has one yet; the first module that needs it confirms the name.
 - Stock and money changes run in one transaction with the record they belong to (dispensing and its stock movement
   and charge; a payment and its allocations). Retries are made safe by an idempotency key (charges, sync changes).
 - Hibernate only checks the schema (`ddl-auto=validate`); Flyway owns it.
@@ -96,7 +111,7 @@ stated in the plan or needed by a child table (an item belongs to its parent); e
 ### Overview across schemas
 ```mermaid
 erDiagram
-    APP_USER ||--o{ AUDIT_EVENT : "acts in"
+    APP_USER ||--o{ AUDIT_EVENT : "refers to, no FK"
     PATIENT ||--o{ APPOINTMENT : books
     PATIENT ||--o{ VISIT : attends
     APPOINTMENT |o--o| VISIT : "becomes"
@@ -325,7 +340,7 @@ not map rules to tasks, so keys were chosen from the task titles and each owner 
 | 9 | A bed never has two active allocations at once, online or offline; released only by the discharge workflow | Exclusion constraint on active allocation periods plus a transaction; concurrency test | AHMS-73, AHMS-91, AHMS-127 |
 | 10 | Inpatient orders stay blocked until allergy status is set | Application check on a stored status | AHMS-87, AHMS-103 |
 | 11 | A skipped medication dose always has a reason | `CHECK` (skipped needs reason) | AHMS-103, AHMS-97 |
-| 12 | A finalised clinical note is locked; changes add a version (`version`, `amends_id`); errors are voided with a reason, never deleted | Status `CHECK`, no update path, new row per amendment | AHMS-84, AHMS-90 |
+| 12 | A finalised clinical note is locked; changes add a version (`version`, `amends_id`); errors are voided with a reason, never deleted | Status `CHECK`, no update path, new row per amendment | AHMS-90 |
 | 13 | A typed prescription cannot be dispensed until it is checked against the paper | Status column and check in the dispensing transaction | AHMS-116, AHMS-121 |
 | 14 | Stock is never edited as a number; it changes only by ledger transactions against a batch or lot with an expiry date | Ledger tables, no stock column to update; service | AHMS-72, AHMS-75 |
 | 15 | Dispensing, the stock reduction and the charge are one transaction; an expired or unavailable batch cannot be dispensed, even by override | Transaction; `CHECK`/service on expiry | AHMS-121, AHMS-75 |
@@ -349,8 +364,9 @@ shortfall on upload. A strict "stock never below zero" constraint would reject t
 
 - **Location and tool.** `backend/src/main/resources/db/migration`, run at start-up. `ddl-auto=validate`. Flyway version is the one managed by the Spring Boot BOM.
 - **Versioned scripts:** `V<NNN>__<snake_case_description>.sql`, three digits, ascending, no gaps by intent
-  (`V001__baseline_schemas.sql`, `V003__core_identity.sql`). One concern per script. A header comment names the Jira key
-  and the reason.
+  (`V001__baseline_schemas.sql`, `V003__core_identity.sql`). One concern per script. From `V002` on, a header comment
+  names the Jira key and the reason (`V001` predates this rule and gives only the reason; it was AHMS-77 and, being
+  applied, is not edited).
 - **Never edit an applied migration.** A mistake is fixed by a new script (V004 corrects V003).
 - **Number clashes.** Two branches can pick the same next number. Take the next free number when you rebase, and
   renumber before merge if a clash appears. After merge, a number is never changed.
