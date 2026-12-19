@@ -10,19 +10,20 @@ For trivial changes (a typo, a one-line config), skip straight to steps 5, 7 and
 
 ## Requirement sources
 
-The user wrote the requirements in advance as three claude.ai artifacts. Together with the Jira issues and the hospital questions register, they are what gets built. Before planning a task (quality flow steps 1 and 2), read the parts of them that the task touches.
+The user wrote the requirements in advance as four claude.ai artifacts. Together with the Jira issues and the hospital questions register, they are what gets built. Before planning a task (quality flow steps 1 and 2), read the parts of them that the task touches.
 
 | Artifact | What it holds | Use it for |
 |----------|---------------|------------|
 | [AHMS system plan](https://claude.ai/artifact/47qhrAZr3YZWpood5CkrGo) | The product plan: hospital map, screen sitemap by release, patient and money flows, ward screens, role permissions, feature matrix, 16-week roadmap, architecture, the questions for the hospital, and test scenarios | Scope, business rules, flows, permissions and acceptance scenarios |
 | [AHMS prototype plan](https://claude.ai/artifact/6ypZLDBe61CLH5EXvzRMtK) | The build plan for the clickable prototype: colour system from the hospital logo, app shell, role home screens, an inventory of every screen, demo walkthroughs, demo data and build stages | Which screens exist, their layout and the visual style |
-| [Ayurvedic Hospital AHMS](https://claude.ai/artifact/YPZBfttSZk3n9XJTnaTeBn) (prototype) | The clickable prototype: sign in as each role and see its dashboard, menu and screens, filled with invented demo data | How a screen looks and behaves |
+| [Prototype v10, hospital workflow update](https://claude.ai/artifact/4A6p9Duxvqy1Dt7ziNwZcW) | The newer clickable prototype. The Jira issues cite it as `[V10]` | How a screen looks and behaves; where it differs from v9, v10 wins |
+| [Ayurvedic Hospital AHMS, prototype v9](https://claude.ai/artifact/YPZBfttSZk3n9XJTnaTeBn) | The earlier clickable prototype: sign in as each role and see its dashboard, menu and screens, filled with invented demo data. The Jira issues cite it as `[V9]` | How a screen looks and behaves, where v10 says nothing |
 
 **When sources disagree**, the first one in this list wins:
 
 1. The Jira issue description and its acceptance criteria, for the task in hand.
 2. An **Answered** entry in [docs/hospital/hospital-questions.md](docs/hospital/hospital-questions.md). The hospital's answer replaces what the plan proposed.
-3. The system plan, then the prototype plan, then the prototype.
+3. The system plan, then the prototype plan, then prototype v10, then prototype v9.
 
 If a conflict would change what gets built, do not guess: ask the user, or in [autonomous mode](#autonomous-mode) record it in `automation/needs-human.md` and move on.
 

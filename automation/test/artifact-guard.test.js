@@ -10,8 +10,14 @@ const URLS = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'requirement-
 const OK_URL = URLS[0];
 const call = (toolInput, toolName = 'Artifact') => decide({ tool_name: toolName, tool_input: toolInput }, URLS);
 
-test('requirement-artifacts.json lists the three artifacts from CLAUDE.md', () => {
-  assert.deepEqual(URLS.map(artifactId).sort(), ['47qhrAZr3YZWpood5CkrGo', '6ypZLDBe61CLH5EXvzRMtK', 'YPZBfttSZk3n9XJTnaTeBn'].sort());
+test('requirement-artifacts.json lists the four artifacts from CLAUDE.md (AHMS-232 adds prototype v10)', () => {
+  assert.deepEqual(URLS.map(artifactId).sort(),
+    ['47qhrAZr3YZWpood5CkrGo', '4A6p9Duxvqy1Dt7ziNwZcW', '6ypZLDBe61CLH5EXvzRMtK', 'YPZBfttSZk3n9XJTnaTeBn'].sort());
+});
+
+test('CLAUDE.md links every artifact the guard lets a run read, so the docs and the list cannot drift (AHMS-232)', () => {
+  const claudeMd = fs.readFileSync(path.join(__dirname, '..', '..', 'CLAUDE.md'), 'utf8');
+  for (const url of URLS) assert.ok(claudeMd.includes(url), `CLAUDE.md does not link ${url}`);
 });
 
 test('a read of each listed artifact is allowed', () => {
