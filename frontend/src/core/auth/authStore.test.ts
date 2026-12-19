@@ -1,0 +1,168 @@
+import { createPinia, setActivePinia } from 'pinia'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiRequestError, NETWORK_ERROR } from '../http/apiError'
+import * as authApi from './authApi'
+import { useAuthStore } from './authStore'
+import type { SessionResponse } from './session'
+
+vi.mock('./authApi')
+
+const session = (overrides: Partial<SessionResponse> = {}): SessionResponse => ({
+  accessToken: 'access-1',
+  refreshToken: 'refresh-1',
+  user: {
+    id: 'u1',
+    username: 'dr.perera',
+    displayName: 'Dr Perera',
+    roles: [{ code: 'DOCTOR', name: 'Doctor' }],
+    permissions: ['patient.view', 'bed.allocate'],
+  },
+  ...overrides,
+})
+
+const refused = (status: number) =>
+  new ApiRequestError(status, {
+    code: 'UNAUTHORIZED',
+    messageKey: 'error.http.401',
+    fieldErrors: [],
+    traceId: '',
+  })
+
+describe('auth store', () => {
+  beforeEach(() => {
+    vi.resetAllMocks()
+    sessionStorage.clear()
+    setActivePinia(createPinia())
+  })
+
+  it('starts signed out with no permissions', () => {
+    const auth = useAuthStore()
+    expect(auth.isSignedIn).toBe(false)
+    expect(auth.has('patient.view')).toBe(false)
+  })
+
+  it('signs in: keeps the token, the user and the permission keys', async () => {
+    vi.mocked(authApi.login).mockResolvedValue(session())
+    const auth = useAuthStore()
+    await auth.login('dr.perera', 'secret-password')
+    expect(authApi.login).toHaveBeenCalledWith('dr.perera', 'secret-password')
+    expect(auth.isSignedIn).toBe(true)
+    expect(auth.accessToken).toBe('access-1')
+    expect(auth.user?.displayName).toBe('Dr Perera')
+    expect(auth.has('bed.allocate')).toBe(true)
+    expect(auth.has('user.manage')).toBe(false)
+  })
+
+  it('stays signed out and rethrows when the sign-in is refused', async () => {
+    vi.mocked(authApi.login).mockRejectedValue(refused(401))
+    const auth = useAuthStore()
+    await expect(auth.login('x', 'y')).rejects.toBeInstanceOf(ApiRequestError)
+    expect(auth.isSignedIn).toBe(false)
+  })
+
+  it('never writes the password or the access token to browser storage', async () => {
+    vi.mocked(authApi.login).mockResolvedValue(session())
+    await useAuthStore().login('dr.perera', 'secret-password')
+    const stored = JSON.stringify({ ...sessionStorage }) + JSON.stringify({ ...localStorage })
+    expect(stored).not.toContain('secret-password')
+    expect(stored).not.toContain('access-1')
+  })
+
+  it('refreshes: new tokens replace the old ones and the permissions are updated', async () => {
+    vi.mocked(authApi.login).mockResolvedValue(session())
+    const auth = useAuthStore()
+    await auth.login('dr.perera', 'pw')
+    const next = session({ accessToken: 'access-2', refreshToken: 'refresh-2' })
+    next.user.permissions = ['patient.view']
+    vi.mocked(authApi.refresh).mockResolvedValue(next)
+    expect(await auth.refresh()).toBe('access-2')
+    expect(authApi.refresh).toHaveBeenCalledWith('refresh-1')
+    expect(auth.has('bed.allocate')).toBe(false)
+  })
+
+  it('signs out when the refresh token is refused', async () => {
+    vi.mocked(authApi.login).mockResolvedValue(session())
+    vi.mocked(authApi.refresh).mockRejectedValue(refused(401))
+    const auth = useAuthStore()
+    await auth.login('dr.perera', 'pw')
+    expect(await auth.refresh()).toBeNull()
+    expect(auth.isSignedIn).toBe(false)
+    expect(auth.permissions).toEqual([])
+  })
+
+  it('stays signed in when the refresh fails only because the server cannot be reached', async () => {
+    vi.mocked(authApi.login).mockResolvedValue(session())
+    vi.mocked(authApi.refresh).mockRejectedValue(new ApiRequestError(0, NETWORK_ERROR))
+    const auth = useAuthStore()
+    await auth.login('dr.perera', 'pw')
+    expect(await auth.refresh()).toBeNull()
+    expect(auth.isSignedIn).toBe(true)
+  })
+
+  it('restores a session after a page reload from the saved refresh token', async () => {
+    vi.mocked(authApi.login).mockResolvedValue(session())
+    await useAuthStore().login('dr.perera', 'pw')
+    setActivePinia(createPinia()) // a reload: memory is gone, sessionStorage stays
+    vi.mocked(authApi.refresh).mockResolvedValue(session({ accessToken: 'access-3' }))
+    const auth = useAuthStore()
+    expect(await auth.restore()).toBe(true)
+    expect(auth.accessToken).toBe('access-3')
+  })
+
+  it('has nothing to restore when no refresh token was saved', async () => {
+    expect(await useAuthStore().restore()).toBe(false)
+    expect(authApi.refresh).not.toHaveBeenCalled()
+  })
+
+  it('signs out: tells the server, clears memory and the saved refresh token', async () => {
+    vi.mocked(authApi.login).mockResolvedValue(session())
+    vi.mocked(authApi.logout).mockResolvedValue(undefined)
+    const auth = useAuthStore()
+    await auth.login('dr.perera', 'pw')
+    await auth.logout()
+    expect(authApi.logout).toHaveBeenCalledWith('refresh-1')
+    expect(auth.isSignedIn).toBe(false)
+    expect(await auth.restore()).toBe(false)
+  })
+
+  it('signs out locally even when the server cannot be reached', async () => {
+    vi.mocked(authApi.login).mockResolvedValue(session())
+    vi.mocked(authApi.logout).mockRejectedValue(new ApiRequestError(0, NETWORK_ERROR))
+    const auth = useAuthStore()
+    await auth.login('dr.perera', 'pw')
+    await auth.logout()
+    expect(auth.isSignedIn).toBe(false)
+  })
+
+  it('locks, and unlocks only with the right password', async () => {
+    vi.mocked(authApi.login).mockResolvedValue(session())
+    const auth = useAuthStore()
+    await auth.login('dr.perera', 'pw')
+    auth.lock()
+    expect(auth.locked).toBe(true)
+    vi.mocked(authApi.login).mockRejectedValueOnce(refused(401))
+    await expect(auth.unlock('wrong')).rejects.toBeInstanceOf(ApiRequestError)
+    expect(auth.locked).toBe(true)
+    await auth.unlock('pw')
+    expect(authApi.login).toHaveBeenLastCalledWith('dr.perera', 'pw')
+    expect(auth.locked).toBe(false)
+  })
+
+  it('stays locked after a page reload', async () => {
+    vi.mocked(authApi.login).mockResolvedValue(session())
+    const first = useAuthStore()
+    await first.login('dr.perera', 'pw')
+    first.lock()
+    setActivePinia(createPinia())
+    vi.mocked(authApi.refresh).mockResolvedValue(session())
+    const auth = useAuthStore()
+    await auth.restore()
+    expect(auth.locked).toBe(true)
+  })
+
+  it('does nothing when asked to lock while signed out', () => {
+    const auth = useAuthStore()
+    auth.lock()
+    expect(auth.locked).toBe(false)
+  })
+})
