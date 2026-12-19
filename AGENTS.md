@@ -40,7 +40,7 @@ node --test "automation/test/*.test.js" # runner tests (a bare directory path do
 
 The scripts are Bash and need Docker Compose v2.1+ and `openssl`. On Windows, use WSL2 on a native Linux path, not `/mnt/c` (see Prerequisites in [README.md](README.md)).
 
-The backend and frontend commands below exist; the CI command does not yet. Each appears with its task. When a task makes a command real, update this table and the matching section of [README.md](README.md) in the same PR, and run the command before you list it.
+The commands below exist, and CI runs the backend and frontend ones on every pull request. Each appears with its task. When a task makes a command real, update this table and the matching section of [README.md](README.md) in the same PR, and run the command before you list it.
 
 | Need | Command | Available after |
 |------|---------|-----------------|
@@ -50,7 +50,7 @@ The backend and frontend commands below exist; the CI command does not yet. Each
 | Frontend tests | `cd frontend && npm test` | AHMS-83 |
 | Frontend lint | `cd frontend && npm run lint` | AHMS-83 |
 | Frontend type-check and build | `cd frontend && npm run build` | AHMS-83 |
-| Lint and CI checks | set by the CI pipeline | AHMS-92 |
+| CI (every PR into `dev` and `main`) | `.github/workflows/ci.yml` runs the backend tests and the frontend lint, tests and build above | AHMS-92 |
 
 [README.md](README.md) has the quick start. `scripts/setup` creates `.env` from `.env.example`; never commit `.env`.
 

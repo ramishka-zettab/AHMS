@@ -4,6 +4,9 @@ All notable changes to this project are recorded here.
 
 ## [Unreleased]
 
+### Added
+- AHMS-92: GitHub Actions CI (`.github/workflows/ci.yml`) runs `./mvnw verify` for the backend and `npm ci`, lint, tests and build for the frontend on every pull request into `dev` and `main`, and a pull request template asks for Evidence, Gaps, a Criteria check and the Definition of Done. Before, nothing checked a PR automatically. ([plan](docs/superpowers/plans/2026-12-19-ahms-92-ci-pipeline-pr-template.md))
+
 ### Fixed
 - AHMS-233: runs started by the scheduled task can now read the requirement artifacts. Claude Code only offers the `Artifact` tool when `CLAUDE_CODE_ENTRYPOINT=claude-desktop` is set, so the runner now sets it on every run; the read-only guard from AHMS-231 still limits the tool to reading the listed artifacts.
 - AHMS-228: the runner monitor shows the last run correctly when idle after a restart (merged run shows "Merged", "Finished · merged into dev" and all 10 steps done). The runner forgets the last outcome on restart, so the page now reads it from the run history. Before, it showed "Step 10 of 10 · Finish" with 9 of 10 segments and "Waiting for the next run". A render test now runs the page script against a stub DOM.

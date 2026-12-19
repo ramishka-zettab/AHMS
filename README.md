@@ -46,6 +46,8 @@ cd frontend && npm run build     # type-check (vue-tsc) and production build
 
 Integration tests need PostgreSQL. With Docker they start one themselves (Testcontainers). Without Docker, create an empty throwaway database whose name ends in `_test` (for example `ahms_test`; the tests refuse other names), export `AHMS_TEST_DB_URL`, `AHMS_TEST_DB_USER` and `AHMS_TEST_DB_PASSWORD` in your shell (they are not read from `.env`; see `.env.example`), and run the same command. If neither is available the integration tests are skipped and say so.
 
+CI (`.github/workflows/ci.yml`) runs the same backend and frontend commands on every pull request into `dev` and `main`; on GitHub the integration tests use Testcontainers. New pull requests open with a template that asks for Evidence, Gaps and a Criteria check.
+
 ## Where things are
 
 | Folder | What is in it |
