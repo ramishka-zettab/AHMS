@@ -298,16 +298,18 @@ test('wake: Start (even when already running), answer and retry each bump the wa
 
 test('status has a kpi block (today, week, open questions, blocked) computed from history, quality log and questions', async (t) => {
   const { server, rootDir } = await setup(t);
-  const nowMs = Date.now(); // one clock read, so the run lasts exactly 600000 ms
+  const nowMs = Date.now(); // one clock read, so the duration is exact
   const nowIso = new Date(nowMs).toISOString();
-  appendRun(rootDir, { issue: 'AHMS-1', outcome: 'merged', startedAt: new Date(nowMs - 600000).toISOString(), endedAt: nowIso });
+  // Start at most 10 min ago but never before local midnight, so the run is always in "today".
+  const startMs = Math.max(nowMs - 600000, new Date(nowMs).setHours(0, 0, 0, 0));
+  appendRun(rootDir, { issue: 'AHMS-1', outcome: 'merged', startedAt: new Date(startMs).toISOString(), endedAt: nowIso });
   fs.writeFileSync(paths(rootDir).needsHuman, '## AHMS-9 \u00b7 2026-12-18\nWhich colour?\n');
   await post(server, '/api/skip', { issue: 'AHMS-6' });
   const s = await getStatusOf(server);
   assert.strictEqual(s.kpi.today.runs, 1);
   assert.strictEqual(s.kpi.today.merged, 1);
   assert.strictEqual(s.kpi.week.runs, 1);
-  assert.strictEqual(s.kpi.today.avgMergeMs, 600000);
+  assert.strictEqual(s.kpi.today.avgMergeMs, nowMs - startMs);
   assert.strictEqual(s.kpi.today.reviewRounds, null);
   assert.strictEqual(s.kpi.openQuestions, 1);
   assert.strictEqual(s.kpi.blocked, 2);
