@@ -57,14 +57,14 @@ Use **option A**: JasperReports 7.0.8 with Noto Sans, Noto Sans Sinhala and Noto
 
 ## Not verified (open)
 
-1. **Native reader (ticket step 2).** The 40 words were chosen by the spike author and judged by eye. Nobody who reads Sinhala or Tamil has checked them. The hospital's sign-off (Q7) is also still open. Until then this ADR cannot be Accepted.
+1. **Native reader (AHMS-224 step 1).** The 40 words were chosen by the spike author and judged by eye. Nobody who reads Sinhala or Tamil has checked them. A ready-to-fill [check sheet](ADR-0003-pdf/native-reader-check-sheet.md) (words, code points, what to check, sign-off block) was prepared in AHMS-224, but it is **empty**: no reader has used it yet. The hospital's sign-off (Q7) is also still open. Until a reader confirms both languages and the team lead approves, this ADR stays Proposed. If any word is wrong, the Chromium route is tested again and the decision updated (AHMS-224 step 2).
 2. **Linux server.** Only run on Windows. The same test should run in CI on Linux before AHMS-146 relies on it.
 3. **Not tested:** wrapped paragraphs and line breaking, bold in Sinhala or Tamil, multi-page tables, mixed scripts in one field, PDF/A, speed and memory with large reports.
 4. The Chromium test is skipped where no browser is found, so it is evidence for this spike, not a permanent CI gate.
 
 ## Evidence
 
-In [`ADR-0003-pdf/`](ADR-0003-pdf/): [`jasper.pdf`](ADR-0003-pdf/jasper.pdf), [`chromium.pdf`](ADR-0003-pdf/chromium.pdf), [`jasper-page.png`](ADR-0003-pdf/jasper-page.png), and the side-by-side images [`compare-words-1-10.png`](ADR-0003-pdf/compare-words-1-10.png) and [`compare-words-11-20.png`](ADR-0003-pdf/compare-words-11-20.png) (columns: JasperReports Sinhala, Chromium Sinhala, JasperReports Tamil, Chromium Tamil).
+In [`ADR-0003-pdf/`](ADR-0003-pdf/): [`native-reader-check-sheet.md`](ADR-0003-pdf/native-reader-check-sheet.md) (blank, for the native readers), [`jasper.pdf`](ADR-0003-pdf/jasper.pdf), [`chromium.pdf`](ADR-0003-pdf/chromium.pdf), [`jasper-page.png`](ADR-0003-pdf/jasper-page.png), and the side-by-side images [`compare-words-1-10.png`](ADR-0003-pdf/compare-words-1-10.png) and [`compare-words-11-20.png`](ADR-0003-pdf/compare-words-11-20.png) (columns: JasperReports Sinhala, Chromium Sinhala, JasperReports Tamil, Chromium Tamil).
 
 Tests in `backend/src/test/java/com/zettab/ahms/spike/`: `PdfSpikeTest` (asserts page, fonts, text and that all 40 words extract back) and `ChromiumPdfSpikeTest` (writes the Chromium extraction count to `target/pdf-spike/chromium-extraction.txt`, which gave `sinhala 11/20, tamil 20/20`).
 

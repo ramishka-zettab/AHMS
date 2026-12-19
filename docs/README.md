@@ -22,6 +22,7 @@ The rules are in [CLAUDE.md](../CLAUDE.md#documentation) and are not repeated he
 | Folder | Purpose |
 |---|---|
 | [api/](api/) | API conventions and a link to the generated OpenAPI |
+| [database.md](database.md) | Database conventions, ER diagram per schema, integrity rules mapped to tasks, Flyway rules |
 | [decisions/](decisions/) | Technical decisions (ADRs). Hospital decisions live in `hospital/` because they have different approvers |
 | [decisions/ADR-0001-stack.md](decisions/ADR-0001-stack.md) | Technology stack, versions, package root and dev environment (proposed) |
 | [decisions/ADR-0003-pdf.md](decisions/ADR-0003-pdf.md) | PDF reporting for Sinhala and Tamil (proposed) |
@@ -47,6 +48,5 @@ These do not exist yet. Each moves into the table above as a link when its task 
 | Document | Jira task |
 |---|---|
 | `architecture.md` | AHMS-43 |
-| `database.md` | AHMS-47 |
 | `decisions/ADR-0002-offline.md` | AHMS-98 |
 | `testing/test-strategy.md` | AHMS-62 |

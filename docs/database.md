@@ -1,0 +1,396 @@
+# Database
+
+- **Jira:** AHMS-47 (M00 · Foundation, Sprint 0)
+- **Database:** PostgreSQL 18, one database, 13 schemas, migrated by Flyway only (stack: [ADR-0001](decisions/ADR-0001-stack.md))
+- **Status:** first draft. Each module's schema task refines its own part of this document in the same PR as its migration.
+
+Sources: the AHMS system plan (Technology, "Database conventions", "Schemas, entities and API groups", Rules, Money,
+Offline), the hospital questions register ([Q8](hospital/hospital-questions.md)), and the migrations already on `dev`
+(`V001` to `V005` and the two `R__` scripts). Where the plan is silent, this document records what those migrations
+already do. "Built" below means "in a migration on `dev`"; everything else is planned.
+
+## 1. Conventions
+
+### Schemas and ownership
+- One schema per module owner, created in `V001__baseline_schemas.sql`: `core`, `patient`, `opd`, `clinical`,
+  `ayurveda`, `treatment`, `ipd`, `pharmacy`, `stores`, `mfg`, `billing`, `sync`, `audit`. Reporting has no schema; it
+  reads.
+- Each module owns its tables, repositories, services and endpoints and never reads another module's repository
+  (plan, Architecture). The same holds in SQL: a module's migration creates and changes only its own schema's objects.
+- A foreign key to another schema is allowed only when the referenced table already exists in an earlier migration
+  (for example `core.app_user`). Otherwise the column is a plain code column with a comment, as
+  `core.user_store_scope.location_code` is until the stock engine arrives (AHMS-72).
+
+### Names
+- `snake_case`, singular table names (`app_user`, `audit_event`). Reserved words are avoided (`user` is `app_user`;
+  the audit column is `user_id`).
+- Constraints and indexes are named: a `CHECK` is `<table>_<what>` (`app_user_status`, `permission_key_format`),
+  a unique index `<table>_<column>_key` (`app_user_username_lower_key`), another index `<table>_<column>_idx`. A plain
+  inline `UNIQUE` keeps PostgreSQL's default name, which has the same `<table>_<column>_key` form (`role_code_key`).
+
+### Foreign keys and constraints
+- Every relationship between tables of the same schema is a declared foreign key. Columns are `NOT NULL` unless a
+  missing value has a meaning (for example `audit_event.device_id`).
+- Join tables (`user_role`, `role_permission`, `user_store_scope`) use `ON DELETE CASCADE` toward the rows they
+  join, so removing a role or user removes its grants. Other tables keep the default (no cascade), so history cannot
+  vanish by deleting a parent. (The default for new tables is proposed; V003 only has the join-table case.)
+- A foreign key column that is not the first column of a key gets an index (`user_role_role_id_idx`,
+  `role_permission_permission_id_idx`).
+- Rules the database can enforce are `CHECK`, `UNIQUE` or exclusion constraints, with a test that proves them (see
+  [section 3](#3-database-level-integrity-rules)).
+
+### Keys and readable numbers
+- **Built:** every table has `id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY` (join tables use a composite key).
+- **Plan says UUID keys.** This is open, see [section 5](#5-open-points). Until decided, new tables follow what is built.
+- Human-readable numbers (patient number, invoice, receipt, temporary offline number) are separate columns, never
+  the key. Each is `NOT NULL UNIQUE`, issued by the number sequence service (AHMS-149) inside the transaction that
+  creates the record, and never reused, edited or deleted ("numbers are permanent once issued").
+- Formats are the standard default for Q8, approved by the project owner to build on (2026-12-19), not yet approved by
+  the hospital. Change them in settings, not in code (see [Settings](#settings-not-code)).
+
+| Number | Default format | Restarts |
+|---|---|---|
+| Patient | `PID` + 6 digits (`PID000001`) | never |
+| Offline patient (temporary) | `TMP-<device short name>-<4 digits>` (`TMP-REC1-0001`), replaced on upload | per device |
+| Invoice | `INV-<year>-<6 digits>` | each year |
+| Receipt | `RCP-<year>-<6 digits>` | each year |
+
+Open: the plan's hero map still shows `PAT-2027-00001` and offline receipts with a device prefix (conflict C4, AHMS-217).
+
+### Money, quantities and time
+- Money is `numeric` in LKR with an explicit precision and scale, never `float`, `real` or `double precision`. The
+  exact scale is set once in the charge contract (AHMS-154): `numeric(14,2)` for amounts and prices, `numeric(12,3)`
+  for quantities (`billing.charge`, `V005`), matching `shared.money.Money`.
+- Stock quantities are kept in the **base unit** (smallest unit), so a part-used bag or bottle stays exact. Each
+  medicine has a purchase unit, a base unit and a dispensing unit, with validated conversions (AHMS-72).
+- Timestamps are `timestamptz` and stored in UTC. The JDBC time zone is UTC. They are shown in Asia/Colombo.
+- Clinical entries carry `event_at` (when it happened) beside `entered_at` (when it was typed), so late entries are
+  labelled.
+- Where a table records when a row was created, the column is `created_at timestamptz NOT NULL DEFAULT now()`
+  (`app_user`, `role`). Join tables and `permission` have none, and `audit_event` uses `at`. Who changed what is in the
+  audit log, not in per-table columns.
+
+### Text
+- Names, addresses and clinical free text are stored as typed in Unicode (UTF-8), never machine-translated.
+- Proposed: display names of lists that the hospital edits carry English, Sinhala and Tamil values, because the plan
+  requires all three languages in the interface. AHMS-152 (reference data) decides the shape.
+
+### Status columns and lookup lists
+- A fixed status is `varchar` with a named `CHECK` (`app_user.status` is `ACTIVE`, `LOCKED` or `DISABLED`), not a
+  PostgreSQL `enum` type, so adding a value is a normal migration.
+- A value that an admin may change (categories, room types, reasons) is a row in a reference-data table, read at
+  runtime, never a `CHECK` list and never a Java constant.
+
+### Settings, not code
+- Prices, taxes, discount and approval limits, package rules, round times, retention periods and every threshold are
+  admin settings (AHMS-144) or price-list rows (AHMS-86). Prototype values are invented and never copied into a
+  migration or seed script.
+
+### Never overwrite, never delete
+- Finalised invoices and payments are never edited. Corrections are refunds, reversals and credit notes.
+- A finalised clinical note is locked. Changing it adds a new version with `version` and `amends_id`, keeping the old
+  one. A wrong entry is voided with a reason, never deleted.
+- `audit.audit_event` is append-only and hash-chained ([audit.md](modules/audit.md)).
+- Ordinary tables use a status or void marker where history matters; a hard `DELETE` is for rows with no history
+  value (for example a removed `role_permission` grant).
+
+### Concurrency and transactions
+- Editable entities use optimistic locking (the plan says only "optimistic locking"). Proposed: a
+  `lock_version bigint NOT NULL DEFAULT 0` column mapped with JPA `@Version`, named apart from the clinical `version`
+  (amendments). No built table has one yet; the first module that needs it confirms the name.
+- Stock and money changes run in one transaction with the record they belong to (dispensing and its stock movement
+  and charge; a payment and its allocations). Retries are made safe by an idempotency key (charges, sync changes).
+- Hibernate only checks the schema (`ddl-auto=validate`); Flyway owns it.
+
+## 2. ER diagrams (first draft)
+
+Entity names are the ones in the plan's schema table. **Built** tables show their real columns. Other entities show
+names and relationships only: the plan gives no columns, so none are invented here. A relationship line is either
+stated in the plan or needed by a child table (an item belongs to its parent); each module task checks its own.
+`_ITEM` in the plan's treatment row is read as `TREATMENT_PLAN_ITEM`, and the plan's lowercase "settings" is read as `SETTING`.
+
+### Overview across schemas
+```mermaid
+erDiagram
+    APP_USER ||--o{ AUDIT_EVENT : "refers to, no FK"
+    PATIENT ||--o{ APPOINTMENT : books
+    PATIENT ||--o{ VISIT : attends
+    APPOINTMENT |o--o| VISIT : "becomes"
+    VISIT ||--o{ CONSULTATION : has
+    VISIT ||--o{ PRESCRIPTION : "is for"
+    PATIENT ||--o{ ADMISSION : has
+    PATIENT ||--o{ TREATMENT_PLAN : has
+    PRESCRIPTION ||--o{ DISPENSING : "is dispensed as"
+    MEDICINE_BATCH ||--o{ DISPENSING : "supplies"
+    PATIENT ||--o{ CHARGE : "is billed"
+    CHARGE |o--o| INVOICE_ITEM : "is invoiced as"
+    INVOICE ||--o{ INVOICE_ITEM : has
+    DEVICE ||--o{ SYNC_BATCH : uploads
+```
+
+### core (identity, settings, reference data, numbering)
+```mermaid
+erDiagram
+    APP_USER {
+        bigint id PK
+        varchar username "unique on lower(username)"
+        varchar display_name
+        varchar status "ACTIVE, LOCKED, DISABLED"
+        boolean mfa_enabled
+        timestamptz last_sign_in_at
+        timestamptz created_at
+    }
+    ROLE {
+        bigint id PK
+        varchar code UK
+        varchar name
+        text description
+        timestamptz created_at
+    }
+    PERMISSION {
+        bigint id PK
+        varchar key UK "dotted lowercase, e.g. patient.view"
+        text description
+        varchar area
+    }
+    ROLE_PERMISSION {
+        bigint role_id PK, FK
+        bigint permission_id PK, FK
+        boolean limited
+    }
+    USER_ROLE {
+        bigint user_id PK, FK
+        bigint role_id PK, FK
+    }
+    USER_STORE_SCOPE {
+        bigint user_id PK, FK
+        varchar location_code PK "no FK until AHMS-72"
+        varchar level "NONE, VIEW, FULL"
+    }
+    SETTING
+    APP_USER ||--o{ USER_ROLE : holds
+    ROLE ||--o{ USER_ROLE : "granted to"
+    ROLE ||--o{ ROLE_PERMISSION : grants
+    PERMISSION ||--o{ ROLE_PERMISSION : "granted by"
+    APP_USER ||--o{ USER_STORE_SCOPE : "may use"
+```
+Built: everything except `SETTING` (AHMS-144; typed settings with history). Reference data lists (AHMS-152) and the
+number sequence tables (AHMS-149) also live in `core` and are not in the plan's entity list.
+
+### patient
+```mermaid
+erDiagram
+    PATIENT ||--o{ PATIENT_CONTACT : has
+    PATIENT ||--o{ PATIENT_DOCUMENT : has
+```
+
+### opd (appointments and visits)
+```mermaid
+erDiagram
+    PATIENT ||--o{ APPOINTMENT : books
+    PATIENT ||--o{ VISIT : attends
+    APPOINTMENT |o--o| VISIT : "becomes (walk-ins have none)"
+    VISIT |o--o| QUEUE_TOKEN : "waits with"
+```
+
+### clinical
+```mermaid
+erDiagram
+    VISIT ||--o{ CONSULTATION : has
+    CONSULTATION ||--o{ DIAGNOSIS : records
+    VISIT ||--o{ PRESCRIPTION : "is for"
+    PATIENT ||--o{ PRESCRIPTION : "is for"
+    PRESCRIPTION ||--o{ PRESCRIPTION_ITEM : lists
+```
+
+### ayurveda
+```mermaid
+erDiagram
+    CONSULTATION ||--o{ AYURVEDA_ASSESSMENT : has
+```
+`AYURVEDA_ASSESSMENT` has detail records; the plan names no separate entities for them yet.
+
+### treatment
+```mermaid
+erDiagram
+    PATIENT ||--o{ TREATMENT_PLAN : has
+    TREATMENT_PLAN ||--o{ TREATMENT_PLAN_ITEM : lists
+    TREATMENT ||--o{ TREATMENT_PLAN_ITEM : "is planned as"
+    TREATMENT_PACKAGE ||--o{ PACKAGE_ENTITLEMENT : "is sold as"
+    PATIENT ||--o{ PACKAGE_ENTITLEMENT : holds
+    TREATMENT_PLAN_ITEM ||--o{ TREATMENT_SESSION : "is done in"
+    PACKAGE_ENTITLEMENT ||--o{ TREATMENT_SESSION : "is used by"
+```
+
+### ipd (inpatient)
+```mermaid
+erDiagram
+    PATIENT ||--o{ ADMISSION : has
+    WARD ||--o{ ROOM : has
+    ROOM ||--o{ BED : has
+    ADMISSION ||--o{ BED_ALLOCATION : "sleeps in"
+    BED ||--o{ BED_ALLOCATION : "is held by"
+    ADMISSION ||--o{ NURSING_NOTE : has
+    ADMISSION ||--o{ VITAL_OBSERVATION : has
+    ADMISSION ||--o{ MEDICATION_ADMINISTRATION : has
+```
+
+### pharmacy
+```mermaid
+erDiagram
+    MEDICINE ||--o{ MEDICINE_BATCH : "comes in"
+    SUPPLIER ||--o{ PURCHASE_ORDER : receives
+    PURCHASE_ORDER ||--o{ GOODS_RECEIPT : "is received as"
+    GOODS_RECEIPT ||--o{ MEDICINE_BATCH : creates
+    MEDICINE_BATCH ||--o{ STOCK_TRANSACTION : "moves by"
+    PRESCRIPTION ||--o{ DISPENSING : "is dispensed as"
+    MEDICINE_BATCH ||--o{ DISPENSING : supplies
+```
+`SUPPLIER`, `PURCHASE_ORDER` and `GOODS_RECEIPT` are in the plan, but Q16 says no direct buying for now (conflict C10,
+AHMS-170), so they may move or be dropped.
+
+### billing
+```mermaid
+erDiagram
+    SERVICE ||--o{ PRICE : "is priced by"
+    SERVICE ||--o{ CHARGE : "is charged as"
+    PATIENT ||--o{ CHARGE : "is billed"
+    INVOICE ||--o{ INVOICE_ITEM : has
+    CHARGE |o--o| INVOICE_ITEM : "is invoiced as"
+    PAYMENT ||--o{ PAYMENT_ALLOCATION : "is split into"
+    INVOICE ||--o{ PAYMENT_ALLOCATION : "is settled by"
+    PAYMENT ||--o{ REFUND : "may be refunded by"
+    INVOICE ||--o{ CREDIT_NOTE : "is corrected by"
+    CASH_SESSION ||--o{ PAYMENT : takes
+```
+`CHARGE` carries its source module, source record and an idempotency key. `billing` never holds clinical notes.
+
+### stores
+```mermaid
+erDiagram
+    STORE ||--o{ STORE_LOT : holds
+    STORE_ITEM ||--o{ STORE_LOT : "arrives as"
+    STORE_LOT ||--o{ STORE_TRANSACTION : "moves by"
+    STORE ||--o{ TRANSFER : sends
+    TRANSFER ||--o{ TRANSFER_LINE : lists
+    STORE_LOT ||--o{ TRANSFER_LINE : "is moved in"
+    HO_RECEIPT
+```
+`HO_RECEIPT` is the Head Office transfer note received at Store 1 (number, date, item, batch, expiry, quantity sent;
+received and damaged entered by the keeper). Its link to `TRANSFER` is decided in AHMS-145.
+
+### mfg (manufacturing)
+```mermaid
+erDiagram
+    RAW_MATERIAL ||--o{ RAW_LOT : "arrives as"
+    RAW_LOT ||--o{ QC_CHECK : "is checked by"
+    RECIPE ||--o{ RECIPE_LINE : lists
+    RAW_MATERIAL ||--o{ RECIPE_LINE : "is used in"
+    RECIPE ||--o{ PRODUCTION_BATCH : "is made by"
+    PRODUCTION_BATCH ||--o{ BATCH_INPUT : draws
+    RAW_LOT ||--o{ BATCH_INPUT : "is drawn as"
+    PRODUCTION_BATCH ||--o{ BATCH_OUTPUT : yields
+```
+
+### sync
+```mermaid
+erDiagram
+    DEVICE ||--o{ SYNC_BATCH : uploads
+    SYNC_BATCH ||--o{ CHANGE_LOG : contains
+    CHANGE_LOG ||--o{ CONFLICT : "may clash as"
+    DEVICE ||--o{ TEMP_NUMBER_MAP : "issued temporary numbers"
+```
+
+### audit
+```mermaid
+erDiagram
+    AUDIT_EVENT {
+        bigint id PK
+        timestamptz at
+        varchar user_id "a reference, not an FK: rows never change"
+        varchar device_id
+        varchar ip_address
+        varchar action
+        varchar entity
+        varchar entity_id
+        char before_hash
+        char after_hash
+        json details "references only, no personal data"
+        char prev_hash
+        char hash UK
+    }
+```
+Built (`V002`). Hash rules are in [modules/audit.md](modules/audit.md).
+
+## 3. Database-level integrity rules
+
+The plan says each architectural rule needs a database constraint or transaction, application logic and an automated
+test. "Built" means a migration on `dev` already enforces it. The Jira key is the task that builds it; the plan does
+not map rules to tasks, so keys were chosen from the task titles and each owner checks theirs when the task starts.
+
+| # | Rule | Enforced by | Jira |
+|---|---|---|---|
+| 1 | Audit rows are append-only; each row hashed with the previous one | **Built.** Triggers block UPDATE, DELETE, TRUNCATE; rights revoked; hash chain verified nightly | AHMS-131 |
+| 2 | The app connects as a non-owner role with only SELECT and INSERT on the audit table | Separate database role | AHMS-45 |
+| 3 | Usernames are unique whatever their case | **Built.** Unique index on `lower(username)` | AHMS-239 |
+| 4 | Permission keys are dotted lowercase; one grant per role and permission; a user may hold several roles | **Built.** `CHECK`, composite primary keys | AHMS-118 |
+| 5 | Every endpoint checks a permission that exists | Test, not a table rule | AHMS-126 |
+| 6 | A user's ward scope for nurses is stored per user | New table and loader | AHMS-240 |
+| 7 | Patient number is unique and permanent; likely duplicates are flagged, never merged automatically | `UNIQUE`; review queue | AHMS-46, AHMS-56 |
+| 8 | Every readable number is unique, issued once, never reused; temporary offline numbers map to the permanent one on upload | `UNIQUE` columns; sequence service; mapping table | AHMS-149, AHMS-25 |
+| 9 | A bed never has two active allocations at once, online or offline; released only by the discharge workflow | Exclusion constraint on active allocation periods plus a transaction; concurrency test | AHMS-73, AHMS-91, AHMS-127 |
+| 10 | Inpatient orders stay blocked until allergy status is set | Application check on a stored status | AHMS-87, AHMS-103 |
+| 11 | A skipped medication dose always has a reason | `CHECK` (skipped needs reason) | AHMS-103, AHMS-97 |
+| 12 | A finalised clinical note is locked; changes add a version (`version`, `amends_id`); errors are voided with a reason, never deleted | Status `CHECK`, no update path, new row per amendment | AHMS-90 |
+| 13 | A typed prescription cannot be dispensed until it is checked against the paper | Status column and check in the dispensing transaction | AHMS-116, AHMS-121 |
+| 14 | Stock is never edited as a number; it changes only by ledger transactions against a batch or lot with an expiry date | Ledger tables, no stock column to update; service | AHMS-72, AHMS-75 |
+| 15 | Dispensing, the stock reduction and the charge are one transaction; an expired or unavailable batch cannot be dispensed, even by override | Transaction; `CHECK`/service on expiry | AHMS-121, AHMS-75 |
+| 16 | Stock moves between locations only by a transfer document, sent then confirmed; transfers balance between locations | Transfer tables; ledger entries in matching pairs | AHMS-105 |
+| 17 | Count adjustments need approval before they change stock | Status on the count; approved adjustment posts a ledger entry | AHMS-109 |
+| 18 | A raw-material lot is unusable in production until approved; oldest approved lot first | Status `CHECK` on the lot; FEFO query | AHMS-27, AHMS-35 |
+| 19 | A production batch above the recipe's allowed loss needs a reason and a supervisor's review | `CHECK` on review fields | AHMS-32, AHMS-35 |
+| 20 | A charge is unique per source module, source record and idempotency key; a retry never bills twice | **Built** (`V005`). Unique on (source module, source id, key) and on the key alone, so a key reused for another source is a conflict; `ChargeService.emit` returns the existing row | AHMS-154 |
+| 21 | Finalised invoices and payments are never edited; corrections are refunds, reversals, credit notes | Status `CHECK`; no update path; separate tables | AHMS-115, AHMS-119, AHMS-135 |
+| 22 | A payment's allocations never exceed the payment; an advance stays a liability until allocated | Transaction; `CHECK` on the allocated total | AHMS-119, AHMS-122 |
+| 23 | A package session is consumed once and reduces the entitlement without creating new revenue | Unique link session to entitlement use | AHMS-53, AHMS-69 |
+| 24 | The cashier session records expected and counted amounts; closing waits for the upload | Columns; service check against pending sync | AHMS-138 |
+| 25 | A change uploaded twice is recorded once; two edits of one record both survive as a conflict; money and stock are never overwritten automatically | Unique idempotency key per change; conflict table | AHMS-157, AHMS-28 |
+| 26 | Each device has a registered short name; receipt and temporary numbers carry it so they never clash | `UNIQUE` short name | AHMS-155 |
+| 27 | Retention periods are settings, and retention jobs act per record type | Settings rows; scheduled job | AHMS-144, AHMS-128 |
+
+Rule 14 and rule 15 meet an open point: offline, two computers may dispense the last units, and the plan flags the
+shortfall on upload. A strict "stock never below zero" constraint would reject that second upload. See section 5.
+
+## 4. Flyway
+
+- **Location and tool.** `backend/src/main/resources/db/migration`, run at start-up. `ddl-auto=validate`. Flyway version is the one managed by the Spring Boot BOM.
+- **Versioned scripts:** `V<NNN>__<snake_case_description>.sql`, three digits, ascending, no gaps by intent
+  (`V001__baseline_schemas.sql`, `V003__core_identity.sql`). One concern per script. From `V002` on, a header comment
+  names the Jira key and the reason (`V001` predates this rule and gives only the reason; it was AHMS-77 and, being
+  applied, is not edited).
+- **Never edit an applied migration.** A mistake is fixed by a new script (V004 corrects V003).
+- **Number clashes.** Two branches can pick the same next number. Take the next free number when you rebase, and
+  renumber before merge if a clash appears. After merge, a number is never changed.
+- **Ownership.** A script creates and changes objects in its own schema only (the module that owns the schema).
+  Cross-schema foreign keys follow the rule in [Schemas and ownership](#schemas-and-ownership). A schema is created
+  only in `V001`; later scripts add tables.
+- **Repeatable scripts:** `R__<schema>_<what>.sql`, for reference data that must be re-applied when the file changes
+  (`R__core_permission_catalogue.sql`). Seeds that an admin may later change (role grants) insert only when absent, so
+  admin changes survive (`R__core_role_defaults.sql`). Repeatable scripts never hold invented demo data.
+- **Constraints belong in the migration.** Every rule in section 3 is a constraint or trigger where PostgreSQL can
+  enforce it, plus a test that proves it (integration tests run against PostgreSQL in Testcontainers).
+- **Risky changes.** A migration that can fail on existing data (a new unique index) says so in its header, and stops
+  rather than merging data silently (V004).
+- **Empty database.** A fresh clone must migrate an empty database to a working state with `./mvnw verify`.
+
+## 5. Open points
+
+| Point | Why it matters | Where recorded |
+|---|---|---|
+| **UUID keys (plan) or `bigint` identity keys (built)** | The plan card says "UUID keys"; V002, V003 and the identity code use `bigint`. Changing later means rewriting every key and foreign key, so it should be decided before more schemas arrive. | C26 (AHMS-242) |
+| Stock never below zero versus offline dispensing | The plan flags a shortfall on upload instead of rejecting it | Decide in AHMS-75 with the offline design (AHMS-98) |
+| One stock ledger or separate ledgers | The plan says "one ledger" for the counter, Store 1 and Store 2, but its schema table has `STOCK_TRANSACTION` (pharmacy) and `STORE_TRANSACTION` (stores), and `RAW_LOT` in `mfg` | AHMS-72 |
+| Pharmacy purchasing tables | `SUPPLIER`, `PURCHASE_ORDER`, `GOODS_RECEIPT` versus Q16 "no direct buying for now" | C10 (AHMS-170) |
+| Number formats | Q8 is a standard default; the plan still shows `PAT-2027-00001` | C4 (AHMS-217), Q8 (AHMS-169) |
+| Offline technology | Decides how audit and sync rows made offline join one chain | AHMS-98 |
+| Plan names 14 modules but 13 schemas | Reporting reads; it has no schema | Resolved here |

@@ -143,6 +143,7 @@ class AuditLogControllerIT extends PostgresIntegrationTest {
             new AuditLogFilter(READER, null, null, "AUDIT_LOG_EXPORTED"),
             new PageQuery(0, 100)).items().stream().filter(e -> e.details().contains(user)).findFirst()
             .orElseThrow();
+        assertThat(exportRow.userId()).isEqualTo(READER);   // the signed-in user, not "unauthenticated"
         assertThat(exportRow.entity()).isEqualTo("audit_event");
         assertThat(exportRow.ipAddress()).isNotBlank();
     }

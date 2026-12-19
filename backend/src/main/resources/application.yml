@@ -23,7 +23,7 @@ ahms:
   audit:
     verify-cron: "0 30 2 * * *"   # nightly at 02:30 server time; "-" turns the check off
     viewer-api:
-      enabled: false              # audit search/export/chain-status API; needs the audit.view permission, but stays off until sign-in exists (AHMS-123, AHMS-229)
+      enabled: false              # audit search/export/chain-status API; needs the audit.view permission; stays off in staging and prod until sign-in exists (AHMS-123), see docs/modules/audit.md
 
 logging:
   pattern:
