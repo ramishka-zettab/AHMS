@@ -32,7 +32,7 @@ Columns: Admin (ADMIN), Receptionist (RECEPTION), Doctor (DOCTOR), Nurse (NURSE)
 | duplicate.review | F | | | | | | | | |
 | appointment.manage | | F | | | | | | | |
 | consultation.view | | | F | L | L | | | | |
-| diagnosis.edit | | | F | | | | | | |
+| diagnosis.edit | | | | | | | | | |
 | prescription.enter | | | | | | F | | | |
 | prescription.verify | | | | | | F | | | |
 | admission.create | | | F | | | | | | |
@@ -93,3 +93,7 @@ Q15 ("May the pharmacist see store stock?") is answered "Set by permissions: adm
 4. `R__core_role_defaults.sql` (nine roles + matrix above, insert-only for new roles) → verify: role IT checks every cell of the matrix; re-running the script after removing a grant does not put it back.
 5. `docs/security/rbac-permissions.md` (every key: description, area, default roles with F/L, scope rule; the "not in the R1 catalogue" list) and `docs/security/data-scope.md` → verify: an IT reads the doc and checks every seeded key is listed.
 6. CHANGELOG, affected docs → verify: `./mvnw -B verify` green, 0 integration tests skipped.
+
+## What changed from the plan
+
+- Review round 1: the matrix row `diagnosis.edit` no longer gives DOCTOR a grant. Hospital Q17 is Answered ("the doctor only views; the pharmacist enters") and outranks the [PLAN] matrix. The key stays in the catalogue; admin grants it per role.

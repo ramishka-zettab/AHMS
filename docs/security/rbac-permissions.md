@@ -20,7 +20,7 @@ Roles: ADM Admin, REC Receptionist, DOC Doctor, NUR Nurse, THE Therapist, PHA Ph
 | `duplicate.review` | Review and merge possible duplicate patient records | patient | ADM F |
 | `appointment.manage` | Book, change and cancel appointments and manage the queue | patient | REC F |
 | `consultation.view` | View consultation notes | clinical | DOC F, NUR L, THE L |
-| `diagnosis.edit` | Record and change a diagnosis | clinical | DOC F |
+| `diagnosis.edit` | Record and change a diagnosis | clinical | none (hospital Q17: the doctor only views in OPD; admin grants it per role) |
 | `vitals.record` | Record vital signs | clinical | DOC F, NUR F |
 | `therapy.session.record` | Record a therapy session | clinical | DOC L, THE F |
 | `admission.create` | Admit a patient to a ward | inpatient | DOC F |

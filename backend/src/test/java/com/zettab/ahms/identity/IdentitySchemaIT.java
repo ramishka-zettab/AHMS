@@ -40,7 +40,7 @@ class IdentitySchemaIT extends PostgresIntegrationTest {
         {"duplicate.review", "F........"},
         {"appointment.manage", ".F......."},
         {"consultation.view", "..FLL...."},
-        {"diagnosis.edit", "..F......"},
+        {"diagnosis.edit", "........."},
         {"prescription.enter", ".....F..."},
         {"prescription.verify", ".....F..."},
         {"admission.create", "..F......"},
