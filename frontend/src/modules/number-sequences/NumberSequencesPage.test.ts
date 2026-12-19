@@ -143,6 +143,41 @@ describe('number sequences page', () => {
     expect(wrapper.get('[data-test="preview"]').text()).not.toContain('OLDER')
   })
 
+  it('drops a pending preview when the original format is typed back', async () => {
+    const api = fakeApi({
+      preview: vi.fn().mockResolvedValue({ next: 'STALE' }),
+    } as Partial<NumberSequencesApi>)
+    const wrapper = await mountPage(api)
+    await startEdit(wrapper)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const input = wrapper.get('[data-test="format"] input')
+    await input.setValue('PID{NNNN}')
+    await vi.advanceTimersByTimeAsync(PREVIEW_DELAY_MS - 1)
+    await input.setValue(patient.format)
+    await vi.advanceTimersByTimeAsync(PREVIEW_DELAY_MS * 2)
+    await flushPromises()
+    expect(api.preview).not.toHaveBeenCalled()
+    expect(wrapper.get('[data-test="preview"]').text()).toContain(patient.next)
+    expect(wrapper.get('[data-test="preview"]').text()).not.toContain('STALE')
+  })
+
+  it('clears a preview error when the original format is typed back', async () => {
+    const api = fakeApi({
+      preview: vi.fn().mockRejectedValue(badFormat('validation.NumberFormatYearRequired')),
+    } as Partial<NumberSequencesApi>)
+    const wrapper = await mountPage(api)
+    await startEdit(wrapper, 1)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    await typeFormat(wrapper, 'INV-{NNNNNN}')
+    await flushPromises()
+    const yearError = 'A number that restarts every year needs {YYYY} in the format.'
+    expect(wrapper.get('[data-test="format"]').text()).toContain(yearError)
+    await wrapper.get('[data-test="format"] input').setValue(invoice.format)
+    await flushPromises()
+    expect(wrapper.get('[data-test="format"]').text()).not.toContain(yearError)
+    expect(wrapper.get('[data-test="preview"]').text()).toContain(invoice.next)
+  })
+
   it('saves the new format and reloads the list', async () => {
     const api = fakeApi()
     const wrapper = await mountPage(api)

@@ -65,8 +65,13 @@ function cancel() {
 
 watch(format, (value) => {
   const row = editing.value
-  if (!row || value === row.format) return
+  if (!row) return
   stopPreview()
+  if (value === row.format) {
+    fieldError.value = null
+    previewNext.value = row.next
+    return
+  }
   fieldError.value = null
   if (value.trim() === '') {
     previewNext.value = null
