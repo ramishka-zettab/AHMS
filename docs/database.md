@@ -6,7 +6,7 @@
 
 Sources: the AHMS system plan (Technology, "Database conventions", "Schemas, entities and API groups", Rules, Money,
 Offline), the hospital questions register ([Q8](hospital/hospital-questions.md)), and the migrations already on `dev`
-(`V001` to `V010` and the three `R__` scripts). Where the plan is silent, this document records what those migrations
+(`V001` to `V011` and the three `R__` scripts). Where the plan is silent, this document records what those migrations
 already do. "Built" below means "in a migration on `dev`"; everything else is planned.
 
 ## 1. Conventions
@@ -176,7 +176,7 @@ erDiagram
     APP_USER ||--o{ USER_STORE_SCOPE : "may use"
 ```
 Built: everything except `SETTING` (AHMS-144; typed settings with history). Reference data (`REF_LIST`, `REF_ITEM`, AHMS-152: item codes are permanent, a trigger blocks code change and delete) and the
-number sequence table `core.number_sequence` (AHMS-149, `V010`, [number-sequences](number-sequences.md): one row per document type, counters only go up) also live in `core` and are not in the plan's entity list.
+number sequence table `core.number_sequence` (AHMS-149, `V011`, [number-sequences](number-sequences.md): one row per document type, counters only go up) also live in `core` and are not in the plan's entity list.
 
 ### patient
 ```mermaid

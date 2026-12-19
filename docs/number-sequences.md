@@ -1,6 +1,6 @@
 # Number sequences
 
-Source: AHMS-149 ([plan](superpowers/plans/2026-12-20-ahms-149-number-sequence-service.md)). Code: `com.zettab.ahms.numbering`. Table: `core.number_sequence` (`V010`), seed: `R__core_number_sequence.sql`.
+Source: AHMS-149 ([plan](superpowers/plans/2026-12-20-ahms-149-number-sequence-service.md)). Code: `com.zettab.ahms.numbering`. Table: `core.number_sequence` (`V011`), seed: `R__core_number_sequence.sql`.
 
 Every readable number (patient, invoice, receipt, queue token, prescription pad) comes from `NumberSequenceService`. Nothing else may build one. "Numbers are permanent once issued": callers store the text they get, and nothing recomputes it.
 
