@@ -55,3 +55,16 @@ test('readActivity: newest log, last N items, tolerates half lines and a missing
   assert.strictEqual(items[9].text, 'step 29');
   assert.strictEqual(items[0].text, 'step 20');
 });
+
+test('readActivity: slot filter uses only -s<slot>.log; unsuffixed logs count as slot 1', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'act-slot-'));
+  const say = (t) => line(assistant({ type: 'text', text: t }));
+  fs.writeFileSync(path.join(dir, '2026-01-01T00-00-00.log'), say('old unsuffixed'));
+  fs.writeFileSync(path.join(dir, '2026-01-02T00-00-00-s2.log'), say('two'));
+  fs.writeFileSync(path.join(dir, '2026-01-03T00-00-00-s1.log'), say('one'));
+  assert.strictEqual(readActivity(dir, 10, 2)[0].text, 'two');
+  assert.strictEqual(readActivity(dir, 10, 1)[0].text, 'one');
+  assert.deepStrictEqual(readActivity(dir, 10, 3), []);
+  fs.rmSync(path.join(dir, '2026-01-03T00-00-00-s1.log'));
+  assert.strictEqual(readActivity(dir, 10, 1)[0].text, 'old unsuffixed');
+});

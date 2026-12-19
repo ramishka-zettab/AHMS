@@ -43,6 +43,11 @@ header{border-top:8px solid var(--ink)}
 .figs span{color:var(--mute);font-size:15px}
 .figs strong{font-size:28px;font-weight:800;line-height:1;text-align:right;overflow-wrap:anywhere}
 .figs strong.r{color:var(--red)}.figs strong.g{color:var(--green)}.figs strong.small{font-size:16px;font-weight:700}
+.slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.slot{border:2px solid var(--line);padding:10px 14px;cursor:pointer;display:flex;flex-direction:column;gap:2px;font-size:15px}
+.slot b{font-size:16px}.slot span{color:var(--mute);font-size:14px}
+.slot:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.slot[aria-pressed="true"]{border-color:var(--ink);background:var(--soft);box-shadow:0 0 0 2px var(--ink) inset}
 .flowband{background:var(--soft);border-block:1px solid var(--line)}
 .scroll{overflow-x:auto}
 #flow{display:block;width:100%;min-width:900px;height:auto}
@@ -107,7 +112,7 @@ footer a{color:inherit}
       <h1>AHMS runner</h1>
       <span class="pill" id="pill"><span class="dot"></span><span id="pillTxt">Loading</span></span>
     </div>
-    <div class="live" id="ago">Connecting...</div>
+    <div class="live"><span id="ago">Connecting...</span> &middot; <a href="/control">Open controls</a></div>
   </div>
   <div class="lost" id="lost" role="alert">Connection lost. Retrying...</div>
   <div class="live" id="stateMsg" style="margin-top:6px"></div>
@@ -132,6 +137,12 @@ footer a{color:inherit}
     </div>
   </div>
 </div></header>
+
+<section class="band" id="slotsBand" style="display:none;padding-bottom:0"><div class="wrap">
+  <h2>Slots</h2>
+  <p class="sub">Each slot is one run working in parallel. Pick one to see its flow, activity and step below.</p>
+  <div class="slots" id="slots"></div>
+</div></section>
 
 <section class="band flowband"><div class="wrap">
   <h2>Quality flow</h2>
@@ -234,13 +245,15 @@ footer a{color:inherit}
   var BLOCKED_OUTCOMES = ['needs-human', 'failed', 'timeout'];
   var LIMIT_LABELS = {
     runTimeoutMin: ['Run timeout', ' min'], maxRunsPerDay: ['Runs per day', ''], maxFailuresInRow: ['Failures in a row', ''],
-    usageWaitMin: ['Usage wait', ' min'], sleepAfterRunMin: ['Sleep after run', ' min'], sleepNoIssueMin: ['Sleep, no issue', ' min']
+    usageWaitMin: ['Usage wait', ' min'], parallelRuns: ['Parallel runs', ''], pickTimeoutMin: ['Pick timeout', ' min'], sleepAfterRunMin: ['Sleep after run', ' min'], sleepNoIssueMin: ['Sleep, no issue', ' min']
   };
   var FEED_TAGS = { say: 'Claude', tool: 'Tool', denied: 'Blocked', error: 'Error', result: 'Done' };
   var MAX_ROUNDS = 5;
 
   var last = null;       // last good /api/status answer
+  var selectedSlot = null;  // slot number whose run the chart, feed and key show
   var lastOkAt = 0;
+  var shown = null;      // status of the selected slot, for the running-for clock
   var seen = {};         // rows drawn last time, to flash only new ones
   var nextSeen = {};     // rows drawn in this render; becomes `seen` when the render ends
   var firstDraw = true;
@@ -345,12 +358,12 @@ footer a{color:inherit}
     });
   }
 
-  function renderTop(d, v) {
+  function renderTop(d, v, sel) {
     var s = d.status;
     $('pillTxt').textContent = s.state === 'waiting-usage' ? 'Waiting for usage limit' : s.state.charAt(0).toUpperCase() + s.state.slice(1);
     $('pill').className = 'pill s-' + s.state;
     var msg = [];
-    if (s.state === 'waiting-usage' && s.usageResumeAt && !s.message) msg.push('resumes ' + new Date(s.usageResumeAt).toLocaleString());
+    if (s.state === 'waiting-usage' && s.usageResumeAt) msg.push('resumes ' + new Date(s.usageResumeAt).toLocaleString());
     if (s.message) msg.push((s.state === 'error' ? 'Error: ' : '') + s.message);
     $('stateMsg').textContent = msg.join(' | ');
     $('stateMsg').style.color = s.state === 'error' ? 'var(--red)' : '';
@@ -375,6 +388,7 @@ footer a{color:inherit}
       var k = String(i);
       bar.appendChild(el('i', null, v.now === k ? 'n' : (v.done[k] || (i === 6 && v.step > 6) ? 'd' : '')));
     }
+    shown = sel.status;
     tick();
   }
 
@@ -462,14 +476,68 @@ footer a{color:inherit}
     });
   }
 
+  // The answer as seen for the selected slot: the one clicked, else the lowest running, else the first.
+  // Without slots (an older server) the top-level fields are used as they are.
+  function selectView(d) {
+    var slots = d.slots;
+    if (!slots || !slots.length) return d;
+    var cur = null;
+    slots.forEach(function (sl) { if (sl.slot === selectedSlot) cur = sl; });
+    if (!cur) slots.forEach(function (sl) { if (!cur && sl.status.state === 'running') cur = sl; });
+    if (!cur) cur = slots[0];
+    selectedSlot = cur.slot;
+    var v = {};
+    Object.keys(d).forEach(function (k) { v[k] = d[k]; });
+    v.status = cur.status; v.progress = cur.progress; v.activity = cur.activity;
+    return v;
+  }
+
+  function renderSlots(d) {
+    var box = $('slots');
+    var ae = document.activeElement;
+    var hadFocus = ae && ae.getAttribute ? ae.getAttribute('data-slot') : null;
+    box.replaceChildren();
+    $('slotsBand').style.display = d.slots && d.slots.length ? 'block' : 'none';
+    (d.slots || []).forEach(function (sl) {
+      var st = sl.status, p = sl.progress, issue = (p && p.issue) || st.issue;
+      var c = el('div', null, 'slot');
+      c.setAttribute('role', 'button');
+      c.setAttribute('tabindex', '0');
+      c.setAttribute('data-slot', String(sl.slot));
+      c.setAttribute('aria-pressed', sl.slot === selectedSlot ? 'true' : 'false');
+      c.appendChild(el('b', 'Slot ' + sl.slot + ' \u00b7 ' + st.state));
+      if (issue) {
+        c.appendChild(el('span', issue));
+        if (p && p.step !== undefined && p.step !== null) c.appendChild(el('span', 'step ' + p.step + '/10' + (p.stepName ? ' (' + p.stepName + ')' : '')));
+        c.appendChild(el('span', 'review round ' + (p && p.reviewRound !== undefined && p.reviewRound !== null ? p.reviewRound : '-')));
+      } else {
+        c.appendChild(el('span', st.message || 'idle'));
+      }
+      function choose() {
+        if (selectedSlot === sl.slot) return;
+        selectedSlot = sl.slot;
+        seen = {}; firstDraw = true; // another slot's rows are not "new"
+        if (last) render(last);
+      }
+      c.addEventListener('click', choose);
+      c.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); choose(); }
+      });
+      box.appendChild(c);
+      if (hadFocus === String(sl.slot) && c.focus) c.focus();
+    });
+  }
+
   function render(d) {
-    var v = derive(d);
+    var sel = selectView(d);
+    var v = derive(sel);
     nextSeen = {};
-    renderTop(d, v);
+    renderTop(d, v, sel);
+    renderSlots(d);
     drawFlow(v);
-    renderQuality(d, v);
-    renderFeed(d.activity);
-    renderRecent(d, v);
+    renderQuality(sel, v);
+    renderFeed(sel.activity);
+    renderRecent(sel, v);
     renderNeeds(d);
     seen = nextSeen;
     firstDraw = false;
@@ -478,7 +546,7 @@ footer a{color:inherit}
   // Runs once a second between polls: the clock and the "updated" label.
   function tick() {
     if (!last) return;
-    var s = last.status;
+    var s = shown || last.status;
     var since = Date.parse(s.since);
     $('mTime').textContent = s.state === 'running' && !isNaN(since) ? span(Date.now() - since) : '-';
     var ago = Math.round((Date.now() - lastOkAt) / 1000);

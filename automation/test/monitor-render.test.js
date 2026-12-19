@@ -12,24 +12,30 @@ const script = /<script>([\s\S]*)<\/script>/.exec(html)[1];
 
 function makeEl() {
   return {
-    children: [], style: {}, className: '', textContent: '', attrs: {},
+    children: [], style: {}, className: '', textContent: '', attrs: {}, handlers: {},
     appendChild(c) { this.children.push(c); return c; },
     replaceChildren(...c) { this.children = c; },
     setAttribute(k, v) { this.attrs[k] = v; },
+    addEventListener(t, fn) { this.handlers[t] = fn; },
+    getAttribute(k) { return this.attrs[k] === undefined ? null : this.attrs[k]; },
+    focus() { if (this.doc) this.doc.activeElement = this; },
   };
 }
 
 async function show(data) {
   const els = {};
   const document = {
+    activeElement: null,
     getElementById: (id) => (els[id] = els[id] || makeEl()),
-    createElement: makeEl,
+    createElement: (t) => { const e = makeEl(t); e.doc = document; return e; },
     createElementNS: makeEl,
     createTextNode: (t) => ({ textContent: String(t) }),
   };
   const fetch = () => Promise.resolve({ ok: true, json: () => Promise.resolve(data) });
   vm.runInNewContext(script, { document, fetch, setInterval() {}, Date });
   for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+  els.document = document;
+  els.settle = async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r)); };
   return els;
 }
 
@@ -111,4 +117,77 @@ test('no data at all: draws without error', async () => {
   const els = await show(base({}));
   assert.strictEqual(els.key.textContent, 'No issue');
   assert.strictEqual(els.lost.style.display, 'none');
+});
+
+const texts = (e) => [e.textContent, ...(e.children || []).map(texts)].filter(Boolean).join(' ');
+const slot = (n, state, issue, step, over) => ({
+  slot: n,
+  status: { state, since: new Date().toISOString(), issue: issue || null, pid: null, message: '' },
+  progress: issue ? { issue, step, stepName: 'Plan', reviewRound: null } : null,
+  activity: [{ kind: 'say', text: 'work in slot ' + n }],
+  logTail: '',
+  ...over,
+});
+const slotted = () => base({
+  status: { state: 'running', since: new Date().toISOString(), issue: 'AHMS-2', message: '' },
+  progress: { issue: 'AHMS-2', step: 5, stepName: 'Implement', reviewRound: 2 },
+  slots: [
+    slot(1, 'idle', null),
+    slot(2, 'running', 'AHMS-2', 5, { progress: { issue: 'AHMS-2', step: 5, stepName: 'Implement', reviewRound: 2 } }),
+    slot(3, 'running', 'AHMS-3', 9, { progress: { issue: 'AHMS-3', step: 9, stepName: 'Review', reviewRound: 1 } }),
+  ],
+});
+
+test('slots: one card per slot, lowest running slot selected by default and drives the chart', async () => {
+  const els = await show(slotted());
+  const cards = els.slots.children;
+  assert.strictEqual(cards.length, 3);
+  assert.match(texts(cards[0]), /Slot 1.*idle/);
+  assert.match(texts(cards[1]), /Slot 2.*running.*AHMS-2.*step 5\/10 \(Implement\).*review round 2/);
+  assert.match(texts(cards[2]), /Slot 3.*AHMS-3.*step 9\/10 \(Review\).*review round 1/);
+  assert.deepStrictEqual(cards.map((c) => c.attrs['aria-pressed']), ['false', 'true', 'false']);
+  assert.strictEqual(els.key.textContent, 'AHMS-2');
+  assert.ok(node(els, 'Implement').includes('now'));
+  assert.match(texts(els.feed), /work in slot 2/);
+});
+
+test('slots: clicking a card moves the chart, key and feed to that slot and keeps it on the next poll', async () => {
+  const els = await show(slotted());
+  els.slots.children[2].handlers.click();
+  assert.deepStrictEqual(els.slots.children.map((c) => c.attrs['aria-pressed']), ['false', 'false', 'true']);
+  assert.strictEqual(els.key.textContent, 'AHMS-3');
+  assert.strictEqual(els.mRound.textContent, '1 of 5');
+  assert.ok(node(els, 'Review').includes('now'));
+  assert.match(texts(els.feed), /work in slot 3/);
+  assert.ok(!/work in slot 2/.test(texts(els.feed)));
+});
+
+test('slots: an older server without slots still draws from the top-level fields', async () => {
+  const els = await show(base({ status: { state: 'running', since: new Date().toISOString(), issue: 'AHMS-7' }, progress: { issue: 'AHMS-7', step: 3, stepName: 'Branch' } }));
+  assert.strictEqual(els.slots.children.length, 0);
+  assert.strictEqual(els.key.textContent, 'AHMS-7');
+});
+
+test('slots: keyboard focus stays on the same slot card after a click and after a poll', async () => {
+  const els = await show(slotted());
+  els.slots.children[1].focus();
+  els.slots.children[1].handlers.click(); // choose: re-renders the cards
+  assert.strictEqual(els.slots.children[1].attrs['aria-pressed'], 'true');
+  assert.strictEqual(els.document.activeElement, els.slots.children[1]);
+  els.slots.children[2].focus();
+  els.slots.children[2].handlers.keydown({ key: 'Enter', preventDefault() {} });
+  assert.strictEqual(els.document.activeElement, els.slots.children[2]);
+  assert.strictEqual(els.slots.children[2].attrs['aria-pressed'], 'true');
+});
+
+test('limits list shows parallel runs and pick timeout', async () => {
+  const els = await show(base({ settings: { maxRunsPerDay: 500, parallelRuns: 3, pickTimeoutMin: 60 } }));
+  const t = texts(els.lim);
+  assert.match(t, /Parallel runs.*3/);
+  assert.match(t, /Pick timeout.*60 min/);
+});
+
+test('waiting-usage keeps the resume time beside a slot error message', async () => {
+  const els = await show(base({ status: { state: 'waiting-usage', since: new Date().toISOString(), issue: null, message: 'slot 2: boom', usageResumeAt: '2026-12-20T10:00:00.000Z' } }));
+  assert.match(els.stateMsg.textContent, /resumes .* \| slot 2: boom/);
 });

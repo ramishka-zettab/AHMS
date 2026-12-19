@@ -85,3 +85,47 @@ test('setControl rejects invalid commands; getControl ignores bad stored value',
   state.writeJson(state.paths(dir).control, { cmd: 'explode' });
   assert.equal(state.getControl(dir), 'stop');
 });
+
+test('slotPaths and usageWait locations', (t) => {
+  const dir = tmpRoot(t);
+  assert.equal(state.slotPaths(dir, 2).progress, path.join(dir, 'state', 'slots', '2', 'progress.json'));
+  const sp = state.slotPaths(dir, 1);
+  assert.equal(sp.dir, path.join(dir, 'state', 'slots', '1'));
+  assert.equal(sp.status, path.join(sp.dir, 'status.json'));
+  assert.equal(sp.lastResult, path.join(sp.dir, 'last-result.json'));
+  const p = state.paths(dir);
+  assert.equal(p.slotsDir, path.join(dir, 'state', 'slots'));
+  assert.equal(p.usageWait, path.join(dir, 'state', 'usage-wait.json'));
+  assert.equal(state.MAX_SLOTS, 3);
+  assert.equal(state.SETTING_MAX.parallelRuns, 3);
+  assert.equal(state.SETTING_MAX.pickTimeoutMin, 60);
+});
+
+test('migrateSingleSlot moves old files into slot 1 once', (t) => {
+  const dir = tmpRoot(t);
+  const p = state.paths(dir);
+  state.writeJson(p.status, { a: 1 });
+  state.writeJson(p.progress, { b: 2 });
+  assert.equal(state.migrateSingleSlot(dir), true);
+  const s1 = state.slotPaths(dir, 1);
+  assert.deepEqual(state.readJson(s1.status, null), { a: 1 });
+  assert.deepEqual(state.readJson(s1.progress, null), { b: 2 });
+  assert.equal(fs.existsSync(p.status), false);
+  assert.equal(fs.existsSync(p.progress), false);
+  assert.equal(state.migrateSingleSlot(dir), false);
+});
+
+test('migrateSingleSlot leaves old files when slot 1 already exists', (t) => {
+  const dir = tmpRoot(t);
+  const p = state.paths(dir);
+  state.writeJson(p.status, { a: 1 });
+  fs.mkdirSync(state.slotPaths(dir, 1).dir, { recursive: true });
+  assert.equal(state.migrateSingleSlot(dir), false);
+  assert.equal(fs.existsSync(p.status), true);
+});
+
+test('loadSettings default parallelRuns and pickTimeoutMin', (t) => {
+  const s = state.loadSettings(tmpRoot(t));
+  assert.equal(s.parallelRuns, 3);
+  assert.equal(s.pickTimeoutMin, 10);
+});

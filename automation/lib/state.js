@@ -10,7 +10,11 @@ const SETTING_MAX = {
   usageWaitMin: 1440,
   sleepAfterRunMin: 1440,
   sleepNoIssueMin: 1440,
+  parallelRuns: 3,
+  pickTimeoutMin: 60,
 };
+
+const MAX_SLOTS = 3;
 
 const CONTROL_VALUES = ['run', 'pause', 'stop'];
 
@@ -35,6 +39,8 @@ function paths(rootDir) {
   return {
     stateDir,
     logsDir: path.join(stateDir, 'logs'),
+    slotsDir: path.join(stateDir, 'slots'),
+    usageWait: json('usage-wait'),
     control: json('control'),
     status: json('status'),
     progress: json('progress'),
@@ -48,6 +54,29 @@ function paths(rootDir) {
     history: path.join(stateDir, 'history.jsonl'),
     needsHuman: path.join(rootDir, 'needs-human.md'),
   };
+}
+
+function slotPaths(rootDir, slot) {
+  const dir = path.join(paths(rootDir).slotsDir, String(slot));
+  return {
+    dir,
+    status: path.join(dir, 'status.json'),
+    progress: path.join(dir, 'progress.json'),
+    lastResult: path.join(dir, 'last-result.json'),
+  };
+}
+
+// One-time move of the old single-runner files into slot 1. Returns true if it moved anything.
+function migrateSingleSlot(rootDir) {
+  const p = paths(rootDir);
+  const s1 = slotPaths(rootDir, 1);
+  if (fs.existsSync(s1.dir)) return false;
+  const pairs = [[p.status, s1.status], [p.progress, s1.progress], [p.lastResult, s1.lastResult]];
+  const present = pairs.filter(([from]) => fs.existsSync(from));
+  if (present.length === 0) return false;
+  fs.mkdirSync(s1.dir, { recursive: true });
+  for (const [from, to] of present) fs.renameSync(from, to);
+  return true;
 }
 
 function loadSettings(rootDir) {
@@ -68,4 +97,4 @@ function setControl(rootDir, cmd) {
   writeJson(paths(rootDir).control, { cmd });
 }
 
-module.exports = { SETTING_MAX, readJson, writeJson, paths, loadSettings, getControl, setControl };
+module.exports = { SETTING_MAX, MAX_SLOTS, slotPaths, migrateSingleSlot, readJson, writeJson, paths, loadSettings, getControl, setControl };

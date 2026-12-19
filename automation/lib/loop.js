@@ -1,12 +1,13 @@
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
-const { readJson, writeJson, paths, getControl } = require('./state');
-const { acquireLock, releaseLock, readPid } = require('./lock');
+const { readJson, writeJson, paths, slotPaths, getControl, MAX_SLOTS } = require('./state');
+const { createCoordinator } = require('./slots');
 const history = require('./history');
 const claudeRun = require('./claude-run');
 
 const PAUSE_SLEEP_MS = 5000;
+const PROGRESS_POLL_MS = 1000;
 const MAX_TIMER_MS = 2 ** 31 - 1; // setTimeout above this fires at once
 const MIN_MS = 60000;
 const KEEP_PENDING_AFTER = ['stopped', 'usage-limit', 'timeout'];
@@ -16,7 +17,8 @@ const AUTOMATION_DIR = path.join(__dirname, '..');
 const RUNS_DIR_NAME = 'ahms-runs'; // sibling of the runner folder; matches master-prompt.md
 
 function buildPrompt(template, ctx) {
-  const { skip, pendingJira, tools, answeredIssues, stateDir, needsHuman } = ctx;
+  const { skip, pendingJira, tools, answeredIssues, stateDir, needsHuman, slotDir } = ctx;
+  const takenIssues = ctx.takenIssues || [];
   const list = (a) => (a.length ? a.join(', ') : 'none');
   const yn = (v) => (v ? 'available' : 'not available');
   return `${template.trimEnd()}
@@ -24,8 +26,10 @@ function buildPrompt(template, ctx) {
 ## Run context
 
 - State folder (\`$RUNNER_STATE_DIR\`, absolute): ${stateDir || '(see the RUNNER_STATE_DIR environment variable)'}
+- Slot folder (\`$RUNNER_SLOT_DIR\`, absolute): ${slotDir || '(see the RUNNER_SLOT_DIR environment variable)'}
 - Needs-human file (\`$RUNNER_NEEDS_HUMAN\`, absolute): ${needsHuman || '(see the RUNNER_NEEDS_HUMAN environment variable)'}
 - Skip list (do not pick these issues): ${list(skip)}
+- Issues taken by other slots (do not pick or resume these): ${list(takenIssues)}
 - Issues answered by the user in needs-human.md (read the answer, then continue them): ${list(answeredIssues)}
 - Label changes to apply in Jira before picking an issue:
   - Add the \`runner-blocked\` label and a comment saying why to: ${list(pendingJira.block)}
@@ -54,16 +58,25 @@ function removeFile(file) {
 
 async function runPass(deps) {
   const { rootDir, settings, tools } = deps;
+  const slot = deps.slot || 1;
+  const coord = deps.coord || createCoordinator({ rootDir, now: deps.now });
   const p = paths(rootDir);
+  const sp = slotPaths(rootDir, slot);
   const startRun = deps.startRun || claudeRun.startRun;
   const automationDir = deps.automationDir || AUTOMATION_DIR;
 
+  // The shared usage wait (all slots); a past or unreadable resumeAt is ignored.
+  const pendingUsageWait = () => {
+    const at = (readJson(p.usageWait, {}) || {}).resumeAt;
+    const d = at ? new Date(at) : null;
+    return d && d.getTime() > deps.now().getTime() ? d : null;
+  };
   const setStatus = (state, extra = {}) => {
-    const prev = readJson(p.status, {}) || {};
-    const waitLeft = prev.usageResumeAt && new Date(prev.usageResumeAt).getTime() > deps.now().getTime();
+    const prev = readJson(sp.status, {}) || {};
+    const wait = pendingUsageWait();
     const status = { state, since: prev.state === state && prev.since ? prev.since : deps.now().toISOString(),
-      issue: null, pid: null, usageResumeAt: waitLeft ? prev.usageResumeAt : null, message: '', ...extra };
-    writeJson(p.status, status);
+      issue: null, pid: null, usageResumeAt: wait ? wait.toISOString() : null, message: '', ...extra };
+    writeJson(sp.status, status);
     if (deps.onState) deps.onState(status);
   };
   const result = (action, sleepMs) => ({ action, sleepMs: Math.min(sleepMs, MAX_TIMER_MS) });
@@ -78,32 +91,41 @@ async function runPass(deps) {
     return result('paused', PAUSE_SLEEP_MS);
   }
 
-  const resumeAt = (readJson(p.status, {}) || {}).usageResumeAt;
-  if (resumeAt && new Date(resumeAt).getTime() > deps.now().getTime()) {
-    setStatus('waiting-usage', { usageResumeAt: resumeAt,
-      message: `usage limit reached; resumes at ${new Date(resumeAt).toLocaleString()}` });
-    return result('waiting-usage', new Date(resumeAt).getTime() - deps.now().getTime());
+  const resumeAt = pendingUsageWait();
+  if (resumeAt) {
+    setStatus('waiting-usage', { message: `usage limit reached; resumes at ${resumeAt.toLocaleString()}` });
+    return result('waiting-usage', resumeAt.getTime() - deps.now().getTime());
   }
 
-  if (history.runsOn(rootDir, deps.now()) >= settings.maxRunsPerDay) {
+  const doneToday = history.runsOn(rootDir, deps.now());
+  if (doneToday >= settings.maxRunsPerDay) {
     setStatus('idle', { message: `daily limit of ${settings.maxRunsPerDay} runs reached` });
     return result('limit', msUntilMidnight(deps.now()));
   }
+  if (doneToday + coord.runningCount() >= settings.maxRunsPerDay) {
+    // Runs in progress may still fail or end, so look again soon instead of sleeping until midnight.
+    const last = readJson(sp.status, {}) || {};
+    setStatus('idle', { issue: last.issue || null, outcome: last.outcome,
+      message: 'daily limit reached by runs in progress; waiting' });
+    return result('waiting-limit', PAUSE_SLEEP_MS);
+  }
 
-  if (!acquireLock(p.lock)) {
-    setStatus('error', {
-      message: `lock held by pid ${readPid(p.lock)}; if no runner is running, delete automation/state/runner.lock`,
-    });
-    return result('locked', PAUSE_SLEEP_MS);
+  if (!coord.tryBeginPick(slot, minToMs(settings.pickTimeoutMin))) {
+    const last = readJson(sp.status, {}) || {};
+    setStatus('idle', { issue: last.issue || null, outcome: last.outcome,
+      message: 'waiting for another slot to pick its issue' });
+    return result('waiting-pick', PAUSE_SLEEP_MS);
   }
 
   let startedAt = deps.now();
   let logFile = null;
   let started = false;
+  let holdsJira = false;
+  let poll = null;
   try {
     // Old results first, so a failure below can never be blamed on the previous run's issue.
-    removeFile(p.progress);
-    removeFile(p.lastResult);
+    removeFile(sp.progress);
+    removeFile(sp.lastResult);
 
     let template;
     let allowedTools;
@@ -116,9 +138,12 @@ async function runPass(deps) {
     } catch (err) {
       throw new Error(`cannot read master-prompt.md, allowed-tools.json or disallowed-tools.json: ${err.message}`);
     }
-    const sentPending = history.getPendingJira(rootDir);
+    holdsJira = coord.claimPendingJira(slot);
+    const sentPending = holdsJira ? history.getPendingJira(rootDir) : { block: [], unblock: [] };
     const prompt = buildPrompt(template, {
       skip: history.getSkip(rootDir),
+      takenIssues: coord.takenIssues(slot),
+      slotDir: sp.dir,
       pendingJira: sentPending,
       tools,
       answeredIssues: deps.answeredIssues || [],
@@ -126,9 +151,10 @@ async function runPass(deps) {
       needsHuman: p.needsHuman,
     });
 
+    coord.setRunning(slot, true);
     startedAt = deps.now();
     started = true;
-    logFile = path.join(p.logsDir, startedAt.toISOString().replace(/[:.]/g, '-') + '.log');
+    logFile = path.join(p.logsDir, `${startedAt.toISOString().replace(/[:.]/g, '-')}-s${slot}.log`);
     const runnerDir = path.dirname(rootDir);
     const runsDir = path.join(path.dirname(runnerDir), RUNS_DIR_NAME);
     fs.mkdirSync(runsDir, { recursive: true });
@@ -138,15 +164,37 @@ async function runPass(deps) {
       cwd: runnerDir,
       logFile,
       timeoutMs: minToMs(settings.runTimeoutMin),
-      env: { ...process.env, ...(deps.env || {}), RUNNER_STATE_DIR: p.stateDir, RUNNER_NEEDS_HUMAN: p.needsHuman },
+      env: { ...process.env, ...(deps.env || {}), RUNNER_STATE_DIR: p.stateDir, RUNNER_SLOT_DIR: sp.dir, RUNNER_NEEDS_HUMAN: p.needsHuman },
       now: startedAt,
     });
-    setStatus('running', { pid: handle.pid, message: 'run in progress' });
+    const runningStatus = (message) => setStatus('running', { pid: handle.pid, message });
+    runningStatus('run in progress');
     if (deps.onRunStart) deps.onRunStart(handle);
+    // Once the run names its issue the pick is over; two slots on one issue is shown, not killed.
+    let shownMessage = 'run in progress';
+    poll = setInterval(() => {
+      try {
+        const issue = (readJson(sp.progress, null) || {}).issue;
+        if (!issue) return;
+        coord.endPick(slot);
+        if (!coord.takenIssues(slot).includes(issue)) {
+          if (shownMessage !== 'run in progress') { shownMessage = 'run in progress'; runningStatus(shownMessage); }
+          return;
+        }
+        let holder = 'orphan';
+        for (let m = 1; m <= MAX_SLOTS; m++) {
+          if (m !== slot && (readJson(slotPaths(rootDir, m).progress, null) || {}).issue === issue) { holder = m; break; }
+        }
+        const message = `duplicate: ${issue} is also held by slot ${holder}`;
+        if (message !== shownMessage) { shownMessage = message; runningStatus(message); }
+      } catch { /* a read race: try again next tick */ }
+    }, PROGRESS_POLL_MS);
     const exit = await handle.done;
+    clearInterval(poll);
+    poll = null;
 
-    const fresh = readJson(p.lastResult, null);
-    const progress = readJson(p.progress, null);
+    const fresh = readJson(sp.lastResult, null);
+    const progress = readJson(sp.progress, null);
     let outcome;
     let usageResume = null;
     if (exit.killed && !exit.timedOut) outcome = 'stopped';
@@ -160,9 +208,9 @@ async function runPass(deps) {
 
     const issue = (fresh && fresh.issue) || (progress && progress.issue) || null;
     // Only changes this run was told about, and only if it got far enough to apply them.
-    if (fresh && !KEEP_PENDING_AFTER.includes(outcome)) history.removePendingJira(rootDir, sentPending);
+    if (holdsJira && fresh && !KEEP_PENDING_AFTER.includes(outcome)) history.removePendingJira(rootDir, sentPending);
     history.appendRun(rootDir, {
-      issue, outcome, startedAt: startedAt.toISOString(), endedAt: deps.now().toISOString(), log: logFile,
+      issue, outcome, slot, startedAt: startedAt.toISOString(), endedAt: deps.now().toISOString(), log: logFile,
     });
     if (issue && COUNTED_FAILURES.includes(outcome)
         && history.failuresInRow(rootDir, issue) >= settings.maxFailuresInRow) {
@@ -171,26 +219,32 @@ async function runPass(deps) {
     }
 
     if (usageResume) {
-      setStatus('waiting-usage', { usageResumeAt: usageResume.toISOString(),
-        message: `usage limit reached; resumes at ${usageResume.toLocaleString()}` });
-      return result('ran', usageResume.getTime() - deps.now().getTime());
+      const existing = pendingUsageWait();
+      const resumeDate = existing && existing.getTime() > usageResume.getTime() ? existing : usageResume;
+      writeJson(p.usageWait, { resumeAt: resumeDate.toISOString() });
+      setStatus('waiting-usage', {
+        message: `usage limit reached; resumes at ${resumeDate.toLocaleString()}` });
+      return result('ran', resumeDate.getTime() - deps.now().getTime());
     }
     setStatus('idle', { issue, outcome, message: `last run: ${issue || 'no issue'} ${outcome}` });
     const sleepMin = outcome === 'no-issue' ? settings.sleepNoIssueMin : settings.sleepAfterRunMin;
     return result('ran', minToMs(sleepMin));
   } catch (err) {
     const issue = started
-      ? (readJson(p.lastResult, null) || {}).issue || (readJson(p.progress, null) || {}).issue || null
+      ? (readJson(sp.lastResult, null) || {}).issue || (readJson(sp.progress, null) || {}).issue || null
       : null;
     if (issue) {
       history.appendRun(rootDir, {
-        issue, outcome: 'failed', startedAt: startedAt.toISOString(), endedAt: deps.now().toISOString(), log: logFile,
+        issue, outcome: 'failed', slot, startedAt: startedAt.toISOString(), endedAt: deps.now().toISOString(), log: logFile,
       });
     }
     setStatus('error', { issue, message: err.message });
     return result('ran', minToMs(settings.sleepAfterRunMin));
   } finally {
-    releaseLock(p.lock);
+    if (poll) clearInterval(poll);
+    coord.endPick(slot);
+    coord.setRunning(slot, false);
+    if (holdsJira) coord.releasePendingJira(slot);
   }
 }
 

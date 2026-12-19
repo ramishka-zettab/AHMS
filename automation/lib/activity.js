@@ -56,7 +56,13 @@ function summarize(ev) {
   return [];
 }
 
-function newestLog(logsDir) {
+// Logs are named `<time>-s<n>.log`; older logs have no suffix and count as slot 1.
+function logSlot(name) {
+  const m = /-s(\d+)\.log$/.exec(name);
+  return m ? Number(m[1]) : 1;
+}
+
+function newestLog(logsDir, slot) {
   let names;
   try {
     names = fs.readdirSync(logsDir);
@@ -65,6 +71,7 @@ function newestLog(logsDir) {
   }
   let best = null;
   for (const name of names) {
+    if (slot !== undefined && logSlot(name) !== slot) continue;
     const file = path.join(logsDir, name);
     const st = fs.statSync(file, { throwIfNoEntry: false });
     if (st && st.isFile() && (!best || st.mtimeMs > best.mtimeMs)) best = { file, size: st.size, mtimeMs: st.mtimeMs };
@@ -72,8 +79,8 @@ function newestLog(logsDir) {
   return best;
 }
 
-function readActivity(logsDir, limit) {
-  const best = newestLog(logsDir);
+function readActivity(logsDir, limit, slot) {
+  const best = newestLog(logsDir, slot);
   if (!best) return [];
   let text = '';
   try {
@@ -104,4 +111,4 @@ function readActivity(logsDir, limit) {
   return items.slice(-limit);
 }
 
-module.exports = { summarize, readActivity };
+module.exports = { summarize, readActivity, logSlot };
