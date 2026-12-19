@@ -11,7 +11,7 @@ Review status: the team lead review of this table is pending.
 | Doctor | Full patient history: visits, prescriptions as typed, dispensing, admissions, allergies | Stock and store data, payments |
 | Nurse | Admitted patients in their own ward: orders, MAR, vitals, rounds | Other wards (unless the patient is transferred), stock values |
 | Therapist | Own assigned sessions and those patients' therapy records | Other clinical notes, money |
-| Pharmacist | Prescriptions, allergies, counter stock, own transfer requests | Store 1 and Store 2 stock (pending decision), consultation notes |
+| Pharmacist | Prescriptions, allergies, counter stock, own transfer requests | Store 1 and Store 2 stock (no default; admin decides per role, Q15), consultation notes |
 | Head Office store keeper | Store 1 items, batches, ledger, counts, transfers in and out of Store 1 | Store 2, patients, prescriptions, money |
 | Manufacturing store keeper | Store 2 raw materials, lots, quality checks, recipes, production, finished lots, its transfers | Store 1, patients, prescriptions, money |
 | Cashier | Charges, invoices, payments, advances | Clinical notes, stock |
