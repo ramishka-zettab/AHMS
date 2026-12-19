@@ -47,7 +47,7 @@ async function start(t, mode, opts = {}) {
   const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ahms-run-'));
   fs.mkdirSync(path.join(rootDir, 'public'));
   fs.copyFileSync(path.join(AUTOMATION, 'config.example.json'), path.join(rootDir, 'config.example.json'));
-  fs.copyFileSync(path.join(AUTOMATION, 'public', 'index.html'), path.join(rootDir, 'public', 'index.html'));
+  fs.copyFileSync(path.join(AUTOMATION, 'public', 'monitor.html'), path.join(rootDir, 'public', 'monitor.html'));
   const ok = () => Buffer.from('ok');
   if (opts.before) opts.before(rootDir);
   const r = await main({
@@ -57,7 +57,7 @@ async function start(t, mode, opts = {}) {
   });
   const port = r.server.address().port;
   t.after(async () => { await r.stop(); fs.rmSync(rootDir, { recursive: true, force: true }); });
-  const page = await req(port, 'GET', '/control');
+  const page = await req(port, 'GET', '/');
   const token = /[0-9a-f]{48}/.exec(page.body)[0];
   return { rootDir, port, token, ...r };
 }
@@ -311,4 +311,85 @@ test('a second runner on the same folder is refused while the first answers, and
     new RegExp(`another runner \\(pid ${process.ppid}\\) is already using this folder on port ${a.port}`));
   assert.strictEqual(fs.readFileSync(paths(a.rootDir).lock, 'utf8'), lockBefore);
   assert.strictEqual((await req(a.port, 'GET', '/api/status')).status, 200);
+});
+
+// ---- wake (AHMS-236): a sleeping slot wakes at once, without a restart ----
+const oneSlot = (dir) => writeState(dir, 'settings.json', { parallelRuns: 1, sleepNoIssueMin: 30 });
+const runs = (rootDir) => readHistory(rootDir).length;
+
+test('wake: after a pass the slot sleeps with nextCheckAt set; Start while already running wakes it', async (t) => {
+  const { rootDir, port, token, stop } = await start(t, 'no-issue', { before: oneSlot });
+  await req(port, 'POST', '/api/control', token, { command: 'run' });
+  await until(() => runs(rootDir) === 1);
+  const st = await until(() => { const s = readSlotStatus(rootDir, 1); return s.nextCheckAt ? s : null; });
+  const inMin = (Date.parse(st.nextCheckAt) - Date.now()) / 60000;
+  assert.ok(inMin > 28 && inMin <= 30, `nextCheckAt should be about 30 min ahead, was ${inMin}`);
+  await new Promise((r) => setTimeout(r, 1500));
+  assert.strictEqual(runs(rootDir), 1, 'sleeping slot must not run by itself');
+  await req(port, 'POST', '/api/control', token, { command: 'run' }); // already run: only a wake
+  await until(() => runs(rootDir) === 2);
+  await stop();
+});
+
+test('wake: answering a question wakes the sleeping slot', async (t) => {
+  const { rootDir, port, token, stop } = await start(t, 'no-issue', { before: oneSlot });
+  fs.writeFileSync(paths(rootDir).needsHuman, '## AHMS-9 \u00b7 2026-12-18\nWhich colour?\n');
+  await req(port, 'POST', '/api/control', token, { command: 'run' });
+  await until(() => runs(rootDir) === 1);
+  await until(() => readSlotStatus(rootDir, 1).nextCheckAt);
+  assert.strictEqual((await req(port, 'POST', '/api/answer', token, { issue: 'AHMS-9', answer: 'blue' })).status, 200);
+  await until(() => runs(rootDir) === 2);
+  await stop();
+});
+
+test('wake: Retry wakes the sleeping slot', async (t) => {
+  const { rootDir, port, token, stop } = await start(t, 'no-issue', { before: oneSlot });
+  await req(port, 'POST', '/api/control', token, { command: 'run' });
+  await until(() => runs(rootDir) === 1);
+  await until(() => readSlotStatus(rootDir, 1).nextCheckAt);
+  assert.strictEqual((await req(port, 'POST', '/api/retry', token, { issue: 'AHMS-5' })).status, 200);
+  await until(() => runs(rootDir) === 2);
+  await stop();
+});
+
+test('wake: with parallelRuns 2 one press wakes every sleeping slot', async (t) => {
+  const { rootDir, port, token, stop } = await start(t, 'no-issue', {
+    before: (dir) => writeState(dir, 'settings.json', { parallelRuns: 2, sleepNoIssueMin: 30 }),
+    main: { envForSlot },
+  });
+  await req(port, 'POST', '/api/control', token, { command: 'run' });
+  await until(() => runs(rootDir) === 2);
+  await until(() => readSlotStatus(rootDir, 1).nextCheckAt && readSlotStatus(rootDir, 2).nextCheckAt);
+  await req(port, 'POST', '/api/control', token, { command: 'run' });
+  await until(() => runs(rootDir) === 4);
+  await stop();
+});
+
+test('wake: an answer while Paused does not start a run', async (t) => {
+  const { rootDir, port, token, stop } = await start(t, 'no-issue', { before: oneSlot });
+  fs.writeFileSync(paths(rootDir).needsHuman, '## AHMS-9 \u00b7 2026-12-18\nWhich colour?\n');
+  await req(port, 'POST', '/api/control', token, { command: 'run' });
+  await until(() => runs(rootDir) === 1);
+  await until(() => readSlotStatus(rootDir, 1).nextCheckAt);
+  await req(port, 'POST', '/api/control', token, { command: 'pause' });
+  await until(() => readSlotStatus(rootDir, 1).state === 'paused', 5000);
+  await req(port, 'POST', '/api/answer', token, { issue: 'AHMS-9', answer: 'blue' });
+  await req(port, 'POST', '/api/control', token, { command: 'pause' });
+  await new Promise((r) => setTimeout(r, 2500));
+  assert.strictEqual(runs(rootDir), 1, 'a paused runner must not run on an answer');
+  assert.strictEqual(readSlotStatus(rootDir, 1).state, 'paused');
+  await stop();
+});
+
+test('wake: Start does not skip the usage-limit wait', async (t) => {
+  const { rootDir, port, token, stop } = await start(t, 'no-issue', {
+    before: (dir) => { oneSlot(dir); writeState(dir, 'usage-wait.json', { resumeAt: new Date(Date.now() + 3600000).toISOString() }); },
+  });
+  await req(port, 'POST', '/api/control', token, { command: 'run' });
+  await until(() => readSlotStatus(rootDir, 1).state === 'waiting-usage');
+  await req(port, 'POST', '/api/control', token, { command: 'run' });
+  await new Promise((r) => setTimeout(r, 2500));
+  assert.strictEqual(runs(rootDir), 0);
+  assert.strictEqual(readSlotStatus(rootDir, 1).state, 'waiting-usage');
+  await stop();
 });

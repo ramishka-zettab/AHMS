@@ -8,31 +8,43 @@ const page = fs.readFileSync(path.join(__dirname, '..', 'public', 'monitor.html'
 const prompt = fs.readFileSync(path.join(__dirname, '..', 'master-prompt.md'), 'utf8');
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-test('monitor page never uses innerHTML or similar', () => {
+test('page never uses innerHTML or similar', () => {
   assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(/.test(page));
 });
 
-test('monitor page has no external URLs (only the SVG namespace) and no external resources', () => {
+test('page has no external URLs (only the SVG namespace) and no external resources', () => {
   const rest = page.split(SVG_NS).join('');
   assert.ok(!/https?:\/\//.test(rest));
   assert.ok(!/<(link|img|iframe)\b/i.test(page));
   assert.ok(!/<script[^>]*\ssrc=/i.test(page));
 });
 
-test('monitor page is read-only: no buttons, forms, inputs or POST calls', () => {
-  assert.ok(!/<(button|form|input|textarea|select)\b/i.test(page));
-  assert.ok(!/createElement\(\s*['"](button|form|input|textarea|select)['"]/i.test(page));
-  assert.ok(!/X-Runner-Token|__TOKEN__|method:\s*['"]POST/i.test(page));
+test('page is the one page: the token comes only from the __TOKEN__ placeholder and goes only in the X-Runner-Token header of POSTs', () => {
+  assert.strictEqual((page.match(/__TOKEN__/g) || []).length, 1);
+  assert.match(page, /var TOKEN = '__TOKEN__'/);
+  assert.strictEqual((page.match(/X-Runner-Token/g) || []).length, 1);
+  assert.ok(!/location\.(search|hash)|\?token|&token/.test(page), 'the token never goes in a URL');
+  assert.ok(!/["'(]\/control["')]/.test(page) && !/href="\/control/.test(page), 'no separate control page any more');
 });
 
-test('monitor page polls the status API about every 2 seconds and survives render errors', () => {
+test('page has no hard-coded duplicate button: Force stop is the only danger button', () => {
+  assert.strictEqual((page.match(/'danger'/g) || []).length, 1);
+  assert.ok(!/'Stop now'/.test(page));
+});
+
+test('settings form covers parallelRuns and pickTimeoutMin', () => {
+  assert.match(page, /SETTING_KEYS = \[[^\]]*'parallelRuns'[^\]]*\]/);
+  assert.match(page, /SETTING_KEYS = \[[^\]]*'pickTimeoutMin'[^\]]*\]/);
+});
+
+test('page polls the status API about every 2 seconds and survives render errors', () => {
   assert.match(page, /\/api\/status/);
   assert.match(page, /setInterval\(refresh, 2000\)/);
   assert.match(page, /try \{ render\(d\); \} catch/);
   assert.match(page, /Connection lost/);
 });
 
-test('monitor page draws the 10 quality steps, the debug loop, the review-fix loop and the blocked end', () => {
+test('page draws the 10 quality steps, the debug loop, the review-fix loop and the blocked end', () => {
   for (const s of ['Understand', 'Clarify', 'Branch', 'Plan', 'Implement', 'Debug', 'Verify', 'Document', 'Review', 'Finish']) {
     assert.ok(page.includes("'" + s + "'"), 'missing step ' + s);
   }
@@ -42,13 +54,12 @@ test('monitor page draws the 10 quality steps, the debug loop, the review-fix lo
   assert.match(page, /createElementNS/);
 });
 
-test('monitor page shows quality log, activity, recent runs, questions and limits', () => {
+test('page shows quality log, activity, recent runs, questions and limits', () => {
   assert.match(page, /d\.quality/);
   assert.match(page, /renderFeed\(sel\.activity\)/); // sel = the selected slot's view of the status
   assert.match(page, /d\.recent/);
   assert.match(page, /d\.questions/);
   assert.match(page, /d\.settings/);
-  assert.match(page, /href="\/control"/);
 });
 
 test('master prompt tells the run to append to the quality log and allows that file', () => {
@@ -63,11 +74,4 @@ test('review fixes: only whole step numbers, debug counted from this run, feed f
   assert.match(page, /seen = nextSeen/); // seen keys are rebuilt each render, so the set cannot grow forever
   assert.match(page, /counts\[it\.text\]/); // feed key = text + how many times it occurred, not its position
   assert.ok(!/items\.length - i\) \+ it\.text/.test(page));
-});
-
-test('monitor header links to the control page and stays read-only', () => {
-  const header = /<header[\s\S]*?<\/header>/.exec(page)[0];
-  assert.match(header, /<a [^>]*href="\/control"[^>]*>Open controls<\/a>/);
-  assert.ok(!/__TOKEN__|method:\s*['"]POST/.test(page));
-  assert.strictEqual((page.match(/fetch\(/g) || []).length, 1);
 });
