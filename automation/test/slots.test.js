@@ -1,0 +1,91 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { slotPaths } = require('../lib/state');
+const { createCoordinator } = require('../lib/slots');
+
+function setup(t) {
+  const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ahms-slots-'));
+  t.after(() => fs.rmSync(rootDir, { recursive: true, force: true }));
+  const clock = { ms: Date.UTC(2026, 11, 19, 10, 0, 0) };
+  const coord = createCoordinator({ rootDir, now: () => new Date(clock.ms) });
+  return { rootDir, clock, coord };
+}
+
+function writeSlotFile(rootDir, slot, key, data) {
+  const p = slotPaths(rootDir, slot);
+  fs.mkdirSync(p.dir, { recursive: true });
+  fs.writeFileSync(p[key], JSON.stringify(data));
+}
+
+test('only one slot picks at a time', (t) => {
+  const { coord } = setup(t);
+  assert.equal(coord.tryBeginPick(1, 60000), true);
+  assert.equal(coord.isPicking(1), true);
+  assert.equal(coord.tryBeginPick(2, 60000), false);
+  coord.endPick(1);
+  assert.equal(coord.isPicking(1), false);
+  assert.equal(coord.tryBeginPick(2, 60000), true);
+});
+
+test('a pick older than the timeout counts as ended', (t) => {
+  const { coord, clock } = setup(t);
+  assert.equal(coord.tryBeginPick(1, 60000), true);
+  clock.ms += 59000;
+  assert.equal(coord.tryBeginPick(2, 60000), false);
+  clock.ms += 2000;
+  assert.equal(coord.tryBeginPick(2, 60000), true);
+});
+
+test('takenIssues lists running other slots only, plus orphans', (t) => {
+  const { rootDir, coord } = setup(t);
+  writeSlotFile(rootDir, 2, 'progress', { issue: 'AHMS-5' });
+  writeSlotFile(rootDir, 3, 'lastResult', { issue: 'AHMS-6' });
+  writeSlotFile(rootDir, 1, 'progress', { issue: 'AHMS-1' });
+  assert.deepEqual(coord.takenIssues(1), []);
+  coord.setRunning(2, true);
+  coord.setRunning(3, true);
+  coord.setRunning(1, true);
+  assert.deepEqual(coord.takenIssues(1).sort(), ['AHMS-5', 'AHMS-6']);
+  coord.orphanIssues = ['AHMS-9', 'AHMS-5'];
+  assert.deepEqual(coord.takenIssues(1).sort(), ['AHMS-5', 'AHMS-6', 'AHMS-9']);
+  coord.orphanIssues = [];
+  coord.setRunning(2, false);
+  assert.deepEqual(coord.takenIssues(1), ['AHMS-6']);
+});
+
+test('anyRunning follows setRunning', (t) => {
+  const { coord } = setup(t);
+  assert.equal(coord.anyRunning(), false);
+  coord.setRunning(2, true);
+  assert.equal(coord.anyRunning(), true);
+  coord.setRunning(2, false);
+  assert.equal(coord.anyRunning(), false);
+});
+
+test('pending Jira is held by one slot at a time', (t) => {
+  const { coord } = setup(t);
+  assert.equal(coord.claimPendingJira(1), true);
+  assert.equal(coord.claimPendingJira(2), false);
+  assert.equal(coord.claimPendingJira(1), true);
+  coord.releasePendingJira(1);
+  assert.equal(coord.claimPendingJira(2), true);
+});
+
+test('globalState precedence', (t) => {
+  const { coord, clock } = setup(t);
+  const idle = [{ slot: 1, state: 'idle', message: '' }, { slot: 2, state: 'idle', message: '' }];
+  const future = new Date(clock.ms + 60000).toISOString();
+  const past = new Date(clock.ms - 60000).toISOString();
+  assert.deepEqual(coord.globalState({ slotStatuses: idle, control: 'run', usageResumeAt: null }), { state: 'idle', message: '' });
+  assert.equal(coord.globalState({ slotStatuses: [{ slot: 1, state: 'running', message: '' }, ...idle.slice(1)], control: 'pause', usageResumeAt: future }).state, 'running');
+  assert.equal(coord.globalState({ slotStatuses: idle, control: 'pause', usageResumeAt: future }).state, 'waiting-usage');
+  assert.equal(coord.globalState({ slotStatuses: idle, control: 'pause', usageResumeAt: past }).state, 'paused');
+  assert.equal(coord.globalState({ slotStatuses: idle, control: 'stop', usageResumeAt: null }).state, 'stopped');
+  const err = [{ slot: 1, state: 'idle', message: '' }, { slot: 2, state: 'error', message: 'boom' }];
+  assert.deepEqual(coord.globalState({ slotStatuses: err, control: 'run', usageResumeAt: null }), { state: 'error', message: 'slot 2: boom' });
+  assert.equal(coord.globalState({ slotStatuses: err, control: 'pause', usageResumeAt: null }).state, 'paused');
+});
