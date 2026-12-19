@@ -1,5 +1,7 @@
 {
-  "app": { "name": "Ayurvedic Hospital Management System" },
+  "app": {
+    "name": "Ayurvedic Hospital Management System"
+  },
   "shell": {
     "language": "Language",
     "online": "Online",
@@ -7,7 +9,11 @@
     "userMenu": "User",
     "signedOut": "Not signed in"
   },
-  "menu": { "home": "Home" },
+  "menu": {
+    "home": "Home",
+    "audit": "Audit log",
+    "referenceData": "Reference data"
+  },
   "home": {
     "title": "Welcome",
     "subtitle": "Hospital management system",
@@ -15,7 +21,10 @@
     "number": "Number",
     "amount": "Amount"
   },
-  "notFound": { "title": "Page not found", "back": "Back to home" },
+  "notFound": {
+    "title": "Page not found",
+    "back": "Back to home"
+  },
   "noAccess": {
     "title": "No access",
     "body": "You do not have permission to open this page."
@@ -26,5 +35,51 @@
     "validation": "Some fields are not valid.",
     "internal": "Unexpected error. Quote the trace ID when you report it."
   },
-  "validation": { "invalid": "Invalid value" }
+  "validation": {
+    "invalid": "Invalid value"
+  },
+  "audit": {
+    "title": "Audit log",
+    "chainOk": "Chain intact ({count} rows checked)",
+    "chainBroken": "Chain broken at row {id}",
+    "chainUnknown": "The chain check could not be read.",
+    "filterUser": "User",
+    "filterSearch": "Search",
+    "filterFrom": "From",
+    "filterTo": "To",
+    "search": "Search",
+    "export": "Export CSV",
+    "colWhen": "When",
+    "colUser": "User",
+    "colAction": "Action",
+    "colRecord": "Record",
+    "colBefore": "Before",
+    "colAfter": "After",
+    "detailDevice": "Device",
+    "detailAddress": "Address",
+    "detailDetails": "Details",
+    "empty": "No entries found.",
+    "close": "Close"
+  },
+  "referenceData": {
+    "title": "Reference data",
+    "list": "List",
+    "code": "Code",
+    "codeHint": "Capital letters, digits and _. Cannot be changed later.",
+    "labelEn": "English",
+    "labelSi": "Sinhala",
+    "labelTa": "Tamil",
+    "active": "Active",
+    "yes": "Yes",
+    "no": "No",
+    "edit": "Edit",
+    "editing": "Edit {code}",
+    "activate": "Activate",
+    "deactivate": "Deactivate",
+    "add": "Add an item",
+    "save": "Save",
+    "cancel": "Cancel",
+    "duplicate": "This code already exists in the list.",
+    "preview": "Dropdown shows"
+  }
 }
