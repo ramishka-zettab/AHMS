@@ -34,8 +34,30 @@ If a conflict would change what gets built, do not guess: ask the user, or in [a
 
 ## Tech stack
 
-> TODO: fill in language, framework, database, folder layout, and the exact build / test / lint / run commands.
-> Until this is filled in, ask before choosing a technology or adding a dependency.
+The full pinned version list is in [ADR-0001](docs/decisions/ADR-0001-stack.md). It is still **Proposed** (not yet approved by the team lead), but the code is built on it.
+
+- **Backend:** Java 21, Spring Boot 4.2.0 (modular monolith, package root `com.zettab.ahms`), PostgreSQL 18.7, Flyway (version managed by the Spring Boot BOM), Maven wrapper.
+- **Frontend:** Node from `frontend/.nvmrc`, Vue 3, TypeScript, Vite, Vuetify, Pinia, vue-i18n, Vitest, oxlint + ESLint + Prettier.
+- Ask before adding a technology or dependency that is not in this list or in ADR-0001, and name every new dependency in the PR.
+
+| Folder | What is in it |
+|---|---|
+| `backend/` | Spring Boot app, Flyway migrations, tests (`*Test` unit, `*IT` integration) |
+| `frontend/` | Vue app |
+| `infra/` | Docker Compose (local PostgreSQL) |
+| `scripts/` | `setup`, `reset-db`, and `tests/` for the scripts |
+| `docs/` | Lasting docs; `decisions/` (ADRs), `superpowers/` (specs and plans) |
+| `automation/` | Local Jira runner and its dashboard |
+
+```bash
+scripts/setup                                                    # .env, local secrets, start PostgreSQL (Docker)
+cd backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=local   # run backend
+cd frontend && npm ci && npm run dev                             # run frontend
+cd backend && ./mvnw verify                                      # unit + integration tests (Testcontainers needs Docker; without it set AHMS_TEST_DB_URL, AHMS_TEST_DB_USER, AHMS_TEST_DB_PASSWORD to an empty *_test database)
+cd frontend && npm run lint && npm test && npm run build         # lint, tests, type-check + build
+scripts/reset-db --yes                                           # wipe the LOCAL database (omit --yes to be asked)
+bash scripts/tests/test-dev-scripts.sh                           # check the scripts without Docker
+```
 
 ## Quality flow
 
