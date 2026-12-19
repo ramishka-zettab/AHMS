@@ -6,6 +6,8 @@
   "usageWaitMin": 30,
   "sleepAfterRunMin": 2,
   "sleepNoIssueMin": 30,
+  "parallelRuns": 3,
+  "pickTimeoutMin": 10,
   "port": 4317,
   "claudeCmd": "claude"
 }
