@@ -9,12 +9,12 @@ import java.time.Instant;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Audit log viewer API: search, detail, CSV export and chain status.
@@ -54,8 +54,9 @@ public class AuditLogController {
     }
 
     @GetMapping("/events/{id}")
-    public ResponseEntity<AuditLogEntry> detail(@PathVariable long id) {
-        return queries.find(id).map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.notFound().build());
+    public AuditLogEntry detail(@PathVariable long id) {
+        // Thrown (not ResponseEntity.notFound()) so the 404 gets the standard ApiError body.
+        return queries.find(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 
     @GetMapping("/events/export")
