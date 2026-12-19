@@ -5,6 +5,7 @@ const { readJson, writeJson, paths, slotPaths, getControl, MAX_SLOTS } = require
 const { createCoordinator } = require('./slots');
 const history = require('./history');
 const claudeRun = require('./claude-run');
+const { hookSettings } = require('../artifact-guard');
 
 const PAUSE_SLEEP_MS = 5000;
 const PROGRESS_POLL_MS = 1000;
@@ -160,7 +161,8 @@ async function runPass(deps) {
     fs.mkdirSync(runsDir, { recursive: true });
     const handle = startRun({
       cmd: deps.claude.cmd,
-      args: [...deps.claude.argsPrefix, ...claudeRun.buildArgs(settings, prompt, allowedTools, [runsDir], disallowedTools)],
+      args: [...deps.claude.argsPrefix, ...claudeRun.buildArgs(settings, prompt, allowedTools, [runsDir], disallowedTools,
+        hookSettings(path.join(automationDir, 'artifact-guard.js'), process.execPath))],
       cwd: runnerDir,
       logFile,
       timeoutMs: minToMs(settings.runTimeoutMin),

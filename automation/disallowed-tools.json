@@ -9,5 +9,14 @@
   "Bash(gh api:*)",
   "Bash(gh auth:*)",
   "Bash(gh repo delete:*)",
-  "Bash(gh release:*)"
+  "Bash(gh release:*)",
+  "Artifact(action:publish)",
+  "Artifact(action:delete)",
+  "Artifact(action:pin)",
+  "Artifact(action:unpin)",
+  "Artifact(action:open)",
+  "Artifact(action:list)",
+  "Artifact(action:quickstart)",
+  "ArtifactComments",
+  "ArtifactData"
 ]

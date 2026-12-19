@@ -26,6 +26,18 @@ test('allowed tools: least privilege, no general docker, java, npx or shell', ()
   }
 });
 
+test('allowed tools: Artifact for reading requirement artifacts, never its comment or data tools (AHMS-231)', () => {
+  assert.ok(allowed.includes('Artifact'));
+  for (const t of ['ArtifactComments', 'ArtifactData', 'Artifact*']) assert.ok(!allowed.includes(t), `must not allow ${t}`);
+});
+
+test('deny list: explicit Artifact write actions are denied even if the hook fails (AHMS-231)', () => {
+  for (const a of ['publish', 'delete', 'pin', 'unpin', 'open', 'list', 'quickstart']) {
+    assert.ok(denied.includes(`Artifact(action:${a})`), `missing Artifact(action:${a})`);
+  }
+  assert.ok(denied.includes('ArtifactComments') && denied.includes('ArtifactData'));
+});
+
 test('the deny list does not block what the allow list adds', () => {
   const prefix = (p) => p.replace(/^Bash\(/, '').replace(/:\*\)$/, '');
   for (const a of allowed.filter((t) => /^Bash\(.*:\*\)$/.test(t))) {

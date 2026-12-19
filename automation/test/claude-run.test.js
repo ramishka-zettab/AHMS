@@ -137,6 +137,12 @@ test('detectUsageLimit only looks at the last 4 KB (the CLI final error, not ear
   assert.ok(detectUsageLimit(late, now) instanceof Date);
 });
 
+test('buildArgs adds --settings (the hook settings) before the output flags (AHMS-231)', () => {
+  const args = buildArgs({ model: 'm1' }, 'do it', ['Read'], ['C:/x/runs'], [], '{"hooks":{}}');
+  assert.deepEqual(args, ['-p', 'do it', '--model', 'm1', '--allowedTools', 'Read',
+    '--add-dir', 'C:/x/runs', '--settings', '{"hooks":{}}', '--output-format', 'stream-json', '--verbose']);
+});
+
 test('buildArgs adds --disallowedTools before --add-dir and the output flags', () => {
   const args = buildArgs({ model: 'm1' }, 'do it', ['Read'], ['C:/x/runs'], ['Bash(gh api:*)']);
   assert.deepEqual(args, ['-p', 'do it', '--model', 'm1', '--allowedTools', 'Read',
