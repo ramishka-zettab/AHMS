@@ -11,10 +11,10 @@ Decisions (made without the user, autonomous mode):
 - Cache: in-memory snapshot, rebuilt after a committed change; `version` = hash of content, served as `ETag`.
 
 Steps and checks:
-1. Migration `V005` + seed → `ReferenceDataIT` (seed, trigger, format).
+1. Migration `V006` + seed → `ReferenceDataIT` (seed, trigger, format).
 2. Service and controllers → `ReferenceDataIT` (read, 401/403, validation, 409, 404, 405, ETag 304, audit rows), `EndpointGuardArchTest`, `RefSnapshotTest`.
 3. Frontend api, labels, `useReferenceList`, admin page, route and menu → vitest (labels, api, page), lint, build.
 4. Docs: `docs/reference-data.md`, CHANGELOG.
 
 ## What changed from the plan
-Nothing yet.
+The migration is `V006`, not `V005`: AHMS-154 took `V005` on `dev` first. The page lives in `frontend/src/modules/reference-data` to match the audit module. Review rounds also added: audit id length limits (list key 50, code 49), an atomic cache refresh and weak-ETag handling.
