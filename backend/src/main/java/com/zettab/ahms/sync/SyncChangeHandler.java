@@ -1,0 +1,28 @@
+package com.zettab.ahms.sync;
+
+/**
+ * How one kind of offline change reaches the module that owns it. A module registers one handler bean per change
+ * type and calls its own service, so validation, data scope and audit are the same as for an online request.
+ * The sync layer has already checked {@link #requiredPermission()} and settled ordering and repeats, so a handler
+ * only applies the change once.
+ */
+public interface SyncChangeHandler {
+
+    /** The change type this handler owns, for example {@code patient.register}. Unique across handlers. */
+    String changeType();
+
+    /** The permission key the uploading user must hold for this kind of change. */
+    String requiredPermission();
+
+    /**
+     * Applies the change inside the caller's transaction, using {@link ChangeContext#eventAt()} and
+     * {@link ChangeContext#enteredAt()} as the record's times.
+     *
+     * @return the id of the record created or changed, or null
+     * @throws ChangeRejectedException when a module rule refuses the change; everything the handler did is rolled back.
+     *     An {@code InvalidInputException} or {@code AccessDeniedException} from the module's service is treated the
+     *     same way (rejected as {@code VALIDATION_FAILED} or {@code FORBIDDEN}). Any other exception is a server
+     *     failure: the batch stops and the device sends the change again later
+     */
+    String apply(ChangeContext context);
+}
