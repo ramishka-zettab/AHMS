@@ -27,7 +27,7 @@ class AuditLogControllerIT extends PostgresIntegrationTest {
     AuditService audit;
 
     @Autowired
-    AuditLogController controller;
+    AuditChainVerifier verifier;
 
     @Autowired
     AuditLogQueryService queries;
@@ -38,9 +38,16 @@ class AuditLogControllerIT extends PostgresIntegrationTest {
     @Autowired
     TransactionTemplate tx;
 
+    private static final String READER = "audit-reader";
+
     private HttpResponse<String> get(String path) throws Exception {
+        return getAs(path, READER, "audit.view:F");
+    }
+
+    private HttpResponse<String> getAs(String path, String user, String grants) throws Exception {
         return HttpClient.newHttpClient().send(
-            HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).build(),
+            HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).header("X-Test-User", user)
+                .header("X-Test-Grants", grants).build(),
             HttpResponse.BodyHandlers.ofString());
     }
 
@@ -133,11 +140,24 @@ class AuditLogControllerIT extends PostgresIntegrationTest {
         assertThat(lines[1]).contains("CSV_ROW").contains(user);
 
         AuditLogEntry exportRow = queries.search(
-            new AuditLogFilter(AuditLogController.UNAUTHENTICATED_ACTOR, null, null, "AUDIT_LOG_EXPORTED"),
+            new AuditLogFilter(READER, null, null, "AUDIT_LOG_EXPORTED"),
             new PageQuery(0, 100)).items().stream().filter(e -> e.details().contains(user)).findFirst()
             .orElseThrow();
         assertThat(exportRow.entity()).isEqualTo("audit_event");
         assertThat(exportRow.ipAddress()).isNotBlank();
+    }
+
+    @Test
+    void signedInUserWithoutAuditViewIs403AndTheRefusalIsAudited() throws Exception {
+        String user = "no-audit-" + UUID.randomUUID();
+
+        HttpResponse<String> response = getAs("/api/v1/audit/events", user, "patient.view:F");
+
+        assertThat(response.statusCode()).isEqualTo(403);
+        assertThat(response.body()).contains("\"code\":\"FORBIDDEN\"");
+        AuditLogEntry refusal = queries.search(new AuditLogFilter(user, null, null, "ACCESS_REFUSED"),
+            new PageQuery(0, 10)).items().stream().findFirst().orElseThrow();
+        assertThat(refusal.details()).contains("MISSING_PERMISSION").contains("audit.view");
     }
 
     @Test
@@ -172,7 +192,7 @@ class AuditLogControllerIT extends PostgresIntegrationTest {
                     + "VALUES (now(), 'forger', 'FORGED', 'patient', ?, ?) RETURNING id",
                 Long.class, last, "f".repeat(64));
 
-            AuditChainResult result = controller.chainStatus();
+            AuditChainResult result = verifier.verify();
 
             assertThat(result.intact()).isFalse();
             assertThat(result.firstBrokenId()).isEqualTo(forgedId);

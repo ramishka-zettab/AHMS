@@ -1,5 +1,6 @@
 package com.zettab.ahms.audit;
 
+import com.zettab.ahms.security.AhmsPrincipal;
 import com.zettab.ahms.shared.paging.PageQuery;
 import com.zettab.ahms.shared.paging.PageResult;
 import jakarta.servlet.http.HttpServletRequest;
@@ -9,6 +10,8 @@ import java.time.Instant;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -19,16 +22,17 @@ import org.springframework.web.server.ResponseStatusException;
 /**
  * Audit log viewer API: search, detail, CSV export and chain status.
  *
- * <p>There is no login or permission check yet, so this controller exists only when
- * {@code ahms.audit.viewer-api.enabled=true} (local and test profiles). The permission check and the signed-in
- * actor come with the follow-up issue AHMS-229.
+ * <p>Every endpoint needs the {@code audit.view} permission (AHMS-126). The controller still exists only when
+ * {@code ahms.audit.viewer-api.enabled=true} (local and test profiles) until sign-in is in place (AHMS-123,
+ * follow-up AHMS-229).
  */
 @RestController
 @RequestMapping("/api/v1/audit")
 @ConditionalOnProperty(name = "ahms.audit.viewer-api.enabled", havingValue = "true")
+@PreAuthorize("hasPermission(null, 'audit.view')")
 public class AuditLogController {
 
-    /** Actor recorded for an export until a signed-in user exists (AHMS-123). */
+    /** Actor recorded for an export when there is no signed-in principal. The security chain makes this unreachable. */
     static final String UNAUTHENTICATED_ACTOR = "unauthenticated";
 
     private static final String CSV_CONTENT_TYPE = "text/csv;charset=UTF-8";
@@ -65,12 +69,13 @@ public class AuditLogController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
             @RequestParam(required = false) String q,
+            @AuthenticationPrincipal AhmsPrincipal principal,
             HttpServletRequest request, HttpServletResponse response) throws IOException {
         AuditLogFilter filter = new AuditLogFilter(userId, from, to, q);   // validates before anything is written
         response.setStatus(HttpStatus.OK.value());
         response.setContentType(CSV_CONTENT_TYPE);
         response.setHeader("Content-Disposition", CSV_DISPOSITION);
-        queries.exportCsv(filter, UNAUTHENTICATED_ACTOR, request.getRemoteAddr(), response.getWriter());
+        queries.exportCsv(filter, principal == null ? UNAUTHENTICATED_ACTOR : principal.userId(), request.getRemoteAddr(), response.getWriter());
     }
 
     @GetMapping("/chain-status")

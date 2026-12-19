@@ -17,7 +17,8 @@ class HttpEndpointsIT extends PostgresIntegrationTest {
 
     private HttpResponse<String> get(String path) throws Exception {
         return HttpClient.newHttpClient().send(
-            HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).build(),
+            HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).header("X-Test-User", "u1")
+                .build(),
             HttpResponse.BodyHandlers.ofString());
     }
 

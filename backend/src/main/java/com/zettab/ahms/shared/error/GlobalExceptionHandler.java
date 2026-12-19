@@ -1,6 +1,8 @@
 package com.zettab.ahms.shared.error;
 
+import com.zettab.ahms.security.AccessRefusals;
 import com.zettab.ahms.shared.trace.TraceId;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
 import java.util.List;
 import org.slf4j.Logger;
@@ -11,6 +13,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.lang.Nullable;
 import org.springframework.validation.FieldError;
 import org.springframework.validation.ObjectError;
@@ -20,6 +24,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
@@ -51,6 +56,24 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 false, true);
             setStackTrace(original.getStackTrace());
         }
+    }
+
+    /** Set by Spring; absent in plain unit tests, where refusals are then simply not audited. */
+    private AccessRefusals refusals;
+
+    @Autowired(required = false)
+    void setRefusals(AccessRefusals refusals) {
+        this.refusals = refusals;
+    }
+
+    /** A missing permission or a row outside the user's scope: 403 in the standard shape, and an audit row. */
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<Object> handleAccessDenied(AccessDeniedException ex, WebRequest request) {
+        if (refusals != null && request instanceof ServletWebRequest web) {
+            HttpServletRequest http = web.getRequest();
+            refusals.record(http, ex);
+        }
+        return handleExceptionInternal(ex, null, new HttpHeaders(), HttpStatus.FORBIDDEN, request);
     }
 
     @ExceptionHandler(Exception.class)
