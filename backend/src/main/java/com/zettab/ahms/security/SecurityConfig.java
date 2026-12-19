@@ -10,6 +10,8 @@ import java.util.Optional;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.expression.method.DefaultMethodSecurityExpressionHandler;
+import org.springframework.security.access.expression.method.MethodSecurityExpressionHandler;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.config.Customizer;
@@ -40,7 +42,7 @@ public class SecurityConfig {
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, List<RequestAuthenticator> authenticators,
-            ApiErrorWriter errors) throws Exception {
+            ApiErrorWriter errors, AccessRefusals refusals) throws Exception {
         http
             // Token API with no cookies or sessions, so there is no ambient credential to forge a request with.
             // Revisit when AHMS-123 decides how tokens are carried.
@@ -57,10 +59,20 @@ public class SecurityConfig {
             .exceptionHandling(e -> e
                 .authenticationEntryPoint((req, res, ex) -> errors.write(req, res, HttpStatus.UNAUTHORIZED,
                     UNAUTHORIZED_CODE, UNAUTHORIZED_KEY))
-                .accessDeniedHandler((req, res, ex) -> errors.write(req, res, HttpStatus.FORBIDDEN,
-                    FORBIDDEN_CODE, FORBIDDEN_KEY)))
+                .accessDeniedHandler((req, res, ex) -> {
+                    refusals.record(req, ex);
+                    errors.write(req, res, HttpStatus.FORBIDDEN, FORBIDDEN_CODE, FORBIDDEN_KEY);
+                }))
             .anonymous(Customizer.withDefaults());
         return http.build();
+    }
+
+    /** Makes {@code hasPermission(null, '<key>')} in {@code @PreAuthorize} ask {@link AhmsPermissionEvaluator}. */
+    @Bean
+    static MethodSecurityExpressionHandler methodSecurityExpressionHandler() {
+        DefaultMethodSecurityExpressionHandler handler = new DefaultMethodSecurityExpressionHandler();
+        handler.setPermissionEvaluator(new AhmsPermissionEvaluator());
+        return handler;
     }
 
     /**
