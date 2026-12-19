@@ -85,7 +85,7 @@ All under `automation/`; `state/` and `needs-human.md` are git-ignored.
 | `state/usage-wait.json` | Shared usage-limit wait: all slots wait until its reset time |
 | `state/skip.json`, `owned.json`, `pending-jira.json` | Skipped issues, branches and PRs the runner owns, queued Jira updates |
 | `state/settings.json` | Your saved overrides |
-| `state/runner.lock` | The running process id |
+| `state/runner.lock` | The running process id and dashboard port; a second runner on the folder is refused while it answers |
 | `needs-human.md` | Questions for you |
 
 ## Answering a question

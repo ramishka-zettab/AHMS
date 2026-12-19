@@ -2,6 +2,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const http = require('node:http');
 const { execFileSync } = require('node:child_process');
 const { paths, slotPaths, MAX_SLOTS, migrateSingleSlot, readJson, writeJson, loadSettings, getControl, setControl } = require('./lib/state');
 const { releaseLock, defaultIsAlive, readPid } = require('./lib/lock');
@@ -18,6 +19,7 @@ const SLEEP_STEP_MS = 1000;
 const GIT_PULL_TIMEOUT_MS = 60000;
 const PAUSE_SLEEP_MS = 5000;
 const ERROR_BACKOFF_MAX_MS = 5 * 60000;
+const LOCK_PROBE_TIMEOUT_MS = 2000;
 const IDLE_ACTIONS = ['stopped', 'paused'];
 
 function gitPull(repoDir) {
@@ -26,6 +28,18 @@ function gitPull(repoDir) {
   } catch (err) {
     console.error(`git pull skipped: ${String(err.message).split('\n')[0]}`);
   }
+}
+
+// True when something on this port answers like a runner dashboard.
+function runnerAnswers(port) {
+  return new Promise((resolve) => {
+    const req = http.get({ host: '127.0.0.1', port, path: '/api/status', headers: { Host: `127.0.0.1:${port}` }, timeout: LOCK_PROBE_TIMEOUT_MS }, (res) => {
+      res.resume();
+      resolve(res.statusCode === 200);
+    });
+    req.on('timeout', () => { req.destroy(); resolve(false); });
+    req.on('error', () => resolve(false));
+  });
 }
 
 async function main(options = {}) {
@@ -96,9 +110,19 @@ async function main(options = {}) {
   server.on('error', (err) => console.error(`Dashboard error: ${err.message}`));
   console.log(`AHMS runner dashboard: http://127.0.0.1:${server.address().port}`);
 
-  // The port is the one-runner mutex, so any lock file left behind is stale (for example a reused pid).
-  // Take the lock once for the whole runner; passes no longer lock.
-  fs.writeFileSync(p.lock, String(process.pid));
+  // The lock holds "<pid> <port>". A lock whose pid is alive and whose port still answers is a live runner on
+  // this folder (the port in settings may have changed, so the port alone is not a mutex): refuse to start.
+  // Any other lock (dead pid, no port, silent port) is stale and is overwritten.
+  const existing = readPid(p.lock);
+  if (existing !== null && existing !== process.pid && isAlive(existing)) {
+    const oldPort = Number.parseInt((fs.readFileSync(p.lock, 'utf8').trim().split(/\s+/)[1]) || '', 10);
+    if (Number.isInteger(oldPort) && await runnerAnswers(oldPort)) {
+      process.off('exit', onExit);
+      await new Promise((resolve) => { server.close(resolve); server.closeAllConnections(); });
+      throw new Error(`another runner (pid ${existing}) is already using this folder on port ${oldPort}`);
+    }
+  }
+  fs.writeFileSync(p.lock, `${process.pid} ${server.address().port}`);
 
   // A Claude run from a previous (crashed) runner may still be going: do not start a second one.
   for (let slot = 1; slot <= MAX_SLOTS; slot++) {
@@ -194,6 +218,9 @@ if (require.main === module) {
     const shutdown = () => stop().finally(() => process.exit(0));
     process.on('SIGINT', shutdown);
     process.on('SIGTERM', shutdown);
+  }, (err) => {
+    console.error(err.message);
+    process.exit(1);
   });
 }
 

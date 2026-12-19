@@ -185,7 +185,7 @@ test('lowering parallelRuns never kills a running slot; that slot starts no new 
 
 test('runner.lock holds this process pid while running and is gone after stop()', async (t) => {
   const { rootDir, stop } = await start(t, 'no-issue');
-  assert.strictEqual(fs.readFileSync(paths(rootDir).lock, 'utf8'), String(process.pid));
+  assert.match(fs.readFileSync(paths(rootDir).lock, 'utf8'), new RegExp(`^${process.pid} \\d+$`));
   await stop();
   assert.strictEqual(fs.existsSync(paths(rootDir).lock), false);
 });
@@ -285,4 +285,17 @@ test('reset is refused with BUSY while an orphan Claude run is still alive, and 
   assert.deepStrictEqual(coord.orphanIssues, ['AHMS-1']);
   assert.strictEqual(readSlotStatus(rootDir, 1).state, 'error');
   await stop();
+});
+
+test('a second runner on the same folder is refused while the first answers, and the first keeps its lock', async (t) => {
+  const a = await start(t, 'no-issue');
+  assert.strictEqual(fs.readFileSync(paths(a.rootDir).lock, 'utf8'), `${process.pid} ${a.port}`);
+  // Both runners live in this test process, so present A's lock as held by another live pid (the parent).
+  const lockBefore = `${process.ppid} ${a.port}`;
+  fs.writeFileSync(paths(a.rootDir).lock, lockBefore);
+  await assert.rejects(
+    main({ rootDir: a.rootDir, port: 0, skipGitPull: true, exec: () => Buffer.from('ok'), claude: { cmd: process.execPath, argsPrefix: [FAKE] } }),
+    new RegExp(`another runner \\(pid ${process.ppid}\\) is already using this folder on port ${a.port}`));
+  assert.strictEqual(fs.readFileSync(paths(a.rootDir).lock, 'utf8'), lockBefore);
+  assert.strictEqual((await req(a.port, 'GET', '/api/status')).status, 200);
 });
