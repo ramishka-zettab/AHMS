@@ -43,11 +43,14 @@ const pageOf = (items: AuditEntry[], totalPages = 1) => ({
 async function mountAudit(permissions: string[] = ['audit.view']) {
   const pinia = createPinia()
   const router = createAppRouter(createMemoryHistory())
+  // Signed in (AHMS-153): the guard sends anyone else to the sign-in page.
+  const auth = useAuthStore(pinia)
+  auth.accessToken = 'test-access'
+  auth.permissions = permissions
   const wrapper = mount(App, {
     global: { plugins: [pinia, createAppVuetify(), createAppI18n('en'), router] },
     attachTo: document.body,
   })
-  useAuthStore(pinia).permissions = permissions
   router.push('/admin/audit')
   await router.isReady()
   await flushPromises()
