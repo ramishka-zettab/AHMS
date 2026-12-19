@@ -85,7 +85,8 @@ test('isStrictUsageLimit: only the plan-limit wording or a 429, not "rate limit"
   assert.equal(isStrictUsageLimit(ok('you may hit your daily limit soon')), false);
   // the strict text must be on the same line as is_error:true
   assert.equal(isStrictUsageLimit('{"is_error":true,"result":"boom"}\nyou may hit your daily limit soon'), false);
-  const sample = fs.readFileSync('C:/Users/ramis/AppData/Local/Temp/claude/s/336612892865/scratchpad/usage-limit-tail.jsonl', 'utf8');
+  // trimmed copy of a real run's last lines (ids blanked)
+  const sample = fs.readFileSync(path.join(__dirname, 'fixtures', 'usage-limit-result.jsonl'), 'utf8');
   assert.equal(isStrictUsageLimit(sample), true);
   assert.equal(isStrictUsageLimit('Added rate limit to the login endpoint'), false);
   assert.equal(isStrictUsageLimit('Claude usage limit reached'), false);
