@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
 const { createServer } = require('../lib/server');
-const { getControl, readJson, paths } = require('../lib/state');
+const { getControl, readJson, paths, slotPaths, setControl } = require('../lib/state');
 const { appendRun, getSkip, failuresInRow } = require('../lib/history');
 
 const TOKEN = 'tok-secret-123';
@@ -197,7 +197,7 @@ test('status has the documented shape and no token or claudeCmd', async (t) => {
   assert.strictEqual(r.headers['cache-control'], 'no-store');
   assert.ok(!r.body.includes(TOKEN));
   const s = JSON.parse(r.body);
-  assert.deepStrictEqual(s.status, { state: 'stopped' });
+  assert.deepStrictEqual(s.status, { state: 'stopped', message: '' });
   assert.strictEqual(s.progress, null);
   assert.ok(!('claudeCmd' in s.settings));
   assert.deepStrictEqual(s.today, { runs: 2, merged: 1, blocked: 0 });
@@ -288,4 +288,92 @@ test('/api/status includes quality log entries (newest first) and run end times'
   const s = JSON.parse((await request(server, { url: '/api/status' })).body);
   assert.deepStrictEqual(s.quality.map((q) => q.result), ['pass', 'fail']);
   assert.strictEqual(s.recent[0].endedAt, '2026-12-19T09:10:00.000Z');
+});
+
+async function setupSlots(t, { slotCount = 2, resetImpl } = {}) {
+  const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ahms-srv-'));
+  fs.copyFileSync(path.join(__dirname, '..', 'config.example.json'), path.join(rootDir, 'config.example.json'));
+  const calls = { reset: 0 };
+  const controller = {
+    stopNow: () => {},
+    slotCount: () => slotCount,
+    reset: () => { calls.reset++; if (resetImpl) resetImpl(); },
+  };
+  const server = createServer({ rootDir, port: 0, token: TOKEN, controller });
+  t.after(() => { server.close(); fs.rmSync(rootDir, { recursive: true, force: true }); });
+  await new Promise((resolve) => (server.listening ? resolve() : server.once('listening', resolve)));
+  return { rootDir, server, calls };
+}
+
+const writeSlot = (rootDir, slot, files) => {
+  const sp = slotPaths(rootDir, slot);
+  fs.mkdirSync(sp.dir, { recursive: true });
+  if (files.status) fs.writeFileSync(sp.status, JSON.stringify(files.status));
+  if (files.progress) fs.writeFileSync(sp.progress, JSON.stringify(files.progress));
+};
+const getStatus = async (server) => JSON.parse((await request(server, { url: '/api/status' })).body);
+
+test('reset -> 200 and the controller is called', async (t) => {
+  const { server, calls } = await setupSlots(t);
+  const r = await post(server, '/api/control', { command: 'reset' });
+  assert.strictEqual(r.status, 200);
+  assert.strictEqual(calls.reset, 1);
+});
+
+test('reset while a run is going -> 409 with a plain message', async (t) => {
+  const { server, rootDir } = await setupSlots(t, { resetImpl: () => { const e = new Error('busy'); e.code = 'BUSY'; throw e; } });
+  fs.writeFileSync(path.join(rootDir, 'marker.txt'), 'keep');
+  const r = await post(server, '/api/control', { command: 'reset' });
+  assert.strictEqual(r.status, 409);
+  assert.deepStrictEqual(JSON.parse(r.body), { error: 'a run is going; stop it first' });
+  assert.strictEqual(fs.readFileSync(path.join(rootDir, 'marker.txt'), 'utf8'), 'keep');
+});
+
+test('status lists one entry per slot with its own progress', async (t) => {
+  const { server, rootDir } = await setupSlots(t, { slotCount: 2 });
+  writeSlot(rootDir, 1, { progress: { issue: 'AHMS-1' } });
+  writeSlot(rootDir, 2, { progress: { issue: 'AHMS-2' } });
+  const s = await getStatus(server);
+  assert.deepStrictEqual(s.slots.map((x) => x.slot), [1, 2]);
+  assert.strictEqual(s.slots[0].progress.issue, 'AHMS-1');
+  assert.strictEqual(s.slots[1].progress.issue, 'AHMS-2');
+  assert.strictEqual(s.progress.issue, 'AHMS-1');
+});
+
+test('a higher slot still running is listed and is the default slot', async (t) => {
+  const { server, rootDir } = await setupSlots(t, { slotCount: 1 });
+  writeSlot(rootDir, 3, { status: { state: 'running', issue: 'AHMS-3' }, progress: { issue: 'AHMS-3' } });
+  const s = await getStatus(server);
+  assert.deepStrictEqual(s.slots.map((x) => x.slot), [1, 3]);
+  assert.strictEqual(s.progress.issue, 'AHMS-3');
+  assert.strictEqual(s.status.state, 'running');
+});
+
+test('slot log tail comes only from that slot\'s -s<n>.log', async (t) => {
+  const { server, rootDir } = await setupSlots(t, { slotCount: 2 });
+  const logs = paths(rootDir).logsDir;
+  fs.mkdirSync(logs, { recursive: true });
+  fs.writeFileSync(path.join(logs, '2026-01-01T00-00-00-s1.log'), 'one-log');
+  fs.writeFileSync(path.join(logs, '2026-01-02T00-00-00-s2.log'), 'two-log');
+  const s = await getStatus(server);
+  assert.strictEqual(s.slots[0].logTail, 'one-log');
+  assert.strictEqual(s.slots[1].logTail, 'two-log');
+  assert.strictEqual(s.logTail, 'one-log');
+});
+
+test('header state is error with a "slot 2:" message when slot 2 errors', async (t) => {
+  const { server, rootDir } = await setupSlots(t, { slotCount: 2 });
+  setControl(rootDir, 'run');
+  writeSlot(rootDir, 1, { status: { state: 'idle' } });
+  writeSlot(rootDir, 2, { status: { state: 'error', message: 'boom' } });
+  const s = await getStatus(server);
+  assert.strictEqual(s.status.state, 'error');
+  assert.strictEqual(s.status.message, 'slot 2: boom');
+});
+
+test('settings: parallelRuns 3 accepted, 4 rejected, pickTimeoutMin accepted', async (t) => {
+  const { server } = await setupSlots(t);
+  assert.strictEqual((await post(server, '/api/settings', { parallelRuns: 3 })).status, 200);
+  assert.strictEqual((await post(server, '/api/settings', { parallelRuns: 4 })).status, 400);
+  assert.strictEqual((await post(server, '/api/settings', { pickTimeoutMin: 30 })).status, 200);
 });

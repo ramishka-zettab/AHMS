@@ -3,10 +3,11 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { readJson, writeJson, paths, loadSettings, setControl, SETTING_MAX } = require('./state');
+const { readJson, writeJson, paths, slotPaths, loadSettings, getControl, setControl, SETTING_MAX, MAX_SLOTS } = require('./state');
 const { readHistory, runsOn, getSkip, addSkip, removeSkip, queueJira, markReset } = require('./history');
 const { listQuestions, answerQuestion } = require('./needs-human');
-const { readActivity } = require('./activity');
+const { readActivity, logSlot } = require('./activity');
+const { createCoordinator } = require('./slots');
 const { readQuality } = require('./quality');
 
 const BIND_HOST = '127.0.0.1';
@@ -32,7 +33,7 @@ function sameDay(iso, now) {
   return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
 }
 
-function newestLogTail(logsDir) {
+function newestLogTail(logsDir, slot) {
   let names;
   try {
     names = fs.readdirSync(logsDir);
@@ -41,6 +42,7 @@ function newestLogTail(logsDir) {
   }
   let best = null;
   for (const name of names) {
+    if (logSlot(name) !== slot) continue;
     const file = path.join(logsDir, name);
     const st = fs.statSync(file, { throwIfNoEntry: false });
     if (st && st.isFile() && (!best || st.mtimeMs > best.mtimeMs)) best = { file, size: st.size, mtimeMs: st.mtimeMs };
@@ -99,8 +101,10 @@ function issueOf(body) {
   return body.issue;
 }
 
-function createServer({ rootDir, port, token, controller }) {
+function createServer({ rootDir, port, token, controller, coord }) {
   const p = paths(rootDir);
+  const slotCount = () => (controller && controller.slotCount ? controller.slotCount() : 1);
+  const coordinator = coord || createCoordinator({ rootDir, now: () => new Date() });
   let boundPort = port;
 
   const hostOk = (host) => host === `127.0.0.1:${boundPort}` || host === `localhost:${boundPort}`;
@@ -119,9 +123,31 @@ function createServer({ rootDir, port, token, controller }) {
     const history = readHistory(rootDir);
     const todays = history.filter((r) => sameDay(r.startedAt, now));
     const { claudeCmd, ...settings } = loadSettings(rootDir);
+    const slotNumbers = [];
+    for (let n = 1; n <= MAX_SLOTS; n++) {
+      const st = readJson(slotPaths(rootDir, n).status, { state: 'stopped' });
+      if (n <= slotCount() || st.state === 'running') slotNumbers.push(n);
+    }
+    const slots = slotNumbers.map((n) => {
+      const sp = slotPaths(rootDir, n);
+      return {
+        slot: n,
+        status: readJson(sp.status, { state: 'stopped' }),
+        progress: readJson(sp.progress, null),
+        activity: readActivity(p.logsDir, ACTIVITY_ITEMS, n),
+        logTail: newestLogTail(p.logsDir, n),
+      };
+    });
+    const main = slots.find((s) => s.status.state === 'running') || slots[0];
+    const global = coordinator.globalState({
+      slotStatuses: slots.map((s) => ({ slot: s.slot, state: s.status.state, message: s.status.message })),
+      control: getControl(rootDir),
+      usageResumeAt: (readJson(p.usageWait, null) || {}).resumeAt,
+    });
     return {
-      status: readJson(p.status, { state: 'stopped' }),
-      progress: readJson(p.progress, null),
+      status: { ...main.status, ...global },
+      progress: main.progress,
+      slots,
       settings,
       limits: SETTING_MAX,
       today: {
@@ -131,8 +157,8 @@ function createServer({ rootDir, port, token, controller }) {
       },
       skip: getSkip(rootDir),
       questions: listQuestions(rootDir),
-      logTail: newestLogTail(p.logsDir),
-      activity: readActivity(p.logsDir, ACTIVITY_ITEMS),
+      logTail: main.logTail,
+      activity: main.activity,
       quality: readQuality(rootDir, QUALITY_ITEMS),
       recent: history.slice(-RECENT_RUNS).reverse().map((r) => ({ issue: r.issue, outcome: r.outcome, startedAt: r.startedAt, endedAt: r.endedAt })),
     };
@@ -142,6 +168,14 @@ function createServer({ rootDir, port, token, controller }) {
     '/api/control': (body) => {
       if (['run', 'pause', 'stop'].includes(body.command)) setControl(rootDir, body.command);
       else if (body.command === 'stop-now') controller.stopNow();
+      else if (body.command === 'reset') {
+        try {
+          controller.reset();
+        } catch (e) {
+          if (e && e.code === 'BUSY') throw new HttpError(409, 'a run is going; stop it first');
+          throw e;
+        }
+      }
       else throw new HttpError(400, 'unknown command');
     },
     '/api/skip': (body) => addSkip(rootDir, issueOf(body)),
