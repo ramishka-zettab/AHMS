@@ -52,7 +52,7 @@ public final class DataScope {
 
     /** @throws ScopeViolationException when the ward is not one of the user's wards */
     public void requireWard(String wardId) {
-        if (!principal.wardIds().contains(wardId)) {
+        if (wardId == null || !principal.wardIds().contains(wardId)) {
             throw new ScopeViolationException("ward " + wardId + " is outside the user's scope");
         }
     }

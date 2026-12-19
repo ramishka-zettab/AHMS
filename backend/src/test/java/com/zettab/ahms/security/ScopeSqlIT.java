@@ -28,9 +28,9 @@ class ScopeSqlIT extends PostgresIntegrationTest {
 
     private void withProbeRows(Consumer<JdbcTemplate> body) {
         tx.executeWithoutResult(status -> {
-            jdbc.execute("CREATE TEMPORARY TABLE ahms_scope_probe (id int, location_code text, owner text) "
+            jdbc.execute("CREATE TEMPORARY TABLE ahms_scope_probe (id int, location_code text, owner bigint) "
                 + "ON COMMIT DROP");
-            jdbc.update("INSERT INTO ahms_scope_probe VALUES (1, 'S1', 'u1'), (2, 'S1', 'u2'), (3, 'S2', 'u1')");
+            jdbc.update("INSERT INTO ahms_scope_probe VALUES (1, 'S1', 1), (2, 'S1', 2), (3, 'S2', 1)");
             body.accept(jdbc);
             status.setRollbackOnly();
         });
@@ -70,9 +70,9 @@ class ScopeSqlIT extends PostgresIntegrationTest {
             DataScope limited = DataScope.of(new AhmsPrincipal("u1", Map.of("therapy.record", true), Map.of(), Set.of()));
             DataScope full = DataScope.of(new AhmsPrincipal("u1", Map.of("therapy.record", false), Map.of(), Set.of()));
             DataScope none = DataScope.of(new AhmsPrincipal("u1", Map.of(), Map.of(), Set.of()));
-            assertThat(ids(ScopeSql.ownedBy("owner", limited, "therapy.record", "u1"))).containsExactly(1, 3);
-            assertThat(ids(ScopeSql.ownedBy("owner", full, "therapy.record", "u1"))).containsExactly(1, 2, 3);
-            assertThat(ids(ScopeSql.ownedBy("owner", none, "therapy.record", "u1"))).isEmpty();
+            assertThat(ids(ScopeSql.ownedBy("owner", limited, "therapy.record", 1L))).containsExactly(1, 3);
+            assertThat(ids(ScopeSql.ownedBy("owner", full, "therapy.record", 1L))).containsExactly(1, 2, 3);
+            assertThat(ids(ScopeSql.ownedBy("owner", none, "therapy.record", 1L))).isEmpty();
         });
     }
 
@@ -81,7 +81,7 @@ class ScopeSqlIT extends PostgresIntegrationTest {
         DataScope scope = scopeOf(Map.of("S1", ScopeLevel.FULL));
         assertThatThrownBy(() -> ScopeSql.storeIn("location_code; DROP TABLE x", scope, StoreAccess.READ,
             "store1.receive")).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> ScopeSql.ownedBy("owner OR 1=1", scope, "store1.receive", "u1"))
+        assertThatThrownBy(() -> ScopeSql.ownedBy("owner OR 1=1", scope, "store1.receive", 1L))
             .isInstanceOf(IllegalArgumentException.class);
     }
 

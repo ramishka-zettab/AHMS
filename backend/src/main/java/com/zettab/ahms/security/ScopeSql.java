@@ -29,7 +29,7 @@ public final class ScopeSql {
     }
 
     /** {@code column = ?} for a limited grant, {@code 1 = 1} for a full grant, {@code 1 = 0} when not held. */
-    public static SqlFragment ownedBy(String column, DataScope scope, String key, String userId) {
+    public static SqlFragment ownedBy(String column, DataScope scope, String key, long userId) {
         checkColumn(column);
         if (scope.ownRecordsOnly(key)) {
             return new SqlFragment(column + " = ?", List.of(userId));

@@ -30,6 +30,6 @@ public record AhmsPrincipal(
     }
 
     public ScopeLevel levelAt(String location) {
-        return storeScope.getOrDefault(location, ScopeLevel.NONE);
+        return location == null ? ScopeLevel.NONE : storeScope.getOrDefault(location, ScopeLevel.NONE);
     }
 }

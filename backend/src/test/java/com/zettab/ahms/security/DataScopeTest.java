@@ -79,4 +79,12 @@ class DataScopeTest {
         assertThat(scope.ownRecordsOnly("therapy.record")).isFalse();
         assertThat(scope.ownRecordsOnly("not.held")).isFalse();
     }
+
+    @Test
+    void aMissingLocationOrWardIsOutsideTheScopeNotAnError() {
+        DataScope scope = scope(Map.of("store1.view", false), Map.of("S1", ScopeLevel.FULL), Set.of("W1"));
+        assertThatThrownBy(() -> scope.requireStore(null, StoreAccess.READ, "store1.view"))
+            .isInstanceOf(ScopeViolationException.class);
+        assertThatThrownBy(() -> scope.requireWard(null)).isInstanceOf(ScopeViolationException.class);
+    }
 }
