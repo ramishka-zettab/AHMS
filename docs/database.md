@@ -19,7 +19,7 @@ already do. "Built" below means "in a migration on `dev`"; everything else is pl
   (plan, Architecture). The same holds in SQL: a module's migration creates and changes only its own schema's objects.
 - A foreign key to another schema is allowed only when the referenced table already exists in an earlier migration
   (for example `core.app_user`). Otherwise the column is a plain code column with a comment, as
-  `core.user_store_scope.location_code` is until the stock engine arrives (AHMS-72).
+  `core.user_store_scope.location_code` is until the stock engine arrives (AHMS-72), and `core.user_ward.ward_code` until the ward table arrives with the inpatient module.
 
 ### Names
 - `snake_case`, singular table names (`app_user`, `audit_event`). Reserved words are avoided (`user` is `app_user`;
@@ -31,7 +31,7 @@ already do. "Built" below means "in a migration on `dev`"; everything else is pl
 ### Foreign keys and constraints
 - Every relationship between tables of the same schema is a declared foreign key. Columns are `NOT NULL` unless a
   missing value has a meaning (for example `audit_event.device_id`).
-- Join tables (`user_role`, `role_permission`, `user_store_scope`) use `ON DELETE CASCADE` toward the rows they
+- Join tables (`user_role`, `role_permission`, `user_store_scope`, `user_ward`) use `ON DELETE CASCADE` toward the rows they
   join, so removing a role or user removes its grants. Other tables keep the default (no cascade), so history cannot
   vanish by deleting a parent. (The default for new tables is proposed; V003 only has the join-table case.)
 - A foreign key column that is not the first column of a key gets an index (`user_role_role_id_idx`,
