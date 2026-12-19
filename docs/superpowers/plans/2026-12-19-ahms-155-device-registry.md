@@ -2,7 +2,7 @@
 
 Source: Jira AHMS-155 ([PLAN] Q4, Q30). Scope: backend only; the admin list UI needs the frontend and sign-in.
 
-1. Migration `V008__sync_device.sql` (V005 to V007 are taken by billing, reference data and sync upload) → verify: `DeviceServiceIT` runs it and checks the constraints.
+1. Migration `V009__sync_device.sql` (V005 to V008 are taken by billing, reference data, sync upload and ward assignment) → verify: `DeviceServiceIT` runs it and checks the constraints.
 2. `UploadWarning.of` (4 h / 24 h) → verify: `UploadWarningTest`.
 3. `DeviceService`: register (credential shown once, hash stored), list, revoke, authenticate, recordUpload, audit →
    verify: `DeviceServiceIT`, including a time-shifted clock for the warnings.

@@ -27,11 +27,14 @@ and the sync-status screen; it will call the API below.
 **Switch.** The controller exists only when `ahms.sync.device.api.enabled=true` (default `false`; `true` in the `local`
 and `test` profiles) until sign-in exists (AHMS-123), the same as the audit viewer API.
 
-**For other modules (Java).** `DeviceService.authenticate(credential)` returns the active device that owns the
-credential, or empty. `DeviceService.recordUpload(deviceId)` marks a successful upload and clears the warnings.
+**For other modules (Java).** `DeviceService` is the `DeviceRegistry` bean: `isActive(shortName)` is what the sync
+upload API (AHMS-157) checks before accepting a batch, and `recordUpload(shortName)` runs after each accepted batch and
+clears the warnings. `authenticate(credential)` returns the active device that owns a credential (the upload API does
+not use it yet; it identifies the caller by user and short name). Binding a device to the signed-in user is not part of
+AHMS-155's criteria and is not built.
 
 ## Entities
-`sync.device` (migration `V008__sync_device.sql`): `id`, `short_name` (unique), `department`, `is_ward_main`,
+`sync.device` (migration `V009__sync_device.sql`): `id`, `short_name` (unique), `department`, `is_ward_main`,
 `status` (`ACTIVE`, `REVOKED`), `credential_hash`, `registered_by`, `registered_at`, `revoked_by`, `revoked_at`,
 `last_upload_at`. See [database.md](../database.md).
 
