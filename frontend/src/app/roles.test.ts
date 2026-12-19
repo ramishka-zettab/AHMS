@@ -20,6 +20,7 @@ const EXPECTED_MENU: Record<string, string[]> = {
     m.roles,
     m.audit,
     m.settings,
+    m.referenceData,
   ],
   RECEPTION: [m.home, m.patients, m.appointments, m.beds],
   DOCTOR: [m.home, m.patients, m.consultations, m.beds],
@@ -58,26 +59,28 @@ describe('seeded roles', () => {
       (item) => item.permission && !permissions.includes(item.permission),
     )
     expect(forbidden.length).toBeGreaterThan(0)
+    const { wrapper, router } = await mountApp(
+      '/',
+      testUser({ roles: [{ code: role, name: role }], permissions }),
+    )
     for (const item of forbidden) {
-      const { wrapper, router } = await mountApp(
-        item.path,
-        testUser({ roles: [{ code: role, name: role }], permissions }),
-      )
+      await router.push(item.path) // typed in the address bar, not clicked
+      await flushPromises()
       expect(router.currentRoute.value.name, `${role} ${item.path}`).toBe('no-access')
       expect(wrapper.text()).toContain(messages.en.noAccess.title)
-      wrapper.unmount()
     }
   })
 
   it.each(roles)('%s can open every screen in its menu', async (role) => {
     const permissions = grants[role]!
+    const { router } = await mountApp(
+      '/',
+      testUser({ roles: [{ code: role, name: role }], permissions }),
+    )
     for (const item of MENU.filter((i) => !i.permission || permissions.includes(i.permission))) {
-      const { router, wrapper } = await mountApp(
-        item.path,
-        testUser({ roles: [{ code: role, name: role }], permissions }),
-      )
+      await router.push(item.path)
+      await flushPromises()
       expect(router.currentRoute.value.name).toBe(item.name)
-      wrapper.unmount()
     }
   })
 
