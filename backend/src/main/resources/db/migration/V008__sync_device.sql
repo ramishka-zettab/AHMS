@@ -24,5 +24,5 @@ CREATE TABLE sync.device (
     CONSTRAINT device_revoked_consistent CHECK ((status = 'REVOKED') = (revoked_at IS NOT NULL))
 );
 
--- At most one active ward main computer per department (the single-writer rule for offline bed allocation, Q30).
-CREATE UNIQUE INDEX device_one_active_ward_main ON sync.device (department) WHERE is_ward_main AND status = 'ACTIVE';
+-- At most one active ward main computer per department, whatever the case or outer spaces (the single-writer rule for offline bed allocation, Q30).
+CREATE UNIQUE INDEX device_one_active_ward_main ON sync.device (lower(btrim(department))) WHERE is_ward_main AND status = 'ACTIVE';

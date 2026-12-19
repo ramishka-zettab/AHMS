@@ -157,6 +157,19 @@ class DeviceServiceIT extends PostgresIntegrationTest {
     }
 
     @Test
+    void wardMainRuleIgnoresCaseAndExtraSpacesInTheDepartmentName() {
+        String ward = "Ward " + unique();
+        service.register(unique(), ward, true, "admin-1");
+
+        assertThatThrownBy(() -> service.register(unique(), ward.toLowerCase(), true, "admin-1"))
+            .isInstanceOfSatisfying(ResponseStatusException.class,
+                e -> assertThat(e.getStatusCode().value()).isEqualTo(409));
+        assertThatThrownBy(() -> service.register(unique(), "  " + ward.replace(" ", "   ") + " ", true, "admin-1"))
+            .isInstanceOfSatisfying(ResponseStatusException.class,
+                e -> assertThat(e.getStatusCode().value()).isEqualTo(409));
+    }
+
+    @Test
     void badInputIsRefused() {
         assertThatThrownBy(() -> service.register("rec 1", "Reception", false, "a"))
             .hasMessage("Invalid input");

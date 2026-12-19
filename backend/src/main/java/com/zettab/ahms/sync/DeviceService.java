@@ -80,7 +80,7 @@ public class DeviceService {
      */
     public RegisteredDevice register(String shortName, String department, boolean wardMain, String actor) {
         validate(shortName, department);
-        String dept = department.trim();
+        String dept = department.trim().replaceAll("\\s+", " ");   // one space between words, so "Ward  3" is "Ward 3"
         String credential = newCredential();
         Instant now = clock.instant();
         try {
