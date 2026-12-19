@@ -152,7 +152,7 @@ Answer in the dashboard under "Needs you" (do not edit the file by hand). The da
 - Build tools (Java, Docker or WSL) are missing on this PC, so backend issues are skipped until they are installed. The runner checks for these tools at start and tells Claude, which then skips issues that need them.
 - Claude usage limits pause every slot until the reset time (or `usageWaitMin`).
 - 3 slots use the Claude allowance about 3 times faster, so usage limits are reached sooner.
-- Slots take turns to pick an issue, so two slots picking the same issue is unlikely, not impossible. If it happens the dashboard shows it; neither run is killed.
+- Slots take turns to pick an issue and are told which issues are taken, so two slots picking the same issue is unlikely. If it happens anyway, as soon as the later run names its issue the runner stops that run (the slot that started later; the higher slot number on a tie; a run left by a crashed runner counts as older). Nothing is recorded against the issue, the slot shows "stopped: AHMS-n is already being worked on by slot m", and it looks for other work after 30 seconds. The earlier run is not touched. The stopped run may already have done a little work (for example moved the issue in Jira) before it named its issue.
 - The allowlist may need widening after the first dry run; a blocked command fails that step and shows in the log.
 - Jira access in a headless run is not proven until the first dry run.
 - Closing the console window kills the program without cleanup. The next start removes the stale lock, but a half-done branch is only cleaned up by the next run.
