@@ -10,6 +10,7 @@ const { hookSettings } = require('../artifact-guard');
 
 const PAUSE_SLEEP_MS = 5000;
 const PROGRESS_POLL_MS = 1000;
+const DUPLICATE_RETRY_MS = 30000; // after stopping a duplicate run, look for other work again after this
 const MAX_TIMER_MS = 2 ** 31 - 1; // setTimeout above this fires at once
 const MIN_MS = 60000;
 const KEEP_PENDING_AFTER = ['stopped', 'usage-limit', 'timeout'];
@@ -125,6 +126,7 @@ async function runPass(deps) {
   let started = false;
   let holdsJira = false;
   let poll = null;
+  let duplicate = null; // { issue, holder } once this run is found to duplicate another slot's issue
   try {
     // Old results first, so a failure below can never be blamed on the previous run's issue.
     removeFile(sp.progress);
@@ -174,28 +176,30 @@ async function runPass(deps) {
     const runningStatus = (message) => setStatus('running', { pid: handle.pid, message });
     runningStatus('run in progress');
     if (deps.onRunStart) deps.onRunStart(handle);
-    // Once the run names its issue the pick is over; two slots on one issue is shown, not killed.
-    let shownMessage = 'run in progress';
+    // Once the run names its issue the pick is over. If another slot already holds that issue, the slot that
+    // started later stops its own run (the earlier one is not touched).
     poll = setInterval(() => {
       try {
+        if (duplicate) return;
         const issue = (readJson(sp.progress, null) || {}).issue;
         if (!issue) return;
         coord.endPick(slot);
-        if (!coord.takenIssues(slot).includes(issue)) {
-          if (shownMessage !== 'run in progress') { shownMessage = 'run in progress'; runningStatus(shownMessage); }
-          return;
-        }
-        let holder = 'orphan';
-        for (let m = 1; m <= MAX_SLOTS; m++) {
-          if (m !== slot && (readJson(slotPaths(rootDir, m).progress, null) || {}).issue === issue) { holder = m; break; }
-        }
-        const message = `duplicate: ${issue} is also held by slot ${holder}`;
-        if (message !== shownMessage) { shownMessage = message; runningStatus(message); }
+        const holder = coord.holderOf(issue, slot);
+        if (holder === null || !coord.mustYield(slot, holder)) return;
+        duplicate = { issue, holder };
+        handle.kill();
       } catch { /* a read race: try again next tick */ }
     }, PROGRESS_POLL_MS);
     const exit = await handle.done;
     clearInterval(poll);
     poll = null;
+    if (duplicate) {
+      // Not this issue's run: nothing is recorded against it, and the slot looks for other work soon.
+      history.appendRun(rootDir, { issue: null, outcome: 'stopped', slot, startedAt: startedAt.toISOString(), endedAt: deps.now().toISOString(), log: logFile });
+      setStatus('idle', { outcome: 'stopped',
+        message: `stopped: ${duplicate.issue} is already being worked on by ${duplicate.holder === 'orphan' ? 'a run left by an earlier runner' : `slot ${duplicate.holder}`}` });
+      return result('ran', DUPLICATE_RETRY_MS);
+    }
 
     const fresh = readJson(sp.lastResult, null);
     const progress = readJson(sp.progress, null);

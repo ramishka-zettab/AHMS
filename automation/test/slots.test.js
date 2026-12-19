@@ -110,3 +110,33 @@ test('globalState names an errored slot whatever state wins', (t) => {
   assert.deepEqual(coord.globalState({ slotStatuses: running, control: 'run', usageResumeAt: null }), { state: 'running', message: 'slot 2: boom' });
   assert.deepEqual(coord.globalState({ slotStatuses: err, control: 'run', usageResumeAt: future }), { state: 'waiting-usage', message: 'slot 2: boom' });
 });
+
+test('holderOf names the other slot or an orphan that holds an issue, never the asking slot', (t) => {
+  const { rootDir, coord } = setup(t);
+  writeSlotFile(rootDir, 1, 'progress', { issue: 'AHMS-5' });
+  writeSlotFile(rootDir, 2, 'progress', { issue: 'AHMS-5' });
+  coord.setRunning(1, true);
+  coord.setRunning(2, true);
+  assert.equal(coord.holderOf('AHMS-5', 2), 1);
+  assert.equal(coord.holderOf('AHMS-5', 1), 2);
+  assert.equal(coord.holderOf('AHMS-6', 1), null);
+  coord.orphanIssues.push('AHMS-7');
+  assert.equal(coord.holderOf('AHMS-7', 1), 'orphan');
+  coord.setRunning(2, false);
+  assert.equal(coord.holderOf('AHMS-5', 1), null, 'a slot that is not running holds nothing');
+});
+
+test('mustYield: the slot that started later yields; a tie goes to the higher slot; an orphan is older', (t) => {
+  const { clock, coord } = setup(t);
+  coord.setRunning(2, true);
+  clock.ms += 1000;
+  coord.setRunning(1, true);
+  assert.equal(coord.mustYield(1, 2), true, 'slot 1 started later than slot 2');
+  assert.equal(coord.mustYield(2, 1), false, 'slot 2 started first and stays');
+  clock.ms += 1000;
+  coord.setRunning(3, true);
+  coord.setRunning(4, true);
+  assert.equal(coord.mustYield(4, 3), true, 'same start time: the higher slot yields');
+  assert.equal(coord.mustYield(3, 4), false);
+  assert.equal(coord.mustYield(1, 'orphan'), true);
+});

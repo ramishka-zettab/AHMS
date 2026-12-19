@@ -572,32 +572,6 @@ test('a past usage-wait.json is ignored', async () => {
   cleanup(c);
 });
 
-test('a duplicate pick is shown in the slot status and the run is not killed', async () => {
-  const c = setup('hang', { deps: { slot: 2, env: { FAKE_MODE: 'hang', FAKE_ISSUE: 'AHMS-5' } } });
-  const coord = createCoordinator({ rootDir: c.rootDir, now: c.deps.now });
-  writeJson(c.s1.progress, { issue: 'AHMS-5', step: 2 });
-  coord.setRunning(1, true);
-  c.deps.coord = coord;
-  let handle;
-  c.deps.onRunStart = (h) => { handle = h; };
-  const s2 = slotPaths(c.rootDir, 2);
-  const pass = runPass(c.deps);
-  const end = Date.now() + 8000;
-  let st = {};
-  while (Date.now() < end) {
-    st = readJson(s2.status, {}) || {};
-    if (/duplicate/.test(st.message || '')) break;
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  assert.equal(st.state, 'running');
-  assert.match(st.message, /AHMS-5/);
-  assert.match(st.message, /slot 1/);
-  assert.doesNotThrow(() => process.kill(handle.pid, 0));
-  handle.kill();
-  await pass;
-  cleanup(c);
-});
-
 test('waiting-pick keeps the last run info in the slot status', async () => {
   const coord = createCoordinator({ rootDir: '', now: () => new Date() });
   const c = setup('merged', { deps: { slot: 2, startRun: okRun([]) } });
@@ -636,32 +610,6 @@ test('a throw in startRun frees the pick, running flag and pending jira for anot
   cleanup(c);
 });
 
-test('the duplicate message clears when the issue is no longer taken', async () => {
-  const c = setup('hang', { deps: { slot: 2, env: { FAKE_MODE: 'hang', FAKE_ISSUE: 'AHMS-5' } } });
-  const coord = createCoordinator({ rootDir: c.rootDir, now: c.deps.now });
-  writeJson(c.s1.progress, { issue: 'AHMS-5', step: 2 });
-  coord.setRunning(1, true);
-  c.deps.coord = coord;
-  let handle;
-  c.deps.onRunStart = (h) => { handle = h; };
-  const s2 = slotPaths(c.rootDir, 2);
-  const pass = runPass(c.deps);
-  const waitFor = async (re) => {
-    const end = Date.now() + 8000;
-    while (Date.now() < end) {
-      if (re.test((readJson(s2.status, {}) || {}).message || '')) return true;
-      await new Promise((r) => setTimeout(r, 100));
-    }
-    return false;
-  };
-  assert.ok(await waitFor(/duplicate/));
-  coord.setRunning(1, false);
-  assert.ok(await waitFor(/^run in progress$/));
-  handle.kill();
-  await pass;
-  cleanup(c);
-});
-
 test('a merged pass asks for worktree cleanup, excluding its own slot from the held issues', async () => {
   const calls = [];
   const c = setup('merged', { deps: { cleanupWorktrees: (a) => calls.push(a) } });
@@ -685,5 +633,75 @@ test('a throwing worktree cleanup does not change the merged outcome', async () 
   assert.equal(r.action, 'ran');
   assert.equal(history.readHistory(c.rootDir)[0].outcome, 'merged');
   assert.equal(readJson(c.s1.status).state, 'idle');
+  cleanup(c);
+});
+
+// ---- AHMS-245: two slots never work the same issue; the slot that started later stops ----
+
+test('a duplicate pick: the later slot stops its own run, records no run for the issue, and looks for other work soon', async () => {
+  const c = setup('hang', { deps: { slot: 2, env: { FAKE_MODE: 'hang', FAKE_ISSUE: 'AHMS-5' } } });
+  const coord = createCoordinator({ rootDir: c.rootDir, now: c.deps.now });
+  writeJson(c.s1.progress, { issue: 'AHMS-5', step: 2 });
+  coord.setRunning(1, true); // slot 1 started first (same frozen clock: the higher slot number yields)
+  c.deps.coord = coord;
+  let handle;
+  c.deps.onRunStart = (h) => { handle = h; };
+  const r = await runPass(c.deps); // ends by itself: the run is killed, no manual kill
+  assert.equal(r.action, 'ran');
+  assert.ok(r.sleepMs <= 60000, 'does not sleep for the long after-run wait');
+  assert.throws(() => process.kill(handle.pid, 0), 'the duplicate Claude process is gone');
+  const st = readJson(slotPaths(c.rootDir, 2).status);
+  assert.equal(st.state, 'idle');
+  assert.match(st.message, /AHMS-5/);
+  assert.match(st.message, /already/i);
+  assert.match(st.message, /slot 1/);
+  const runs = history.readHistory(c.rootDir);
+  assert.equal(runs.length, 1);
+  assert.equal(runs[0].outcome, 'stopped');
+  assert.equal(runs[0].issue, null, 'the issue is not blamed or credited for the duplicate');
+  assert.equal(history.failuresInRow(c.rootDir, 'AHMS-5'), 0);
+  assert.equal(coord.anyRunning(), true, 'slot 1 is still marked running; only slot 2 was freed');
+  cleanup(c);
+});
+
+test('a duplicate pick: the slot that started first keeps running and is not touched', async () => {
+  const c = setup('hang', { deps: { slot: 1, env: { FAKE_MODE: 'hang', FAKE_ISSUE: 'AHMS-5' } } });
+  let ct = new Date(2026, 0, 10, 10, 0, 0).getTime();
+  const coord = createCoordinator({ rootDir: c.rootDir, now: () => new Date(ct) });
+  writeJson(slotPaths(c.rootDir, 2).progress, { issue: 'AHMS-5', step: 2 });
+  ct += 5000;
+  coord.setRunning(2, true); // slot 2 started 5 s later than slot 1 will
+  ct -= 5000;
+  c.deps.coord = coord;
+  let handle;
+  c.deps.onRunStart = (h) => { handle = h; };
+  const pass = runPass(c.deps);
+  await new Promise((r) => setTimeout(r, 2500)); // two progress polls
+  assert.doesNotThrow(() => process.kill(handle.pid, 0), 'the earlier slot is still running');
+  assert.equal(readJson(c.s1.status).state, 'running');
+  handle.kill();
+  await pass;
+  cleanup(c);
+});
+
+test('a duplicate pick: an issue held by an orphan run of a crashed runner also stops the new run', async () => {
+  const c = setup('hang', { deps: { slot: 2, env: { FAKE_MODE: 'hang', FAKE_ISSUE: 'AHMS-5' } } });
+  const coord = createCoordinator({ rootDir: c.rootDir, now: c.deps.now });
+  coord.orphanIssues.push('AHMS-5');
+  c.deps.coord = coord;
+  const r = await runPass(c.deps);
+  assert.equal(r.action, 'ran');
+  assert.match(readJson(slotPaths(c.rootDir, 2).status).message, /already/i);
+  assert.equal(history.readHistory(c.rootDir)[0].outcome, 'stopped');
+  cleanup(c);
+});
+
+test('a duplicate pick that ends by itself first is not turned into a stop', async () => {
+  const c = setup('merged', { deps: { slot: 2, env: { FAKE_MODE: 'merged', FAKE_ISSUE: 'AHMS-5' } } });
+  const coord = createCoordinator({ rootDir: c.rootDir, now: c.deps.now });
+  c.deps.coord = coord; // nothing else holds AHMS-5
+  const r = await runPass(c.deps);
+  assert.equal(r.action, 'ran');
+  assert.equal(history.readHistory(c.rootDir)[0].outcome, 'merged');
   cleanup(c);
 });
