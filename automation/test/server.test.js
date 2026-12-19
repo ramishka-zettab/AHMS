@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
 const { createServer } = require('../lib/server');
-const { getControl, readJson, paths, slotPaths, setControl } = require('../lib/state');
+const { getControl, readJson, paths, slotPaths, setControl, getWake } = require('../lib/state');
 const { appendRun, getSkip, failuresInRow } = require('../lib/history');
 
 const TOKEN = 'tok-secret-123';
@@ -227,12 +227,12 @@ test('status logTail is empty with no logs', async (t) => {
   assert.strictEqual(s.logTail, '');
 });
 
-test('GET /control 404 when page missing; replaces every __TOKEN__ with security headers when present', async (t) => {
+test('GET / 404 when page missing; replaces every __TOKEN__ with security headers when present', async (t) => {
   const { server, rootDir } = await setup(t);
-  assert.strictEqual((await request(server, { url: '/control' })).status, 404);
+  assert.strictEqual((await request(server, { url: '/' })).status, 404);
   fs.mkdirSync(path.join(rootDir, 'public'), { recursive: true });
-  fs.writeFileSync(path.join(rootDir, 'public', 'index.html'), '<a>__TOKEN__</a><b>__TOKEN__</b>');
-  const r = await request(server, { url: '/control' });
+  fs.writeFileSync(path.join(rootDir, 'public', 'monitor.html'), '<a>__TOKEN__</a><b>__TOKEN__</b>');
+  const r = await request(server, { url: '/' });
   assert.strictEqual(r.status, 200);
   assert.strictEqual(r.body, `<a>${TOKEN}</a><b>${TOKEN}</b>`);
   assert.strictEqual(r.headers['content-type'], 'text/html; charset=utf-8');
@@ -251,30 +251,65 @@ test('body over 16 KB -> 413; bad JSON -> 400; unknown route -> 404', async (t) 
   assert.strictEqual((await post(server, '/api/nope', {})).status, 404);
 });
 
-test('GET /control serves page with token injected and no __TOKEN__ left', async (t) => {
+test('the real page at / has the token injected and no __TOKEN__ left', async (t) => {
   const { rootDir, server } = await setup(t);
   fs.mkdirSync(path.join(rootDir, 'public'), { recursive: true });
-  fs.copyFileSync(path.join(__dirname, '..', 'public', 'index.html'), path.join(rootDir, 'public', 'index.html'));
-  const r = await request(server, { url: '/control' });
+  fs.copyFileSync(path.join(__dirname, '..', 'public', 'monitor.html'), path.join(rootDir, 'public', 'monitor.html'));
+  const r = await request(server, { url: '/' });
   assert.strictEqual(r.status, 200);
   assert.ok(r.body.includes(TOKEN));
   assert.ok(!r.body.includes('__TOKEN__'));
   assert.ok(r.body.includes('X-Runner-Token'));
 });
 
-test('GET / serves the read-only monitor page: no token in it, same security headers; 404 when missing', async (t) => {
-  const { rootDir, server } = await setup(t);
-  assert.strictEqual((await request(server, { url: '/' })).status, 404);
-  fs.mkdirSync(path.join(rootDir, 'public'), { recursive: true });
-  fs.writeFileSync(path.join(rootDir, 'public', 'monitor.html'), '<p>monitor __TOKEN__</p>');
-  fs.writeFileSync(path.join(rootDir, 'public', 'index.html'), '<p>control</p>');
-  const r = await request(server, { url: '/' });
-  assert.strictEqual(r.status, 200);
-  assert.ok(r.body.startsWith('<p>monitor'));
-  assert.ok(!r.body.includes(TOKEN), 'the monitor page must never receive the control token');
-  assert.strictEqual(r.headers['x-frame-options'], 'DENY');
-  assert.strictEqual(r.headers['cache-control'], 'no-store');
-  assert.match(r.headers['content-security-policy'], /default-src 'self'/);
+test('GET /control redirects to / (302), with no page of its own and no token in the redirect', async (t) => {
+  const { server } = await setup(t);
+  const r = await request(server, { url: '/control' });
+  assert.strictEqual(r.status, 302);
+  assert.strictEqual(r.headers.location, '/');
+  assert.ok(!r.body.includes(TOKEN));
+});
+
+test('wake: Start (even when already running), answer and retry each bump the wake counter; pause, stop and skip do not', async (t) => {
+  const { server, rootDir } = await setup(t);
+  fs.writeFileSync(paths(rootDir).needsHuman, '## AHMS-9 \u00b7 2026-12-18\nWhich colour?\n');
+  const w = () => getWake(rootDir);
+  const w0 = w();
+  await post(server, '/api/control', { command: 'run' });
+  const w1 = w();
+  assert.notStrictEqual(w1, w0);
+  await post(server, '/api/control', { command: 'run' }); // already running: still wakes
+  const w2 = w();
+  assert.notStrictEqual(w2, w1);
+  assert.strictEqual((await post(server, '/api/answer', { issue: 'AHMS-9', answer: 'blue' })).status, 200);
+  const w3 = w();
+  assert.notStrictEqual(w3, w2);
+  assert.strictEqual((await post(server, '/api/retry', { issue: 'AHMS-5' })).status, 200);
+  const w4 = w();
+  assert.notStrictEqual(w4, w3);
+  await post(server, '/api/control', { command: 'pause' });
+  await post(server, '/api/control', { command: 'stop' });
+  await post(server, '/api/skip', { issue: 'AHMS-6' });
+  assert.strictEqual(w(), w4);
+  // a refused answer must not wake anything
+  assert.strictEqual((await post(server, '/api/answer', { issue: 'AHMS-77', answer: 'x' })).status, 400);
+  assert.strictEqual(w(), w4);
+});
+
+test('status has a kpi block (today, week, open questions, blocked) computed from history, quality log and questions', async (t) => {
+  const { server, rootDir } = await setup(t);
+  const nowIso = new Date().toISOString();
+  appendRun(rootDir, { issue: 'AHMS-1', outcome: 'merged', startedAt: new Date(Date.now() - 600000).toISOString(), endedAt: nowIso });
+  fs.writeFileSync(paths(rootDir).needsHuman, '## AHMS-9 \u00b7 2026-12-18\nWhich colour?\n');
+  await post(server, '/api/skip', { issue: 'AHMS-6' });
+  const s = await getStatusOf(server);
+  assert.strictEqual(s.kpi.today.runs, 1);
+  assert.strictEqual(s.kpi.today.merged, 1);
+  assert.strictEqual(s.kpi.week.runs, 1);
+  assert.strictEqual(s.kpi.today.avgMergeMs, 600000);
+  assert.strictEqual(s.kpi.today.reviewRounds, null);
+  assert.strictEqual(s.kpi.openQuestions, 1);
+  assert.strictEqual(s.kpi.blocked, 2);
 });
 
 test('/api/status includes quality log entries (newest first) and run end times', async (t) => {
@@ -289,6 +324,8 @@ test('/api/status includes quality log entries (newest first) and run end times'
   assert.deepStrictEqual(s.quality.map((q) => q.result), ['pass', 'fail']);
   assert.strictEqual(s.recent[0].endedAt, '2026-12-19T09:10:00.000Z');
 });
+
+const getStatusOf = async (server) => JSON.parse((await request(server, { url: '/api/status' })).body);
 
 async function setupSlots(t, { slotCount = 2, resetImpl } = {}) {
   const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ahms-srv-'));

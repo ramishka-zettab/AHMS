@@ -1,6 +1,6 @@
 # AHMS local runner and dashboard
 
-Developer tooling, not part of the hospital application. `automation/runner.js` is one Node program (standard library only, no `npm install`) that runs headless Claude Code on `AHMS` Jira issues in a loop, up to 3 issues at once (slots), following the quality flow in `CLAUDE.md` (Autonomous mode). It also serves a read-only monitor page (`/`) and a control page (`/control`) on your own PC. Design: [spec](../docs/superpowers/specs/2026-12-18-ahms-225-local-runner-dashboard-design.md), plan: [plan](../docs/superpowers/plans/2026-12-18-ahms-225-local-runner-dashboard.md). Slots and Reset: [spec](../docs/superpowers/specs/2026-12-19-ahms-230-runner-reset-parallel-slots-design.md).
+Developer tooling, not part of the hospital application. `automation/runner.js` is one Node program (standard library only, no `npm install`) that runs headless Claude Code on `AHMS` Jira issues in a loop, up to 3 issues at once (slots), following the quality flow in `CLAUDE.md` (Autonomous mode). It also serves one dashboard page (`/`) on your own PC, with the monitor and the controls together. Design: [spec](../docs/superpowers/specs/2026-12-18-ahms-225-local-runner-dashboard-design.md), plan: [plan](../docs/superpowers/plans/2026-12-18-ahms-225-local-runner-dashboard.md). Slots and Reset: [spec](../docs/superpowers/specs/2026-12-19-ahms-230-runner-reset-parallel-slots-design.md).
 
 ## Prerequisites
 
@@ -29,27 +29,44 @@ cd ..\ahms-runner
 node automation\runner.js
 ```
 
-Open the monitor at http://127.0.0.1:4317 (read-only: slot cards, current issue, one flow chart per slot, quality log, activity, recent runs; it updates every 2 seconds, no buttons; click a slot card to follow that slot; the "Open controls" link goes to the control page). The control page with the buttons is at http://127.0.0.1:4317/control. The very first start is **Stopped**; nothing runs until you press **Start** on the control page. The choice (Start, Pause, Stop) is remembered in `state/control.json`, so after a restart or reboot the runner carries on as it was. This is intended for 24/7 use. The runner works on up to `parallelRuns` issues at once (default 3, at most 3). Each slot has its own status, progress and result under `state/slots/<n>/`; on the first start after an upgrade the old single-runner files are moved into `slots/1`. If the previous runner crashed while a Claude run was still going, the new runner checks each slot (the old process id is still alive), shows an error for that slot, sets itself to Stopped and does not start a second run until the old one has ended; the issue of that run is kept away from the other slots. Then press Start.
+Open the dashboard at http://127.0.0.1:4317. It is one page (`/control` redirects to it): a panel per slot, the numbers, one flow chart per slot, the quality log, activity, recent runs, questions and settings. It updates every 2 seconds. The very first start is **Stopped**; nothing runs until you press **Start** on the page. The choice (Start, Pause, Stop) is remembered in `state/control.json`, so after a restart or reboot the runner carries on as it was. This is intended for 24/7 use. The runner works on up to `parallelRuns` issues at once (default 3, at most 3). Each slot has its own status, progress and result under `state/slots/<n>/`; on the first start after an upgrade the old single-runner files are moved into `slots/1`. If the previous runner crashed while a Claude run was still going, the new runner checks each slot (the old process id is still alive), shows an error for that slot, sets itself to Stopped and does not start a second run until the old one has ended; the issue of that run is kept away from the other slots. Then press Start.
 
 ## Start at log-on (Task Scheduler)
 
 Create a task with: trigger "At log on" (your user); action "Start a program", program `node.exe` (full path, from `where node`), arguments `automation\runner.js`, "Start in" the runner folder (for example `C:\Users\<you>\Downloads\Zettab\ahms-runner`); under Settings, "If the task fails, restart every 1 minute", and untick "Stop the task if it runs longer than". After the first Start it resumes on its own after a restart (see above).
 
-## Control page buttons (`/control`)
+## The dashboard page
 
-| Button | What it does |
+One page at http://127.0.0.1:4317 (the old `/control` address redirects to it).
+
+**Buttons.** One set that follows the state, and every action shows its result (or the server's error) under the buttons.
+
+| Button | Shown | What it does |
+|---|---|---|
+| Start | Stopped, or idle/error | Lets the loop run, and wakes every sleeping slot at once |
+| Resume | Paused | Same as Start, after a Pause |
+| Pause | Not stopped or paused | Lets the runs of all slots finish, then waits |
+| Stop | Not stopped | Lets the runs of all slots finish, then stops the loops. The page stays up so you can press Start again |
+| Force stop | Always (enabled while a run is going) | The only red button. Asks to confirm, then kills every slot's running Claude process at once. The next run resumes or cleans up the half-done branch |
+| Reset | Always (disabled while a run is going) | Asks to confirm. Clears errors, stuck state, leftover progress and results of every slot, the usage wait, failure counts and a stale lock, and sets the runner to Stopped (press Start after). It keeps branches, PRs, owned work, history, the skip list and your answers. Refused with an error if a run is going, also while a Claude run from a previous runner is still alive |
+
+Below the buttons: **Answer** (under "Needs you"), **Skip issue** and **Retry** (skipped issues) and **Save settings**. They need the page's token like every other change.
+
+**Slot panels.** One panel per slot (up to 3): issue, step name, "Step n of 10", review round "n of 5", a live running-time clock and a 10-segment progress bar (the current step is red and pulses). An idle slot says "Sleeping, next check in N min", "Waiting for you" (a question for its issue is open) or its last outcome. Click a panel to make the quality log, activity and recent runs show that slot.
+
+**Wake.** Start or Resume (even when already running), answering a question and Retry write a counter to `state/wake.json`. Every sleeping slot sees it within a second and looks for work again, so you do not need a restart. A wake only shortens a sleep: a Paused or Stopped runner still does nothing, and the usage-limit wait is not skipped.
+
+**Numbers.** Each has Today (since local midnight) and Last 7 days, computed in `lib/kpi.js` from `history.jsonl`, the quality log and `needs-human.md`:
+
+| Number | How |
 |---|---|
-| Start / Resume | Lets the loop run (Resume after Pause) |
-| Pause | Lets the runs of all slots finish, then waits |
-| Stop | Lets the runs of all slots finish, then stops the loops. The page stays up so you can press Start again |
-| Stop now | Asks to confirm, then kills every slot's running Claude process at once. The next run resumes or cleans up the half-done branch |
-| Reset | Asks to confirm. Clears errors, stuck state, leftover progress and results of every slot, the usage wait, failure counts and a stale lock, and sets the runner to Stopped (press Start after). It keeps branches, PRs, owned work, history, the skip list and your answers. Disabled while a run is going (refused with an error if one is, also while a Claude run from a previous runner is still alive) |
-| Skip issue | Adds an issue key (for example `AHMS-123`) to the skip list so the runner leaves it alone |
-| Retry | Removes an issue from the skip list and queues it for unblocking in Jira |
-| Answer | Answers a question under "Needs you" (see below) |
-| Save settings | Saves the limits below |
-
-The page also shows a card per slot (click a card to follow that slot's issue, step, review round, activity and log tail), today's runs and merges, and skipped issues.
+| Runs | Finished runs that started in the window |
+| Merged into dev | Those with outcome `merged` |
+| Failed or timed out | Those with outcome `failed` or `timeout` |
+| Average time to merge | Mean of (end - start) of the merged runs |
+| Review rounds per merged PR | For each merged run, the highest `Review round n` in the quality log for its issue while the run lasted; averaged over the merged runs that have such an entry. `n/a` when none has one (the history does not record rounds; the quality log only keeps its last 256 KB) |
+| Slot use | Run time inside the window (including runs still going) divided by slots x elapsed time, at most 100% |
+| Open questions, Blocked issues | Current, one figure: unanswered questions; skip list plus issues with an open question |
 
 ## Limits
 
@@ -81,6 +98,7 @@ All under `automation/`; `state/` and `needs-human.md` are git-ignored.
 | `state/history.jsonl` | One line per run (issue, start, outcome) |
 | `state/quality-log.jsonl` | One line per finished check, appended by the run (`at`, `issue`, `check`, `result` pass/fail/warn/info, `detail`); shown in the monitor's quality log |
 | `state/control.json` | Current command (run, pause, stop), shared by all slots |
+| `state/wake.json` | Wake counter bumped by Start/Resume, an answer and Retry; sleeping slots look again when it changes |
 | `state/slots/<n>/` | `status.json`, `progress.json`, `last-result.json` of slot `n` |
 | `state/usage-wait.json` | Shared usage-limit wait: all slots wait until its reset time |
 | `state/skip.json`, `owned.json`, `pending-jira.json` | Skipped issues, branches and PRs the runner owns, queued Jira updates |
@@ -101,14 +119,14 @@ Answer in the dashboard under "Needs you" (do not edit the file by hand). The da
 
 ## Stopping everything
 
-1. **Stop** on the dashboard (waits for the runs of all slots), or **Stop now** (kills them).
+1. **Stop** on the dashboard (waits for the runs of all slots), or **Force stop** (kills them).
 2. To exit the program, press Ctrl+C in its console window. It stops all running Claude runs, removes the lock and closes the page.
 3. If it was started by Task Scheduler, also end or disable the task, or it restarts at the next log-on or failure.
 
 ## Security
 
 - The dashboard listens on `127.0.0.1` only and rejects other Host and Origin headers; it has no login.
-- Controls need a random token that is created at each start and put in the page. Never expose the port (no port forwarding, tunnels or `0.0.0.0`).
+- Changes (every POST) need a random token that is created at each start and put in the page. Never expose the port (no port forwarding, tunnels or `0.0.0.0`).
 - The runner uses your signed-in Claude, GitHub and Jira accounts. It writes no secrets; do not paste secrets into answers, since `needs-human.md` is plain text.
 
 ## What the allowlist does and does not protect
