@@ -48,9 +48,21 @@ const base = (over) => ({
   ...over,
 });
 const doneBars = (els) => els.bar.children.filter((c) => c.className === 'd').length;
-// The flow chart node (an svg group) whose title text contains `title`; fails if there is none.
-function node(els, title) {
-  const g = els.flow.children.find((c) => /^n /.test(c.attrs.class || '') && c.children.some((t) => t.attrs.class === 't' && t.textContent.includes(title)));
+// The charts, one figure per slot: { fig, head (heading text or null), svg }. The svg is the last
+// thing in the figure's scroll box; a heading exists only when the server sent slots.
+function charts(els) {
+  return els.flows.children.map((fig) => {
+    const h = fig.children.find((c) => c.className === 'flowhead');
+    return { fig, head: h ? h.textContent : null, svg: fig.children[fig.children.length - 1].children[0] };
+  });
+}
+// The svg group of the node whose title contains `title`, in chart `idx` (default: the selected chart).
+// Fails if there is none. Returns the group's class list.
+function node(els, title, idx) {
+  const all = charts(els);
+  let c = all[idx === undefined ? 0 : idx];
+  if (idx === undefined) c = all.find((x) => x.fig.attrs['data-selected'] === 'true') || all[0];
+  const g = c.svg.children.find((k) => /^n /.test(k.attrs.class || '') && k.children.some((t) => t.attrs.class === 't' && t.textContent.includes(title)));
   assert.ok(g, 'no flow chart node titled ' + title);
   return g.attrs.class.split(' ');
 }
@@ -190,4 +202,65 @@ test('limits list shows parallel runs and pick timeout', async () => {
 test('waiting-usage keeps the resume time beside a slot error message', async () => {
   const els = await show(base({ status: { state: 'waiting-usage', since: new Date().toISOString(), issue: null, message: 'slot 2: boom', usageResumeAt: '2026-12-20T10:00:00.000Z' } }));
   assert.match(els.stateMsg.textContent, /resumes .* \| slot 2: boom/);
+});
+
+test('flows: one chart per slot, each with its own heading and its own state', async () => {
+  const els = await show(slotted());
+  const cs = charts(els);
+  assert.strictEqual(cs.length, 3);
+  assert.deepStrictEqual(cs.map((c) => c.head), ['Slot 1 \u00b7 No issue \u00b7 idle', 'Slot 2 \u00b7 AHMS-2 \u00b7 running', 'Slot 3 \u00b7 AHMS-3 \u00b7 running']);
+  assert.ok(node(els, 'Implement', 1).includes('now'));
+  assert.ok(node(els, 'Plan', 1).includes('done'));
+  assert.ok(node(els, 'Review', 2).includes('now'));
+  assert.ok(node(els, 'Implement', 2).includes('done'));
+  assert.ok(!node(els, 'Implement', 2).includes('now'));
+  for (const t of ['Pick issue', 'Understand', 'Review']) {
+    const k = node(els, t, 0);
+    assert.ok(!k.includes('done') && !k.includes('now'), 'idle slot 1 should draw nothing done: ' + t);
+  }
+});
+
+test('flows: a blocked slot shows the dark Blocked node only in its own chart', async () => {
+  const d = slotted();
+  d.slots[2] = slot(3, 'idle', 'AHMS-3', 4, { status: { state: 'idle', since: new Date().toISOString(), issue: 'AHMS-3', outcome: 'needs-human', message: '' } });
+  const els = await show(d);
+  assert.ok(node(els, 'Blocked', 2).includes('bad'));
+  assert.ok(!node(els, 'Blocked', 1).includes('bad'));
+  assert.strictEqual(charts(els)[2].head, 'Slot 3 \u00b7 AHMS-3 \u00b7 idle');
+});
+
+test('flows: the selected slot chart is marked and follows a click; charts are not buttons', async () => {
+  const els = await show(slotted());
+  const sel = () => charts(els).map((c) => c.fig.attrs['data-selected']);
+  assert.deepStrictEqual(sel(), ['false', 'true', 'false']);
+  els.slots.children[2].handlers.click();
+  assert.deepStrictEqual(sel(), ['false', 'false', 'true']);
+  for (const c of charts(els)) {
+    assert.strictEqual(c.fig.attrs.role, undefined);
+    assert.strictEqual(c.fig.handlers.click, undefined);
+    assert.strictEqual(c.fig.attrs.tabindex, undefined);
+  }
+});
+
+test('flows: without slots one chart is drawn, with no slot heading', async () => {
+  const els = await show(base({ status: { state: 'running', since: new Date().toISOString(), issue: 'AHMS-7' }, progress: { issue: 'AHMS-7', step: 3, stepName: 'Branch' } }));
+  const cs = charts(els);
+  assert.strictEqual(cs.length, 1);
+  assert.strictEqual(cs[0].head, null);
+  assert.ok(node(els, 'Branch').includes('now'));
+});
+
+test('flows: every chart has an aria-label and its own arrowhead marker ids, and its edges use them', async () => {
+  const els = await show(slotted());
+  const ids = [];
+  for (const c of charts(els)) {
+    assert.match(c.svg.attrs['aria-label'], /Flow chart/);
+    const marks = c.svg.children.find((k) => k.children.some((m) => m.attrs.id)).children.map((m) => m.attrs.id);
+    assert.strictEqual(marks.length, 3);
+    ids.push(...marks);
+    const used = c.svg.children.filter((k) => /^e/.test(k.attrs.class || '')).map((g) => g.children[0].attrs['marker-end']);
+    assert.ok(used.length > 0);
+    for (const u of used) assert.ok(marks.includes(/^url\(#(.*)\)$/.exec(u)[1]), 'edge uses a marker of its own chart');
+  }
+  assert.strictEqual(new Set(ids).size, 9);
 });

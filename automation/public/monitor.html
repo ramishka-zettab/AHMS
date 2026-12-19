@@ -50,7 +50,10 @@ header{border-top:8px solid var(--ink)}
 .slot[aria-pressed="true"]{border-color:var(--ink);background:var(--soft);box-shadow:0 0 0 2px var(--ink) inset}
 .flowband{background:var(--soft);border-block:1px solid var(--line)}
 .scroll{overflow-x:auto}
-#flow{display:block;width:100%;min-width:900px;height:auto}
+.flowsvg{display:block;width:100%;min-width:900px;height:auto}
+.flowfig{margin:0 0 18px;padding:10px 12px;border:2px solid transparent}
+.flowfig[data-selected="true"]{border-color:var(--ink)}
+.flowhead{font-size:16px;font-weight:700;margin:0 0 6px}
 figcaption{color:var(--mute);font-size:14px;margin-top:10px}
 .n rect{fill:var(--bg);stroke:var(--line);stroke-width:1.5}
 .n .t{font:700 15px "Archivo","Segoe UI",sans-serif;fill:var(--mute)}
@@ -147,8 +150,8 @@ footer a{color:inherit}
 <section class="band flowband"><div class="wrap">
   <h2>Quality flow</h2>
   <p class="sub">Every issue passes these steps before it reaches dev. The red step is happening now.</p>
+  <div id="flows"></div>
   <figure style="margin:0">
-    <div class="scroll"><svg id="flow" viewBox="0 0 1250 520" role="img" aria-label="Flow chart of the ten quality steps with the debug loop, the review-fix loop of up to five rounds and the blocked end state."></svg></div>
     <figcaption>Black boxes are done, grey boxes are still to come and dashed boxes only run when needed. A failing check goes to Debug. A review with real findings goes back to Implement, for at most 5 rounds, after which the issue is blocked for you.</figcaption>
   </figure>
 </div></section>
@@ -321,12 +324,12 @@ footer a{color:inherit}
     return { running: running, outcome: outcome, issue: issue, step: step, round: round, log: log, done: done, now: now, bad: bad, on: on, p: p };
   }
 
-  function drawFlow(v) {
-    var svg = $('flow');
-    svg.replaceChildren();
+  // One chart per call. `idx` keeps the arrowhead marker ids unique across the charts on the page.
+  function drawFlow(v, idx) {
+    var svg = sv('svg', { 'class': 'flowsvg', viewBox: '0 0 1250 520', role: 'img', 'aria-label': 'Flow chart of the ten quality steps with the debug loop, the review-fix loop of up to five rounds and the blocked end state.' });
     var defs = sv('defs');
     ['m0', 'm1', 'm2'].forEach(function (c) {
-      var m = sv('marker', { id: 'ar-' + c, viewBox: '0 0 10 10', refX: '8', refY: '5', markerWidth: '7', markerHeight: '7', orient: 'auto-start-reverse' });
+      var m = sv('marker', { id: 'ar' + idx + '-' + c, viewBox: '0 0 10 10', refX: '8', refY: '5', markerWidth: '7', markerHeight: '7', orient: 'auto-start-reverse' });
       m.appendChild(sv('path', { 'class': c, d: 'M0 0L10 5L0 10z' }));
       defs.appendChild(m);
     });
@@ -335,7 +338,7 @@ footer a{color:inherit}
       var key = e.f + '>' + e.t;
       var st = v.on === key ? 'on' : (v.done[e.f] && v.done[e.t] && (!e.loop || (e.review && v.round > 0)) ? 'did' : '');
       var g = sv('g', { 'class': 'e ' + st });
-      g.appendChild(sv('path', { d: e.d, 'marker-end': 'url(#ar-' + (st === 'on' ? 'm2' : st === 'did' ? 'm1' : 'm0') + ')' }));
+      g.appendChild(sv('path', { d: e.d, 'marker-end': 'url(#ar' + idx + '-' + (st === 'on' ? 'm2' : st === 'did' ? 'm1' : 'm0') + ')' }));
       var label = e.l;
       if (e.review) label = v.round ? 'findings, fix: round ' + v.round + ' of ' + MAX_ROUNDS : 'real findings, fix';
       if (label) g.appendChild(sv('text', { x: e.lx, y: e.ly, 'text-anchor': e.a }, label));
@@ -355,6 +358,33 @@ footer a{color:inherit}
         g.appendChild(sv('text', { 'class': 'ck', x: n.x + NODE_W, y: n.y + 5, 'text-anchor': 'middle' }, '\u2713'));
       }
       svg.appendChild(g);
+    });
+    return svg;
+  }
+
+  // The quality flow: one chart per slot (each from that slot's own status and progress), or one chart without slots.
+  function drawFlows(d) {
+    var box = $('flows');
+    box.replaceChildren();
+    var views = d.slots && d.slots.length ? d.slots : [null];
+    views.forEach(function (sl, i) {
+      var fig = el('figure', null, 'flowfig');
+      if (sl) {
+        var vd = {};
+        Object.keys(d).forEach(function (k) { vd[k] = d[k]; });
+        vd.status = sl.status; vd.progress = sl.progress;
+        var v = derive(vd);
+        fig.setAttribute('data-selected', sl.slot === selectedSlot ? 'true' : 'false');
+        fig.appendChild(el('h3', 'Slot ' + sl.slot + ' \u00b7 ' + (v.issue || 'No issue') + ' \u00b7 ' + sl.status.state, 'flowhead'));
+        var wrap = el('div', null, 'scroll');
+        wrap.appendChild(drawFlow(v, i));
+        fig.appendChild(wrap);
+      } else {
+        var one = el('div', null, 'scroll');
+        one.appendChild(drawFlow(derive(d), i));
+        fig.appendChild(one);
+      }
+      box.appendChild(fig);
     });
   }
 
@@ -534,7 +564,7 @@ footer a{color:inherit}
     nextSeen = {};
     renderTop(d, v, sel);
     renderSlots(d);
-    drawFlow(v);
+    drawFlows(d);
     renderQuality(sel, v);
     renderFeed(sel.activity);
     renderRecent(sel, v);
