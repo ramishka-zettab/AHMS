@@ -37,6 +37,8 @@ A refusal returns 403 in the standard error shape (`FORBIDDEN`, `error.http.403`
 
 Every list, search, report, export and print that reads scoped data must filter with `ScopeSql` (`storeIn` for store locations, `ownedBy` for own records). It adds bound parameters only and returns `1 = 0` when the user may see nothing, never all rows. Checking scope only in the screen is not enough.
 
-### Known gap: ward assignment
+### Ward assignment
 
-The nurse rule ("own ward only") cannot be enforced on real data yet, because no table stores which ward a user is assigned to. `PrincipalLoader` therefore gives every user an empty `wardIds`, and `DataScope.requireWard` refuses every ward. This is the safe direction (a nurse sees no ward), not a hole, but the rule needs a ward-assignment table. That is a follow-up issue to AHMS-126.
+Added by AHMS-240. The nurse rule ("own ward only") uses `core.user_ward` (user, `ward_code`), one row per ward a user is assigned to. `PrincipalLoader` puts the codes into `AhmsPrincipal.wardIds()`, and `DataScope.requireWard` refuses any ward not in that set. A user with no rows sees no ward, so the default is the safe direction. The table holds no seed data: an admin assigns wards.
+
+`ward_code` is text with no foreign key yet, like `core.user_store_scope.location_code`. The ward table arrives with the inpatient module (ward/bed model), which adds the key and may change the type then. Admin screens and API to assign wards are not built yet; follow-up issue AHMS-241 holds them.
