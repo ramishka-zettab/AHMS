@@ -27,7 +27,7 @@ Modules write with `com.zettab.ahms.audit.AuditService.record(AuditEvent)` in Ja
 ## Entities
 `audit.audit_event` (migration `V002__audit_event.sql`): `id`, `at`, `user_id`, `device_id`, `ip_address`, `action`,
 `entity`, `entity_id`, `before_hash`, `after_hash`, `details` (json), `prev_hash`, `hash`.
-Link to `docs/database.md` once AHMS-47 writes it.
+See [database.md](../database.md) for the schema conventions and the other schemas.
 
 ## Rules
 - **Append-only.** UPDATE, DELETE and TRUNCATE are blocked by triggers (which also stop a superuser) and the table
