@@ -6,7 +6,7 @@
 
 Sources: the AHMS system plan (Technology, "Database conventions", "Schemas, entities and API groups", Rules, Money,
 Offline), the hospital questions register ([Q8](hospital/hospital-questions.md)), and the migrations already on `dev`
-(`V001` to `V011` and the three `R__` scripts). Where the plan is silent, this document records what those migrations
+(`V001` to `V012` and the three `R__` scripts). Where the plan is silent, this document records what those migrations
 already do. "Built" below means "in a migration on `dev`"; everything else is planned.
 
 ## 1. Conventions
@@ -393,7 +393,7 @@ erDiagram
 ```
 
 ### sync
-Built: `DEVICE` (`sync.device`, `V009`, [modules/sync-device.md](modules/sync-device.md)). The rest is planned.
+Built: `DEVICE` (`sync.device`, `V009`, [modules/sync-device.md](modules/sync-device.md)) and the temporary number map (`sync.temp_number_map`, `V012`, [api/temp-numbers.md](api/temp-numbers.md)). The rest is planned.
 
 ```mermaid
 erDiagram

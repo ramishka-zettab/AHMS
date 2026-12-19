@@ -138,6 +138,11 @@
       "DAILY": "Every day"
     }
   },
+  "tempNumber": {
+    "registeredOffline": "Registered offline as {temp}. Printed documents may still show {temp}; the permanent number is {permanent}.",
+    "reissued": "Documents reissued",
+    "error": "Could not update the temporary number. Try again."
+  },
   "auth": {
     "signIn": "Sign in",
     "signOut": "Sign out",

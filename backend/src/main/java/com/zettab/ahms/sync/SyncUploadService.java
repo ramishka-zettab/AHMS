@@ -34,6 +34,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
 
 /**
  * Takes uploaded offline changes from a device: ordered by the device's running number, safe to repeat (every
@@ -68,12 +69,15 @@ public class SyncUploadService {
     private final AuditService audit;
     private final Clock clock;
     private final DeviceRegistry devices;
+    private final TempNumbers tempNumbers;
+    private final List<PostUploadCheck> postUploadChecks;
     private final Map<String, SyncChangeHandler> handlers = new HashMap<>();
     private final int maxBatchSize;
     private final Duration futureTolerance;
 
     SyncUploadService(JdbcTemplate jdbc, PlatformTransactionManager txManager, AuditService audit, Clock clock,
-            DeviceRegistry devices, List<SyncChangeHandler> handlerBeans,
+            DeviceRegistry devices, TempNumbers tempNumbers, List<PostUploadCheck> postUploadChecks,
+            List<SyncChangeHandler> handlerBeans,
             @Value("${ahms.sync.max-batch-size}") int maxBatchSize,
             @Value("${ahms.sync.future-tolerance}") Duration futureTolerance) {
         this.jdbc = jdbc;
@@ -81,6 +85,8 @@ public class SyncUploadService {
         this.audit = audit;
         this.clock = clock;
         this.devices = devices;
+        this.tempNumbers = tempNumbers;
+        this.postUploadChecks = postUploadChecks;
         this.maxBatchSize = maxBatchSize;
         this.futureTolerance = futureTolerance;
         for (SyncChangeHandler handler : handlerBeans) {
@@ -120,6 +126,7 @@ public class SyncUploadService {
                 }
                 results.add(settled.result());
                 stopped = settled.stop();
+                runPostUploadChecks(principal, request.deviceId(), change, settled.result());
             } catch (RuntimeException e) {
                 // Class only: the message of a database or module error can hold patient data.
                 LOG.error("Sync change seq {} from a device failed: {}", change.seq(), e.getClass().getName());
@@ -181,7 +188,10 @@ public class SyncUploadService {
         } else if (tooFarAhead(change.eventAt()) || tooFarAhead(change.enteredAt())) {
             refusal = CODE_INVALID_TIME;
         } else {
-            ChangeContext context = new ChangeContext(principal, deviceId, ip, change.payload(), change.eventAt(),
+            // A temporary number this device already got a permanent number for is swapped before the module sees
+            // the change. The idempotency hash above was taken from the payload as sent, so a repeat still matches.
+            JsonNode payload = tempNumbers.rewrite(deviceId, change.payload());
+            ChangeContext context = new ChangeContext(principal, deviceId, ip, payload, change.eventAt(),
                 change.enteredAt());
             entityId = handler.apply(context);   // a ChangeRejectedException rolls this transaction back
         }
@@ -189,6 +199,23 @@ public class SyncUploadService {
         Status status = refusal == null ? Status.APPLIED : Status.REJECTED;
         record(principal, ip, deviceId, change, hash, status, refusal, entityId);
         return new Settled(new Result(change.seq(), status, refusal, entityId, false), false);
+    }
+
+    /** After an applied change committed (not a repeat of a settled one): never fails the upload. */
+    private void runPostUploadChecks(AhmsPrincipal principal, String deviceId, Change change, Result result) {
+        if (result.status() != Status.APPLIED || result.replayed()) {
+            return;
+        }
+        PostUploadCheck.AppliedChange applied = new PostUploadCheck.AppliedChange(deviceId, change.type(),
+            result.entityId(), principal.userId());
+        for (PostUploadCheck check : postUploadChecks) {
+            try {
+                check.afterApplied(applied);
+            } catch (RuntimeException e) {
+                // Class only: the message of a module error can hold patient data.
+                LOG.error("A post-upload check failed for change seq {}: {}", change.seq(), e.getClass().getName());
+            }
+        }
     }
 
     private void record(AhmsPrincipal principal, String ip, String deviceId, Change change, String hash,
