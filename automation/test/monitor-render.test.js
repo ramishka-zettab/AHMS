@@ -42,6 +42,12 @@ const base = (over) => ({
   ...over,
 });
 const doneBars = (els) => els.bar.children.filter((c) => c.className === 'd').length;
+// The flow chart node (an svg group) whose title text contains `title`; fails if there is none.
+function node(els, title) {
+  const g = els.flow.children.find((c) => /^n /.test(c.attrs.class || '') && c.children.some((t) => t.attrs.class === 't' && t.textContent.includes(title)));
+  assert.ok(g, 'no flow chart node titled ' + title);
+  return g.attrs.class.split(' ');
+}
 
 test('idle after a restart: last run comes from the run history and shows as merged', async () => {
   const els = await show(base({
@@ -52,6 +58,10 @@ test('idle after a restart: last run comes from the run history and shows as mer
   assert.strictEqual(els.ttl.textContent, 'Merged');
   assert.strictEqual(els.mStep.textContent, 'Finished \u00b7 merged into dev');
   assert.strictEqual(doneBars(els), 10);
+  for (const t of ['Pick issue', 'Understand', 'Implement', 'Verify', 'Review', 'Finish', 'Merged', 'Jira Done']) {
+    assert.ok(node(els, t).includes('done'), t + ' should be done');
+  }
+  assert.ok(!node(els, 'Blocked').includes('bad'));
 });
 
 test('idle after a needs-human run: shows that outcome and where it stopped', async () => {
@@ -62,6 +72,9 @@ test('idle after a needs-human run: shows that outcome and where it stopped', as
   assert.strictEqual(els.ttl.textContent, 'Needs you');
   assert.strictEqual(els.mStep.textContent, '2 of 10 \u00b7 Clarify');
   assert.strictEqual(doneBars(els), 1);
+  assert.ok(node(els, 'Blocked').includes('bad'), 'Blocked node should be dark');
+  assert.ok(node(els, 'Understand').includes('done'));
+  assert.ok(!node(els, 'Implement').includes('done'));
 });
 
 test('an outcome of a different issue in the history is not borrowed', async () => {
@@ -90,6 +103,8 @@ test('running: shows the live step and review round', async () => {
   assert.strictEqual(els.ttl.textContent, 'Review');
   assert.strictEqual(els.mStep.textContent, '9 of 10 \u00b7 Review');
   assert.strictEqual(els.mRound.textContent, '2 of 5');
+  assert.ok(node(els, 'Review').includes('now'), 'Review node should be the current step');
+  assert.ok(node(els, 'Plan').includes('done'));
 });
 
 test('no data at all: draws without error', async () => {
