@@ -574,7 +574,10 @@ test('daily limit counts runs in flight in other slots', async () => {
   const coord = createCoordinator({ rootDir: c.rootDir, now: c.deps.now });
   coord.setRunning(1, true);
   c.deps.coord = coord;
-  assert.equal((await runPass(c.deps)).action, 'limit');
+  const r = await runPass(c.deps);
+  assert.equal(r.action, 'waiting-limit');
+  assert.equal(r.sleepMs, 5000);
+  assert.match(readJson(slotPaths(c.rootDir, 2).status).message, /daily limit reached by runs in progress; waiting/);
   assert.equal(seen.length, 0);
   cleanup(c);
 });

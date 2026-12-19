@@ -97,9 +97,17 @@ async function runPass(deps) {
     return result('waiting-usage', resumeAt.getTime() - deps.now().getTime());
   }
 
-  if (history.runsOn(rootDir, deps.now()) + coord.runningCount() >= settings.maxRunsPerDay) {
+  const doneToday = history.runsOn(rootDir, deps.now());
+  if (doneToday >= settings.maxRunsPerDay) {
     setStatus('idle', { message: `daily limit of ${settings.maxRunsPerDay} runs reached` });
     return result('limit', msUntilMidnight(deps.now()));
+  }
+  if (doneToday + coord.runningCount() >= settings.maxRunsPerDay) {
+    // Runs in progress may still fail or end, so look again soon instead of sleeping until midnight.
+    const last = readJson(sp.status, {}) || {};
+    setStatus('idle', { issue: last.issue || null, outcome: last.outcome,
+      message: 'daily limit reached by runs in progress; waiting' });
+    return result('waiting-limit', PAUSE_SLEEP_MS);
   }
 
   if (!coord.tryBeginPick(slot, minToMs(settings.pickTimeoutMin))) {
