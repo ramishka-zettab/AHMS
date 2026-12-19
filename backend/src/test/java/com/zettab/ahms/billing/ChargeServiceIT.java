@@ -260,4 +260,23 @@ class ChargeServiceIT extends PostgresIntegrationTest {
         assertThatThrownBy(() -> charges.reverse(-1L, "Error", "charge-it"))
             .isInstanceOf(ChargeNotFoundException.class);
     }
+
+    @Test
+    void aChargeWithTheLongestDescriptionCanStillBeReversed() {
+        ChargeRequest longText = new ChargeRequest(1L, 10L, null, PayerType.PAYING, "pharmacy", "d-long", key(),
+            ChargeKind.PHARMACY, "x".repeat(500), BigDecimal.ONE, ITEM, OLD_PRICE_DAY, false, "charge-it");
+        Charge original = charges.emit(longText).orElseThrow();
+
+        Charge reversal = charges.reverse(original.id(), "Error", "charge-it");
+
+        assertThat(reversal.description()).hasSize(500).startsWith("Reversal: ");
+    }
+
+    @Test
+    void theKeyPrefixUsedForReversalsIsReservedSoReverseCannotClash() {
+        ChargeRequest clash = new ChargeRequest(1L, 10L, null, PayerType.PAYING, "pharmacy", "d-clash",
+            "reversal-of-5", ChargeKind.PHARMACY, "x", BigDecimal.ONE, ITEM, OLD_PRICE_DAY, false, "charge-it");
+
+        assertThatThrownBy(() -> charges.emit(clash)).isInstanceOf(InvalidInputException.class);
+    }
 }

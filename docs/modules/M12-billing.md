@@ -25,7 +25,8 @@ reversing needs its own permission key.
 ### `emit` rules
 1. **Idempotent.** `idempotencyKey` is unique across all charges. The same key from the same source with the same
    content (patient, kind, price item, quantity) returns the charge that already exists, so a retry or double click
-   never bills twice. Pick a key that is the same on every retry, e.g. the dispense id.
+   never bills twice. Pick a key that is the same on every retry, e.g. the dispense id. Keys starting with
+   `reversal-of-` are reserved for reversal rows and refused.
 2. **Source-linked.** `(sourceModule, sourceId)` says where the charge came from. The same key under a different
    source, or with different content, throws `ChargeConflictException` (HTTP 409); no second charge is made. The
    database enforces it with `UNIQUE (source_module, source_id, idempotency_key)` and `UNIQUE (idempotency_key)`.
@@ -49,8 +50,7 @@ reversing needs its own permission key.
 `billing.charge` (migration `V005__billing_charge.sql`): id, patient_id, visit_id, admission_id, payer_type,
 source_module, source_id, idempotency_key, kind (CONSULTATION, BED, MEALS, THERAPY, PHARMACY, SERVICE, PACKAGE, OIL),
 description, qty, unit_price, amount (`numeric`), price_item_id, extra, status (UNBILLED, INVOICED, REVERSED),
-invoice_id, reverses_charge_id, reversal_reason, created_by, created_at. Link to `docs/database.md` once AHMS-47
-writes it.
+invoice_id, reverses_charge_id, reversal_reason, created_by, created_at. See [database.md](../database.md).
 
 Patient, visit, admission, price item and invoice ids have no foreign keys yet; those tables arrive with their modules.
 

@@ -30,6 +30,9 @@ public class ChargeService {
     private static final int QTY_MAX_PRECISION = 12;
     private static final int TEXT_MAX = 100;
     private static final int DESCRIPTION_MAX = 500;
+    /** Reversal rows use keys that start with this, so emit refuses it: the two can never clash. */
+    static final String REVERSAL_KEY_PREFIX = "reversal-of-";
+    private static final String REVERSAL_DESCRIPTION_PREFIX = "Reversal: ";
     private static final String COLUMNS = "id, patient_id, visit_id, admission_id, payer_type, source_module, "
         + "source_id, idempotency_key, kind, description, qty, unit_price, amount, price_item_id, extra, status, "
         + "invoice_id, reverses_charge_id, reversal_reason, created_by, created_at";
@@ -140,8 +143,8 @@ public class ChargeService {
                 + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'REVERSED', ?, ?, ?) RETURNING " + COLUMNS,
             MAPPER,
             original.patientId(), original.visitId(), original.admissionId(), original.payerType().name(),
-            original.sourceModule(), original.sourceId(), "reversal-of-" + original.id(), original.kind().name(),
-            "Reversal: " + original.description(), original.qty(), original.unitPrice().amount(),
+            original.sourceModule(), original.sourceId(), REVERSAL_KEY_PREFIX + original.id(), original.kind().name(),
+            reversalDescription(original.description()), original.qty(), original.unitPrice().amount(),
             original.amount().negate().amount(), original.priceItemId(), original.extra(), original.id(), reason,
             userId);
         jdbc.update("UPDATE billing.charge SET status = 'REVERSED' WHERE id = ?", original.id());
@@ -149,6 +152,11 @@ public class ChargeService {
         audit.record(new AuditEvent(userId, null, null, "CHARGE_REVERSED", "charge", String.valueOf(original.id()),
             null, null, Map.of("reversalId", String.valueOf(reversal.id()), "sourceModule", original.sourceModule())));
         return reversal;
+    }
+
+    private static String reversalDescription(String original) {
+        String text = REVERSAL_DESCRIPTION_PREFIX + original;
+        return text.length() > DESCRIPTION_MAX ? text.substring(0, DESCRIPTION_MAX) : text;
     }
 
     private Optional<Charge> findByKey(String key) {
@@ -187,6 +195,9 @@ public class ChargeService {
         requireText(r.sourceModule(), "sourceModule", issues, 50);
         requireText(r.sourceId(), "sourceId", issues, TEXT_MAX);
         requireText(r.idempotencyKey(), "idempotencyKey", issues, TEXT_MAX);
+        if (r.idempotencyKey() != null && r.idempotencyKey().startsWith(REVERSAL_KEY_PREFIX)) {
+            issues.add("idempotencyKey");
+        }
         requireText(r.description(), "description", issues, DESCRIPTION_MAX);
         requireText(r.createdBy(), "createdBy", issues, TEXT_MAX);
         BigDecimal qty = r.qty();

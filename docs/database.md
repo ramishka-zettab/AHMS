@@ -257,13 +257,33 @@ erDiagram
     PATIENT ||--o{ CHARGE : "is billed"
     INVOICE ||--o{ INVOICE_ITEM : has
     CHARGE |o--o| INVOICE_ITEM : "is invoiced as"
+    CHARGE |o--o| CHARGE : "is reversed by"
+    CHARGE {
+        bigint id PK
+        bigint patient_id
+        bigint visit_id
+        bigint admission_id
+        varchar payer_type
+        varchar source_module
+        varchar source_id
+        varchar idempotency_key UK
+        varchar kind
+        numeric qty
+        numeric unit_price
+        numeric amount
+        bigint price_item_id
+        boolean extra
+        varchar status
+        bigint invoice_id
+        bigint reverses_charge_id UK
+    }
     PAYMENT ||--o{ PAYMENT_ALLOCATION : "is split into"
     INVOICE ||--o{ PAYMENT_ALLOCATION : "is settled by"
     PAYMENT ||--o{ REFUND : "may be refunded by"
     INVOICE ||--o{ CREDIT_NOTE : "is corrected by"
     CASH_SESSION ||--o{ PAYMENT : takes
 ```
-`CHARGE` carries its source module, source record and an idempotency key. `billing` never holds clinical notes.
+`CHARGE` is built (`V005`, [M12-billing](modules/M12-billing.md)); the other entities are planned. It carries its source module, source record and an idempotency key. `billing` never holds clinical notes.
 
 ### stores
 ```mermaid
