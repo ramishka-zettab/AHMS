@@ -6,7 +6,7 @@
 
 Sources: the AHMS system plan (Technology, "Database conventions", "Schemas, entities and API groups", Rules, Money,
 Offline), the hospital questions register ([Q8](hospital/hospital-questions.md)), and the migrations already on `dev`
-(`V001` to `V004` and the two `R__` scripts). Where the plan is silent, this document records what those migrations
+(`V001` to `V005` and the two `R__` scripts). Where the plan is silent, this document records what those migrations
 already do. "Built" below means "in a migration on `dev`"; everything else is planned.
 
 ## 1. Conventions
@@ -59,7 +59,8 @@ Open: the plan's hero map still shows `PAT-2027-00001` and offline receipts with
 
 ### Money, quantities and time
 - Money is `numeric` in LKR with an explicit precision and scale, never `float`, `real` or `double precision`. The
-  exact scale is set once in the charge contract (AHMS-154) and reused.
+  exact scale is set once in the charge contract (AHMS-154): `numeric(14,2)` for amounts and prices, `numeric(12,3)`
+  for quantities (`billing.charge`, `V005`), matching `shared.money.Money`.
 - Stock quantities are kept in the **base unit** (smallest unit), so a part-used bag or bottle stays exact. Each
   medicine has a purchase unit, a base unit and a dispensing unit, with validated conversions (AHMS-72).
 - Timestamps are `timestamptz` and stored in UTC. The JDBC time zone is UTC. They are shown in Asia/Colombo.
@@ -256,13 +257,33 @@ erDiagram
     PATIENT ||--o{ CHARGE : "is billed"
     INVOICE ||--o{ INVOICE_ITEM : has
     CHARGE |o--o| INVOICE_ITEM : "is invoiced as"
+    CHARGE |o--o| CHARGE : "is reversed by"
+    CHARGE {
+        bigint id PK
+        bigint patient_id
+        bigint visit_id
+        bigint admission_id
+        varchar payer_type
+        varchar source_module
+        varchar source_id
+        varchar idempotency_key UK
+        varchar kind
+        numeric qty
+        numeric unit_price
+        numeric amount
+        bigint price_item_id
+        boolean extra
+        varchar status
+        bigint invoice_id
+        bigint reverses_charge_id UK
+    }
     PAYMENT ||--o{ PAYMENT_ALLOCATION : "is split into"
     INVOICE ||--o{ PAYMENT_ALLOCATION : "is settled by"
     PAYMENT ||--o{ REFUND : "may be refunded by"
     INVOICE ||--o{ CREDIT_NOTE : "is corrected by"
     CASH_SESSION ||--o{ PAYMENT : takes
 ```
-`CHARGE` carries its source module, source record and an idempotency key. `billing` never holds clinical notes.
+`CHARGE` is built (`V005`, [M12-billing](modules/M12-billing.md)); the other entities are planned. It carries its source module, source record and an idempotency key. `billing` never holds clinical notes.
 
 ### stores
 ```mermaid
@@ -348,7 +369,7 @@ not map rules to tasks, so keys were chosen from the task titles and each owner 
 | 17 | Count adjustments need approval before they change stock | Status on the count; approved adjustment posts a ledger entry | AHMS-109 |
 | 18 | A raw-material lot is unusable in production until approved; oldest approved lot first | Status `CHECK` on the lot; FEFO query | AHMS-27, AHMS-35 |
 | 19 | A production batch above the recipe's allowed loss needs a reason and a supervisor's review | `CHECK` on review fields | AHMS-32, AHMS-35 |
-| 20 | A charge is unique per source module, source record and idempotency key; a retry never bills twice | Unique constraint | AHMS-154 |
+| 20 | A charge is unique per source module, source record and idempotency key; a retry never bills twice | **Built** (`V005`). Unique on (source module, source id, key) and on the key alone, so a key reused for another source is a conflict; `ChargeService.emit` returns the existing row | AHMS-154 |
 | 21 | Finalised invoices and payments are never edited; corrections are refunds, reversals, credit notes | Status `CHECK`; no update path; separate tables | AHMS-115, AHMS-119, AHMS-135 |
 | 22 | A payment's allocations never exceed the payment; an advance stays a liability until allocated | Transaction; `CHECK` on the allocated total | AHMS-119, AHMS-122 |
 | 23 | A package session is consumed once and reduces the entitlement without creating new revenue | Unique link session to entitlement use | AHMS-53, AHMS-69 |
