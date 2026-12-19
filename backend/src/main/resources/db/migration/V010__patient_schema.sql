@@ -91,7 +91,8 @@ CREATE TABLE patient.patient_document (
     size_bytes   bigint       NOT NULL,
     uploaded_by  bigint       NOT NULL REFERENCES core.app_user (id),
     uploaded_at  timestamptz  NOT NULL DEFAULT now(),
-    CONSTRAINT patient_document_size_positive CHECK (size_bytes > 0)
+    CONSTRAINT patient_document_size_positive CHECK (size_bytes > 0),
+    CONSTRAINT patient_document_id_patient_key UNIQUE (id, patient_id)
 );
 
 CREATE INDEX patient_document_patient_id_idx ON patient.patient_document (patient_id);
@@ -104,8 +105,10 @@ CREATE TABLE patient.consent (
     signed_by     varchar(20)  NOT NULL,
     guardian_name varchar(200),
     signed_at     timestamptz  NOT NULL,
-    document_id   bigint REFERENCES patient.patient_document (id),
+    document_id   bigint,
     created_at    timestamptz  NOT NULL DEFAULT now(),
+    CONSTRAINT consent_document_same_patient FOREIGN KEY (document_id, patient_id)
+        REFERENCES patient.patient_document (id, patient_id),
     CONSTRAINT consent_type CHECK (consent_type IN ('PDPA', 'PHOTO', 'RESEARCH')),
     CONSTRAINT consent_signed_by CHECK (signed_by IN ('PATIENT', 'GUARDIAN', 'NEXT_OF_KIN')),
     CONSTRAINT consent_signer_name CHECK (signed_by = 'PATIENT' OR coalesce(btrim(guardian_name), '') <> '')
@@ -164,3 +167,39 @@ $$;
 
 CREATE TRIGGER patient_protect_pid BEFORE UPDATE ON patient.patient
     FOR EACH ROW EXECUTE FUNCTION patient.protect_pid();
+
+-- A record belongs to one patient for life: moving it to another patient would take it off the original chart, which
+-- is a delete by another name. A document's storage key is equally permanent.
+CREATE FUNCTION patient.protect_patient_id() RETURNS trigger
+    LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.patient_id IS DISTINCT FROM OLD.patient_id THEN
+        RAISE EXCEPTION 'patient.% rows cannot move to another patient', TG_TABLE_NAME;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER patient_contact_protect_patient BEFORE UPDATE ON patient.patient_contact
+    FOR EACH ROW EXECUTE FUNCTION patient.protect_patient_id();
+CREATE TRIGGER emergency_contact_protect_patient BEFORE UPDATE ON patient.emergency_contact
+    FOR EACH ROW EXECUTE FUNCTION patient.protect_patient_id();
+CREATE TRIGGER allergy_protect_patient BEFORE UPDATE ON patient.allergy
+    FOR EACH ROW EXECUTE FUNCTION patient.protect_patient_id();
+CREATE TRIGGER consent_protect_patient BEFORE UPDATE ON patient.consent
+    FOR EACH ROW EXECUTE FUNCTION patient.protect_patient_id();
+CREATE TRIGGER patient_document_protect_patient BEFORE UPDATE ON patient.patient_document
+    FOR EACH ROW EXECUTE FUNCTION patient.protect_patient_id();
+
+CREATE FUNCTION patient.protect_storage_key() RETURNS trigger
+    LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.storage_key IS DISTINCT FROM OLD.storage_key THEN
+        RAISE EXCEPTION 'patient_document.storage_key is permanent and cannot change';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER patient_document_protect_storage_key BEFORE UPDATE ON patient.patient_document
+    FOR EACH ROW EXECUTE FUNCTION patient.protect_storage_key();

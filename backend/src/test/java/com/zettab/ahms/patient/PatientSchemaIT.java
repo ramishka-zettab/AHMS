@@ -229,4 +229,68 @@ class PatientSchemaIT extends PostgresIntegrationTest {
             .hasMessageContaining("patient_first_name");
         assertThatThrownBy(() -> patientWith("last_name", "")).hasMessageContaining("patient_last_name");
     }
+
+    @Test
+    void aConsentCannotPointAtAnotherPatientsDocument() {
+        long user = user();
+        long a = patient(pid());
+        long b = patient(pid());
+        long docOfB = document(b, user);
+
+        rolledBack(() -> assertThatThrownBy(() -> jdbc.update(
+            "INSERT INTO patient.consent (patient_id, consent_type, signed_by, signed_at, document_id) "
+                + "VALUES (?, 'PDPA', 'PATIENT', now(), ?)", a, docOfB))
+            .hasMessageContaining("consent_document_same_patient"));
+        rolledBack(() -> jdbc.update(
+            "INSERT INTO patient.consent (patient_id, consent_type, signed_by, signed_at, document_id) "
+                + "VALUES (?, 'PDPA', 'PATIENT', now(), ?)", b, docOfB));
+    }
+
+    @Test
+    void aRecordCannotBeMovedToAnotherPatient() {
+        long user = user();
+        long a = patient(pid());
+        long b = patient(pid());
+        for (String table : List.of("patient_contact", "emergency_contact", "allergy", "consent", "patient_document")) {
+            jdbc.update("INSERT INTO patient." + table + " (patient_id, " + switch (table) {
+                case "patient_contact" -> "mobile) VALUES (?, '0700000000')";
+                case "emergency_contact" -> "name, relationship_code, phone) VALUES (?, 'Test', 'SPOUSE', '0700000000')";
+                case "allergy" -> "substance, recorded_by) VALUES (?, 'Dust', " + user + ")";
+                case "consent" -> "consent_type, signed_by, signed_at) VALUES (?, 'PDPA', 'PATIENT', now())";
+                default -> "storage_key, name, content_type, size_bytes, uploaded_by) VALUES (?, 'k/" + UUID.randomUUID()
+                    + "', 'scan.pdf', 'application/pdf', 100, " + user + ")";
+            }, a);
+            rolledBack(() -> assertThatThrownBy(
+                () -> jdbc.update("UPDATE patient." + table + " SET patient_id = ? WHERE patient_id = ?", b, a))
+                .as(table).hasMessageContaining("cannot move to another patient"));
+        }
+    }
+
+    @Test
+    void aDocumentKeepsItsStorageKey() {
+        long id = document(patient(pid()), user());
+
+        rolledBack(() -> assertThatThrownBy(
+            () -> jdbc.update("UPDATE patient.patient_document SET storage_key = 'other' WHERE id = ?", id))
+            .hasMessageContaining("storage_key is permanent"));
+    }
+
+    @Test
+    void documentSizeKeyAndRequiredPatientFieldsAreChecked() {
+        long user = user();
+        long p = patient(pid());
+        String key = "key/" + UUID.randomUUID();
+        String insert = "INSERT INTO patient.patient_document (patient_id, storage_key, name, content_type, "
+            + "size_bytes, uploaded_by) VALUES (?, ?, 'scan.pdf', 'application/pdf', ?, ?)";
+        assertThatThrownBy(() -> jdbc.update(insert, p, "key/" + UUID.randomUUID(), 0, user))
+            .hasMessageContaining("patient_document_size_positive");
+        jdbc.update(insert, p, key, 10, user);
+        assertThatThrownBy(() -> jdbc.update(insert, p, key, 10, user)).hasMessageContaining("storage_key");
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO patient.patient (pid, first_name, date_of_birth, "
+            + "preferred_language, patient_type_default) VALUES (?, 'Test', DATE '1990-01-01', 'EN', 'PAYING')", pid()))
+            .hasMessageContaining("sex_code");
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO patient.patient (pid, first_name, sex_code, "
+            + "preferred_language, patient_type_default) VALUES (?, 'Test', 'MALE', 'EN', 'PAYING')", pid()))
+            .hasMessageContaining("date_of_birth");
+    }
 }
