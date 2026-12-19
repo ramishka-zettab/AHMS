@@ -1,0 +1,45 @@
+package com.zettab.ahms.security;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Component;
+
+/**
+ * Builds an {@link AhmsPrincipal} from the identity tables. Sign-in (AHMS-123) calls it after the credentials are
+ * checked. The grants of all roles add up; for the same key a full grant beats a limited one.
+ */
+@Component
+public class PrincipalLoader {
+
+    private static final String ACTIVE = "ACTIVE";
+
+    private final JdbcTemplate jdbc;
+
+    PrincipalLoader(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    /** The principal, or empty when the user does not exist or is not {@code ACTIVE}. */
+    public Optional<AhmsPrincipal> load(long userId) {
+        Integer active = jdbc.queryForObject(
+            "SELECT count(*) FROM core.app_user WHERE id = ? AND status = ?", Integer.class, userId, ACTIVE);
+        if (active == null || active == 0) {
+            return Optional.empty();
+        }
+        Map<String, Boolean> grants = new HashMap<>();
+        jdbc.query(
+            "SELECT p.key, bool_and(rp.limited) AS limited FROM core.user_role ur "
+                + "JOIN core.role_permission rp ON rp.role_id = ur.role_id "
+                + "JOIN core.permission p ON p.id = rp.permission_id "
+                + "WHERE ur.user_id = ? GROUP BY p.key",
+            rs -> { grants.put(rs.getString("key"), rs.getBoolean("limited")); }, userId);
+        Map<String, ScopeLevel> scope = new HashMap<>();
+        jdbc.query("SELECT location_code, level FROM core.user_store_scope WHERE user_id = ?",
+            rs -> { scope.put(rs.getString("location_code"), ScopeLevel.valueOf(rs.getString("level"))); }, userId);
+        // Ward assignment is not stored yet (follow-up issue), so no wards.
+        return Optional.of(new AhmsPrincipal(String.valueOf(userId), grants, scope, Set.of()));
+    }
+}
