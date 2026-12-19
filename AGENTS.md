@@ -8,7 +8,7 @@ For any agent (Claude Code, Codex, Copilot and others). This file is the short e
 - Staff roles share one patient record. Screens and printed documents are in English, Sinhala and Tamil.
 - Hosted on a cloud server. Every hospital computer keeps working offline and uploads its queued changes later.
 - **The software records what clinicians decide.** It never diagnoses, prescribes, or invents a clinical threshold, tax rate or charging policy.
-- Requirements: the Jira issue, the hospital questions register and three claude.ai artifacts (system plan, prototype plan, clickable prototype). Links, what each holds and which wins in a conflict are in "Requirement sources" in [CLAUDE.md](CLAUDE.md).
+- Requirements: the Jira issue, the hospital questions register and four claude.ai artifacts (system plan, prototype plan, prototypes v10 and v9). Links, what each holds and which wins in a conflict are in "Requirement sources" in [CLAUDE.md](CLAUDE.md).
 - Stack, as proposed in the README prerequisites and to be recorded in ADR-0001 (AHMS-22): Java 21 and Spring Boot, PostgreSQL, Flyway, Vue 3 with TypeScript and Vuetify. Until that ADR is accepted, ask before choosing a technology or adding a dependency.
 
 ## Repo map
