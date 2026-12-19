@@ -183,11 +183,34 @@ class IdentitySchemaIT extends PostgresIntegrationTest {
             jdbc.update("INSERT INTO core.app_user (username, display_name) VALUES ('it-dup', 'A')");
             assertThatThrownBy(() -> jdbc.update(
                 "INSERT INTO core.app_user (username, display_name) VALUES ('it-dup', 'B')"))
-                .hasMessageContaining("app_user_username_key");
+                .hasMessageContaining("app_user_username_lower_key");
         });
         rolledBack(() -> assertThatThrownBy(() -> jdbc.update(
             "INSERT INTO core.role (code, name) VALUES ('ADMIN', 'Again')"))
             .hasMessageContaining("role_code_key"));
+    }
+
+    @Test
+    void usernamesDifferingOnlyByCaseAreRejected() {
+        rolledBack(() -> {
+            jdbc.update("INSERT INTO core.app_user (username, display_name) VALUES ('it-Case', 'A')");
+            assertThatThrownBy(() -> jdbc.update(
+                "INSERT INTO core.app_user (username, display_name) VALUES ('it-case', 'B')"))
+                .hasMessageContaining("app_user_username_lower_key");
+        });
+    }
+
+    @Test
+    void onlyTheCaseInsensitiveUniqueRuleExistsOnUsername() {
+        Integer oldConstraints = jdbc.queryForObject(
+            "SELECT count(*) FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace "
+                + "WHERE n.nspname = 'core' AND c.conname = 'app_user_username_key'", Integer.class);
+        assertThat(oldConstraints).isZero();
+        Boolean unique = jdbc.queryForObject(
+            "SELECT i.indisunique FROM pg_index i JOIN pg_class ic ON ic.oid = i.indexrelid "
+                + "JOIN pg_namespace n ON n.oid = ic.relnamespace "
+                + "WHERE n.nspname = 'core' AND ic.relname = 'app_user_username_lower_key'", Boolean.class);
+        assertThat(unique).isTrue();
     }
 
     @Test
