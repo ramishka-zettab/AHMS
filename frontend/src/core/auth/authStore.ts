@@ -6,6 +6,11 @@ import { savedSession, type SessionResponse, type SessionUser } from './session'
 /** Raised when the server cannot be reached; the session is kept, since the user did nothing wrong. */
 const NETWORK_STATUS = 0
 
+// A sign-out (or any session change) bumps this, so a refresh that was already running cannot undo it.
+let sessionGeneration = 0
+// One refresh at a time: refresh tokens are single-use, so a second parallel call would be refused.
+let refreshing: Promise<string | null> | null = null
+
 export const useAuthStore = defineStore('auth', {
   state: () => ({
     accessToken: null as string | null,
@@ -31,6 +36,7 @@ export const useAuthStore = defineStore('auth', {
     },
 
     clear() {
+      sessionGeneration += 1
       this.accessToken = null
       this.refreshToken = null
       this.user = null
@@ -46,15 +52,25 @@ export const useAuthStore = defineStore('auth', {
     },
 
     /** Gets a new access token; null when the session cannot be renewed. */
-    async refresh(): Promise<string | null> {
+    refresh(): Promise<string | null> {
+      refreshing ??= this.renewSession().finally(() => {
+        refreshing = null
+      })
+      return refreshing
+    },
+
+    async renewSession(): Promise<string | null> {
       const token = this.refreshToken ?? savedSession.refreshToken()
       if (!token) return null
+      const generation = sessionGeneration
       try {
-        this.apply(await authApi.refresh(token))
+        const session = await authApi.refresh(token)
+        if (generation !== sessionGeneration) return null // signed out meanwhile
+        this.apply(session)
         return this.accessToken
       } catch (error) {
         const unreachable = error instanceof ApiRequestError && error.status === NETWORK_STATUS
-        if (!unreachable) this.clear()
+        if (!unreachable && generation === sessionGeneration) this.clear()
         return null
       }
     },

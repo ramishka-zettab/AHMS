@@ -80,6 +80,31 @@ describe('auth store', () => {
     expect(auth.has('bed.allocate')).toBe(false)
   })
 
+  it('does not sign the user back in when they sign out while a refresh is running', async () => {
+    vi.mocked(authApi.login).mockResolvedValue(session())
+    vi.mocked(authApi.logout).mockResolvedValue(undefined)
+    const auth = useAuthStore()
+    await auth.login('dr.perera', 'pw')
+    let finish!: (s: SessionResponse) => void
+    vi.mocked(authApi.refresh).mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    const pending = auth.refresh()
+    await auth.logout()
+    finish(session({ accessToken: 'late', refreshToken: 'late-r' }))
+    expect(await pending).toBeNull()
+    expect(auth.isSignedIn).toBe(false)
+    expect(sessionStorage.getItem('ahms.refreshToken')).toBeNull()
+  })
+
+  it('shares one refresh between parallel callers', async () => {
+    vi.mocked(authApi.login).mockResolvedValue(session())
+    vi.mocked(authApi.refresh).mockResolvedValue(session({ accessToken: 'access-2' }))
+    const auth = useAuthStore()
+    await auth.login('dr.perera', 'pw')
+    const results = await Promise.all([auth.refresh(), auth.refresh(), auth.restore()])
+    expect(authApi.refresh).toHaveBeenCalledTimes(1)
+    expect(results).toEqual(['access-2', 'access-2', true])
+  })
+
   it('signs out when the refresh token is refused', async () => {
     vi.mocked(authApi.login).mockResolvedValue(session())
     vi.mocked(authApi.refresh).mockRejectedValue(refused(401))
