@@ -5,7 +5,8 @@ const { spawn, spawnSync } = require('node:child_process');
 
 const TAIL_BYTES = 64 * 1024;
 const USAGE_SCAN_CHARS = 4 * 1024; // the CLI's own final error; earlier text is the model's and the issue's
-const USAGE_RE = /usage limit|rate limit/i;
+// "You've hit your 5-hour limit" / "hit your weekly limit" (plan limit), the older wording, or a 429 result line
+const USAGE_RE = /usage limit|rate limit|\bhit your\b[^\n"]{0,40}?\blimit\b|"api_error_status"\s*:\s*429\b/i;
 const ISO_RE = /resets?\b[^\n\d]*(\d{4}-\d{2}-\d{2}T[\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)/i;
 const CLOCK_RE = /resets?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b/i;
 

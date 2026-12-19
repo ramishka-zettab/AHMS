@@ -148,3 +148,18 @@ test('buildArgs adds --disallowedTools before --add-dir and the output flags', (
   assert.deepEqual(args, ['-p', 'do it', '--model', 'm1', '--allowedTools', 'Read',
     '--disallowedTools', 'Bash(gh api:*)', '--add-dir', 'C:/x/runs', '--output-format', 'stream-json', '--verbose']);
 });
+
+test('detectUsageLimit understands the plan-limit message (AHMS-237)', () => {
+  const now = new Date(2026, 5, 10, 10, 0);
+  const real = 'You\'ve hit your 5-hour limit \u00b7 resets 6pm (Asia/Colombo)';
+  assert.deepEqual(detectUsageLimit(real, now), new Date(2026, 5, 10, 18, 0));
+  assert.deepEqual(detectUsageLimit(real, new Date(2026, 5, 10, 19, 0)), new Date(2026, 5, 11, 18, 0));
+  assert.ok(detectUsageLimit("You've hit your weekly limit \u00b7 resets 9am (Asia/Colombo)", now) instanceof Date);
+  assert.ok(detectUsageLimit("You've hit your Opus limit", now).getTime() === 0);
+  // a stream-json result with a 429 counts even without the wording
+  const json = '{"type":"result","is_error":true,"api_error_status":429,"result":"slow down"}';
+  assert.equal(detectUsageLimit(json, now).getTime(), 0);
+  // ordinary text about limits does not
+  assert.equal(detectUsageLimit('I raised the limit of the loop; users hit the page limit rarely', now), null);
+  assert.equal(detectUsageLimit('{"api_error_status":null,"result":"done"}', now), null);
+});

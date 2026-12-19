@@ -137,15 +137,16 @@ test('usage-limit with unknown reset waits usageWaitMin', async () => {
   cleanup(c);
 });
 
-test('usage text with exit 0 is not a limit', async () => {
+test('a detected usage limit is usage-limit even with exit 0, and is not a counted failure (AHMS-237)', async () => {
   const c = setup('merged', {
     deps: {
       startRun: () => ({ pid: 1, kill() {},
         done: Promise.resolve({ exitCode: 0, timedOut: false, killed: false, usageLimitResetAt: new Date(0) }) }),
     },
   });
-  await runPass(c.deps);
-  assert.equal(history.readHistory(c.rootDir)[0].outcome, 'failed');
+  const r = await runPass(c.deps);
+  assert.equal(history.readHistory(c.rootDir)[0].outcome, 'usage-limit');
+  assert.equal(r.sleepMs, 30 * 60000);
   cleanup(c);
 });
 
