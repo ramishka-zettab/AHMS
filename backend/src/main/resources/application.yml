@@ -19,6 +19,12 @@ spring:
   flyway:
     enabled: true
 
+ahms:
+  audit:
+    verify-cron: "0 30 2 * * *"   # nightly at 02:30 server time; "-" turns the check off
+    viewer-api:
+      enabled: false              # audit search/export/chain-status API; no permission check yet, so off unless a profile enables it
+
 logging:
   pattern:
     level: "%5p [trace=%X{traceId:-}]"   # text logs show the request's trace id (JSON logs include it already)

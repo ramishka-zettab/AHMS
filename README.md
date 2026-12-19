@@ -55,7 +55,8 @@ Integration tests need PostgreSQL. With Docker they start one themselves (Testco
 | `infra/` | Docker Compose, reverse proxy, backup scripts |
 | `scripts/` | Developer helper scripts |
 | `docs/` | All lasting documentation (decisions, architecture, hospital questions, runbooks) |
+| `automation/` | Local runner that works through Jira issues with Claude Code, plus its dashboard (see [automation/README.md](automation/README.md)) |
 
 ## How we work
 
-Every change follows the quality flow in [CLAUDE.md](CLAUDE.md): a Jira issue (`AHMS-<n>`), a branch from `dev`, tests first, a changelog entry, and a pull request into `dev` that a human merges. AI agents also read [AGENTS.md](AGENTS.md) and [SKILLS.md](SKILLS.md). The documentation index is [docs/README.md](docs/README.md).
+Every change follows the quality flow in [CLAUDE.md](CLAUDE.md): a Jira issue (`AHMS-<n>`), a branch from `dev`, tests first, a changelog entry, and a pull request into `dev` (merged after a clean review-fix loop with green CI; only a human merges into `main`). AI agents also read [AGENTS.md](AGENTS.md) and [SKILLS.md](SKILLS.md). The documentation index is [docs/README.md](docs/README.md).

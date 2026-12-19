@@ -1,4 +1,10 @@
 # Automated tests. The database comes from Testcontainers or AHMS_TEST_DB_URL (see PostgresIntegrationTest).
+ahms:
+  audit:
+    verify-cron: "-"   # the nightly chain check never fires during tests
+    viewer-api:
+      enabled: true
+
 springdoc:
   api-docs:
     enabled: true
