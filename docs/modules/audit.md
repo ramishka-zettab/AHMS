@@ -9,10 +9,20 @@ Keeps a log of who did what to which record that nobody can change afterwards, a
 complete. Every other module calls it from inside its own transaction.
 
 ## Screens
-None yet.
+None yet. The viewer screen is the follow-up AHMS-229 (needs AHMS-83, AHMS-123, AHMS-126).
 
 ## API group
-None. Modules call `com.zettab.ahms.audit.AuditService.record(AuditEvent)` in Java; there is no REST endpoint.
+Modules write with `com.zettab.ahms.audit.AuditService.record(AuditEvent)` in Java. Viewers read through
+`/api/v1/audit` (AHMS-38, backend only):
+- `GET /events?userId&from&to&q&page&size`: page of entries, newest first. `from` inclusive, `to` exclusive (ISO-8601
+  instants); `q` is a case-insensitive "contains" match on action, entity, entity id and user id (`%`, `_`, `\` match
+  literally). `from` after `to`, or `userId`/`q` over 100 characters, gives `400 VALIDATION_FAILED`.
+- `GET /events/{id}`: one entry (includes device and IP), `404` when unknown.
+- `GET /events/export`: same filters, `text/csv` attachment `audit-log.csv`, oldest first.
+- `GET /chain-status`: `{ "intact", "rowsChecked", "firstBrokenId" }` from `AuditChainVerifier`.
+
+**Switch.** These endpoints exist only when `ahms.audit.viewer-api.enabled=true`: default `false`, `true` in the
+`local` and `test` profiles, off in staging and prod, because there is no login or permission check yet.
 
 ## Entities
 `audit.audit_event` (migration `V002__audit_event.sql`): `id`, `at`, `user_id`, `device_id`, `ip_address`, `action`,
@@ -32,11 +42,17 @@ Link to `docs/database.md` once AHMS-47 writes it.
 - **Required:** `user_id`, `action`, `entity`; a blank value is rejected with `IllegalArgumentException`.
 - **Verification.** `AuditChainVerifier.verify()` streams every row in id order and reports the first broken row.
   `AuditChainVerificationJob` runs it on a schedule and logs an ERROR with only the row id when the chain is broken.
+- **Export is audited.** Every CSV export first records `AUDIT_LOG_EXPORTED` (entity `audit_event`) in its own
+  committed transaction, so it is logged even if the download breaks. Its details hold references only: `userFilter`,
+  `from`, `to` and `textSearch=true`, never the search text. Until login exists the actor is the constant
+  `unauthenticated`, with the caller's address in `ip_address`.
+- **CSV safety.** RFC 4180 quoting; a cell starting with `=`, `+`, `-`, `@`, tab or CR gets a `'` prefix against
+  spreadsheet formula injection.
 - **Read access.** Record a read with a read action such as `PATIENT_RECORD_VIEWED`; it is chained like any other.
 
 ## Settings used
-`ahms.audit.verify-cron` in `application.yml` (Spring cron, default nightly 02:30; `-` turns the check off). It is a
-deployment setting, not an admin setting.
+`ahms.audit.verify-cron` in `application.yml` (Spring cron, default nightly 02:30; `-` turns the check off) and
+`ahms.audit.viewer-api.enabled` (default `false`). Both are deployment settings, not admin settings.
 
 ## Offline mode
 Not applicable yet. The sync design (AHMS-98) decides how audit rows made offline are merged into one chain.
@@ -45,7 +61,8 @@ Not applicable yet. The sync design (AHMS-98) decides how audit rows made offlin
 None.
 
 ## Permissions
-None yet (no endpoint).
+None enforced yet. The viewer API is protected only by the property switch above. The `audit.view` check and the real
+signed-in actor for exports are the follow-up AHMS-229 (blocked by AHMS-123 and AHMS-126).
 
 ## Open decisions
 - Wiring of read-access logging into the patient and store screens, and the on/off setting for it, come with the
