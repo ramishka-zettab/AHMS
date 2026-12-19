@@ -1,0 +1,60 @@
+/**
+ * What the sign-in and refresh endpoints return. The backend side is AHMS-123; this shape is what the
+ * frontend expects until that lands (see docs/api/conventions.md, "Sign-in contract").
+ */
+export interface SessionRole {
+  code: string
+  name: string
+}
+
+export interface SessionUser {
+  id: string
+  username: string
+  displayName: string
+  roles: SessionRole[]
+  /** Permission keys the user holds through all roles, for example `patient.view`. */
+  permissions: string[]
+  /** Idle-lock timeout from the server setting; the default applies when absent. */
+  idleTimeoutSeconds?: number
+}
+
+export interface SessionResponse {
+  accessToken: string
+  refreshToken: string
+  user: SessionUser
+}
+
+/** Idle lock default, from the hospital's answer to Q4 (15 minutes). The server setting wins when sent. */
+export const DEFAULT_IDLE_TIMEOUT_SECONDS = 900
+
+// The refresh token lives in sessionStorage: it survives a page reload but not closing the tab.
+// The access token and the password are only ever held in memory.
+const REFRESH_TOKEN_KEY = 'ahms.refreshToken'
+const LOCKED_KEY = 'ahms.locked'
+
+function read(key: string): string | null {
+  try {
+    return sessionStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+function write(key: string, value: string | null) {
+  try {
+    if (value === null) sessionStorage.removeItem(key)
+    else sessionStorage.setItem(key, value)
+  } catch {
+    // Storage unavailable: the session then simply does not survive a reload.
+  }
+}
+
+export const savedSession = {
+  refreshToken: () => read(REFRESH_TOKEN_KEY),
+  locked: () => read(LOCKED_KEY) === '1',
+  saveRefreshToken: (token: string | null) => write(REFRESH_TOKEN_KEY, token),
+  saveLocked: (locked: boolean) => write(LOCKED_KEY, locked ? '1' : null),
+  clear() {
+    write(REFRESH_TOKEN_KEY, null)
+    write(LOCKED_KEY, null)
+  },
+}

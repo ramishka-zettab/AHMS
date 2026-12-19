@@ -27,6 +27,11 @@ ahms:
   sync:
     max-batch-size: 100           # most changes one upload may carry; a device sends bigger queues in parts
     future-tolerance: 5m          # how far ahead of the server clock a device's event/entered time may be
+    device:
+      warn-after: 4h              # a computer silent this long shows a warning in the admin device list
+      alert-after: 24h            # ...and an alert after this long
+      api:
+        enabled: false            # device registry API (/api/v1/devices); needs settings.edit, but stays off until sign-in exists (AHMS-123)
 
 logging:
   pattern:

@@ -25,6 +25,7 @@ The rules are in [CLAUDE.md](../CLAUDE.md#documentation) and are not repeated he
 | [database.md](database.md) | Database conventions, ER diagram per schema, integrity rules mapped to tasks, Flyway rules |
 | [decisions/](decisions/) | Technical decisions (ADRs). Hospital decisions live in `hospital/` because they have different approvers |
 | [decisions/ADR-0001-stack.md](decisions/ADR-0001-stack.md) | Technology stack, versions, package root and dev environment (proposed) |
+| [decisions/ADR-0002-offline.md](decisions/ADR-0002-offline.md) | Offline technology for the desktop PCs (proposed) |
 | [decisions/ADR-0003-pdf.md](decisions/ADR-0003-pdf.md) | PDF reporting for Sinhala and Tamil (proposed) |
 | [decisions/ADR-0004-hosting.md](decisions/ADR-0004-hosting.md) | Hosting, environments and region (proposed) |
 | [hospital/](hospital/) | Hospital decisions and answers, which have different approvers from technical decisions |
@@ -32,6 +33,7 @@ The rules are in [CLAUDE.md](../CLAUDE.md#documentation) and are not repeated he
 | [i18n/](i18n/) | English, Sinhala and Tamil glossary and the translation workflow |
 | [modules/](modules/) | One page per module |
 | [modules/audit.md](modules/audit.md) | Audit log: append-only table, hash chain, nightly verification |
+| [modules/sync-device.md](modules/sync-device.md) | Device registry: registered computers, credentials, silence warnings |
 | [runbooks/](runbooks/) | Deploy, backup and restore, offline incident, day-end print, downtime forms |
 | [security/](security/) | Permission catalogue, data-scope rules, PDPA |
 | [security/rbac-permissions.md](security/rbac-permissions.md) | Every permission key with its area, default roles and scope rule |
@@ -48,5 +50,4 @@ These do not exist yet. Each moves into the table above as a link when its task 
 | Document | Jira task |
 |---|---|
 | `architecture.md` | AHMS-43 |
-| `decisions/ADR-0002-offline.md` | AHMS-98 |
 | `testing/test-strategy.md` | AHMS-62 |

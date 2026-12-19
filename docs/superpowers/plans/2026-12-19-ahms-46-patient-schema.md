@@ -21,7 +21,7 @@ contacts, allergies, consents and documents; the rules the database can hold are
 
 ## Decisions
 
-1. **One migration** `V009__patient_schema.sql` (V008 is taken by the open renumbering PR #54 for the duplicate V007).
+1. **One migration** `V010__patient_schema.sql` (V008 and V009 are taken on dev).
 2. **Keys:** `bigint` identity, as built tables (UUID is open point C26, AHMS-242).
 3. **PID:** `patient.pid varchar(20) NOT NULL`, unique (`patient_pid_key`). Issued by the number sequence service
    (AHMS-149) inside the creating transaction. No format `CHECK`: the format is a setting (Q8). A trigger stops any
@@ -65,8 +65,8 @@ contacts, allergies, consents and documents; the rules the database can hold are
    - `DELETE` and `TRUNCATE` rejected on each table;
    - invalid language, patient type, allergy status, status, allergy state, consent type, signer rejected;
    - guardian consent without a name rejected; mobile with non-digits rejected; second contact row rejected.
-2. Migration `V009__patient_schema.sql` and the three empty lists in `R__core_reference_data.sql` → verify: test green.
+2. Migration `V010__patient_schema.sql` and the three empty lists in `R__core_reference_data.sql` → verify: test green.
 3. Docs: `docs/database.md` patient ER diagram with columns, "Built" note, integrity rule 7 marked built for the
-   unique PID, V009 named in the header text; `docs/reference-data.md` gains the three empty lists → verify: read.
+   unique PID, V010 named in the header text; `docs/reference-data.md` gains the three empty lists → verify: read.
 4. `CHANGELOG.md` entry → verify: present.
 5. `./mvnw -B verify` in `backend` → verify: output read, 0 failures, integration tests not skipped.

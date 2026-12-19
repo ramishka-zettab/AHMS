@@ -1,19 +1,126 @@
 import type { RouteLocationRaw } from 'vue-router'
 
 export interface MenuItem {
-  to: RouteLocationRaw
+  /** Route name. */
+  name: string
+  path: string
   /** Locale key of the label. */
   labelKey: string
-  /** Permission key needed to see the item; none means everyone. */
+  /** Permission key needed to see the item and open the screen; none means every signed-in user. */
   permission?: string
+  /** True until the module that owns the screen registers its own route (see router.ts). */
+  placeholder?: boolean
 }
 
-/** The side menu. Each module adds its entries with its own permission key. */
+export const toRoute = (item: MenuItem): RouteLocationRaw => ({ name: item.name })
+
+/**
+ * The side menu and, for placeholders, the routes. Each entry needs one permission key from the catalogue
+ * (docs/security/rbac-permissions.md); a module replaces its placeholder with the real screen.
+ * The server still checks every action: hiding an item is a convenience, not security.
+ */
 export const MENU: readonly MenuItem[] = [
-  { to: { name: 'home' }, labelKey: 'menu.home' },
-  { to: { name: 'audit' }, labelKey: 'menu.audit', permission: 'audit.view' },
+  { name: 'home', path: '/', labelKey: 'menu.home' },
   {
-    to: { name: 'reference-data-admin' },
+    name: 'patients',
+    path: '/patients',
+    labelKey: 'menu.patients',
+    permission: 'patient.view',
+    placeholder: true,
+  },
+  {
+    name: 'appointments',
+    path: '/appointments',
+    labelKey: 'menu.appointments',
+    permission: 'appointment.manage',
+    placeholder: true,
+  },
+  {
+    name: 'consultations',
+    path: '/consultations',
+    labelKey: 'menu.consultations',
+    permission: 'consultation.view',
+    placeholder: true,
+  },
+  {
+    name: 'beds',
+    path: '/beds',
+    labelKey: 'menu.beds',
+    permission: 'bed.allocate',
+    placeholder: true,
+  },
+  {
+    name: 'pharmacy',
+    path: '/pharmacy',
+    labelKey: 'menu.pharmacy',
+    permission: 'pharmacy.dispense',
+    placeholder: true,
+  },
+  {
+    name: 'billing',
+    path: '/billing',
+    labelKey: 'menu.billing',
+    permission: 'invoice.create',
+    placeholder: true,
+  },
+  {
+    name: 'store1',
+    path: '/stores/head-office',
+    labelKey: 'menu.store1',
+    permission: 'store1.view',
+    placeholder: true,
+  },
+  {
+    name: 'store2',
+    path: '/stores/manufacturing',
+    labelKey: 'menu.store2',
+    permission: 'store2.view',
+    placeholder: true,
+  },
+  {
+    name: 'reports',
+    path: '/reports',
+    labelKey: 'menu.reports',
+    permission: 'report.financial',
+    placeholder: true,
+  },
+  {
+    name: 'sync',
+    path: '/sync',
+    labelKey: 'menu.sync',
+    permission: 'sync.status.view',
+    placeholder: true,
+  },
+  {
+    name: 'users',
+    path: '/admin/users',
+    labelKey: 'menu.users',
+    permission: 'user.manage',
+    placeholder: true,
+  },
+  {
+    name: 'roles',
+    path: '/admin/roles',
+    labelKey: 'menu.roles',
+    permission: 'role.manage',
+    placeholder: true,
+  },
+  {
+    name: 'audit',
+    path: '/admin/audit',
+    labelKey: 'menu.audit',
+    permission: 'audit.view',
+  },
+  {
+    name: 'settings',
+    path: '/admin/settings',
+    labelKey: 'menu.settings',
+    permission: 'settings.edit',
+    placeholder: true,
+  },
+  {
+    name: 'reference-data-admin',
+    path: '/admin/reference-data',
     labelKey: 'menu.referenceData',
     permission: 'settings.edit',
   },

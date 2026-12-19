@@ -33,11 +33,16 @@ class SyncUploadIT extends PostgresIntegrationTest {
     @Autowired
     JdbcTemplate jdbc;
 
+    @Autowired
+    DeviceService devices;
+
     String device;
 
     @BeforeEach
     void freshDevice() {
-        device = "DEV-" + UUID.randomUUID();
+        // Uploads are accepted only from a registered device (AHMS-155), so register a fresh one.
+        device = "S" + UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase();
+        devices.register(device, "Reception", false, "sync-it");
         SyncTestHandlers.APPLIED.clear();
         SyncTestHandlers.FAIL_ON_BOOM.set(false);
     }
@@ -71,6 +76,23 @@ class SyncUploadIT extends PostgresIntegrationTest {
         List<String> out = new ArrayList<>();
         response.get("results").forEach(r -> out.add(r.get("status").asString()));
         return out;
+    }
+
+    @Test
+    void anUnregisteredOrRevokedDeviceIsRefusedAndAnAcceptedBatchMarksTheUpload() throws Exception {
+        String unknown = "{\"deviceId\":\"NOSUCH1\",\"changes\":[" + change(1, "k-unknown", "test.note", "a") + "]}";
+        assertThat(upload(unknown, "u-sync", GRANTS).statusCode()).isEqualTo(403);
+
+        assertThat(jdbc.queryForObject("SELECT last_upload_at FROM sync.device WHERE short_name = ?",
+            java.sql.Timestamp.class, device)).isNull();
+        ok(batch(change(1, "k-mark", "test.note", "a")));
+        assertThat(jdbc.queryForObject("SELECT last_upload_at FROM sync.device WHERE short_name = ?",
+            java.sql.Timestamp.class, device)).isNotNull();
+
+        jdbc.update("UPDATE sync.device SET status = 'REVOKED', revoked_at = now(), revoked_by = 'x' "
+            + "WHERE short_name = ?", device);
+        assertThat(upload(batch(change(2, "k-revoked", "test.note", "b")), "u-sync", GRANTS).statusCode())
+            .isEqualTo(403);
     }
 
     @Test

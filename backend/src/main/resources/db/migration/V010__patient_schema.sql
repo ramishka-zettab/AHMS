@@ -1,7 +1,7 @@
 -- Patient schema (AHMS-46): one permanent patient record per person, with contact, emergency contacts, allergies,
 -- consents and documents. The database holds the rules it can hold: the PID is unique and never changes, nothing is
 -- ever deleted (records stop being used through a status), and fixed values are checked.
--- V008 is taken by the renumbering of the duplicate V007 (PR #54), so this script is V009.
+-- V008 (ward assignment) and V009 (device registry) are taken on dev, so this script is V010.
 --
 -- Lookup codes (title_code, sex_code, referred_by_code, city_code, relationship_code, allergy_type_code,
 -- severity_code) hold the item code of a core.ref_list and have no foreign key, because the item key is
