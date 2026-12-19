@@ -493,6 +493,20 @@ test('slot 2 waits while slot 1 is picking and starts no process', async () => {
   cleanup(c);
 });
 
+test('every run gets CLAUDE_CODE_ENTRYPOINT=claude-desktop so the Artifact tool is offered', async () => {
+  const seen = [];
+  const c = setup('merged', { deps: { startRun: okRun(seen) } });
+  const before = process.env.CLAUDE_CODE_ENTRYPOINT;
+  process.env.CLAUDE_CODE_ENTRYPOINT = 'cli'; // an inherited value must be overridden
+  try {
+    await runPass(c.deps);
+  } finally {
+    if (before === undefined) delete process.env.CLAUDE_CODE_ENTRYPOINT; else process.env.CLAUDE_CODE_ENTRYPOINT = before;
+  }
+  assert.equal(seen[0].env.CLAUDE_CODE_ENTRYPOINT, 'claude-desktop');
+  cleanup(c);
+});
+
 test('slot 2 prompt lists slot 1 issue as taken and env has RUNNER_SLOT_DIR', async () => {
   const seen = [];
   const c = setup('merged', { deps: { slot: 2, startRun: okRun(seen) } });

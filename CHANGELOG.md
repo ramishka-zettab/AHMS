@@ -5,6 +5,7 @@ All notable changes to this project are recorded here.
 ## [Unreleased]
 
 ### Fixed
+- AHMS-233: runs started by the scheduled task can now read the requirement artifacts. Claude Code only offers the `Artifact` tool when `CLAUDE_CODE_ENTRYPOINT=claude-desktop` is set, so the runner now sets it on every run; the read-only guard from AHMS-231 still limits the tool to reading the listed artifacts.
 - AHMS-228: the runner monitor shows the last run correctly when idle after a restart (merged run shows "Merged", "Finished · merged into dev" and all 10 steps done). The runner forgets the last outcome on restart, so the page now reads it from the run history. Before, it showed "Step 10 of 10 · Finish" with 9 of 10 segments and "Waiting for the next run". A render test now runs the page script against a stub DOM.
 - AHMS-22: ADR-0001 now has options with a reason and a risk for the package root and the dev environment, links from the `docs/README.md` index, and a correct source for the Spring Boot 4.1.3 release date, so the ADR meets its own "every option has a reason and a risk" criterion. Found in the review on PR #7.
 
