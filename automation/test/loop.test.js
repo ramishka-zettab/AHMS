@@ -661,3 +661,29 @@ test('the duplicate message clears when the issue is no longer taken', async () 
   await pass;
   cleanup(c);
 });
+
+test('a merged pass asks for worktree cleanup, excluding its own slot from the held issues', async () => {
+  const calls = [];
+  const c = setup('merged', { deps: { cleanupWorktrees: (a) => calls.push(a) } });
+  await runPass(c.deps);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].heldIssues, []);
+  cleanup(c);
+});
+
+test('other outcomes do not trigger worktree cleanup', async () => {
+  const calls = [];
+  const c = setup('no-issue', { deps: { cleanupWorktrees: (a) => calls.push(a) } });
+  await runPass(c.deps);
+  assert.equal(calls.length, 0);
+  cleanup(c);
+});
+
+test('a throwing worktree cleanup does not change the merged outcome', async () => {
+  const c = setup('merged', { deps: { cleanupWorktrees: () => { throw new Error('boom'); } } });
+  const r = await runPass(c.deps);
+  assert.equal(r.action, 'ran');
+  assert.equal(history.readHistory(c.rootDir)[0].outcome, 'merged');
+  assert.equal(readJson(c.s1.status).state, 'idle');
+  cleanup(c);
+});

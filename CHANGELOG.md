@@ -5,6 +5,7 @@ All notable changes to this project are recorded here.
 ## [Unreleased]
 
 ### Added
+- AHMS-238: the runner now deletes a run's worktree (`../ahms-runs/<issue>`) and local branch after its PR is merged, and stale leftover folders there, at start and after runs. It only removes clean worktrees of issues whose latest run merged and that no slot holds. Before, worktrees piled up by hand.
 - AHMS-92: GitHub Actions CI (`.github/workflows/ci.yml`) runs `./mvnw verify` for the backend and `npm ci`, lint, tests and build for the frontend on every pull request into `dev` and `main`, and a pull request template asks for Evidence, Gaps, a Criteria check and the Definition of Done. Before, nothing checked a PR automatically. ([plan](docs/superpowers/plans/2026-12-19-ahms-92-ci-pipeline-pr-template.md))
 
 ### Fixed
