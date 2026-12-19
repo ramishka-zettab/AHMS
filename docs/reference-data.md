@@ -22,7 +22,7 @@ There is no delete. Every admin change writes an audit row (`REFERENCE_ITEM_ADDE
 
 ## Using a list in a form (frontend)
 ```ts
-const { options } = useReferenceList('title')   // frontend/src/features/reference-data/useReferenceList.ts
+const { options } = useReferenceList('title')   // frontend/src/modules/reference-data/useReferenceList.ts
 // <v-select :items="options" ...>  options = [{ value: 'MR', title: 'Mr' }] in the current language
 ```
 

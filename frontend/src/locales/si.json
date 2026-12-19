@@ -9,7 +9,11 @@
     "userMenu": "පරිශීලක",
     "signedOut": "පිවිසී නැත"
   },
-  "menu": { "home": "මුල් පිටුව", "referenceData": "යොමු දත්ත" },
+  "menu": {
+    "home": "මුල් පිටුව",
+    "audit": "විගණන ලොගය",
+    "referenceData": "යොමු දත්ත"
+  },
   "home": {
     "title": "සාදරයෙන් පිළිගනිමු",
     "subtitle": "රෝහල් කළමනාකරණ පද්ධතිය",

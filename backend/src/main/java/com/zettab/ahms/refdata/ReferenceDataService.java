@@ -37,7 +37,7 @@ public class ReferenceDataService {
     }
 
     /** All lists, including deactivated items. */
-    public RefSnapshot snapshot() {
+    public synchronized RefSnapshot snapshot() {
         RefSnapshot current = cache.get();
         if (current == null) {
             long before = generation.get();
@@ -110,7 +110,7 @@ public class ReferenceDataService {
         }
     }
 
-    private void invalidate() {
+    private synchronized void invalidate() {
         generation.incrementAndGet();
         cache.set(null);
     }

@@ -9,7 +9,11 @@
     "userMenu": "User",
     "signedOut": "Not signed in"
   },
-  "menu": { "home": "Home", "referenceData": "Reference data" },
+  "menu": {
+    "home": "Home",
+    "audit": "Audit log",
+    "referenceData": "Reference data"
+  },
   "home": {
     "title": "Welcome",
     "subtitle": "Hospital management system",
