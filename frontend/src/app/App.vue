@@ -1,7 +1,13 @@
 <script setup lang="ts">
+import { useRoute } from 'vue-router'
 import AppShell from './layout/AppShell.vue'
+
+const route = useRoute()
 </script>
 
 <template>
-  <AppShell />
+  <v-app v-if="route.meta.public">
+    <v-main><router-view /></v-main>
+  </v-app>
+  <AppShell v-else />
 </template>

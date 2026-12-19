@@ -1,44 +1,33 @@
-import { mount, flushPromises } from '@vue/test-utils'
-import { createPinia } from 'pinia'
-import { beforeEach, describe, expect, it } from 'vitest'
-import { createMemoryHistory } from 'vue-router'
-import { LOCALE_STORAGE_KEY, createAppI18n, messages } from '../../core/i18n'
-import App from '../App.vue'
-import { createAppRouter } from '../router'
-import { createAppVuetify } from '../vuetify'
+import { flushPromises } from '@vue/test-utils'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import * as authApi from '../../core/auth/authApi'
+import { LOCALE_STORAGE_KEY, messages } from '../../core/i18n'
+import { mountApp, testUser } from '../../test/mountApp'
 
-async function mountApp(path = '/') {
-  const router = createAppRouter(createMemoryHistory())
-  router.push(path)
-  await router.isReady()
-  const wrapper = mount(App, {
-    global: {
-      plugins: [createPinia(), createAppVuetify(), createAppI18n('en'), router],
-    },
-    attachTo: document.body,
-  })
-  await flushPromises()
-  return wrapper
-}
+vi.mock('../../core/auth/authApi')
 
 describe('app shell', () => {
   beforeEach(() => {
+    vi.resetAllMocks()
     localStorage.clear()
+    sessionStorage.clear()
     document.body.innerHTML = ''
     document.documentElement.lang = 'en'
   })
 
-  it('shows the brand, the side menu and the online pill in English', async () => {
-    const wrapper = await mountApp()
+  it('shows the brand, the side menu, the search box and the online pill in English', async () => {
+    const { wrapper } = await mountApp()
     expect(wrapper.text()).toContain(messages.en.app.name)
     expect(wrapper.text()).toContain(messages.en.menu.home)
     expect(wrapper.find('.connection-pill').exists()).toBe(true)
+    const search = wrapper.get('.global-search input')
+    expect(search.attributes('placeholder')).toBe(messages.en.shell.search)
   })
 
   it.each(['si', 'ta'] as const)(
     'switches to %s: text, page language and saved choice',
     async (code) => {
-      const wrapper = await mountApp()
+      const { wrapper } = await mountApp()
       await wrapper.get(`[data-locale="${code}"]`).trigger('click')
       await flushPromises()
       expect(wrapper.text()).toContain(messages[code].app.name)
@@ -50,7 +39,29 @@ describe('app shell', () => {
   )
 
   it('shows the 404 page for an unknown address', async () => {
-    const wrapper = await mountApp('/does-not-exist')
+    const { wrapper } = await mountApp('/does-not-exist')
     expect(wrapper.text()).toContain(messages.en.notFound.title)
+  })
+
+  it('shows the signed-in name and welcomes the user', async () => {
+    const { wrapper } = await mountApp('/', testUser({ displayName: 'Dr Perera' }))
+    expect(wrapper.get('.user-menu').text()).toBe('Dr Perera')
+    expect(wrapper.text()).toContain('Welcome, Dr Perera')
+  })
+
+  it('sends someone who is not signed in to the sign-in page, with no menu', async () => {
+    const { wrapper, router } = await mountApp('/patients', null)
+    expect(router.currentRoute.value.name).toBe('login')
+    expect(router.currentRoute.value.query.redirect).toBe('/patients')
+    expect(wrapper.find('.login-page').exists()).toBe(true)
+    expect(wrapper.find('.v-navigation-drawer').exists()).toBe(false)
+  })
+
+  it('goes back to the sign-in page when the session ends', async () => {
+    vi.mocked(authApi.logout).mockResolvedValue(undefined)
+    const { auth, router } = await mountApp()
+    await auth.logout()
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'))
+    expect(authApi.logout).toHaveBeenCalledWith('test-refresh')
   })
 })
