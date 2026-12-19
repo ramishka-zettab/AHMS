@@ -10,10 +10,12 @@ const ISO_RE = /resets?\b[^\n\d]*(\d{4}-\d{2}-\d{2}T[\d:.]+(?:Z|[+-]\d{2}:?\d{2}
 const CLOCK_RE = /resets?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b/i;
 
 // addDirs: extra folders the run may work in (its git worktrees live outside the runner folder)
-function buildArgs(settings, promptText, allowedTools, addDirs = [], disallowedTools = []) {
+// hookSettingsJson: settings JSON (hooks) passed with --settings, e.g. the artifact read-only guard
+function buildArgs(settings, promptText, allowedTools, addDirs = [], disallowedTools = [], hookSettingsJson = null) {
   const denied = disallowedTools.length ? ['--disallowedTools', ...disallowedTools] : [];
   const extra = addDirs.length ? ['--add-dir', ...addDirs] : [];
-  return ['-p', promptText, '--model', settings.model, '--allowedTools', ...allowedTools, ...denied, ...extra,
+  const hooks = hookSettingsJson ? ['--settings', hookSettingsJson] : [];
+  return ['-p', promptText, '--model', settings.model, '--allowedTools', ...allowedTools, ...denied, ...extra, ...hooks,
     '--output-format', 'stream-json', '--verbose'];
 }
 

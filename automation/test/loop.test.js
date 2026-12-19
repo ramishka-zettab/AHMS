@@ -401,6 +401,22 @@ test('a hand-edited huge timeout is clamped so the timer cannot overflow', async
   cleanup(c);
 });
 
+test('every run gets the artifact read-only guard as a PreToolUse hook (AHMS-231)', async () => {
+  let seen;
+  const c = setup('merged', {
+    deps: { startRun: (o) => { seen = o; return { pid: 1, kill() {}, done: Promise.resolve({ exitCode: 0, timedOut: false, killed: false, usageLimitResetAt: null }) }; } },
+  });
+  await runPass(c.deps);
+  const i = seen.args.indexOf('--settings');
+  assert.ok(i > 0 && i < seen.args.indexOf('--output-format'));
+  const entry = JSON.parse(seen.args[i + 1]).hooks.PreToolUse[0];
+  assert.match(entry.matcher, /\bArtifact\b/);
+  const guard = require('node:path').join(__dirname, '..', 'artifact-guard.js');
+  assert.ok(entry.hooks[0].command.includes(`"${guard}"`), entry.hooks[0].command);
+  assert.ok(require('node:fs').existsSync(guard));
+  cleanup(c);
+});
+
 test('the run is started with the disallowed-tools list and master prompt hardening', async () => {
   let seen;
   const c = setup('merged', {
