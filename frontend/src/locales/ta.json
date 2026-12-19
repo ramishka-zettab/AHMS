@@ -9,10 +9,7 @@
     "userMenu": "பயனர்",
     "signedOut": "உள்நுழையவில்லை"
   },
-  "menu": {
-    "home": "முகப்பு",
-    "referenceData": "குறிப்புத் தரவு"
-  },
+  "menu": { "home": "முகப்பு", "referenceData": "குறிப்புத் தரவு" },
   "home": {
     "title": "வரவேற்கிறோம்",
     "subtitle": "மருத்துவமனை மேலாண்மை அமைப்பு",
@@ -36,6 +33,29 @@
   },
   "validation": {
     "invalid": "செல்லாத மதிப்பு"
+  },
+  "audit": {
+    "title": "தணிக்கைப் பதிவு",
+    "chainOk": "சங்கிலி சீராக உள்ளது ({count} வரிசைகள் சரிபார்க்கப்பட்டன)",
+    "chainBroken": "சங்கிலி வரிசை {id} இல் உடைந்துள்ளது",
+    "chainUnknown": "சங்கிலிச் சரிபார்ப்பைப் படிக்க முடியவில்லை.",
+    "filterUser": "பயனர்",
+    "filterSearch": "தேடு",
+    "filterFrom": "முதல்",
+    "filterTo": "வரை",
+    "search": "தேடு",
+    "export": "CSV ஏற்றுமதி",
+    "colWhen": "எப்போது",
+    "colUser": "பயனர்",
+    "colAction": "செயல்",
+    "colRecord": "பதிவு",
+    "colBefore": "முன்",
+    "colAfter": "பின்",
+    "detailDevice": "சாதனம்",
+    "detailAddress": "முகவரி",
+    "detailDetails": "விவரங்கள்",
+    "empty": "பதிவுகள் எதுவும் இல்லை.",
+    "close": "மூடு"
   },
   "referenceData": {
     "title": "குறிப்புத் தரவு",

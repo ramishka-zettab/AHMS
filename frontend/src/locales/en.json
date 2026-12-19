@@ -9,10 +9,7 @@
     "userMenu": "User",
     "signedOut": "Not signed in"
   },
-  "menu": {
-    "home": "Home",
-    "referenceData": "Reference data"
-  },
+  "menu": { "home": "Home", "referenceData": "Reference data" },
   "home": {
     "title": "Welcome",
     "subtitle": "Hospital management system",
@@ -36,6 +33,29 @@
   },
   "validation": {
     "invalid": "Invalid value"
+  },
+  "audit": {
+    "title": "Audit log",
+    "chainOk": "Chain intact ({count} rows checked)",
+    "chainBroken": "Chain broken at row {id}",
+    "chainUnknown": "The chain check could not be read.",
+    "filterUser": "User",
+    "filterSearch": "Search",
+    "filterFrom": "From",
+    "filterTo": "To",
+    "search": "Search",
+    "export": "Export CSV",
+    "colWhen": "When",
+    "colUser": "User",
+    "colAction": "Action",
+    "colRecord": "Record",
+    "colBefore": "Before",
+    "colAfter": "After",
+    "detailDevice": "Device",
+    "detailAddress": "Address",
+    "detailDetails": "Details",
+    "empty": "No entries found.",
+    "close": "Close"
   },
   "referenceData": {
     "title": "Reference data",

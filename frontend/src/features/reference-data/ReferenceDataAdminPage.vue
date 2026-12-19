@@ -33,6 +33,7 @@ const canSave = computed(
 function describe(e: unknown): string {
   if (e instanceof ApiRequestError && e.status === 409) return t('referenceData.duplicate')
   if (e instanceof ApiRequestError && e.status === 403) return t('noAccess.body')
+  if (e instanceof ApiRequestError && e.status === 400) return t('error.validation')
   return t('error.unknown')
 }
 
@@ -164,12 +165,28 @@ onMounted(load)
         v-model="form.code"
         :label="t('referenceData.code')"
         :disabled="editing !== null"
+        maxlength="49"
         :hint="t('referenceData.codeHint')"
         data-test="code"
       />
-      <v-text-field v-model="form.en" :label="t('referenceData.labelEn')" data-test="label-en" />
-      <v-text-field v-model="form.si" :label="t('referenceData.labelSi')" data-test="label-si" />
-      <v-text-field v-model="form.ta" :label="t('referenceData.labelTa')" data-test="label-ta" />
+      <v-text-field
+        v-model="form.en"
+        maxlength="200"
+        :label="t('referenceData.labelEn')"
+        data-test="label-en"
+      />
+      <v-text-field
+        v-model="form.si"
+        maxlength="200"
+        :label="t('referenceData.labelSi')"
+        data-test="label-si"
+      />
+      <v-text-field
+        v-model="form.ta"
+        maxlength="200"
+        :label="t('referenceData.labelTa')"
+        data-test="label-ta"
+      />
       <v-btn type="submit" color="primary" :disabled="!canSave || saving" data-test="save">{{
         t('referenceData.save')
       }}</v-btn>

@@ -131,6 +131,18 @@ class ReferenceDataIT extends PostgresIntegrationTest {
     }
 
     @Test
+    void aLongestPossibleListKeyAndCodeStillFitTheAuditColumn() throws Exception {
+        String key = "k".repeat(50);
+        jdbc.update("INSERT INTO core.ref_list (list_key, name) VALUES (?, ?)", key, "Long");
+        service.reload();
+        String code = "C".repeat(49);
+        assertThat(send("POST", "/api/v1/admin/reference-data/" + key + "/items", "a", ADMIN_GRANTS,
+            "{\"code\":\"" + code + "\",\"labels\":{\"en\":\"Long\"}}").statusCode()).isEqualTo(201);
+        assertThat(send("POST", "/api/v1/admin/reference-data/" + key + "/items", "a", ADMIN_GRANTS,
+            "{\"code\":\"" + code + "X\",\"labels\":{\"en\":\"Long\"}}").statusCode()).isEqualTo(400);
+    }
+
+    @Test
     void adminApiNeedsSettingsEditAndValidatesInput() throws Exception {
         String key = newList();
         assertThat(send("GET", "/api/v1/admin/reference-data", "u1", "patient.view:F", null).statusCode()).isEqualTo(403);

@@ -31,10 +31,24 @@ public class ReferenceDataController {
     public ResponseEntity<RefSnapshot> all(@RequestHeader(value = "If-None-Match", required = false) String ifNoneMatch) {
         RefSnapshot snapshot = service.activeSnapshot();
         String etag = "\"" + snapshot.version() + "\"";
-        ResponseEntity.BodyBuilder response = ResponseEntity.status(
-            etag.equals(ifNoneMatch) ? HttpStatus.NOT_MODIFIED : HttpStatus.OK)
+        boolean unchanged = matches(ifNoneMatch, etag);
+        ResponseEntity.BodyBuilder response = ResponseEntity.status(unchanged ? HttpStatus.NOT_MODIFIED : HttpStatus.OK)
             .eTag(etag).cacheControl(CacheControl.noCache().cachePrivate());
-        return etag.equals(ifNoneMatch) ? response.build() : response.body(snapshot);
+        return unchanged ? response.build() : response.body(snapshot);
+    }
+
+    /** True when the If-None-Match header lists the current ETag (weak form W/"x", several values and * included). */
+    static boolean matches(String ifNoneMatch, String etag) {
+        if (ifNoneMatch == null) {
+            return false;
+        }
+        for (String candidate : ifNoneMatch.split(",")) {
+            String value = candidate.strip();
+            if (value.equals("*") || (value.startsWith("W/") ? value.substring(2) : value).equals(etag)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @GetMapping("/{key}")

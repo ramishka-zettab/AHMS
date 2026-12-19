@@ -9,10 +9,7 @@
     "userMenu": "පරිශීලක",
     "signedOut": "පිවිසී නැත"
   },
-  "menu": {
-    "home": "මුල් පිටුව",
-    "referenceData": "යොමු දත්ත"
-  },
+  "menu": { "home": "මුල් පිටුව", "referenceData": "යොමු දත්ත" },
   "home": {
     "title": "සාදරයෙන් පිළිගනිමු",
     "subtitle": "රෝහල් කළමනාකරණ පද්ධතිය",
@@ -36,6 +33,29 @@
   },
   "validation": {
     "invalid": "වලංගු නොවන අගයක්"
+  },
+  "audit": {
+    "title": "විගණන ලොගය",
+    "chainOk": "දාමය නොකැඩී ඇත (පේළි {count} ක් පරීක්ෂා කළා)",
+    "chainBroken": "දාමය {id} වැනි පේළියේ කැඩී ඇත",
+    "chainUnknown": "දාම පරීක්ෂාව කියවීමට නොහැකි විය.",
+    "filterUser": "පරිශීලකයා",
+    "filterSearch": "සොයන්න",
+    "filterFrom": "සිට",
+    "filterTo": "දක්වා",
+    "search": "සොයන්න",
+    "export": "CSV අපනයනය",
+    "colWhen": "කවදාද",
+    "colUser": "පරිශීලකයා",
+    "colAction": "ක්‍රියාව",
+    "colRecord": "වාර්තාව",
+    "colBefore": "පෙර",
+    "colAfter": "පසු",
+    "detailDevice": "උපාංගය",
+    "detailAddress": "ලිපිනය",
+    "detailDetails": "විස්තර",
+    "empty": "සටහන් හමු නොවීය.",
+    "close": "වසන්න"
   },
   "referenceData": {
     "title": "යොමු දත්ත",

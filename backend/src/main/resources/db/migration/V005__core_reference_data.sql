@@ -3,7 +3,7 @@
 
 CREATE TABLE core.ref_list (
     id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    list_key    varchar(60)  NOT NULL UNIQUE,
+    list_key    varchar(50)  NOT NULL UNIQUE,
     name        varchar(200) NOT NULL,
     description text,
     source      varchar(200),                 -- the screen or plan section the list came from
@@ -11,6 +11,7 @@ CREATE TABLE core.ref_list (
     CONSTRAINT ref_list_key_format CHECK (list_key ~ '^[a-z][a-z0-9_]*$')
 );
 
+-- list_key + '/' + code goes into audit.audit_event.entity_id (varchar(100)), hence 50 and 49 characters.
 -- Other tables store the item code, not the id, so a code is permanent: it cannot change and the row cannot be
 -- deleted (see the trigger below). To stop using an item, set active = false.
 -- Sinhala and Tamil labels may be empty until the hospital's language reviewer supplies them (Q7); readers fall
@@ -18,7 +19,7 @@ CREATE TABLE core.ref_list (
 CREATE TABLE core.ref_item (
     id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     list_id    bigint       NOT NULL REFERENCES core.ref_list (id),
-    code       varchar(60)  NOT NULL,
+    code       varchar(49)  NOT NULL,
     label_en   varchar(200) NOT NULL,
     label_si   varchar(200),
     label_ta   varchar(200),

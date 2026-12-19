@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
@@ -27,6 +28,8 @@ public class ReferenceDataService {
     private final JdbcTemplate jdbc;
     private final AuditService audit;
     private final AtomicReference<RefSnapshot> cache = new AtomicReference<>();
+    /** Bumped on every invalidation, so a slow reader cannot store data it loaded before a change committed. */
+    private final AtomicLong generation = new AtomicLong();
 
     ReferenceDataService(JdbcTemplate jdbc, AuditService audit) {
         this.jdbc = jdbc;
@@ -37,8 +40,11 @@ public class ReferenceDataService {
     public RefSnapshot snapshot() {
         RefSnapshot current = cache.get();
         if (current == null) {
+            long before = generation.get();
             current = load();
-            cache.set(current);
+            if (generation.get() == before) {
+                cache.set(current);
+            }
         }
         return current;
     }
@@ -89,19 +95,24 @@ public class ReferenceDataService {
 
     /** Drops the in-memory copy so the next read goes to the database (used by tests that write SQL directly). */
     void reload() {
-        cache.set(null);
+        invalidate();
     }
 
     private void invalidateAfterCommit() {
-        cache.set(null);   // also now, so a read inside this transaction is not served stale
+        invalidate();   // also now, so a read inside this transaction is not served stale
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCompletion(int status) {
-                    cache.set(null);
+                    invalidate();
                 }
             });
         }
+    }
+
+    private void invalidate() {
+        generation.incrementAndGet();
+        cache.set(null);
     }
 
     private RefSnapshot load() {
