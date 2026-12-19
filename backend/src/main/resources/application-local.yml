@@ -5,6 +5,10 @@ ahms:
   audit:
     viewer-api:
       enabled: true
+  sync:
+    device:
+      api:
+        enabled: true
 
 springdoc:
   api-docs:
