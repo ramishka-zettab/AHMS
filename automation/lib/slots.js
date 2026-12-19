@@ -64,10 +64,10 @@ function createCoordinator({ rootDir, now }) {
     globalState({ slotStatuses, control, usageResumeAt }) {
       const errored = slotStatuses.find((s) => s.state === 'error');
       const message = errored ? `slot ${errored.slot}: ${errored.message || ''}` : '';
-      if (slotStatuses.some((s) => s.state === 'running')) return { state: 'running', message: '' };
-      if (usageResumeAt && new Date(usageResumeAt).getTime() > now().getTime()) return { state: 'waiting-usage', message: '' };
-      if (control === 'pause') return { state: 'paused', message: '' };
-      if (control === 'stop') return { state: 'stopped', message: '' };
+      if (slotStatuses.some((s) => s.state === 'running')) return { state: 'running', message };
+      if (usageResumeAt && new Date(usageResumeAt).getTime() > now().getTime()) return { state: 'waiting-usage', message };
+      if (control === 'pause') return { state: 'paused', message };
+      if (control === 'stop') return { state: 'stopped', message };
       if (errored) return { state: 'error', message };
       return { state: 'idle', message: '' };
     },

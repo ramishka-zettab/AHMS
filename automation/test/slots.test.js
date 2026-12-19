@@ -99,3 +99,14 @@ test('globalState precedence', (t) => {
   assert.deepEqual(coord.globalState({ slotStatuses: err, control: 'run', usageResumeAt: null }), { state: 'error', message: 'slot 2: boom' });
   assert.equal(coord.globalState({ slotStatuses: err, control: 'pause', usageResumeAt: null }).state, 'paused');
 });
+
+test('globalState names an errored slot whatever state wins', (t) => {
+  const { coord, clock } = setup(t);
+  const future = new Date(clock.ms + 60000).toISOString();
+  const err = [{ slot: 1, state: 'idle', message: '' }, { slot: 2, state: 'error', message: 'boom' }];
+  const running = [{ slot: 1, state: 'running', message: '' }, err[1]];
+  assert.deepEqual(coord.globalState({ slotStatuses: err, control: 'stop', usageResumeAt: null }), { state: 'stopped', message: 'slot 2: boom' });
+  assert.deepEqual(coord.globalState({ slotStatuses: err, control: 'pause', usageResumeAt: null }), { state: 'paused', message: 'slot 2: boom' });
+  assert.deepEqual(coord.globalState({ slotStatuses: running, control: 'run', usageResumeAt: null }), { state: 'running', message: 'slot 2: boom' });
+  assert.deepEqual(coord.globalState({ slotStatuses: err, control: 'run', usageResumeAt: future }), { state: 'waiting-usage', message: 'slot 2: boom' });
+});
