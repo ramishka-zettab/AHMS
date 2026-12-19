@@ -23,8 +23,7 @@ import org.springframework.web.server.ResponseStatusException;
  * Audit log viewer API: search, detail, CSV export and chain status.
  *
  * <p>Every endpoint needs the {@code audit.view} permission (AHMS-126). The controller still exists only when
- * {@code ahms.audit.viewer-api.enabled=true} (local and test profiles) until sign-in is in place (AHMS-123,
- * follow-up AHMS-229).
+ * {@code ahms.audit.viewer-api.enabled=true} (local and test profiles) until sign-in is in place (AHMS-123).
  */
 @RestController
 @RequestMapping("/api/v1/audit")
