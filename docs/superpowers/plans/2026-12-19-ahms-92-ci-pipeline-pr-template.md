@@ -23,3 +23,7 @@ Jira: [AHMS-92](https://zettabv2.atlassian.net/browse/AHMS-92). Source: CLAUDE.m
 3. Remove the now-unneeded `.github/workflows/.gitkeep` → verify: `git status` shows the deletion.
 4. Docs: AGENTS.md command table row "Lint and CI checks" and the sentence "the CI command does not yet" updated; README "Tests" says CI runs the same commands on every PR; CHANGELOG `Added` entry → verify: grep finds no stale "does not yet" claim.
 5. Step 3 of the issue (required checks) → a Jira comment asking the repository owner to mark `backend` and `frontend` as required on `dev`.
+
+## What changed from the plan
+
+- The first CI run failed in `ChromiumPdfSpikeTest` (AHMS-102). The test found `/usr/bin/google-chrome` on the runner and ran it as the non-root `runner` user, but no PDF arrived within 60 s. Ubuntu 24.04 blocks unprivileged user namespaces through AppArmor, so Chrome's sandbox cannot start. The backend job now runs `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` before `./mvnw -B verify`. The test itself is unchanged and keeps the sandbox.

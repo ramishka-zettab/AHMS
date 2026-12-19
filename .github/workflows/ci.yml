@@ -32,6 +32,10 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
+      # Ubuntu 24.04 blocks unprivileged user namespaces through AppArmor, so headless Chrome's sandbox
+      # cannot start and ChromiumPdfSpikeTest (AHMS-102) times out. Allow them on this throwaway runner
+      # instead of turning the browser sandbox off.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       # Unit tests, then integration tests against PostgreSQL via Testcontainers (Docker is on the runner).
       - run: ./mvnw -B verify
 
