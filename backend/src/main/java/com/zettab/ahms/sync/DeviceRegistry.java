@@ -8,7 +8,8 @@ public interface DeviceRegistry {
 
     boolean isActive(String deviceId);
 
-    /** Called after a batch from an active device was processed, so its silence warnings reset. */
+    /** Called after a batch from an active device was processed (even if some changes were refused), so its
+     * silence warnings reset. A failure here never fails the upload. */
     default void recordUpload(String deviceId) {
     }
 }

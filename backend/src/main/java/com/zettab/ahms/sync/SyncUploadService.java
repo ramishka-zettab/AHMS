@@ -127,7 +127,12 @@ public class SyncUploadService {
                 stopped = true;
             }
         }
-        devices.recordUpload(request.deviceId());
+        try {
+            devices.recordUpload(request.deviceId());
+        } catch (RuntimeException e) {
+            // Bookkeeping only: every change above is already committed, so never turn that into a failed upload.
+            LOG.error("Could not mark the upload time of a device: {}", e.getClass().getName());
+        }
         return new Response(request.deviceId(), lastSeq(request.deviceId()), results);
     }
 
