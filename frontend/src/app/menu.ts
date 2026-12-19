@@ -9,4 +9,11 @@ export interface MenuItem {
 }
 
 /** The side menu. Each module adds its entries with its own permission key. */
-export const MENU: readonly MenuItem[] = [{ to: { name: 'home' }, labelKey: 'menu.home' }]
+export const MENU: readonly MenuItem[] = [
+  { to: { name: 'home' }, labelKey: 'menu.home' },
+  {
+    to: { name: 'reference-data-admin' },
+    labelKey: 'menu.referenceData',
+    permission: 'settings.edit',
+  },
+]

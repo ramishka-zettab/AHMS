@@ -1,0 +1,51 @@
+# Reference data (lookup lists)
+
+Dropdown lists live in the database (`core.ref_list`, `core.ref_item`), not in code. Added in AHMS-152.
+
+## Rules
+- A **list** is created by a migration when a form needs one. An **item** is added, renamed, reordered or deactivated by an admin (permission `settings.edit`, screen **Reference data** in the side menu).
+- An item **code** is permanent (`A-Z`, `0-9`, `_`). Other tables store the code, so the database refuses to change or delete a code. To stop using an item, deactivate it.
+- Labels: English is required. Sinhala and Tamil may be empty until the hospital's language reviewer supplies them (Q7); readers show the English label then.
+- Status lifecycles (appointment, admission, invoice and so on) are **not** reference data: they are state machines in code, and an admin editing them could break rules.
+- The seed (`R__core_reference_data.sql`) only adds missing lists and items. It never overwrites an admin's change.
+
+## API
+| Endpoint | Who | What |
+|---|---|---|
+| `GET /api/v1/reference-data` | any signed-in user | every list, active items only, with `version`; `ETag` and `If-None-Match` give `304` when unchanged (this is what the offline pull should store) |
+| `GET /api/v1/reference-data/{key}` | any signed-in user | one list, active items only |
+| `GET /api/v1/admin/reference-data[/{key}]` | `settings.edit` | the same with deactivated items |
+| `POST /api/v1/admin/reference-data/{key}/items` | `settings.edit` | add `{code, labels{en,si,ta}, sortOrder?}` (`409` if the code exists) |
+| `PUT /api/v1/admin/reference-data/{key}/items/{code}` | `settings.edit` | change `{labels, sortOrder, active}` |
+
+There is no delete. Every admin change writes an audit row (`REFERENCE_ITEM_ADDED`, `REFERENCE_ITEM_CHANGED`). The server keeps the lists in memory and reloads them after a change.
+
+## Using a list in a form (frontend)
+```ts
+const { options } = useReferenceList('title')   // frontend/src/features/reference-data/useReferenceList.ts
+// <v-select :items="options" ...>  options = [{ value: 'MR', title: 'Mr' }] in the current language
+```
+
+## Seeded lists
+Every value below is a **proposal** from the system plan or a typical value; none is copied from the prototype demo data. The hospital confirms final values (see `automation/needs-human.md`).
+
+| List key | Name | Source | Codes |
+|---|---|---|---|
+| `title` | Titles | Registration form (proposed; not in plan) | MR, MRS, MISS, MS, MASTER, BABY, REV, VEN, DR, PROF |
+| `gender` | Gender (sex) | Registration form; plan Q9 "sex" | MALE, FEMALE, OTHER |
+| `blood_group` | Blood groups | Registration and clinical forms (proposed) | A_POS, A_NEG, B_POS, B_NEG, AB_POS, AB_NEG, O_POS, O_NEG, UNKNOWN |
+| `marital_status` | Marital status | Registration form (proposed) | SINGLE, MARRIED, DIVORCED, WIDOWED, SEPARATED |
+| `id_type` | Identity document types | Registration form; plan Q9 optional NIC | NIC_OLD, NIC_NEW, PASSPORT, DRIVING_LICENCE, OTHER |
+| `relationship` | Relationships (next of kin, emergency contact, guardian) | Registration form; plan Q9 emergency contact and guardian | SPOUSE, FATHER, MOTHER, SON, DAUGHTER, BROTHER, SISTER, GUARDIAN, RELATIVE, FRIEND, OTHER |
+| `referral_source` | Referral sources | Registration form (proposed) | SELF, DOCTOR, FAMILY_FRIEND, HOSPITAL, ADVERTISEMENT, OTHER |
+| `payment_method` | Payment methods | System plan, cashier screen (cash, card, transfer) | CASH, CARD, TRANSFER |
+| `stock_unit` | Stock units of measure | System plan, Stores units table | G, KG, ML, L, PIECE, BUNDLE, CARTON, BOTTLE, JAR, PACK |
+| `appointment_cancel_reason` | Appointment cancel reasons | Appointments (proposed) | PATIENT_REQUEST, DOCTOR_UNAVAILABLE, RESCHEDULED, DUPLICATE, OTHER |
+| `user_disable_reason` | User disable reasons | Admin, users (proposed) | LEFT_ORGANISATION, ROLE_CHANGE, SECURITY, OTHER |
+| `stock_write_off_reason` | Stock write-off reasons | Stores and pharmacy adjustments (proposed) | EXPIRED, DAMAGED, SPILLAGE, THEFT_LOSS, COUNT_VARIANCE, OTHER |
+| `stock_return_reason` | Stock return reasons | System plan Q19 default (Return to Head Office), pharmacy additions proposed | DAMAGED, NEAR_EXPIRY, RECALLED, WRONG_ITEM, PATIENT_RETURN, ISSUED_IN_ERROR |
+| `round_missed_reason` | Missed nurse round reasons | Ward rounds, "Missed needs a reason" (values proposed) | PATIENT_AWAY_AT_THERAPY, PATIENT_REFUSED, PATIENT_SLEEPING, STAFF_SHORTAGE, OTHER |
+| `count_difference_reason` | Stock count difference reasons | Store counts (proposed) | MISCOUNT, UNRECORDED_ISSUE, UNRECORDED_RECEIPT, DAMAGE, EVAPORATION_DRYING, OTHER |
+| `qc_reject_reason` | Quality check reject reasons | System plan Q21 checks: identity, dirt, mould or insects, dryness | WRONG_IDENTITY, DIRT_FOREIGN_MATTER, MOULD_INSECTS, TOO_MOIST, SMELL, OTHER |
+| `session_skip_reason` | Therapy session skip reasons | System plan, "skip with reason" (values proposed) | CONTRAINDICATION, PATIENT_REFUSED, PATIENT_UNWELL, ROOM_OR_STAFF_UNAVAILABLE, OTHER |
+| `mar_skip_reason` | Medicine dose skip reasons | System plan MAR, "a skipped dose needs a reason" (values proposed) | PATIENT_REFUSED, FASTING, AWAY_AT_THERAPY, VOMITED, HELD_BY_DOCTOR, OTHER |
