@@ -129,3 +129,14 @@ test('a reset marker breaks the failure streak but is not a run', (t) => {
   assert.equal(h.runsOn(dir, day), 4);
   assert.ok(h.readHistory(dir).every((r) => r.outcome !== 'reset'));
 });
+
+test('latestOutcome returns the newest run outcome for the issue, ignoring reset markers', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hist-'));
+  assert.equal(h.latestOutcome(root, 'AHMS-1'), null);
+  h.appendRun(root, { issue: 'AHMS-1', outcome: 'failed', startedAt: new Date().toISOString() });
+  h.appendRun(root, { issue: 'AHMS-1', outcome: 'merged', startedAt: new Date().toISOString() });
+  h.markReset(root, 'AHMS-1');
+  h.appendRun(root, { issue: 'AHMS-2', outcome: 'failed', startedAt: new Date().toISOString() });
+  assert.equal(h.latestOutcome(root, 'AHMS-1'), 'merged');
+  fs.rmSync(root, { recursive: true, force: true });
+});

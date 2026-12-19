@@ -51,7 +51,7 @@ async function start(t, mode, opts = {}) {
   const ok = () => Buffer.from('ok');
   if (opts.before) opts.before(rootDir);
   const r = await main({
-    rootDir, port: 0, skipGitPull: true, exec: ok, ...(opts.main || {}),
+    rootDir, port: 0, skipGitPull: true, exec: ok, cleanupWorktrees: () => {}, ...(opts.main || {}),
     claude: { cmd: process.execPath, argsPrefix: [FAKE] },
     env: { FAKE_MODE: mode },
   });
@@ -391,5 +391,27 @@ test('wake: Start does not skip the usage-limit wait', async (t) => {
   await new Promise((r) => setTimeout(r, 2500));
   assert.strictEqual(runs(rootDir), 0);
   assert.strictEqual(readSlotStatus(rootDir, 1).state, 'waiting-usage');
+  await stop();
+});
+
+test('worktree cleanup runs at startup and after a merged pass, with the runs folder and history lookup', async (t) => {
+  const calls = [];
+  const cleanupWorktrees = (a) => { calls.push(a); };
+  const { rootDir, port, token, stop } = await start(t, 'merged', { main: { cleanupWorktrees } });
+  assert.strictEqual(calls.length, 1);
+  assert.strictEqual(path.basename(calls[0].runsDir), 'ahms-runs');
+  assert.strictEqual(calls[0].runnerDir, path.dirname(rootDir));
+  await req(port, 'POST', '/api/control', token, { command: 'run' });
+  await until(() => readHistory(rootDir).length === 1);
+  await until(() => calls.length >= 2);
+  assert.strictEqual(calls[calls.length - 1].latestOutcome('AHMS-1'), 'merged');
+  await stop();
+});
+
+test('an error thrown by worktree cleanup never stops the runner', async (t) => {
+  const { rootDir, port, token, stop } = await start(t, 'merged', { main: { cleanupWorktrees: () => { throw new Error('boom'); } } });
+  await req(port, 'POST', '/api/control', token, { command: 'run' });
+  await until(() => readHistory(rootDir).length === 1);
+  assert.strictEqual(readHistory(rootDir)[0].outcome, 'merged');
   await stop();
 });

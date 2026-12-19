@@ -59,6 +59,12 @@ function failuresInRow(rootDir, issue) {
   return count;
 }
 
+// Outcome of the newest run row for the issue, or null (reset markers are not runs).
+function latestOutcome(rootDir, issue) {
+  const runs = readHistory(rootDir).filter((r) => r.issue === issue);
+  return runs.length ? runs[runs.length - 1].outcome : null;
+}
+
 function getSkip(rootDir) {
   const v = readJson(paths(rootDir).skip, []);
   return Array.isArray(v) ? v : [];
@@ -111,6 +117,7 @@ module.exports = {
   markReset,
   runsOn,
   failuresInRow,
+  latestOutcome,
   getSkip,
   addSkip,
   removeSkip,

@@ -68,6 +68,10 @@ Below the buttons: **Answer** (under "Needs you"), **Skip issue** and **Retry** 
 | Slot use | Run time inside the window (including runs still going) divided by slots x elapsed time, at most 100% |
 | Open questions, Blocked issues | Current, one figure: unanswered questions; skip list plus issues with an open question |
 
+## Run worktrees
+
+Each run works in its own worktree under `..\ahms-runs\<ISSUE>` (next to the runner folder). The runner removes them itself: at start, right after a merged run, and after other passes at most every 10 minutes. A worktree is removed only if its folder is an issue key, that issue's latest run in `history.jsonl` is `merged` (PRs are squash-merged, so branch history cannot show it), no slot holds the issue, `git status` is clean, and its HEAD commit exists on some remote branch (`git branch -r --contains`, so unpushed work is never lost); then its local branch is deleted too (nothing is forced), but only if it is named `feature/`, `fix/` or `chore/` plus that issue key (never `main` or `dev`). Worktrees outside `ahms-runs` (the runner folder, your checkout) are never touched. Other leftover folders in `ahms-runs` that are not worktrees are deleted only when nothing in them changed for 60 minutes; links are skipped, and a folder containing a `.git` entry is never deleted (paths are compared by real path). What was kept, and why, is logged. A cleanup error is logged and never affects a run.
+
 ## Limits
 
 Defaults are in `automation/config.example.json` (committed). Changes made on the dashboard are saved to `automation/state/settings.json` and override the defaults; each pass re-reads them.
