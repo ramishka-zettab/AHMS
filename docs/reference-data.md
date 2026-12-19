@@ -49,3 +49,6 @@ Every value below is a **proposal** from the system plan or a typical value; non
 | `qc_reject_reason` | Quality check reject reasons | System plan Q21 checks: identity, dirt, mould or insects, dryness | WRONG_IDENTITY, DIRT_FOREIGN_MATTER, MOULD_INSECTS, TOO_MOIST, SMELL, OTHER |
 | `session_skip_reason` | Therapy session skip reasons | System plan, "skip with reason" (values proposed) | CONTRAINDICATION, PATIENT_REFUSED, PATIENT_UNWELL, ROOM_OR_STAFF_UNAVAILABLE, OTHER |
 | `mar_skip_reason` | Medicine dose skip reasons | System plan MAR, "a skipped dose needs a reason" (values proposed) | PATIENT_REFUSED, FASTING, AWAY_AT_THERAPY, VOMITED, HELD_BY_DOCTOR, OTHER |
+| `city` | Cities | Patient contact (AHMS-46) | (no items; from the hospital) |
+| `allergy_type` | Allergy types | Patient allergies (AHMS-46), pending clinical sign-off | (no items; from the hospital) |
+| `allergy_severity` | Allergy severities | Patient allergies (AHMS-46), pending clinical sign-off | (no items; from the hospital) |
