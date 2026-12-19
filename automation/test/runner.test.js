@@ -29,13 +29,17 @@ function req(port, method, url, token, body) {
   });
 }
 
-async function until(fn, ms = 10000) {
+// 30 s: process start and file writes on this PC can stall for many seconds under load
+// (for example virus scanning while another runner works). Passing runs do not wait longer.
+async function until(fn, ms = 30000) {
   const end = Date.now() + ms;
   while (Date.now() < end) {
     const v = fn();
     if (v) return v;
     await new Promise((r) => setTimeout(r, 100));
   }
+  const last = fn(); // the event loop may have been blocked past the deadline
+  if (last) return last;
   throw new Error('timed out waiting');
 }
 
