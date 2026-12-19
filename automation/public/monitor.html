@@ -241,7 +241,8 @@ footer a{color:inherit}
 
   var last = null;       // last good /api/status answer
   var lastOkAt = 0;
-  var seen = {};         // rows already drawn, to flash only new ones
+  var seen = {};         // rows drawn last time, to flash only new ones
+  var nextSeen = {};     // rows drawn in this render; becomes `seen` when the render ends
   var firstDraw = true;
 
   function clock(iso) {
@@ -263,19 +264,24 @@ footer a{color:inherit}
     return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + (m % 60) + ' min';
   }
   function isNew(key) {
-    if (seen[key]) return false;
-    seen[key] = true;
-    return !firstDraw;
+    nextSeen[key] = true;
+    return !seen[key] && !firstDraw;
   }
 
   // What the chart should show, worked out from status, progress and the quality log.
   function derive(d) {
     var s = d.status, p = d.progress || null, running = s.state === 'running';
     var issue = (p && p.issue) || s.issue || null;
-    var step = p && Number(p.step) >= 1 && Number(p.step) <= 10 ? Number(p.step) : 0;
+    var n = p ? Number(p.step) : NaN;
+    var step = Number.isInteger(n) && n >= 1 && n <= 10 ? n : 0;
     var round = p && Number.isInteger(p.reviewRound) ? p.reviewRound : 0;
     var log = (d.quality || []).filter(function (q) { return !issue || q.issue === issue; });
-    var debugged = log.some(function (q) { return /^debug|root cause/i.test(q.check); });
+    // While running, only this run's entries count (an earlier run of the same issue may have debugged already).
+    var runStart = running ? Date.parse(s.since) : NaN;
+    var debugged = log.some(function (q) {
+      if (!/^debug|root cause/i.test(q.check)) return false;
+      return isNaN(runStart) || (q.at && Date.parse(q.at) >= runStart);
+    });
     var done = {}, now = null, bad = false;
     function upTo(n) {
       done.pick = true;
@@ -388,8 +394,10 @@ footer a{color:inherit}
     var box = $('feed');
     box.replaceChildren();
     if (!items || !items.length) { box.appendChild(el('li', 'Nothing yet.', 'empty')); return; }
+    var counts = {}, keys = [];
+    items.forEach(function (it) { counts[it.text] = (counts[it.text] || 0) + 1; keys.push('f' + counts[it.text] + it.text); });
     items.slice().reverse().forEach(function (it, i) {
-      var li = el('li', null, 'k-' + it.kind + (isNew('f' + (items.length - i) + it.text) ? ' new' : ''));
+      var li = el('li', null, 'k-' + it.kind + (isNew(keys[items.length - 1 - i]) ? ' new' : ''));
       li.appendChild(el('span', FEED_TAGS[it.kind] || it.kind, 'k'));
       li.appendChild(el('span', it.text, 'm'));
       box.appendChild(li);
@@ -452,12 +460,14 @@ footer a{color:inherit}
 
   function render(d) {
     var v = derive(d);
+    nextSeen = {};
     renderTop(d, v);
     drawFlow(v);
     renderQuality(d, v);
     renderFeed(d.activity);
     renderRecent(d, v);
     renderNeeds(d);
+    seen = nextSeen;
     firstDraw = false;
   }
 

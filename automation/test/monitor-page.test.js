@@ -56,3 +56,11 @@ test('master prompt tells the run to append to the quality log and allows that f
   assert.match(prompt, /`quality-log\.jsonl`/);
   assert.match(prompt, /"result": "pass\|fail\|warn\|info"/);
 });
+
+test('review fixes: only whole step numbers, debug counted from this run, feed flashes only new rows', () => {
+  assert.match(page, /Number\.isInteger\(n\) && n >= 1 && n <= 10/);
+  assert.match(page, /Date\.parse\(q\.at\) >= runStart/);
+  assert.match(page, /seen = nextSeen/); // seen keys are rebuilt each render, so the set cannot grow forever
+  assert.match(page, /counts\[it\.text\]/); // feed key = text + how many times it occurred, not its position
+  assert.ok(!/items\.length - i\) \+ it\.text/.test(page));
+});
