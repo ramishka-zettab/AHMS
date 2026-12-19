@@ -62,3 +62,9 @@ Package `com.zettab.ahms.audit`, plain `JdbcTemplate` with parameterized SQL, li
 - C3 CSV export, and the export creates an audit row → `exportCsv` + test.
 - C4 Chain status OK / broken at N, tested with a tampered row → chain-status endpoint + test.
 - C5 No UI, no permission check (by decision); follow-up issue created; endpoints off outside local/test.
+
+## What changed from the plan
+- The first run had no Docker, so the integration tests were skipped and the PR was held. When they ran,
+  `AuditLogControllerIT` showed the detail 404 had an empty body (`ResponseEntity.notFound()` skips
+  `GlobalExceptionHandler`). The controller now throws `ResponseStatusException(NOT_FOUND)`, so the 404 carries the
+  standard `ApiError` body.
