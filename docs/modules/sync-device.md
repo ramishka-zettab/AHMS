@@ -31,7 +31,7 @@ and `test` profiles) until sign-in exists (AHMS-123), the same as the audit view
 credential, or empty. `DeviceService.recordUpload(deviceId)` marks a successful upload and clears the warnings.
 
 ## Entities
-`sync.device` (migration `V006__sync_device.sql`): `id`, `short_name` (unique), `department`, `is_ward_main`,
+`sync.device` (migration `V008__sync_device.sql`): `id`, `short_name` (unique), `department`, `is_ward_main`,
 `status` (`ACTIVE`, `REVOKED`), `credential_hash`, `registered_by`, `registered_at`, `revoked_by`, `revoked_at`,
 `last_upload_at`. See [database.md](../database.md).
 
