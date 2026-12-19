@@ -15,6 +15,7 @@
     "referenceData": "Reference data",
     "numberSequences": "Number formats",
     "patients": "Patients",
+    "duplicates": "Possible duplicates",
     "appointments": "Appointments",
     "consultations": "Consultations",
     "beds": "Beds and wards",
@@ -136,6 +137,53 @@
       "NEVER": "Never",
       "YEARLY": "Every year",
       "DAILY": "Every day"
+    }
+  },
+  "duplicates": {
+    "title": "Possible duplicate patients",
+    "intro": "Records the system flagged as possibly the same person. Review each pair and decide.",
+    "empty": "No flags with this status.",
+    "score": "Score",
+    "recordA": "Record A",
+    "recordB": "Record B",
+    "reasons": "Why flagged",
+    "previous": "Previous",
+    "next": "Next",
+    "compare": "Compare the two records",
+    "same": "Same",
+    "linkNote": "Confirming a duplicate only links the two records and names the primary PID. No record is changed or merged.",
+    "reasonLabel": "Reason",
+    "reasonHint": "Required, at least {min} characters.",
+    "notDuplicate": "Not the same person",
+    "primaryLabel": "If they are the same person, which PID is the primary?",
+    "confirm": "Confirmed duplicate",
+    "confirmedPrimary": "Confirmed as the same person. Primary PID: {pid}.",
+    "notDuplicateReason": "Marked as not the same person. Reason: {reason}",
+    "decidedBy": "Decided by {user}",
+    "undo": "Undo",
+    "conflict": "This flag was already decided by someone else. The list has been refreshed.",
+    "status": {
+      "OPEN": "Open",
+      "NOT_DUPLICATE": "Not the same person",
+      "CONFIRMED": "Confirmed duplicate"
+    },
+    "reason": {
+      "SAME_NAME": "Same name",
+      "SIMILAR_NAME": "Similar name",
+      "SAME_DOB": "Same date of birth",
+      "SAME_PHONE": "Same phone",
+      "SAME_NIC": "Same NIC"
+    },
+    "field": {
+      "pid": "PID",
+      "firstName": "First name",
+      "lastName": "Last name",
+      "dateOfBirth": "Date of birth",
+      "sexCode": "Sex",
+      "mobile": "Mobile",
+      "nic": "NIC",
+      "cityCode": "City",
+      "status": "Status"
     }
   },
   "auth": {

@@ -12,6 +12,7 @@ const EXPECTED_MENU: Record<string, string[]> = {
   ADMIN: [
     m.home,
     m.patients,
+    m.duplicates,
     m.store1,
     m.store2,
     m.reports,
@@ -93,6 +94,14 @@ describe('seeded roles', () => {
     const note = (messages.en.home.roles as Record<string, string>)[role]
     expect(note).toBeTruthy()
     expect(wrapper.get('.role-home').text()).toContain(note)
+  })
+
+  it('shows the duplicate review entry only with duplicate.review', async () => {
+    await mountApp('/', testUser({ permissions: ['patient.view'] }))
+    expect(menuLabels()).not.toContain(m.duplicates)
+    document.body.innerHTML = ''
+    await mountApp('/', testUser({ permissions: ['patient.view', 'duplicate.review'] }))
+    expect(menuLabels()).toContain(m.duplicates)
   })
 
   it('falls back to a generic home for a role the app does not know', async () => {
