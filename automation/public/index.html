@@ -20,6 +20,12 @@ header { display:flex; flex-wrap:wrap; align-items:center; gap:12px; }
 button { font:inherit; padding:5px 12px; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--fg); cursor:pointer; }
 button:hover { border-color:var(--accent); }
 button.danger { color:var(--bad); }
+button:disabled { opacity:.5; cursor:not-allowed; }
+button:disabled:hover { border-color:var(--line); }
+.slots { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:8px; }
+.slots button { display:flex; flex-direction:column; align-items:flex-start; gap:2px; text-align:left; padding:8px 10px; }
+.slots button b { font-size:14px; }
+.slots button[aria-pressed="true"] { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent) inset; }
 input { font:inherit; padding:5px 8px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--fg); }
 .muted { color:var(--muted); }
 .err { color:var(--bad); font-weight:600; }
@@ -64,6 +70,7 @@ pre { margin:0; max-height:320px; overflow:auto; white-space:pre-wrap; word-brea
   </header>
   <div id="conn" class="err" role="alert">Connection lost. Retrying...</div>
   <div id="msg" class="err" role="alert"></div>
+  <section id="slotsBox"><h2>Slots</h2><div id="slots" class="slots"></div></section>
   <section><h2>Now</h2><div id="now"></div>
     <ol id="pipe" class="pipe" aria-label="Quality flow steps"></ol>
     <div class="bar" role="progressbar" aria-label="Run progress" aria-valuemin="0" aria-valuemax="100"><i id="barfill" style="width:0%"></i></div>
@@ -80,9 +87,10 @@ pre { margin:0; max-height:320px; overflow:auto; white-space:pre-wrap; word-brea
 (function () {
   'use strict';
   var TOKEN = '__TOKEN__';
-  var SETTING_KEYS = ['runTimeoutMin', 'maxRunsPerDay', 'maxFailuresInRow', 'usageWaitMin', 'sleepAfterRunMin', 'sleepNoIssueMin'];
+  var SETTING_KEYS = ['runTimeoutMin', 'maxRunsPerDay', 'maxFailuresInRow', 'usageWaitMin', 'sleepAfterRunMin', 'sleepNoIssueMin', 'parallelRuns', 'pickTimeoutMin'];
   var $ = function (id) { return document.getElementById(id); };
   var last = null;
+  var selectedSlot = null;
 
   function el(tag, text, cls) {
     var e = document.createElement(tag);
@@ -143,6 +151,51 @@ pre { margin:0; max-height:320px; overflow:auto; white-space:pre-wrap; word-brea
     box.appendChild(button('Stop now', function () {
       if (confirm('Stop now kills the current run immediately. Continue?')) post('/api/control', { command: 'stop-now' });
     }, 'danger'));
+    var reset = button('Reset', function () {
+      if (confirm('Reset clears errors, stuck state, leftover progress and failure counts. It keeps branches, PRs, owned work, history, the skip list and your answers. The runner will be Stopped; press Start afterwards. Continue?')) post('/api/control', { command: 'reset' });
+    }, 'danger');
+    reset.disabled = s.state === 'running';
+    box.appendChild(reset);
+  }
+
+  // The slot whose details the Now panel, flow, feed and log show: the one clicked, else the lowest running, else the first.
+  function selectView(d) {
+    var slots = d.slots;
+    if (!slots || !slots.length) return d;
+    var cur = null;
+    slots.forEach(function (sl) { if (sl.slot === selectedSlot) cur = sl; });
+    if (!cur) slots.forEach(function (sl) { if (!cur && sl.status.state === 'running') cur = sl; });
+    if (!cur) cur = slots[0];
+    selectedSlot = cur.slot;
+    var v = {};
+    Object.keys(d).forEach(function (k) { v[k] = d[k]; });
+    v.status = cur.status; v.progress = cur.progress; v.activity = cur.activity; v.logTail = cur.logTail;
+    return v;
+  }
+
+  function renderSlots(d) {
+    var box = $('slots');
+    var hadFocus = document.activeElement && document.activeElement.getAttribute && document.activeElement.getAttribute('data-slot');
+    box.replaceChildren();
+    (d.slots || []).forEach(function (sl) {
+      var st = sl.status, p = sl.progress, issue = (p && p.issue) || st.issue;
+      var b = el('button', null);
+      b.type = 'button';
+      b.setAttribute('data-slot', String(sl.slot));
+      b.setAttribute('aria-pressed', sl.slot === selectedSlot ? 'true' : 'false');
+      b.appendChild(el('b', 'Slot ' + sl.slot + ' \u00b7 ' + st.state));
+      if (issue) {
+        b.appendChild(el('span', issue));
+        if (p && p.step !== undefined && p.step !== null) b.appendChild(el('span', 'step ' + p.step + '/10' + (p.stepName ? ' (' + p.stepName + ')' : ''), 'muted'));
+        b.appendChild(el('span', 'review round ' + (p && p.reviewRound !== undefined && p.reviewRound !== null ? p.reviewRound : '-'), 'muted'));
+      } else {
+        b.appendChild(el('span', st.message || 'idle', 'muted'));
+      }
+      b.addEventListener('click', function () { selectedSlot = sl.slot; if (last) render(last); });
+      box.appendChild(b);
+      if (hadFocus === String(sl.slot) && b.focus) b.focus();
+    });
+    show('slotsBox', !!(d.slots && d.slots.length));
   }
 
   function renderNow(d) {
@@ -270,17 +323,19 @@ pre { margin:0; max-height:320px; overflow:auto; white-space:pre-wrap; word-brea
   }
 
   function render(d) {
+    var v = selectView(d);
     renderHeader(d.status);
-    renderNow(d);
-    renderPipeline(d);
+    renderSlots(d);
+    renderNow(v);
+    renderPipeline(v);
     renderRecent(d.recent);
-    renderFeed(d.activity);
+    renderFeed(v.activity);
     if (!document.querySelector('#questions input:focus')) renderQuestions(d.questions);
     renderSkip(d.skip);
     renderSettings(d.settings, d.limits);
     var log = $('log');
     var atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 20;
-    log.textContent = d.logTail || '';
+    log.textContent = v.logTail || '';
     if (atBottom) log.scrollTop = log.scrollHeight;
   }
 

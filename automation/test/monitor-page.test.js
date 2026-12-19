@@ -44,7 +44,7 @@ test('monitor page draws the 10 quality steps, the debug loop, the review-fix lo
 
 test('monitor page shows quality log, activity, recent runs, questions and limits', () => {
   assert.match(page, /d\.quality/);
-  assert.match(page, /d\.activity/);
+  assert.match(page, /renderFeed\(sel\.activity\)/); // sel = the selected slot's view of the status
   assert.match(page, /d\.recent/);
   assert.match(page, /d\.questions/);
   assert.match(page, /d\.settings/);
@@ -63,4 +63,11 @@ test('review fixes: only whole step numbers, debug counted from this run, feed f
   assert.match(page, /seen = nextSeen/); // seen keys are rebuilt each render, so the set cannot grow forever
   assert.match(page, /counts\[it\.text\]/); // feed key = text + how many times it occurred, not its position
   assert.ok(!/items\.length - i\) \+ it\.text/.test(page));
+});
+
+test('monitor header links to the control page and stays read-only', () => {
+  const header = /<header[\s\S]*?<\/header>/.exec(page)[0];
+  assert.match(header, /<a [^>]*href="\/control"[^>]*>Open controls<\/a>/);
+  assert.ok(!/__TOKEN__|method:\s*['"]POST/.test(page));
+  assert.strictEqual((page.match(/fetch\(/g) || []).length, 1);
 });
