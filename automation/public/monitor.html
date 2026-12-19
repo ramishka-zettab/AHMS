@@ -363,7 +363,7 @@ footer a{color:inherit}
     $('pillTxt').textContent = s.state === 'waiting-usage' ? 'Waiting for usage limit' : s.state.charAt(0).toUpperCase() + s.state.slice(1);
     $('pill').className = 'pill s-' + s.state;
     var msg = [];
-    if (s.state === 'waiting-usage' && s.usageResumeAt && !s.message) msg.push('resumes ' + new Date(s.usageResumeAt).toLocaleString());
+    if (s.state === 'waiting-usage' && s.usageResumeAt) msg.push('resumes ' + new Date(s.usageResumeAt).toLocaleString());
     if (s.message) msg.push((s.state === 'error' ? 'Error: ' : '') + s.message);
     $('stateMsg').textContent = msg.join(' | ');
     $('stateMsg').style.color = s.state === 'error' ? 'var(--red)' : '';

@@ -186,3 +186,8 @@ test('limits list shows parallel runs and pick timeout', async () => {
   assert.match(t, /Parallel runs.*3/);
   assert.match(t, /Pick timeout.*60 min/);
 });
+
+test('waiting-usage keeps the resume time beside a slot error message', async () => {
+  const els = await show(base({ status: { state: 'waiting-usage', since: new Date().toISOString(), issue: null, message: 'slot 2: boom', usageResumeAt: '2026-12-20T10:00:00.000Z' } }));
+  assert.match(els.stateMsg.textContent, /resumes .* \| slot 2: boom/);
+});

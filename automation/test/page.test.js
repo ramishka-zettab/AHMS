@@ -163,3 +163,8 @@ test('dashboard settings form shows parallelRuns and pickTimeoutMin with their l
   assert.strictEqual(byKey('parallelRuns').value, 3);
   assert.strictEqual(byKey('pickTimeoutMin').max, '60');
 });
+
+test('waiting-usage keeps the resume time beside a slot error message', async () => {
+  const { els } = await run(status({ status: { state: 'waiting-usage', since: new Date().toISOString(), issue: null, message: 'slot 2: boom', usageResumeAt: '2026-12-20T10:00:00.000Z' } }));
+  assert.match(els.detail.textContent, /resumes .* \| slot 2: boom/);
+});
