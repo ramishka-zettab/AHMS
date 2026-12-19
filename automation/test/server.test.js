@@ -377,3 +377,15 @@ test('settings: parallelRuns 3 accepted, 4 rejected, pickTimeoutMin accepted', a
   assert.strictEqual((await post(server, '/api/settings', { parallelRuns: 4 })).status, 400);
   assert.strictEqual((await post(server, '/api/settings', { pickTimeoutMin: 30 })).status, 200);
 });
+
+test('header shows the shared usage-limit resume time when idle slot 1 has none', async (t) => {
+  const { server, rootDir } = await setupSlots(t, { slotCount: 2 });
+  setControl(rootDir, 'run');
+  writeSlot(rootDir, 1, { status: { state: 'idle', usageResumeAt: null } });
+  const resumeAt = new Date(Date.now() + 3600 * 1000).toISOString();
+  fs.mkdirSync(path.dirname(paths(rootDir).usageWait), { recursive: true });
+  fs.writeFileSync(paths(rootDir).usageWait, JSON.stringify({ resumeAt }));
+  const s = await getStatus(server);
+  assert.strictEqual(s.status.state, 'waiting-usage');
+  assert.strictEqual(s.status.usageResumeAt, resumeAt);
+});
