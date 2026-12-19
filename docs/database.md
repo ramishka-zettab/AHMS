@@ -6,7 +6,7 @@
 
 Sources: the AHMS system plan (Technology, "Database conventions", "Schemas, entities and API groups", Rules, Money,
 Offline), the hospital questions register ([Q8](hospital/hospital-questions.md)), and the migrations already on `dev`
-(`V001` to `V006` and the three `R__` scripts). Where the plan is silent, this document records what those migrations
+(`V001` to `V008` and the three `R__` scripts). Where the plan is silent, this document records what those migrations
 already do. "Built" below means "in a migration on `dev`"; everything else is planned.
 
 ## 1. Conventions
@@ -314,6 +314,8 @@ erDiagram
 ```
 
 ### sync
+Built: `DEVICE` (`sync.device`, `V006`, [modules/sync-device.md](modules/sync-device.md)). The rest is planned.
+
 ```mermaid
 erDiagram
     DEVICE ||--o{ SYNC_BATCH : uploads
@@ -376,7 +378,7 @@ not map rules to tasks, so keys were chosen from the task titles and each owner 
 | 23 | A package session is consumed once and reduces the entitlement without creating new revenue | Unique link session to entitlement use | AHMS-53, AHMS-69 |
 | 24 | The cashier session records expected and counted amounts; closing waits for the upload | Columns; service check against pending sync | AHMS-138 |
 | 25 | A change uploaded twice is recorded once; two edits of one record both survive as a conflict; money and stock are never overwritten automatically | Unique idempotency key per change; conflict table | AHMS-157, AHMS-28 |
-| 26 | Each device has a registered short name; receipt and temporary numbers carry it so they never clash | `UNIQUE` short name | AHMS-155 |
+| 26 | Each device has a registered short name; receipt and temporary numbers carry it so they never clash | **Built** (`V006`). `UNIQUE` short name, kept even after a device is revoked; at most one active ward main computer per department; only a hash of the device credential is stored | AHMS-155 |
 | 27 | Retention periods are settings, and retention jobs act per record type | Settings rows; scheduled job | AHMS-144, AHMS-128 |
 
 Rule 14 and rule 15 meet an open point: offline, two computers may dispense the last units, and the plan flags the
