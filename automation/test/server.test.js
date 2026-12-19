@@ -197,7 +197,7 @@ test('status has the documented shape and no token or claudeCmd', async (t) => {
   assert.strictEqual(r.headers['cache-control'], 'no-store');
   assert.ok(!r.body.includes(TOKEN));
   const s = JSON.parse(r.body);
-  assert.deepStrictEqual(s.status, { state: 'stopped', message: '' });
+  assert.deepStrictEqual(s.status, { state: 'stopped', message: '', control: 'stop' });
   assert.strictEqual(s.progress, null);
   assert.ok(!('claudeCmd' in s.settings));
   assert.deepStrictEqual(s.today, { runs: 2, merged: 1, blocked: 0 });
@@ -428,4 +428,13 @@ test('header shows the shared usage-limit resume time when idle slot 1 has none'
   const s = await getStatus(server);
   assert.strictEqual(s.status.state, 'waiting-usage');
   assert.strictEqual(s.status.usageResumeAt, resumeAt);
+});
+
+test('GET /api/status tells the page what was asked last (control), so a pending pause or stop can be shown', async (t) => {
+  const { server, rootDir } = await setup(t);
+  for (const cmd of ['run', 'pause', 'stop']) {
+    setControl(rootDir, cmd);
+    const r = await request(server, { url: '/api/status' });
+    assert.strictEqual(JSON.parse(r.body).status.control, cmd);
+  }
 });

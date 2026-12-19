@@ -1,7 +1,7 @@
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
-const { spawn, spawnSync } = require('node:child_process');
+const { spawn } = require('node:child_process');
 
 const TAIL_BYTES = 64 * 1024;
 const USAGE_SCAN_CHARS = 4 * 1024; // the CLI's own final error; earlier text is the model's and the issue's
@@ -60,8 +60,10 @@ function isStrictUsageLimit(fullText) {
 
 function killTree(pid) {
   if (process.platform === 'win32') {
-    // "process not found" just means it already exited; ignore the result.
-    spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+    // "process not found" just means it already exited; ignore the result. Not spawnSync: taskkill can take
+    // seconds on a busy machine, and waiting for it froze the dashboard and every slot loop (Force stop felt dead).
+    const killer = spawn('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+    killer.on('error', () => {});
   } else {
     try { process.kill(-pid, 'SIGKILL'); } catch { /* already gone */ }
   }
