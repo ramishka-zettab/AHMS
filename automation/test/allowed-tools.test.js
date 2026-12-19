@@ -35,7 +35,7 @@ test('deny list: explicit Artifact write actions are denied even if the hook fai
   for (const a of ['publish', 'delete', 'pin', 'unpin', 'open', 'list', 'quickstart']) {
     assert.ok(denied.includes(`Artifact(action:${a})`), `missing Artifact(action:${a})`);
   }
-  assert.ok(denied.includes('ArtifactComments') && denied.includes('ArtifactData'));
+  for (const t of ['ArtifactComments', 'ArtifactData', 'ArtifactCheck']) assert.ok(denied.includes(t), `missing ${t}`);
 });
 
 test('the deny list does not block what the allow list adds', () => {

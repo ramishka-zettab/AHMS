@@ -54,6 +54,10 @@ test('a read of an unlisted or look-alike artifact is blocked', () => {
   assert.equal(call({ action: 'read', url: 'https://claude.ai/artifact/SomethingElse123' }).allow, false);
   assert.equal(call({ action: 'read', url: `https://evil.example/artifact/${artifactId(OK_URL)}` }).allow, false);
   assert.equal(call({ action: 'read', url: `${OK_URL}x` }).allow, false);
+  const id = artifactId(OK_URL);
+  for (const u of [`https://claude.ai:8443/artifact/${id}`, `https://u:p@claude.ai/artifact/${id}`, `https://x@claude.ai/artifact/${id}`, `http://claude.ai/artifact/${id}`]) {
+    assert.equal(call({ action: 'read', url: u }).allow, false, u);
+  }
   assert.equal(call({ action: 'read' }).allow, false);
 });
 

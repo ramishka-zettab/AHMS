@@ -8,7 +8,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const ARTIFACT_TOOLS = ['Artifact', 'ArtifactComments', 'ArtifactData'];
+const ARTIFACT_TOOLS = ['Artifact', 'ArtifactComments', 'ArtifactData', 'ArtifactCheck'];
 const READ_ACTION = 'read';
 const ARTIFACT_HOST = 'claude.ai';
 const ARTIFACT_PATH_RE = /^\/artifact\/([A-Za-z0-9_-]+)\/?$/;
@@ -21,7 +21,8 @@ function artifactId(url) {
   if (typeof url !== 'string') return null;
   let u;
   try { u = new URL(url); } catch { return null; }
-  if (u.protocol !== 'https:' || u.hostname !== ARTIFACT_HOST) return null;
+  // host (not hostname) so a port fails too; no user name or password in the link
+  if (u.protocol !== 'https:' || u.host !== ARTIFACT_HOST || u.username || u.password) return null;
   const m = ARTIFACT_PATH_RE.exec(u.pathname);
   return m ? m[1] : null;
 }
