@@ -7,6 +7,7 @@ const { readJson, writeJson, paths, loadSettings, setControl, SETTING_MAX } = re
 const { readHistory, runsOn, getSkip, addSkip, removeSkip, queueJira, markReset } = require('./history');
 const { listQuestions, answerQuestion } = require('./needs-human');
 const { readActivity } = require('./activity');
+const { readQuality } = require('./quality');
 
 const BIND_HOST = '127.0.0.1';
 const MAX_BODY_BYTES = 16 * 1024;
@@ -14,6 +15,7 @@ const LOG_TAIL_LINES = 200;
 const LOG_TAIL_BYTES = 256 * 1024; // never read a whole large log on each poll
 const ACTIVITY_ITEMS = 40;
 const RECENT_RUNS = 8;
+const QUALITY_ITEMS = 100;
 const ISSUE_KEY = /^AHMS-\d+$/;
 const SETTING_KEYS = Object.keys(SETTING_MAX);
 const PAGE_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'";
@@ -131,7 +133,8 @@ function createServer({ rootDir, port, token, controller }) {
       questions: listQuestions(rootDir),
       logTail: newestLogTail(p.logsDir),
       activity: readActivity(p.logsDir, ACTIVITY_ITEMS),
-      recent: history.slice(-RECENT_RUNS).reverse().map((r) => ({ issue: r.issue, outcome: r.outcome, startedAt: r.startedAt })),
+      quality: readQuality(rootDir, QUALITY_ITEMS),
+      recent: history.slice(-RECENT_RUNS).reverse().map((r) => ({ issue: r.issue, outcome: r.outcome, startedAt: r.startedAt, endedAt: r.endedAt })),
     };
   }
 
@@ -173,14 +176,17 @@ function createServer({ rootDir, port, token, controller }) {
     const url = new URL(req.url, 'http://x').pathname;
     if (req.method === 'GET') {
       if (url === '/api/status') return sendJson(res, 200, status());
-      if (url === '/') {
+      // `/` is the read-only monitor (no token is ever put in it); `/control` is the page with the buttons.
+      const pages = { '/': { file: 'monitor.html', withToken: false }, '/control': { file: 'index.html', withToken: true } };
+      const page = Object.prototype.hasOwnProperty.call(pages, url) ? pages[url] : null;
+      if (page) {
         let html;
         try {
-          html = fs.readFileSync(path.join(rootDir, 'public', 'index.html'), 'utf8');
+          html = fs.readFileSync(path.join(rootDir, 'public', page.file), 'utf8');
         } catch {
           throw new HttpError(404, 'not found');
         }
-        return send(res, 200, html.split('__TOKEN__').join(token), {
+        return send(res, 200, page.withToken ? html.split('__TOKEN__').join(token) : html, {
           'Content-Type': 'text/html; charset=utf-8',
           'Cache-Control': 'no-store',
           'X-Frame-Options': 'DENY',

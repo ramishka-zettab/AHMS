@@ -1,6 +1,6 @@
 # AHMS local runner and dashboard
 
-Developer tooling, not part of the hospital application. `automation/runner.js` is one Node program (standard library only, no `npm install`) that runs headless Claude Code on `AHMS` Jira issues in a loop, one issue at a time, following the quality flow in `CLAUDE.md` (Autonomous mode). It also serves a control page on your own PC. Design: [spec](../docs/superpowers/specs/2026-12-18-ahms-225-local-runner-dashboard-design.md), plan: [plan](../docs/superpowers/plans/2026-12-18-ahms-225-local-runner-dashboard.md).
+Developer tooling, not part of the hospital application. `automation/runner.js` is one Node program (standard library only, no `npm install`) that runs headless Claude Code on `AHMS` Jira issues in a loop, one issue at a time, following the quality flow in `CLAUDE.md` (Autonomous mode). It also serves a read-only monitor page (`/`) and a control page (`/control`) on your own PC. Design: [spec](../docs/superpowers/specs/2026-12-18-ahms-225-local-runner-dashboard-design.md), plan: [plan](../docs/superpowers/plans/2026-12-18-ahms-225-local-runner-dashboard.md).
 
 ## Prerequisites
 
@@ -29,13 +29,13 @@ cd ..\ahms-runner
 node automation\runner.js
 ```
 
-Open the dashboard at http://127.0.0.1:4317. The very first start is **Stopped**; nothing runs until you press **Start**. The choice (Start, Pause, Stop) is remembered in `state/control.json`, so after a restart or reboot the runner carries on as it was. This is intended for 24/7 use. If the previous runner crashed while a Claude run was still going, the new runner notices (the old process id is still alive), shows an error, sets itself to Stopped and does not start a second run until the old one has ended; then press Start.
+Open the monitor at http://127.0.0.1:4317 (read-only: current issue, flow chart, quality log, activity, recent runs; it updates every 2 seconds, no buttons). The control page with the buttons is at http://127.0.0.1:4317/control. The very first start is **Stopped**; nothing runs until you press **Start** on the control page. The choice (Start, Pause, Stop) is remembered in `state/control.json`, so after a restart or reboot the runner carries on as it was. This is intended for 24/7 use. If the previous runner crashed while a Claude run was still going, the new runner notices (the old process id is still alive), shows an error, sets itself to Stopped and does not start a second run until the old one has ended; then press Start.
 
 ## Start at log-on (Task Scheduler)
 
 Create a task with: trigger "At log on" (your user); action "Start a program", program `node.exe` (full path, from `where node`), arguments `automation\runner.js`, "Start in" the runner folder (for example `C:\Users\<you>\Downloads\Zettab\ahms-runner`); under Settings, "If the task fails, restart every 1 minute", and untick "Stop the task if it runs longer than". After the first Start it resumes on its own after a restart (see above).
 
-## Dashboard buttons
+## Control page buttons (`/control`)
 
 | Button | What it does |
 |---|---|
@@ -76,6 +76,7 @@ All under `automation/`; `state/` and `needs-human.md` are git-ignored.
 |---|---|
 | `state/logs/` | One log file per run |
 | `state/history.jsonl` | One line per run (issue, start, outcome) |
+| `state/quality-log.jsonl` | One line per finished check, appended by the run (`at`, `issue`, `check`, `result` pass/fail/warn/info, `detail`); shown in the monitor's quality log |
 | `state/control.json`, `status.json`, `progress.json`, `last-result.json` | Current command, state and progress |
 | `state/skip.json`, `owned.json`, `pending-jira.json` | Skipped issues, branches and PRs the runner owns, queued Jira updates |
 | `state/settings.json` | Your saved overrides |

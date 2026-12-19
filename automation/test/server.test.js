@@ -227,12 +227,12 @@ test('status logTail is empty with no logs', async (t) => {
   assert.strictEqual(s.logTail, '');
 });
 
-test('GET / 404 when page missing; replaces every __TOKEN__ with security headers when present', async (t) => {
+test('GET /control 404 when page missing; replaces every __TOKEN__ with security headers when present', async (t) => {
   const { server, rootDir } = await setup(t);
-  assert.strictEqual((await request(server, { url: '/' })).status, 404);
+  assert.strictEqual((await request(server, { url: '/control' })).status, 404);
   fs.mkdirSync(path.join(rootDir, 'public'), { recursive: true });
   fs.writeFileSync(path.join(rootDir, 'public', 'index.html'), '<a>__TOKEN__</a><b>__TOKEN__</b>');
-  const r = await request(server, { url: '/' });
+  const r = await request(server, { url: '/control' });
   assert.strictEqual(r.status, 200);
   assert.strictEqual(r.body, `<a>${TOKEN}</a><b>${TOKEN}</b>`);
   assert.strictEqual(r.headers['content-type'], 'text/html; charset=utf-8');
@@ -251,13 +251,41 @@ test('body over 16 KB -> 413; bad JSON -> 400; unknown route -> 404', async (t) 
   assert.strictEqual((await post(server, '/api/nope', {})).status, 404);
 });
 
-test('GET / serves page with token injected and no __TOKEN__ left', async (t) => {
+test('GET /control serves page with token injected and no __TOKEN__ left', async (t) => {
   const { rootDir, server } = await setup(t);
   fs.mkdirSync(path.join(rootDir, 'public'), { recursive: true });
   fs.copyFileSync(path.join(__dirname, '..', 'public', 'index.html'), path.join(rootDir, 'public', 'index.html'));
-  const r = await request(server, { url: '/' });
+  const r = await request(server, { url: '/control' });
   assert.strictEqual(r.status, 200);
   assert.ok(r.body.includes(TOKEN));
   assert.ok(!r.body.includes('__TOKEN__'));
   assert.ok(r.body.includes('X-Runner-Token'));
+});
+
+test('GET / serves the read-only monitor page: no token in it, same security headers; 404 when missing', async (t) => {
+  const { rootDir, server } = await setup(t);
+  assert.strictEqual((await request(server, { url: '/' })).status, 404);
+  fs.mkdirSync(path.join(rootDir, 'public'), { recursive: true });
+  fs.writeFileSync(path.join(rootDir, 'public', 'monitor.html'), '<p>monitor __TOKEN__</p>');
+  fs.writeFileSync(path.join(rootDir, 'public', 'index.html'), '<p>control</p>');
+  const r = await request(server, { url: '/' });
+  assert.strictEqual(r.status, 200);
+  assert.ok(r.body.startsWith('<p>monitor'));
+  assert.ok(!r.body.includes(TOKEN), 'the monitor page must never receive the control token');
+  assert.strictEqual(r.headers['x-frame-options'], 'DENY');
+  assert.strictEqual(r.headers['cache-control'], 'no-store');
+  assert.match(r.headers['content-security-policy'], /default-src 'self'/);
+});
+
+test('/api/status includes quality log entries (newest first) and run end times', async (t) => {
+  const { server, rootDir } = await setup(t);
+  const p = paths(rootDir);
+  fs.mkdirSync(p.stateDir, { recursive: true });
+  fs.writeFileSync(p.quality,
+    JSON.stringify({ at: '2026-12-19T09:00:00.000Z', issue: 'AHMS-1', check: 'Tests', result: 'fail', detail: 'x' }) + '\n' +
+    JSON.stringify({ at: '2026-12-19T09:05:00.000Z', issue: 'AHMS-1', check: 'Tests', result: 'pass', detail: 'y' }) + '\n');
+  appendRun(rootDir, { issue: 'AHMS-1', outcome: 'merged', startedAt: '2026-12-19T08:00:00.000Z', endedAt: '2026-12-19T09:10:00.000Z' });
+  const s = JSON.parse((await request(server, { url: '/api/status' })).body);
+  assert.deepStrictEqual(s.quality.map((q) => q.result), ['pass', 'fail']);
+  assert.strictEqual(s.recent[0].endedAt, '2026-12-19T09:10:00.000Z');
 });

@@ -53,7 +53,7 @@ async function start(t, mode, opts = {}) {
   });
   const port = r.server.address().port;
   t.after(async () => { await r.stop(); fs.rmSync(rootDir, { recursive: true, force: true }); });
-  const page = await req(port, 'GET', '/');
+  const page = await req(port, 'GET', '/control');
   const token = /[0-9a-f]{48}/.exec(page.body)[0];
   return { rootDir, port, token, ...r };
 }
