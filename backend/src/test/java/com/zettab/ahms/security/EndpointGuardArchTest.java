@@ -12,6 +12,7 @@ import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.syntax.ArchRuleDefinition;
 import java.lang.annotation.Annotation;
 import java.util.List;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -34,18 +35,30 @@ class EndpointGuardArchTest {
         RequestMapping.class, GetMapping.class, PostMapping.class, PutMapping.class, DeleteMapping.class,
         PatchMapping.class);
 
+    /** The only accepted form: one permission key, nothing else in the expression. */
+    private static final Pattern PERMISSION_CHECK = Pattern.compile("hasPermission\\(\\s*null\\s*,\\s*'[^']+'\\s*\\)");
+
     private static final ArchRule EVERY_ENDPOINT_IS_GUARDED = ArchRuleDefinition.methods()
         .that(DescribedPredicate.describe("are web endpoints", EndpointGuardArchTest::isEndpoint))
-        .should(new ArchCondition<JavaMethod>("have @PreAuthorize or @PublicEndpoint on the method or its class") {
+        .should(new ArchCondition<JavaMethod>(
+            "be marked @PublicEndpoint or carry @PreAuthorize(\"hasPermission(null, '<key>')\") on the method or its class") {
             @Override
             public void check(JavaMethod method, com.tngtech.archunit.lang.ConditionEvents events) {
-                boolean guarded = method.isAnnotatedWith(PreAuthorize.class)
-                    || method.isAnnotatedWith(PublicEndpoint.class)
-                    || method.getOwner().isAnnotatedWith(PreAuthorize.class)
-                    || method.getOwner().isAnnotatedWith(PublicEndpoint.class);
-                if (!guarded) {
+                if (method.isAnnotatedWith(PublicEndpoint.class) || method.getOwner().isAnnotatedWith(PublicEndpoint.class)) {
+                    return;
+                }
+                // A method-level annotation replaces the class-level one, as Spring Security does.
+                PreAuthorize effective = method.isAnnotatedWith(PreAuthorize.class)
+                    ? method.getAnnotationOfType(PreAuthorize.class)
+                    : method.getOwner().isAnnotatedWith(PreAuthorize.class)
+                        ? method.getOwner().getAnnotationOfType(PreAuthorize.class) : null;
+                if (effective == null) {
                     events.add(com.tngtech.archunit.lang.SimpleConditionEvent.violated(method,
                         method.getFullName() + " has no permission check"));
+                } else if (!PERMISSION_CHECK.matcher(effective.value().trim()).matches()) {
+                    events.add(com.tngtech.archunit.lang.SimpleConditionEvent.violated(method,
+                        method.getFullName() + " has @PreAuthorize(\"" + effective.value()
+                            + "\"), which is not a single hasPermission(null, '<key>') check"));
                 }
             }
         });
@@ -69,5 +82,14 @@ class EndpointGuardArchTest {
             .isInstanceOf(AssertionError.class)
             .hasMessageContaining("UnguardedController.open")
             .hasMessageContaining("has no permission check");
+    }
+
+    @Test
+    void theRuleFailsWhenThePreAuthorizeExpressionChecksNoPermission() {
+        JavaClasses fixture = new ClassFileImporter().importPackages(FIXTURE);
+        assertThatThrownBy(() -> EVERY_ENDPOINT_IS_GUARDED.check(fixture))
+            .isInstanceOf(AssertionError.class)
+            .hasMessageContaining("PermitAllController.open")
+            .hasMessageContaining("PermitAllController.mixed");
     }
 }

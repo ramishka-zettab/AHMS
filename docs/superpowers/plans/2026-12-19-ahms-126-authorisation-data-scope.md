@@ -138,3 +138,4 @@
 - **Task 6:** `backend/README.md` does not exist, so nothing was changed there. The follow-up Jira issue (ward assignment storage) is created by the user, not in this branch.
 
 - Review round 1: `ScopeSql.ownedBy` takes the user id as `long` (owner columns reference `core.app_user.id`, a bigint; binding a String failed in Postgres). A null location or ward is treated as outside the scope (403), not an error. The viewer-api config comment now says the API needs `audit.view`.
+- Review round 2: `EndpointGuardArchTest` now requires the `@PreAuthorize` value to be exactly one `hasPermission(null, '<key>')` unless `@PublicEndpoint` is used (the fixture package has a second controller with `permitAll()` and a mixed expression to prove it).

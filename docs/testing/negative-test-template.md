@@ -54,6 +54,6 @@ For test 1, send the request without `X-Test-User`: the response is 401 (`Securi
 
 ## Rules for new endpoints
 
-- Put `@PreAuthorize("hasPermission(null, '<key>')")` on the method or the class. `EndpointGuardArchTest` fails the build otherwise. The key must exist in `core.permission` (`PermissionKeysExistIT`).
+- Put `@PreAuthorize("hasPermission(null, '<key>')")` on the method or the class. `EndpointGuardArchTest` fails the build otherwise, and also when the expression is anything other than exactly one `hasPermission(null, '<key>')` (so `permitAll()` or an `or` branch is rejected). A deliberately open endpoint needs `@PublicEndpoint`. The key must exist in `core.permission` (`PermissionKeysExistIT`).
 - Filter scoped data with `ScopeSql`, never by hand (see [data-scope.md](../security/data-scope.md#how-it-is-enforced)).
 - Use keys, never role names, in the test grants.
