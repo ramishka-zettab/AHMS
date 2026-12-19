@@ -16,7 +16,7 @@ For any agent (Claude Code, Codex, Copilot and others). This file is the short e
 | Path | Contents |
 |------|----------|
 | `backend/` | Spring Boot modular monolith (empty until AHMS-77) |
-| `frontend/` | Vue 3 + TypeScript (empty until AHMS-83) |
+| `frontend/` | Vue 3 + TypeScript + Vuetify: app shell, three languages, HTTP client, permission guard stub (AHMS-83) |
 | `infra/` | Docker Compose, reverse proxy, backups |
 | `scripts/` | Developer helper scripts |
 | `docs/` | All lasting documentation; index in [docs/README.md](docs/README.md) |
@@ -40,14 +40,16 @@ node --test "automation/test/*.test.js" # runner tests (a bare directory path do
 
 The scripts are Bash and need Docker Compose v2.1+ and `openssl`. On Windows, use WSL2 on a native Linux path, not `/mnt/c` (see Prerequisites in [README.md](README.md)).
 
-The backend, frontend and CI commands below do not exist yet. Each appears with its task. When a task makes a command real, update this table and the matching section of [README.md](README.md) in the same PR, and run the command before you list it.
+The backend and frontend commands below exist; the CI command does not yet. Each appears with its task. When a task makes a command real, update this table and the matching section of [README.md](README.md) in the same PR, and run the command before you list it.
 
 | Need | Command | Available after |
 |------|---------|-----------------|
 | Run the backend | `cd backend && ./mvnw spring-boot:run` | AHMS-77 |
 | Backend tests | `cd backend && ./mvnw verify` | AHMS-77 |
-| Run the frontend | `cd frontend && npm install && npm run dev` | AHMS-83 |
+| Run the frontend | `cd frontend && npm ci && npm run dev` | AHMS-83 |
 | Frontend tests | `cd frontend && npm test` | AHMS-83 |
+| Frontend lint | `cd frontend && npm run lint` | AHMS-83 |
+| Frontend type-check and build | `cd frontend && npm run build` | AHMS-83 |
 | Lint and CI checks | set by the CI pipeline | AHMS-92 |
 
 [README.md](README.md) has the quick start. `scripts/setup` creates `.env` from `.env.example`; never commit `.env`.

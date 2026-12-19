@@ -1,0 +1,5 @@
+/* Sinhala and Tamil come from the self-hosted Noto fonts; Latin text and digits fall through to the system font. */
+.v-application,
+.v-application [class*='text-'] {
+  font-family: 'Noto Sans Sinhala', 'Noto Sans Tamil', system-ui, sans-serif !important;
+}

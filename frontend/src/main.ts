@@ -1,0 +1,21 @@
+import '@fontsource/noto-sans-sinhala/400.css'
+import '@fontsource/noto-sans-sinhala/700.css'
+import '@fontsource/noto-sans-tamil/400.css'
+import '@fontsource/noto-sans-tamil/700.css'
+import { createPinia } from 'pinia'
+import { createApp } from 'vue'
+import App from './app/App.vue'
+import './app/styles.css'
+import { createAppRouter } from './app/router'
+import { createAppVuetify } from './app/vuetify'
+import { createAppI18n } from './core/i18n'
+
+const i18n = createAppI18n()
+document.documentElement.lang = i18n.global.locale.value
+
+createApp(App)
+  .use(createPinia())
+  .use(createAppVuetify())
+  .use(i18n)
+  .use(createAppRouter())
+  .mount('#app')

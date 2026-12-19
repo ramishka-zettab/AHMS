@@ -1,0 +1,30 @@
+{
+  "app": { "name": "Ayurvedic Hospital Management System" },
+  "shell": {
+    "language": "Language",
+    "online": "Online",
+    "offline": "Offline",
+    "userMenu": "User",
+    "signedOut": "Not signed in"
+  },
+  "menu": { "home": "Home" },
+  "home": {
+    "title": "Welcome",
+    "subtitle": "Hospital management system",
+    "today": "Today",
+    "number": "Number",
+    "amount": "Amount"
+  },
+  "notFound": { "title": "Page not found", "back": "Back to home" },
+  "noAccess": {
+    "title": "No access",
+    "body": "You do not have permission to open this page."
+  },
+  "error": {
+    "network": "Cannot reach the server.",
+    "unknown": "Something went wrong.",
+    "validation": "Some fields are not valid.",
+    "internal": "Unexpected error. Quote the trace ID when you report it."
+  },
+  "validation": { "invalid": "Invalid value" }
+}
