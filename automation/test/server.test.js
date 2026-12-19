@@ -298,8 +298,9 @@ test('wake: Start (even when already running), answer and retry each bump the wa
 
 test('status has a kpi block (today, week, open questions, blocked) computed from history, quality log and questions', async (t) => {
   const { server, rootDir } = await setup(t);
-  const nowIso = new Date().toISOString();
-  appendRun(rootDir, { issue: 'AHMS-1', outcome: 'merged', startedAt: new Date(Date.now() - 600000).toISOString(), endedAt: nowIso });
+  const nowMs = Date.now(); // one clock read, so the run lasts exactly 600000 ms
+  const nowIso = new Date(nowMs).toISOString();
+  appendRun(rootDir, { issue: 'AHMS-1', outcome: 'merged', startedAt: new Date(nowMs - 600000).toISOString(), endedAt: nowIso });
   fs.writeFileSync(paths(rootDir).needsHuman, '## AHMS-9 \u00b7 2026-12-18\nWhich colour?\n');
   await post(server, '/api/skip', { issue: 'AHMS-6' });
   const s = await getStatusOf(server);
