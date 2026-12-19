@@ -1,3 +1,26 @@
 .env
 .env.*
 !.env.example
+
+# Java / Maven (backend)
+target/
+*.class
+*.log
+hs_err_pid*
+
+# Node (frontend)
+node_modules/
+dist/
+coverage/
+.vite/
+*.tsbuildinfo
+
+# IDE and OS
+.idea/
+*.iml
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+Thumbs.db
+automation/state/
+automation/needs-human.md

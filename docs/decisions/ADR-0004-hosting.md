@@ -37,7 +37,7 @@ Monthly prices are **not filled in**: the figures found online were from other r
 
 No provider or region is chosen yet. Proposed next steps:
 1. Fill the cost column from each provider's calculator.
-2. Get the legal answer on cross-border transfer (Q36) from the Data Protection Officer or a lawyer. The question goes into the hospital kick-off pack (AHMS-71) and the register (AHMS-66).
+2. Get the legal answer on cross-border transfer (Q36) from the Data Protection Officer or a lawyer. The question is already registered as Q36 in [`docs/hospital/hospital-questions.md`](../hospital/hospital-questions.md) (status: partly answered) and goes into the hospital kick-off pack (AHMS-71).
 3. Pick the cheapest option that meets the targets in a region the legal answer allows. Record it here and set Status to Accepted.
 
 This task creates no cloud account. Creating one needs the user's approval.

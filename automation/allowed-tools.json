@@ -1,0 +1,20 @@
+[
+  "Read",
+  "Edit",
+  "Write",
+  "Glob",
+  "Grep",
+  "Bash(git:*)",
+  "Bash(gh:*)",
+  "Bash(node:*)",
+  "Bash(npm:*)",
+  "Bash(./mvnw:*)",
+  "Bash(mvnw:*)",
+  "Bash(mvnw.cmd:*)",
+  "Bash(docker compose:*)",
+  "mcp__claude_ai_Atlassian__*",
+  "mcp__atlassian__*",
+  "Artifact",
+  "Agent",
+  "Skill"
+]
