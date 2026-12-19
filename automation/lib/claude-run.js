@@ -49,10 +49,13 @@ function detectUsageLimit(fullText, now) {
   return new Date(0);
 }
 
-// True for the CLI's own plan-limit wording or a 429 result; "rate limit" prose is not enough
-// (a normal run's summary can say it), so only these count when the run exits 0.
+// True when one stream-json line has "is_error":true and either the plan-limit wording or a
+// 429 status. Prose (even "hit your daily limit") on a normal result line, or "rate limit"
+// anywhere, is not enough: only this counts when the run exits 0.
+const ERROR_LINE_RE = /"is_error"\s*:\s*true/;
 function isStrictUsageLimit(fullText) {
-  return STRICT_USAGE_RE.test(fullText.slice(-USAGE_SCAN_CHARS));
+  return fullText.slice(-USAGE_SCAN_CHARS).split('\n')
+    .some((line) => ERROR_LINE_RE.test(line) && STRICT_USAGE_RE.test(line));
 }
 
 function killTree(pid) {

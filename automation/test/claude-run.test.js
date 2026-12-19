@@ -77,8 +77,16 @@ test('detectUsageLimit: next occurrence, sentinel, ISO, no match', () => {
 });
 
 test('isStrictUsageLimit: only the plan-limit wording or a 429, not "rate limit" prose (AHMS-237)', () => {
-  assert.equal(isStrictUsageLimit("You've hit your 5-hour limit \u00b7 resets 6pm"), true);
-  assert.equal(isStrictUsageLimit('{"api_error_status":429}'), true);
+  const err = (extra) => `{"type":"result","is_error":true,${extra}}`;
+  assert.equal(isStrictUsageLimit(err('"result":"You\'ve hit your 5-hour limit \u00b7 resets 6pm"')), true);
+  assert.equal(isStrictUsageLimit(err('"api_error_status":429,"result":"x"')), true);
+  const ok = (text) => `{"type":"result","is_error":false,"api_error_status":null,"result":"${text}"}`;
+  assert.equal(isStrictUsageLimit(ok('If users hit your rate limit retry')), false);
+  assert.equal(isStrictUsageLimit(ok('you may hit your daily limit soon')), false);
+  // the strict text must be on the same line as is_error:true
+  assert.equal(isStrictUsageLimit('{"is_error":true,"result":"boom"}\nyou may hit your daily limit soon'), false);
+  const sample = fs.readFileSync('C:/Users/ramis/AppData/Local/Temp/claude/s/336612892865/scratchpad/usage-limit-tail.jsonl', 'utf8');
+  assert.equal(isStrictUsageLimit(sample), true);
   assert.equal(isStrictUsageLimit('Added rate limit to the login endpoint'), false);
   assert.equal(isStrictUsageLimit('Claude usage limit reached'), false);
 });
