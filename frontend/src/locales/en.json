@@ -13,6 +13,7 @@
     "home": "Home",
     "audit": "Audit log",
     "referenceData": "Reference data",
+    "numberSequences": "Number formats",
     "patients": "Patients",
     "appointments": "Appointments",
     "consultations": "Consultations",
@@ -65,7 +66,12 @@
     }
   },
   "validation": {
-    "invalid": "Invalid value"
+    "invalid": "Invalid value",
+    "NumberFormatLength": "The format must be 1 to 60 characters long.",
+    "NumberFormatCounter": "The format needs exactly one counter, written as {'{NNN}'} with 3 to 12 N letters.",
+    "NumberFormatToken": "Only the tokens {'{YYYY}'}, {'{NNN...}'} (the counter) and {'{DEVICE}'} are allowed.",
+    "NumberFormatCharacters": "Text outside the tokens may use only letters, digits, . _ / - and space.",
+    "NumberFormatYearRequired": "A number that restarts every year needs {'{YYYY}'} in the format."
   },
   "audit": {
     "title": "Audit log",
@@ -110,6 +116,27 @@
     "cancel": "Cancel",
     "duplicate": "This code already exists in the list.",
     "preview": "Dropdown shows"
+  },
+  "numberSequences": {
+    "title": "Number formats",
+    "intro": "How patient, invoice, receipt and other numbers look. A change affects only new numbers.",
+    "docType": "Document",
+    "format": "Format",
+    "reset": "Restarts",
+    "lastValue": "Last value",
+    "next": "Next number",
+    "edit": "Edit",
+    "editing": "Edit format: {name}",
+    "fixedNote": "The restart rule and the counter cannot be changed here.",
+    "formatHint": "Tokens: {'{YYYY}'} year, {'{NNN}'} counter (3 to 12 N), {'{DEVICE}'} computer name.",
+    "preview": "Next number with this format",
+    "save": "Save",
+    "cancel": "Cancel",
+    "resetRule": {
+      "NEVER": "Never",
+      "YEARLY": "Every year",
+      "DAILY": "Every day"
+    }
   },
   "auth": {
     "signIn": "Sign in",
