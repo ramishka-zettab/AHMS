@@ -1,6 +1,6 @@
 # AHMS local runner and dashboard
 
-Developer tooling, not part of the hospital application. `automation/runner.js` is one Node program (standard library only, no `npm install`) that runs headless Claude Code on `AHMS` Jira issues in a loop, one issue at a time, following the quality flow in `CLAUDE.md` (Autonomous mode). It also serves a read-only monitor page (`/`) and a control page (`/control`) on your own PC. Design: [spec](../docs/superpowers/specs/2026-12-18-ahms-225-local-runner-dashboard-design.md), plan: [plan](../docs/superpowers/plans/2026-12-18-ahms-225-local-runner-dashboard.md).
+Developer tooling, not part of the hospital application. `automation/runner.js` is one Node program (standard library only, no `npm install`) that runs headless Claude Code on `AHMS` Jira issues in a loop, up to 3 issues at once (slots), following the quality flow in `CLAUDE.md` (Autonomous mode). It also serves a read-only monitor page (`/`) and a control page (`/control`) on your own PC. Design: [spec](../docs/superpowers/specs/2026-12-18-ahms-225-local-runner-dashboard-design.md), plan: [plan](../docs/superpowers/plans/2026-12-18-ahms-225-local-runner-dashboard.md). Slots and Reset: [spec](../docs/superpowers/specs/2026-12-19-ahms-230-runner-reset-parallel-slots-design.md).
 
 ## Prerequisites
 
@@ -29,7 +29,7 @@ cd ..\ahms-runner
 node automation\runner.js
 ```
 
-Open the monitor at http://127.0.0.1:4317 (read-only: current issue, flow chart, quality log, activity, recent runs; it updates every 2 seconds, no buttons). The control page with the buttons is at http://127.0.0.1:4317/control. The very first start is **Stopped**; nothing runs until you press **Start** on the control page. The choice (Start, Pause, Stop) is remembered in `state/control.json`, so after a restart or reboot the runner carries on as it was. This is intended for 24/7 use. If the previous runner crashed while a Claude run was still going, the new runner notices (the old process id is still alive), shows an error, sets itself to Stopped and does not start a second run until the old one has ended; then press Start.
+Open the monitor at http://127.0.0.1:4317 (read-only: slot cards, current issue, flow chart, quality log, activity, recent runs; it updates every 2 seconds, no buttons; click a slot card to follow that slot; the "Open controls" link goes to the control page). The control page with the buttons is at http://127.0.0.1:4317/control. The very first start is **Stopped**; nothing runs until you press **Start** on the control page. The choice (Start, Pause, Stop) is remembered in `state/control.json`, so after a restart or reboot the runner carries on as it was. This is intended for 24/7 use. The runner works on up to `parallelRuns` issues at once (default 3, at most 3). Each slot has its own status, progress and result under `state/slots/<n>/`; on the first start after an upgrade the old single-runner files are moved into `slots/1`. If the previous runner crashed while a Claude run was still going, the new runner checks each slot (the old process id is still alive), shows an error for that slot, sets itself to Stopped and does not start a second run until the old one has ended; the issue of that run is kept away from the other slots. Then press Start.
 
 ## Start at log-on (Task Scheduler)
 
@@ -40,15 +40,16 @@ Create a task with: trigger "At log on" (your user); action "Start a program", p
 | Button | What it does |
 |---|---|
 | Start / Resume | Lets the loop run (Resume after Pause) |
-| Pause | Finishes the current run, then waits |
-| Stop | Finishes the current run, then stops the loop. The page stays up so you can press Start again |
-| Stop now | Asks to confirm, then kills the running Claude process at once. The next run resumes or cleans up the half-done branch |
+| Pause | Lets the runs of all slots finish, then waits |
+| Stop | Lets the runs of all slots finish, then stops the loops. The page stays up so you can press Start again |
+| Stop now | Asks to confirm, then kills every slot's running Claude process at once. The next run resumes or cleans up the half-done branch |
+| Reset | Asks to confirm. Clears errors, stuck state, leftover progress and results of every slot, the usage wait, failure counts and a stale lock, and sets the runner to Stopped (press Start after). It keeps branches, PRs, owned work, history, the skip list and your answers. Disabled while a run is going (refused with an error if one is) |
 | Skip issue | Adds an issue key (for example `AHMS-123`) to the skip list so the runner leaves it alone |
 | Retry | Removes an issue from the skip list and queues it for unblocking in Jira |
 | Answer | Answers a question under "Needs you" (see below) |
 | Save settings | Saves the limits below |
 
-The page also shows the current state, issue, step and review round, today's runs and merges, skipped issues and the live log tail.
+The page also shows a card per slot (click a card to follow that slot's issue, step, review round, activity and log tail), today's runs and merges, and skipped issues.
 
 ## Limits
 
@@ -57,16 +58,18 @@ Defaults are in `automation/config.example.json` (committed). Changes made on th
 | Setting | Default | Meaning |
 |---|---|---|
 | `runTimeoutMin` | 120 | A run longer than this is killed |
-| `maxRunsPerDay` | 20 | Runs per calendar day |
+| `maxRunsPerDay` | 20 | Runs per calendar day, counting the runs of all slots, including runs still in progress |
 | `maxFailuresInRow` | 3 | Failed runs on one issue before it is skipped |
 | `usageWaitMin` | 30 | Wait after a usage limit when Claude gives no reset time |
 | `sleepAfterRunMin` | 2 | Pause between runs |
 | `sleepNoIssueMin` | 30 | Wait when no issue is available |
+| `parallelRuns` | 3 | Slots, that is runs at the same time (1 to 3). Lowering it never kills a run: a slot leaves after its current pass |
+| `pickTimeoutMin` | 10 | One slot picks its issue at a time; if a pick takes longer than this, another slot may pick (1 to 60) |
 | `port` | 4317 | Dashboard port (edit `state/settings.json`; not on the page) |
 | `claudeCmd` | `claude` | Command used to start Claude Code (edit `state/settings.json`) |
 | `model` | `claude-opus-5-5` | Model for the run (edit `state/settings.json`) |
 
-The tools a run may use are listed in `automation/allowed-tools.json` (an allowlist, not "skip all permissions"). The run's instructions are in `automation/master-prompt.md`.
+The tools a run may use are listed in `automation/allowed-tools.json` (an allowlist, not "skip all permissions"). The run's instructions are in `automation/master-prompt.md`. Each run gets its own slot folder in the environment variable `RUNNER_SLOT_DIR` (for `progress.json` and `last-result.json`), next to `RUNNER_STATE_DIR` and `RUNNER_NEEDS_HUMAN`.
 
 ## Where things are
 
@@ -74,10 +77,12 @@ All under `automation/`; `state/` and `needs-human.md` are git-ignored.
 
 | Path | Contents |
 |---|---|
-| `state/logs/` | One log file per run |
+| `state/logs/` | One log file per run, named `<time>-s<n>.log` (`n` is the slot) |
 | `state/history.jsonl` | One line per run (issue, start, outcome) |
 | `state/quality-log.jsonl` | One line per finished check, appended by the run (`at`, `issue`, `check`, `result` pass/fail/warn/info, `detail`); shown in the monitor's quality log |
-| `state/control.json`, `status.json`, `progress.json`, `last-result.json` | Current command, state and progress |
+| `state/control.json` | Current command (run, pause, stop), shared by all slots |
+| `state/slots/<n>/` | `status.json`, `progress.json`, `last-result.json` of slot `n` |
+| `state/usage-wait.json` | Shared usage-limit wait: all slots wait until its reset time |
 | `state/skip.json`, `owned.json`, `pending-jira.json` | Skipped issues, branches and PRs the runner owns, queued Jira updates |
 | `state/settings.json` | Your saved overrides |
 | `state/runner.lock` | The running process id |
@@ -96,8 +101,8 @@ Answer in the dashboard under "Needs you" (do not edit the file by hand). The da
 
 ## Stopping everything
 
-1. **Stop** on the dashboard (waits for the current run), or **Stop now** (kills it).
-2. To exit the program, press Ctrl+C in its console window. It stops the current run, removes the lock and closes the page.
+1. **Stop** on the dashboard (waits for the runs of all slots), or **Stop now** (kills them).
+2. To exit the program, press Ctrl+C in its console window. It stops all running Claude runs, removes the lock and closes the page.
 3. If it was started by Task Scheduler, also end or disable the task, or it restarts at the next log-on or failure.
 
 ## Security
@@ -118,7 +123,9 @@ Answer in the dashboard under "Needs you" (do not edit the file by hand). The da
 ## Known limits
 
 - Build tools (Java, Docker or WSL) are missing on this PC, so backend issues are skipped until they are installed. The runner checks for these tools at start and tells Claude, which then skips issues that need them.
-- Claude usage limits pause the loop until the reset time (or `usageWaitMin`).
+- Claude usage limits pause every slot until the reset time (or `usageWaitMin`).
+- 3 slots use the Claude allowance about 3 times faster, so usage limits are reached sooner.
+- Slots take turns to pick an issue, so two slots picking the same issue is unlikely, not impossible. If it happens the dashboard shows it; neither run is killed.
 - The allowlist may need widening after the first dry run; a blocked command fails that step and shows in the log.
 - Jira access in a headless run is not proven until the first dry run.
 - Closing the console window kills the program without cleanup. The next start removes the stale lock, but a half-done branch is only cleaned up by the next run.
