@@ -4,7 +4,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const http = require('node:http');
 const { execFileSync } = require('node:child_process');
-const { paths, slotPaths, MAX_SLOTS, migrateSingleSlot, readJson, writeJson, loadSettings, getControl, setControl } = require('./lib/state');
+const { paths, slotPaths, MAX_SLOTS, migrateSingleSlot, readJson, writeJson, loadSettings, getControl, setControl, getWake } = require('./lib/state');
 const { releaseLock, defaultIsAlive, readPid } = require('./lib/lock');
 const { readHistory, markReset, failuresInRow } = require('./lib/history');
 const { createCoordinator } = require('./lib/slots');
@@ -147,12 +147,21 @@ async function main(options = {}) {
     return false;
   };
 
-  const sleepInterruptible = async (ms) => {
+  // Sleeps up to `ms`; ends early when the control command changes or the wake counter moves
+  // (Start/Resume, an answer, Retry). `sinceWake` lets a pass start counting before it ran.
+  const sleepInterruptible = async (ms, sinceWake = getWake(rootDir)) => {
     const startControl = getControl(rootDir);
     const end = Date.now() + ms;
-    while (!stopped && Date.now() < end && getControl(rootDir) === startControl) {
+    while (!stopped && Date.now() < end && getControl(rootDir) === startControl && getWake(rootDir) === sinceWake) {
       await new Promise((r) => setTimeout(r, Math.min(SLEEP_STEP_MS, Math.max(end - Date.now(), 0))));
     }
+  };
+
+  // The dashboard shows "Sleeping, next check in N min": record when this slot will look again.
+  const markNextCheck = (slot, ms) => {
+    const sp = slotPaths(rootDir, slot);
+    const st = readJson(sp.status, null);
+    if (st && st.state !== 'running') writeJson(sp.status, { ...st, nextCheckAt: new Date(Date.now() + ms).toISOString() });
   };
 
   const runSlot = async (slot) => {
@@ -161,6 +170,7 @@ async function main(options = {}) {
       if (orphansBlock()) { await sleepInterruptible(SLEEP_STEP_MS); continue; }
       let sleepMs = SLEEP_STEP_MS;
       let action = 'error';
+      const wakeBefore = getWake(rootDir); // a wake during the run also skips the sleep after it
       try {
         const settings = loadSettings(rootDir);
         const deps = {
@@ -182,7 +192,8 @@ async function main(options = {}) {
       handles.delete(slot);
       // Stop or Pause pressed during the run: show it at once instead of after the long sleep.
       if (!IDLE_ACTIONS.includes(action) && action !== 'error' && getControl(rootDir) !== 'run') continue;
-      await sleepInterruptible(sleepMs);
+      if (!IDLE_ACTIONS.includes(action) && sleepMs > PAUSE_SLEEP_MS) markNextCheck(slot, sleepMs);
+      await sleepInterruptible(sleepMs, wakeBefore);
     }
   };
 
