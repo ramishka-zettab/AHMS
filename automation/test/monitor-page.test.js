@@ -1,0 +1,58 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const page = fs.readFileSync(path.join(__dirname, '..', 'public', 'monitor.html'), 'utf8');
+const prompt = fs.readFileSync(path.join(__dirname, '..', 'master-prompt.md'), 'utf8');
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+test('monitor page never uses innerHTML or similar', () => {
+  assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(/.test(page));
+});
+
+test('monitor page has no external URLs (only the SVG namespace) and no external resources', () => {
+  const rest = page.split(SVG_NS).join('');
+  assert.ok(!/https?:\/\//.test(rest));
+  assert.ok(!/<(link|img|iframe)\b/i.test(page));
+  assert.ok(!/<script[^>]*\ssrc=/i.test(page));
+});
+
+test('monitor page is read-only: no buttons, forms, inputs or POST calls', () => {
+  assert.ok(!/<(button|form|input|textarea|select)\b/i.test(page));
+  assert.ok(!/createElement\(\s*['"](button|form|input|textarea|select)['"]/i.test(page));
+  assert.ok(!/X-Runner-Token|__TOKEN__|method:\s*['"]POST/i.test(page));
+});
+
+test('monitor page polls the status API about every 2 seconds and survives render errors', () => {
+  assert.match(page, /\/api\/status/);
+  assert.match(page, /setInterval\(refresh, 2000\)/);
+  assert.match(page, /try \{ render\(d\); \} catch/);
+  assert.match(page, /Connection lost/);
+});
+
+test('monitor page draws the 10 quality steps, the debug loop, the review-fix loop and the blocked end', () => {
+  for (const s of ['Understand', 'Clarify', 'Branch', 'Plan', 'Implement', 'Debug', 'Verify', 'Document', 'Review', 'Finish']) {
+    assert.ok(page.includes("'" + s + "'"), 'missing step ' + s);
+  }
+  assert.match(page, /Blocked/);
+  assert.match(page, /MAX_ROUNDS = 5/); // review rounds shown as "round N of 5", same limit as CLAUDE.md
+  assert.match(page, /' of ' \+ MAX_ROUNDS/);
+  assert.match(page, /createElementNS/);
+});
+
+test('monitor page shows quality log, activity, recent runs, questions and limits', () => {
+  assert.match(page, /d\.quality/);
+  assert.match(page, /d\.activity/);
+  assert.match(page, /d\.recent/);
+  assert.match(page, /d\.questions/);
+  assert.match(page, /d\.settings/);
+  assert.match(page, /href="\/control"/);
+});
+
+test('master prompt tells the run to append to the quality log and allows that file', () => {
+  assert.match(prompt, /quality-log\.jsonl/);
+  assert.match(prompt, /`quality-log\.jsonl`/);
+  assert.match(prompt, /"result": "pass\|fail\|warn\|info"/);
+});

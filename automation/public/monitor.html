@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AHMS runner monitor</title>
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f2f2f2);--mute:light-dark(#686868,#9b9b9b);
+--line:light-dark(#dedede,#2c2c2c);--soft:light-dark(#f4f4f4,#171717);
+--red:light-dark(#e4002b,#ff3b5c);--green:light-dark(#0a7d3b,#3fcf7d);--amber:light-dark(#9a5800,#f0a43a)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Archivo","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(22px,3vw,44px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2,.key{font-weight:800;line-height:1.05;margin:0}
+h1{font-size:clamp(26px,4vw,38px)}
+h2{font-size:22px;margin-bottom:4px}
+h3{font-size:18px;margin:8px 0 2px}
+.sub{color:var(--mute);font-size:14px;margin:0 0 16px}
+header{border-top:8px solid var(--ink)}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;justify-content:space-between}
+.pill{display:inline-flex;align-items:center;gap:8px;font-weight:700;font-size:15px;padding:6px 14px;border:2px solid var(--mute);color:var(--mute);border-radius:99px}
+.pill.s-running{border-color:var(--green);color:var(--green)}
+.pill.s-error{border-color:var(--red);color:var(--red)}
+.pill.s-paused,.pill.s-waiting-usage{border-color:var(--amber);color:var(--amber)}
+.dot{width:10px;height:10px;border-radius:50%;background:currentColor}
+.s-running .dot{animation:beat 1.6s ease-in-out infinite}
+@keyframes beat{50%{opacity:.25}}
+.live{color:var(--mute);font-size:14px}
+.lost{display:none;color:var(--red);font-weight:700;padding:8px 0}
+.hero{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:28px 48px;margin-top:28px;align-items:end}
+.key{font-size:clamp(36px,6vw,76px);white-space:nowrap;letter-spacing:-.01em}
+.title{font-size:clamp(18px,2.4vw,24px);font-weight:600;margin:6px 0 16px}
+.meta{display:flex;flex-wrap:wrap;gap:8px 28px;font-size:15px}
+.meta b{display:block;font-size:13px;color:var(--mute);font-weight:500}
+.bar{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:4px;margin-top:20px}
+.bar i{height:8px;background:var(--line)}
+.bar i.d{background:var(--ink)}.bar i.n{background:var(--red)}
+.figs{border-top:3px solid var(--ink)}
+.figs div{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.figs span{color:var(--mute);font-size:15px}
+.figs strong{font-size:28px;font-weight:800;line-height:1;text-align:right;overflow-wrap:anywhere}
+.figs strong.r{color:var(--red)}.figs strong.g{color:var(--green)}.figs strong.small{font-size:16px;font-weight:700}
+.flowband{background:var(--soft);border-block:1px solid var(--line)}
+.scroll{overflow-x:auto}
+#flow{display:block;width:100%;min-width:900px;height:auto}
+figcaption{color:var(--mute);font-size:14px;margin-top:10px}
+.n rect{fill:var(--bg);stroke:var(--line);stroke-width:1.5}
+.n .t{font:700 15px "Archivo","Segoe UI",sans-serif;fill:var(--mute)}
+.n .s{font:13px "Archivo","Segoe UI",sans-serif;fill:var(--mute)}
+.n .ck{font:700 13px sans-serif;fill:#fff}.n .cb{fill:var(--green);stroke:none}
+.n.done rect.b{stroke:var(--ink);stroke-width:2}.n.done .t{fill:var(--ink)}
+.n.now rect.b{fill:var(--red);stroke:var(--red)}.n.now text{fill:#fff}
+.n.opt rect.b{stroke-dasharray:5 4}
+.n.bad rect.b{fill:var(--ink);stroke:var(--ink)}.n.bad text{fill:var(--bg)}
+.n rect.ring{fill:none;stroke:var(--red);stroke-width:2;animation:ring 1.6s ease-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes ring{from{opacity:.9;transform:scale(1)}to{opacity:0;transform:scale(1.18,1.4)}}
+.e path{fill:none;stroke:var(--line);stroke-width:2}
+.e.did path{stroke:var(--ink)}
+.e.on path{stroke:var(--red);stroke-width:2.5;stroke-dasharray:7 5;animation:flow .7s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-12}}
+.e text{font:13px "Archivo","Segoe UI",sans-serif;fill:var(--mute)}
+.e.on text{fill:var(--red);font-weight:700}
+.m0{fill:var(--line)}.m1{fill:var(--ink)}.m2{fill:var(--red)}
+.cols{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:32px 48px}
+.panel{border-top:3px solid var(--ink);padding-top:14px}
+.box{max-height:470px;overflow-y:auto;border-bottom:1px solid var(--line)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-size:13px;color:var(--mute);font-weight:500;padding:6px 8px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg)}
+td{padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+td.tm{color:var(--mute);white-space:nowrap;font-variant-numeric:tabular-nums}
+.res{display:inline-block;font-weight:700;font-size:13px;padding:1px 9px;border-radius:99px;white-space:nowrap;border:1.5px solid}
+.pass{color:var(--green)}.fail{color:var(--red)}.warn{color:var(--amber)}.info{color:var(--mute)}
+.empty{color:var(--mute);padding:14px 0}
+.feed{list-style:none;margin:0;padding:0}
+.feed li{display:grid;grid-template-columns:64px minmax(0,1fr);gap:8px;padding:9px 0;border-bottom:1px solid var(--line);font-size:15px;overflow-wrap:anywhere}
+.feed .k{font-size:13px;font-weight:700;color:var(--mute)}
+.feed .k-say .k{color:var(--red)}.feed .k-say .m{font-weight:600}
+.feed .k-denied .k{color:var(--amber)}.feed .k-error .k{color:var(--red)}.feed .k-result .k{color:var(--green)}
+.new{animation:fade 1.2s ease-out}
+@keyframes fade{from{background:light-dark(#ffe9ed,#3a1019)}}
+.issues{list-style:none;margin:0;padding:0}
+.issues li{display:grid;grid-template-columns:110px minmax(0,1fr) auto;gap:6px 16px;align-items:baseline;padding:10px 0;border-bottom:1px solid var(--line)}
+.issues .ik{font-weight:800}
+.issues .id{color:var(--mute);font-size:14px}
+.ok{display:flex;gap:10px;align-items:center;font-size:17px;font-weight:600;padding:8px 0 14px}
+.ok i{width:26px;height:26px;border-radius:50%;background:var(--green);color:#fff;display:grid;place-items:center;font-style:normal;font-size:15px;flex:none}
+.q{padding:8px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.q b{color:var(--amber)}
+.lim{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px}
+.lim div{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-size:15px}
+.lim span{color:var(--mute)}
+footer{color:var(--mute);font-size:14px;border-top:1px solid var(--line)}
+footer a{color:inherit}
+@media(max-width:860px){.hero,.cols{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.issues li{grid-template-columns:minmax(0,1fr) auto}.issues .id{grid-column:1/-1}.feed li{grid-template-columns:52px minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+
+<header class="band"><div class="wrap">
+  <div class="top">
+    <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">
+      <h1>AHMS runner</h1>
+      <span class="pill" id="pill"><span class="dot"></span><span id="pillTxt">Loading</span></span>
+    </div>
+    <div class="live" id="ago">Connecting...</div>
+  </div>
+  <div class="lost" id="lost" role="alert">Connection lost. Retrying...</div>
+  <div class="live" id="stateMsg" style="margin-top:6px"></div>
+
+  <div class="hero">
+    <div>
+      <div class="live" id="nowLabel">Now working on</div>
+      <div class="key" id="key">-</div>
+      <div class="title" id="ttl"></div>
+      <div class="meta">
+        <div><b>Step</b><span id="mStep">-</span></div>
+        <div><b>Review round</b><span id="mRound">-</span></div>
+        <div><b>Running for</b><span id="mTime">-</span></div>
+      </div>
+      <div class="bar" id="bar" aria-label="Quality flow progress"></div>
+    </div>
+    <div class="figs">
+      <div><span>Runs today</span><strong id="fRuns">-</strong></div>
+      <div><span>Merged into dev today</span><strong class="g" id="fMerged">-</strong></div>
+      <div><span>Skipped, needs you</span><strong id="fBlocked">-</strong></div>
+      <div><span>Last test</span><strong class="small" id="fTest">-</strong></div>
+    </div>
+  </div>
+</div></header>
+
+<section class="band flowband"><div class="wrap">
+  <h2>Quality flow</h2>
+  <p class="sub">Every issue passes these steps before it reaches dev. The red step is happening now.</p>
+  <figure style="margin:0">
+    <div class="scroll"><svg id="flow" viewBox="0 0 1250 520" role="img" aria-label="Flow chart of the ten quality steps with the debug loop, the review-fix loop of up to five rounds and the blocked end state."></svg></div>
+    <figcaption>Black boxes are done, grey boxes are still to come and dashed boxes only run when needed. A failing check goes to Debug. A review with real findings goes back to Implement, for at most 5 rounds, after which the issue is blocked for you.</figcaption>
+  </figure>
+</div></section>
+
+<section class="band"><div class="wrap cols">
+  <div class="panel">
+    <h2>Quality log</h2>
+    <p class="sub" id="qSub">Every check the runner ran on this issue, newest first.</p>
+    <div class="box">
+      <table><thead><tr><th>Time</th><th>Check</th><th>Result</th><th>Detail</th></tr></thead><tbody id="qlog"></tbody></table>
+      <div class="empty" id="qEmpty">No checks logged yet.</div>
+    </div>
+  </div>
+  <div class="panel">
+    <h2>What Claude is doing</h2>
+    <p class="sub">Live activity, newest first.</p>
+    <div class="box"><ul class="feed" id="feed"></ul></div>
+  </div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap cols">
+  <div class="panel">
+    <h2>Recent runs</h2>
+    <p class="sub">The last runs and how they ended.</p>
+    <ul class="issues" id="issues"></ul>
+  </div>
+  <div class="panel">
+    <h2>Needs you</h2>
+    <div id="needs"></div>
+    <h3>Runner limits</h3>
+    <p class="sub">Change them on the control page.</p>
+    <div class="lim" id="lim"></div>
+  </div>
+</div></section>
+
+<footer class="band"><div class="wrap">Read-only monitor, updates every 2 seconds. To start, pause or stop the runner or change its limits, open the <a href="/control">control page</a>.</div></footer>
+
+<script>
+(function () {
+  'use strict';
+  var SVG_NS = 'http://www.w3.org/2000/svg';
+  var NODE_W = 136, NODE_H = 64;
+  var $ = function (id) { return document.getElementById(id); };
+
+  function el(tag, text, cls) {
+    var e = document.createElement(tag);
+    if (text !== undefined && text !== null) e.textContent = String(text);
+    if (cls) e.className = cls;
+    return e;
+  }
+  function sv(tag, attrs, text) {
+    var e = document.createElementNS(SVG_NS, tag);
+    Object.keys(attrs || {}).forEach(function (k) { e.setAttribute(k, attrs[k]); });
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+
+  // Flow chart layout: ids '1'..'10' are the steps in progress.json (6 = Debug).
+  var NODES = [
+    { id: 'pick', x: 16, y: 50, t: 'Pick issue', s: 'Jira to In Progress' },
+    { id: '1', x: 200, y: 50, t: 'Understand', s: 'graphify' },
+    { id: '2', x: 384, y: 50, t: 'Clarify', s: 'brainstorming' },
+    { id: '3', x: 568, y: 50, t: 'Branch', s: 'feature/* from dev' },
+    { id: '4', x: 752, y: 50, t: 'Plan', s: 'step, then verify' },
+    { id: '5', x: 936, y: 50, t: 'Implement', s: 'tests first' },
+    { id: '6', x: 1096, y: 180, t: 'Debug', s: 'root cause first', opt: true },
+    { id: '7', x: 936, y: 310, t: 'Verify', s: 'tests, lint, build' },
+    { id: '8', x: 752, y: 310, t: 'Document', s: 'CHANGELOG, docs' },
+    { id: '9', x: 568, y: 310, t: 'Review', s: 'fresh sub-agent' },
+    { id: '10', x: 384, y: 310, t: 'Finish', s: 'PR into dev' },
+    { id: 'merged', x: 200, y: 310, t: 'Merged', s: 'CI green' },
+    { id: 'done', x: 16, y: 310, t: 'Jira Done', s: 'branch deleted' },
+    { id: 'blocked', x: 568, y: 440, t: 'Blocked', s: 'written for you', opt: true }
+  ];
+  var STEP_NAMES = ['Understand', 'Clarify', 'Branch', 'Plan', 'Implement', 'Debug', 'Verify', 'Document', 'Review', 'Finish'];
+  var EDGES = [
+    { f: 'pick', t: '1', d: 'M152 82H196' }, { f: '1', t: '2', d: 'M336 82H380' }, { f: '2', t: '3', d: 'M520 82H564' },
+    { f: '3', t: '4', d: 'M704 82H748' }, { f: '4', t: '5', d: 'M888 82H932' },
+    { f: '5', t: '7', d: 'M1040 114V306', l: 'run checks', lx: 1032, ly: 180, a: 'end' },
+    { f: '7', t: '6', d: 'M1072 342H1164V248', l: 'fail', lx: 1118, ly: 334, a: 'middle' },
+    { f: '6', t: '5', d: 'M1164 180V82H1076', l: 'fixed', lx: 1172, ly: 136, a: 'start', loop: true },
+    { f: '7', t: '8', d: 'M936 342H892', l: 'pass', lx: 914, ly: 334, a: 'middle' },
+    { f: '8', t: '9', d: 'M752 342H708' },
+    { f: '9', t: '10', d: 'M568 342H524', l: 'clean', lx: 546, ly: 334, a: 'middle' },
+    { f: '10', t: 'merged', d: 'M384 342H340' }, { f: 'merged', t: 'done', d: 'M200 342H156' },
+    { f: '9', t: '5', d: 'M620 310V236H976V118', lx: 798, ly: 228, a: 'middle', loop: true, review: true },
+    { f: '9', t: 'blocked', d: 'M636 374V436', l: 'still findings after 5 rounds', lx: 646, ly: 410, a: 'start' }
+  ];
+
+  var OUTCOME = {
+    'merged': ['Merged', 'pass'], 'needs-human': ['Needs you', 'warn'], 'failed': ['Failed', 'fail'], 'timeout': ['Timed out', 'fail'],
+    'no-issue': ['No issue', 'info'], 'stopped': ['Stopped', 'info'], 'usage-limit': ['Usage limit', 'warn']
+  };
+  var BLOCKED_OUTCOMES = ['needs-human', 'failed', 'timeout'];
+  var LIMIT_LABELS = {
+    runTimeoutMin: ['Run timeout', ' min'], maxRunsPerDay: ['Runs per day', ''], maxFailuresInRow: ['Failures in a row', ''],
+    usageWaitMin: ['Usage wait', ' min'], sleepAfterRunMin: ['Sleep after run', ' min'], sleepNoIssueMin: ['Sleep, no issue', ' min']
+  };
+  var FEED_TAGS = { say: 'Claude', tool: 'Tool', denied: 'Blocked', error: 'Error', result: 'Done' };
+  var MAX_ROUNDS = 5;
+
+  var last = null;       // last good /api/status answer
+  var lastOkAt = 0;
+  var seen = {};         // rows already drawn, to flash only new ones
+  var firstDraw = true;
+
+  function clock(iso) {
+    var t = Date.parse(iso);
+    if (isNaN(t)) return '';
+    var d = new Date(t);
+    return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+  }
+  function span(ms) {
+    var s = Math.max(0, Math.floor(ms / 1000));
+    var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
+    if (h) return h + ' h ' + m + ' min';
+    return m + ':' + ('0' + (s % 60)).slice(-2);
+  }
+  function minutes(a, b) {
+    var x = Date.parse(a), y = Date.parse(b);
+    if (isNaN(x) || isNaN(y)) return '';
+    var m = Math.max(0, Math.round((y - x) / 60000));
+    return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + (m % 60) + ' min';
+  }
+  function isNew(key) {
+    if (seen[key]) return false;
+    seen[key] = true;
+    return !firstDraw;
+  }
+
+  // What the chart should show, worked out from status, progress and the quality log.
+  function derive(d) {
+    var s = d.status, p = d.progress || null, running = s.state === 'running';
+    var issue = (p && p.issue) || s.issue || null;
+    var step = p && Number(p.step) >= 1 && Number(p.step) <= 10 ? Number(p.step) : 0;
+    var round = p && Number.isInteger(p.reviewRound) ? p.reviewRound : 0;
+    var log = (d.quality || []).filter(function (q) { return !issue || q.issue === issue; });
+    var debugged = log.some(function (q) { return /^debug|root cause/i.test(q.check); });
+    var done = {}, now = null, bad = false;
+    function upTo(n) {
+      done.pick = true;
+      for (var i = 1; i < n; i++) if (i !== 6 || debugged) done[String(i)] = true;
+    }
+    if (running) {
+      if (step) { upTo(step); now = String(step); } else now = 'pick';
+    } else if (s.outcome === 'merged') {
+      ['pick', '1', '2', '3', '4', '5', '7', '8', '9', '10', 'merged', 'done'].forEach(function (k) { done[k] = true; });
+      if (debugged) done['6'] = true;
+    } else if (step) {
+      upTo(step);
+      bad = BLOCKED_OUTCOMES.indexOf(s.outcome) >= 0;
+    }
+    // the edge that is "carrying" the run right now
+    var on = null;
+    if (running && step) {
+      if (step === 5) on = round >= 1 ? '9>5' : '4>5';
+      else on = EDGES.filter(function (e) { return e.t === String(step) && !e.loop; }).map(function (e) { return e.f + '>' + e.t; })[0] || null;
+    } else if (running && now === 'pick') on = null;
+    return { running: running, issue: issue, step: step, round: round, log: log, done: done, now: now, bad: bad, on: on, p: p };
+  }
+
+  function drawFlow(v) {
+    var svg = $('flow');
+    svg.replaceChildren();
+    var defs = sv('defs');
+    ['m0', 'm1', 'm2'].forEach(function (c) {
+      var m = sv('marker', { id: 'ar-' + c, viewBox: '0 0 10 10', refX: '8', refY: '5', markerWidth: '7', markerHeight: '7', orient: 'auto-start-reverse' });
+      m.appendChild(sv('path', { 'class': c, d: 'M0 0L10 5L0 10z' }));
+      defs.appendChild(m);
+    });
+    svg.appendChild(defs);
+    EDGES.forEach(function (e) {
+      var key = e.f + '>' + e.t;
+      var st = v.on === key ? 'on' : (v.done[e.f] && v.done[e.t] && (!e.loop || (e.review && v.round > 0)) ? 'did' : '');
+      var g = sv('g', { 'class': 'e ' + st });
+      g.appendChild(sv('path', { d: e.d, 'marker-end': 'url(#ar-' + (st === 'on' ? 'm2' : st === 'did' ? 'm1' : 'm0') + ')' }));
+      var label = e.l;
+      if (e.review) label = v.round ? 'findings, fix: round ' + v.round + ' of ' + MAX_ROUNDS : 'real findings, fix';
+      if (label) g.appendChild(sv('text', { x: e.lx, y: e.ly, 'text-anchor': e.a }, label));
+      svg.appendChild(g);
+    });
+    NODES.forEach(function (n) {
+      var st = v.now === n.id ? 'now' : (v.bad && n.id === 'blocked' ? 'bad' : (v.done[n.id] ? 'done' : ''));
+      var g = sv('g', { 'class': 'n ' + st + (n.opt ? ' opt' : '') });
+      if (st === 'now') g.appendChild(sv('rect', { 'class': 'ring', x: n.x, y: n.y, width: NODE_W, height: NODE_H, rx: 10 }));
+      g.appendChild(sv('rect', { 'class': 'b', x: n.x, y: n.y, width: NODE_W, height: NODE_H, rx: 10 }));
+      var num = /^\d+$/.test(n.id) ? n.id + '  ' : '';
+      var title = n.t + (n.id === '9' && v.round ? ' ' + v.round + '/' + MAX_ROUNDS : '');
+      g.appendChild(sv('text', { 'class': 't', x: n.x + 14, y: n.y + 28 }, num + title));
+      g.appendChild(sv('text', { 'class': 's', x: n.x + 14, y: n.y + 48 }, n.s));
+      if (st === 'done') {
+        g.appendChild(sv('circle', { 'class': 'cb', cx: n.x + NODE_W, cy: n.y, r: 10 }));
+        g.appendChild(sv('text', { 'class': 'ck', x: n.x + NODE_W, y: n.y + 5, 'text-anchor': 'middle' }, '\u2713'));
+      }
+      svg.appendChild(g);
+    });
+  }
+
+  function renderTop(d, v) {
+    var s = d.status;
+    $('pillTxt').textContent = s.state === 'waiting-usage' ? 'Waiting for usage limit' : s.state.charAt(0).toUpperCase() + s.state.slice(1);
+    $('pill').className = 'pill s-' + s.state;
+    var msg = [];
+    if (s.state === 'waiting-usage' && s.usageResumeAt && !s.message) msg.push('resumes ' + new Date(s.usageResumeAt).toLocaleString());
+    if (s.message) msg.push((s.state === 'error' ? 'Error: ' : '') + s.message);
+    $('stateMsg').textContent = msg.join(' | ');
+    $('stateMsg').style.color = s.state === 'error' ? 'var(--red)' : '';
+
+    $('nowLabel').textContent = v.running ? 'Now working on' : 'Last run';
+    $('key').textContent = v.issue || 'No issue';
+    var title = v.running ? (v.p && v.p.stepName ? v.p.stepName : (v.issue ? 'Starting' : 'Picking the next issue')) :
+      (s.outcome ? (OUTCOME[s.outcome] || [s.outcome])[0] : 'Waiting for the next run');
+    $('ttl').textContent = title;
+    $('mStep').textContent = v.step ? v.step + ' of 10 \u00b7 ' + STEP_NAMES[v.step - 1] : (v.running ? 'Picking an issue' : '-');
+    $('mRound').textContent = v.round ? v.round + ' of ' + MAX_ROUNDS : 'Not started';
+    $('fRuns').textContent = d.today.runs + ' / ' + d.settings.maxRunsPerDay;
+    $('fMerged').textContent = d.today.merged;
+    $('fBlocked').textContent = d.today.blocked;
+    $('fBlocked').className = d.today.blocked ? 'r' : '';
+    var lt = v.p && v.p.lastTest;
+    $('fTest').textContent = lt ? (typeof lt === 'string' ? lt : JSON.stringify(lt)) : 'None yet';
+    var bar = $('bar');
+    bar.replaceChildren();
+    for (var i = 1; i <= 10; i++) {
+      var k = String(i);
+      bar.appendChild(el('i', null, v.now === k ? 'n' : (v.done[k] || (i === 6 && v.step > 6) ? 'd' : '')));
+    }
+    tick();
+  }
+
+  function renderQuality(d, v) {
+    var body = $('qlog');
+    body.replaceChildren();
+    var rows = v.log;
+    $('qSub').textContent = v.issue ? 'Every check the runner ran on ' + v.issue + ', newest first.' : 'Every check the runner ran, newest first.';
+    $('qEmpty').style.display = rows.length ? 'none' : 'block';
+    rows.forEach(function (q, i) {
+      var tr = el('tr', null, isNew('q' + q.at + q.check + q.detail) ? 'new' : '');
+      tr.appendChild(el('td', q.at ? clock(q.at) : '', 'tm'));
+      var c = el('td'); c.appendChild(el('b', q.check)); tr.appendChild(c);
+      var r = el('td'); r.appendChild(el('span', { pass: 'Pass', fail: 'Fail', warn: 'Warning', info: 'Info' }[q.result], 'res ' + q.result)); tr.appendChild(r);
+      tr.appendChild(el('td', q.detail));
+      body.appendChild(tr);
+    });
+  }
+
+  function renderFeed(items) {
+    var box = $('feed');
+    box.replaceChildren();
+    if (!items || !items.length) { box.appendChild(el('li', 'Nothing yet.', 'empty')); return; }
+    items.slice().reverse().forEach(function (it, i) {
+      var li = el('li', null, 'k-' + it.kind + (isNew('f' + (items.length - i) + it.text) ? ' new' : ''));
+      li.appendChild(el('span', FEED_TAGS[it.kind] || it.kind, 'k'));
+      li.appendChild(el('span', it.text, 'm'));
+      box.appendChild(li);
+    });
+  }
+
+  function renderRecent(d, v) {
+    var box = $('issues');
+    box.replaceChildren();
+    var rows = [];
+    if (v.running && v.issue) rows.push({ k: v.issue, o: ['Running', 'info'], d: 'In progress' });
+    (d.recent || []).forEach(function (r) {
+      var o = OUTCOME[r.outcome] || [r.outcome, 'info'];
+      rows.push({ k: r.issue || 'No issue', o: o, d: [clock(r.startedAt), minutes(r.startedAt, r.endedAt)].filter(Boolean).join(' \u00b7 ') });
+    });
+    if (!rows.length) { box.appendChild(el('li', 'No runs yet.', 'empty')); return; }
+    rows.forEach(function (r) {
+      var li = el('li');
+      li.appendChild(el('span', r.k, 'ik'));
+      var m = el('span'); m.appendChild(el('div', r.d, 'id')); li.appendChild(m);
+      li.appendChild(el('span', r.o[0], 'res ' + r.o[1]));
+      box.appendChild(li);
+    });
+  }
+
+  function renderNeeds(d) {
+    var box = $('needs');
+    box.replaceChildren();
+    var open = (d.questions || []).filter(function (q) { return q.answer === null; });
+    var skip = d.skip || [];
+    if (!open.length && !skip.length) {
+      var ok = el('div', null, 'ok');
+      ok.appendChild(el('i', '\u2713'));
+      ok.appendChild(el('span', 'No questions. Nothing is blocked.'));
+      box.appendChild(ok);
+    }
+    open.forEach(function (q) {
+      var w = el('div', null, 'q');
+      w.appendChild(el('b', q.issue + ': '));
+      w.appendChild(document.createTextNode(q.question));
+      box.appendChild(w);
+    });
+    if (open.length) box.appendChild(el('div', 'Answer these on the control page.', 'sub'));
+    if (skip.length) {
+      var w2 = el('div', null, 'q');
+      w2.appendChild(el('b', 'Skipped: '));
+      w2.appendChild(document.createTextNode(skip.join(', ')));
+      box.appendChild(w2);
+    }
+    var lim = $('lim');
+    lim.replaceChildren();
+    Object.keys(LIMIT_LABELS).forEach(function (k) {
+      if (d.settings[k] === undefined) return;
+      var row = el('div');
+      row.appendChild(el('span', LIMIT_LABELS[k][0]));
+      row.appendChild(document.createTextNode(d.settings[k] + LIMIT_LABELS[k][1]));
+      lim.appendChild(row);
+    });
+  }
+
+  function render(d) {
+    var v = derive(d);
+    renderTop(d, v);
+    drawFlow(v);
+    renderQuality(d, v);
+    renderFeed(d.activity);
+    renderRecent(d, v);
+    renderNeeds(d);
+    firstDraw = false;
+  }
+
+  // Runs once a second between polls: the clock and the "updated" label.
+  function tick() {
+    if (!last) return;
+    var s = last.status;
+    var since = Date.parse(s.since);
+    $('mTime').textContent = s.state === 'running' && !isNaN(since) ? span(Date.now() - since) : '-';
+    var ago = Math.round((Date.now() - lastOkAt) / 1000);
+    $('ago').textContent = 'Live \u00b7 updated ' + (ago < 2 ? 'just now' : ago + ' s ago');
+  }
+
+  var inFlight = null;
+  function refresh() {
+    if (inFlight) return inFlight;
+    inFlight = fetch('/api/status', { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).then(function (d) {
+      last = d; lastOkAt = Date.now();
+      $('lost').style.display = 'none';
+      try { render(d); } catch (e) { $('lost').textContent = 'Page error: ' + e.message; $('lost').style.display = 'block'; }
+    }, function () {
+      $('lost').textContent = 'Connection lost. Retrying...';
+      $('lost').style.display = 'block';
+    }).finally(function () { inFlight = null; });
+    return inFlight;
+  }
+
+  refresh();
+  setInterval(refresh, 2000);
+  setInterval(tick, 1000);
+})();
+</script>
+</body>
+</html>

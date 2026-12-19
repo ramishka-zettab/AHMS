@@ -39,6 +39,7 @@ function paths(rootDir) {
     status: json('status'),
     progress: json('progress'),
     lastResult: json('last-result'),
+    quality: path.join(stateDir, 'quality-log.jsonl'),
     settings: json('settings'),
     skip: json('skip'),
     owned: json('owned'),
