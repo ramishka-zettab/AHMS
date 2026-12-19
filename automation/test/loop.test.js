@@ -5,14 +5,14 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { runPass, buildPrompt } = require('../lib/loop');
-const { paths, readJson, writeJson, setControl } = require('../lib/state');
+const { paths, slotPaths, readJson, writeJson, setControl } = require('../lib/state');
+const { createCoordinator } = require('../lib/slots');
 const history = require('../lib/history');
-const { acquireLock } = require('../lib/lock');
 
 const FAKE = path.join(__dirname, 'fake-claude.js');
 const SETTINGS = {
   model: 'test-model', runTimeoutMin: 1, maxRunsPerDay: 20, maxFailuresInRow: 3,
-  usageWaitMin: 30, sleepAfterRunMin: 2, sleepNoIssueMin: 30, port: 0, claudeCmd: 'claude',
+  usageWaitMin: 30, pickTimeoutMin: 10, sleepAfterRunMin: 2, sleepNoIssueMin: 30, port: 0, claudeCmd: 'claude',
 };
 const TOOLS = { gitOk: true, ghOk: true, java: false, docker: false, wsl: false };
 
@@ -26,6 +26,7 @@ function setup(mode, extra = {}) {
   const statuses = [];
   const deps = {
     rootDir,
+    slot: 1,
     now: () => new Date(t),
     settings: { ...SETTINGS, ...(extra.settings || {}) },
     tools: TOOLS,
@@ -34,7 +35,7 @@ function setup(mode, extra = {}) {
     onState: (s) => statuses.push(s),
     ...extra.deps,
   };
-  return { base, rootDir, deps, clock, statuses, p: paths(rootDir) };
+  return { base, rootDir, deps, clock, statuses, p: paths(rootDir), s1: slotPaths(rootDir, 1) };
 }
 const cleanup = (c) => fs.rmSync(c.base, { recursive: true, force: true });
 
@@ -44,7 +45,7 @@ test('stop control does not start a run', async () => {
   const r = await runPass(c.deps);
   assert.equal(r.action, 'stopped');
   assert.equal(history.readHistory(c.rootDir).length, 0);
-  assert.equal(readJson(c.p.status).state, 'stopped');
+  assert.equal(readJson(c.s1.status).state, 'stopped');
   cleanup(c);
 });
 
@@ -77,7 +78,7 @@ test('merged outcome recorded and lock released', async () => {
   assert.equal(runs[0].issue, 'AHMS-1');
   assert.equal(runs[0].outcome, 'merged');
   assert.equal(fs.existsSync(c.p.lock), false);
-  assert.equal(readJson(c.p.status).state, 'idle');
+  assert.equal(readJson(c.s1.status).state, 'idle');
   cleanup(c);
 });
 
@@ -108,7 +109,7 @@ test('usage-limit sets waiting-usage until reset and keeps pending jira', async 
   const r = await runPass(c.deps);
   const resume = new Date(2026, 0, 11, 3, 0, 0);
   assert.equal(history.readHistory(c.rootDir)[0].outcome, 'usage-limit');
-  assert.equal(readJson(c.p.status).usageResumeAt, resume.toISOString());
+  assert.equal(readJson(c.s1.status).usageResumeAt, resume.toISOString());
   assert.equal(r.sleepMs, resume.getTime() - c.deps.now().getTime());
   assert.deepEqual(history.getPendingJira(c.rootDir).unblock, ['AHMS-9']);
   // next pass inside the wait does not start a run
@@ -158,14 +159,17 @@ test('daily limit stops new runs until midnight', async () => {
   cleanup(c);
 });
 
-test('lock held by a live process gives locked', async () => {
+test('runPass does not create or remove runner.lock', async () => {
   const c = setup('merged');
   fs.mkdirSync(c.p.stateDir, { recursive: true });
-  assert.ok(acquireLock(c.p.lock, process.pid));
-  // same pid owns it and is alive, so a second acquire fails
+  fs.writeFileSync(c.p.lock, '424242');
   const r = await runPass(c.deps);
-  assert.equal(r.action, 'locked');
-  assert.equal(history.readHistory(c.rootDir).length, 0);
+  assert.equal(r.action, 'ran');
+  assert.equal(fs.readFileSync(c.p.lock, 'utf8'), '424242');
+  assert.equal(history.readHistory(c.rootDir).length, 1);
+  fs.rmSync(c.p.lock);
+  await runPass(c.deps);
+  assert.equal(fs.existsSync(c.p.lock), false);
   cleanup(c);
 });
 
@@ -182,10 +186,10 @@ test('stop-now during run records stopped not failed', async () => {
 
 test('stale progress and result are deleted before a run', async () => {
   const c = setup('no-issue');
-  writeJson(c.p.progress, { issue: 'AHMS-77', step: 3 });
-  writeJson(c.p.lastResult, { issue: 'AHMS-77', outcome: 'merged' });
+  writeJson(c.s1.progress, { issue: 'AHMS-77', step: 3 });
+  writeJson(c.s1.lastResult, { issue: 'AHMS-77', outcome: 'merged' });
   await runPass(c.deps);
-  assert.equal(readJson(c.p.progress, null), null);
+  assert.equal(readJson(c.s1.progress, null), null);
   assert.equal(history.readHistory(c.rootDir)[0].outcome, 'no-issue');
   cleanup(c);
 });
@@ -210,14 +214,14 @@ test('prompt contains skip list and tool availability', () => {
 test('pause during a usage wait keeps the wait; resume does not run before reset', async () => {
   const c = setup('usage-limit');
   const r = await runPass(c.deps);
-  const resumeIso = readJson(c.p.status).usageResumeAt;
+  const resumeIso = readJson(c.s1.status).usageResumeAt;
   setControl(c.rootDir, 'pause');
   await runPass(c.deps);
-  assert.equal(readJson(c.p.status).state, 'paused');
-  assert.equal(readJson(c.p.status).usageResumeAt, resumeIso);
+  assert.equal(readJson(c.s1.status).state, 'paused');
+  assert.equal(readJson(c.s1.status).usageResumeAt, resumeIso);
   setControl(c.rootDir, 'stop');
   await runPass(c.deps);
-  assert.equal(readJson(c.p.status).usageResumeAt, resumeIso);
+  assert.equal(readJson(c.s1.status).usageResumeAt, resumeIso);
   setControl(c.rootDir, 'run');
   c.clock.advance(60000);
   const r2 = await runPass(c.deps);
@@ -226,7 +230,7 @@ test('pause during a usage wait keeps the wait; resume does not run before reset
   c.clock.advance(r.sleepMs);
   c.deps.env = { FAKE_MODE: 'merged' };
   assert.equal((await runPass(c.deps)).action, 'ran');
-  assert.equal(readJson(c.p.status).usageResumeAt, null);
+  assert.equal(readJson(c.s1.status).usageResumeAt, null);
   cleanup(c);
 });
 
@@ -234,10 +238,10 @@ test('since is unchanged while the state is unchanged', async () => {
   const c = setup('merged');
   setControl(c.rootDir, 'pause');
   await runPass(c.deps);
-  const since = readJson(c.p.status).since;
+  const since = readJson(c.s1.status).since;
   c.clock.advance(5000);
   await runPass(c.deps);
-  assert.equal(readJson(c.p.status).since, since);
+  assert.equal(readJson(c.s1.status).since, since);
   cleanup(c);
 });
 
@@ -246,8 +250,8 @@ test('a throw inside the run sets error status, releases the lock and returns', 
   const r = await runPass(c.deps);
   assert.equal(r.action, 'ran');
   assert.equal(r.sleepMs, 2 * 60000);
-  assert.equal(readJson(c.p.status).state, 'error');
-  assert.equal(readJson(c.p.status).message, 'boom');
+  assert.equal(readJson(c.s1.status).state, 'error');
+  assert.equal(readJson(c.s1.status).message, 'boom');
   assert.equal(fs.existsSync(c.p.lock), false);
   assert.equal(history.readHistory(c.rootDir).length, 0);
   cleanup(c);
@@ -255,7 +259,7 @@ test('a throw inside the run sets error status, releases the lock and returns', 
 
 test('a throw after the issue is known records a failed run', async () => {
   const c = setup('merged', {
-    deps: { startRun: () => { writeJson(paths(c.rootDir).progress, { issue: 'AHMS-3', step: 1 }); throw new Error('x'); } },
+    deps: { startRun: () => { writeJson(c.s1.progress, { issue: 'AHMS-3', step: 1 }); throw new Error('x'); } },
   });
   await runPass(c.deps);
   assert.equal(history.readHistory(c.rootDir)[0].issue, 'AHMS-3');
@@ -305,32 +309,20 @@ test('pending jira changes are kept when the run wrote no result', async () => {
   cleanup(c);
 });
 
-test('locked pass sets an error status naming the holder', async () => {
-  const c = setup('merged');
-  fs.mkdirSync(c.p.stateDir, { recursive: true });
-  assert.ok(acquireLock(c.p.lock, process.pid));
-  await runPass(c.deps);
-  const s = readJson(c.p.status);
-  assert.equal(s.state, 'error');
-  assert.match(s.message, new RegExp(`lock held by pid ${process.pid}`));
-  assert.match(s.message, /delete automation\/state\/runner\.lock/);
-  cleanup(c);
-});
-
 test('daily limit and post-run messages are visible in status', async () => {
   const c = setup('merged', { settings: { maxRunsPerDay: 1 } });
   await runPass(c.deps);
-  assert.match(readJson(c.p.status).message, /AHMS-1.*merged/);
-  assert.equal(readJson(c.p.status).outcome, 'merged');
+  assert.match(readJson(c.s1.status).message, /AHMS-1.*merged/);
+  assert.equal(readJson(c.s1.status).outcome, 'merged');
   await runPass(c.deps);
-  assert.match(readJson(c.p.status).message, /daily limit of 1 runs reached/);
+  assert.match(readJson(c.s1.status).message, /daily limit of 1 runs reached/);
   cleanup(c);
 });
 
 test('usage wait status message names the resume time', async () => {
   const c = setup('usage-limit');
   await runPass(c.deps);
-  assert.match(readJson(c.p.status).message, /usage limit reached; resumes at /);
+  assert.match(readJson(c.s1.status).message, /usage limit reached; resumes at /);
   cleanup(c);
 });
 
@@ -341,11 +333,11 @@ test('unreadable run files give an error status, no history line, and ignore sta
   fs.copyFileSync(path.join(__dirname, '..', 'master-prompt.md'), path.join(dir, 'master-prompt.md'));
   fs.writeFileSync(path.join(dir, 'allowed-tools.json'), '{not json');
   c.deps.automationDir = dir;
-  writeJson(c.p.progress, { issue: 'AHMS-77', step: 3 });
+  writeJson(c.s1.progress, { issue: 'AHMS-77', step: 3 });
   await runPass(c.deps);
   await runPass(c.deps);
   assert.equal(history.readHistory(c.rootDir).length, 0);
-  const s = readJson(c.p.status);
+  const s = readJson(c.s1.status);
   assert.equal(s.state, 'error');
   assert.match(s.message, /allowed-tools\.json/);
   assert.equal(fs.existsSync(c.p.lock), false);
@@ -387,7 +379,7 @@ test('needs-human is not a failure and the next pass runs normally', async () =>
 
 test('an unknown outcome in last-result.json is treated as failed', async () => {
   const c = setup('merged', {
-    deps: { startRun: () => { writeJson(paths(c.rootDir).lastResult, { issue: 'AHMS-4', outcome: 'banana' });
+    deps: { startRun: () => { writeJson(c.s1.lastResult, { issue: 'AHMS-4', outcome: 'banana' });
       return { pid: 1, kill() {}, done: Promise.resolve({ exitCode: 0, timedOut: false, killed: false, usageLimitResetAt: null }) }; } },
   });
   await runPass(c.deps);
@@ -435,7 +427,7 @@ test('a missing disallowed-tools.json gives the clear error status and no run', 
   c.deps.automationDir = dir;
   await runPass(c.deps);
   assert.equal(history.readHistory(c.rootDir).length, 0);
-  const s = readJson(c.p.status);
+  const s = readJson(c.s1.status);
   assert.equal(s.state, 'error');
   assert.match(s.message, /disallowed-tools\.json/);
   cleanup(c);
@@ -449,6 +441,116 @@ test('an invalid disallowed-tools.json (not a list) is an error too', async () =
   fs.writeFileSync(path.join(dir, 'disallowed-tools.json'), '{"a":1}');
   c.deps.automationDir = dir;
   await runPass(c.deps);
-  assert.match(readJson(c.p.status).message, /disallowed-tools\.json/);
+  assert.match(readJson(c.s1.status).message, /disallowed-tools\.json/);
+  cleanup(c);
+});
+
+const okRun = (seen) => (o) => { if (seen) seen.push(o); return { pid: 1, kill() {}, done: Promise.resolve({ exitCode: 0, timedOut: false, killed: false, usageLimitResetAt: null }) }; };
+
+test('slot 2 uses only its own slot folder, tags history and log with the slot', async () => {
+  const c = setup('merged', { deps: { slot: 2 } });
+  const s2 = slotPaths(c.rootDir, 2);
+  await runPass(c.deps);
+  assert.equal(readJson(s2.lastResult).outcome, 'merged');
+  assert.equal(readJson(s2.status).state, 'idle');
+  assert.equal(fs.existsSync(c.s1.status), false);
+  assert.equal(fs.existsSync(c.s1.lastResult), false);
+  const run = history.readHistory(c.rootDir)[0];
+  assert.equal(run.slot, 2);
+  assert.ok(run.log.endsWith('-s2.log'));
+  cleanup(c);
+});
+
+test('slot 2 waits while slot 1 is picking and starts no process', async () => {
+  const coord = createCoordinator({ rootDir: '', now: () => new Date() });
+  const seen = [];
+  const c = setup('merged', { deps: { slot: 2, startRun: okRun(seen) } });
+  coord.tryBeginPick(1, 600000);
+  c.deps.coord = coord;
+  const r = await runPass(c.deps);
+  assert.deepEqual(r, { action: 'waiting-pick', sleepMs: 5000 });
+  assert.equal(seen.length, 0);
+  const s = readJson(slotPaths(c.rootDir, 2).status);
+  assert.equal(s.state, 'idle');
+  assert.match(s.message, /waiting for another slot to pick/);
+  assert.equal(history.readHistory(c.rootDir).length, 0);
+  cleanup(c);
+});
+
+test('slot 2 prompt lists slot 1 issue as taken and env has RUNNER_SLOT_DIR', async () => {
+  const seen = [];
+  const c = setup('merged', { deps: { slot: 2, startRun: okRun(seen) } });
+  const coord = createCoordinator({ rootDir: c.rootDir, now: c.deps.now });
+  writeJson(c.s1.progress, { issue: 'AHMS-5', step: 2 });
+  coord.setRunning(1, true);
+  c.deps.coord = coord;
+  await runPass(c.deps);
+  assert.equal(seen[0].env.RUNNER_SLOT_DIR, slotPaths(c.rootDir, 2).dir);
+  const prompt = seen[0].args[seen[0].args.indexOf('-p') + 1];
+  assert.match(prompt, /Issues taken by other slots \(do not pick or resume these\): AHMS-5/);
+  assert.ok(prompt.includes(slotPaths(c.rootDir, 2).dir));
+  cleanup(c);
+});
+
+test('the slot holding pending jira gets the lists; another slot gets none and does not remove them', async () => {
+  const seen = [];
+  const c = setup('merged', { deps: { slot: 2, startRun: okRun(seen) } });
+  const coord = createCoordinator({ rootDir: c.rootDir, now: c.deps.now });
+  history.queueJira(c.rootDir, 'unblock', 'AHMS-9');
+  history.queueJira(c.rootDir, 'block', 'AHMS-8');
+  assert.ok(coord.claimPendingJira(1));
+  c.deps.coord = coord;
+  writeJson(slotPaths(c.rootDir, 2).lastResult, { issue: 'AHMS-3', outcome: 'merged' });
+  c.deps.startRun = (o) => { writeJson(slotPaths(c.rootDir, 2).lastResult, { issue: 'AHMS-3', outcome: 'merged' }); return okRun(seen)(o); };
+  await runPass(c.deps);
+  const prompt = seen[0].args[seen[0].args.indexOf('-p') + 1];
+  assert.match(prompt, /Add the `runner-blocked` label.*: none/);
+  assert.match(prompt, /Remove the `runner-blocked` label from: none/);
+  assert.deepEqual(history.getPendingJira(c.rootDir), { block: ['AHMS-8'], unblock: ['AHMS-9'] });
+  cleanup(c);
+});
+
+test('a usage limit in slot 1 makes a slot 2 pass wait and start nothing', async () => {
+  const c = setup('usage-limit');
+  await runPass(c.deps);
+  assert.ok(readJson(c.p.usageWait).resumeAt);
+  const seen = [];
+  const c2 = { ...c.deps, slot: 2, startRun: okRun(seen) };
+  const r = await runPass(c2);
+  assert.equal(r.action, 'waiting-usage');
+  assert.equal(seen.length, 0);
+  cleanup(c);
+});
+
+test('a past usage-wait.json is ignored', async () => {
+  const c = setup('merged');
+  writeJson(c.p.usageWait, { resumeAt: new Date(2026, 0, 10, 9, 0, 0).toISOString() });
+  assert.equal((await runPass(c.deps)).action, 'ran');
+  cleanup(c);
+});
+
+test('a duplicate pick is shown in the slot status and the run is not killed', async () => {
+  const c = setup('hang', { deps: { slot: 2, env: { FAKE_MODE: 'hang', FAKE_ISSUE: 'AHMS-5' } } });
+  const coord = createCoordinator({ rootDir: c.rootDir, now: c.deps.now });
+  writeJson(c.s1.progress, { issue: 'AHMS-5', step: 2 });
+  coord.setRunning(1, true);
+  c.deps.coord = coord;
+  let handle;
+  c.deps.onRunStart = (h) => { handle = h; };
+  const s2 = slotPaths(c.rootDir, 2);
+  const pass = runPass(c.deps);
+  const end = Date.now() + 8000;
+  let st = {};
+  while (Date.now() < end) {
+    st = readJson(s2.status, {}) || {};
+    if (/duplicate/.test(st.message || '')) break;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  assert.equal(st.state, 'running');
+  assert.match(st.message, /AHMS-5/);
+  assert.match(st.message, /slot 1/);
+  assert.doesNotThrow(() => process.kill(handle.pid, 0));
+  handle.kill();
+  await pass;
   cleanup(c);
 });

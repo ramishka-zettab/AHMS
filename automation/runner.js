@@ -3,8 +3,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
-const { paths, readJson, writeJson, loadSettings, getControl, setControl } = require('./lib/state');
-const { releaseLock, readPid, defaultIsAlive } = require('./lib/lock');
+const { paths, slotPaths, migrateSingleSlot, readJson, writeJson, loadSettings, getControl, setControl } = require('./lib/state');
+const { releaseLock, defaultIsAlive } = require('./lib/lock');
+const { createCoordinator } = require('./lib/slots');
 const { resolveClaudeCommand } = require('./lib/claude-run');
 const { runPass } = require('./lib/loop');
 const { listQuestions } = require('./lib/needs-human');
@@ -64,17 +65,20 @@ async function main(options = {}) {
   server.on('error', (err) => console.error(`Dashboard error: ${err.message}`));
   console.log(`AHMS runner dashboard: http://127.0.0.1:${server.address().port}`);
 
-  // The port is the one-runner mutex, so a lock file not held by this process is stale
-  // (for example a reused pid).
-  if (readPid(p.lock) !== process.pid) fs.rmSync(p.lock, { force: true });
+  // The port is the one-runner mutex, so any lock file left behind is stale (for example a reused pid).
+  // Take the lock once for the whole runner; passes no longer lock.
+  fs.writeFileSync(p.lock, String(process.pid));
+  migrateSingleSlot(rootDir);
+  const coord = createCoordinator({ rootDir, now });
+  const sp1 = slotPaths(rootDir, 1);
 
   // A Claude run from a previous (crashed) runner may still be going: do not start a second one.
   let orphanPid = null;
-  const prevStatus = readJson(p.status, {}) || {};
+  const prevStatus = readJson(sp1.status, {}) || {};
   if (prevStatus.state === 'running' && Number.isInteger(prevStatus.pid) && prevStatus.pid !== process.pid && isAlive(prevStatus.pid)) {
     orphanPid = prevStatus.pid;
     setControl(rootDir, 'stop');
-    writeJson(p.status, { state: 'error', since: now().toISOString(), issue: null, pid: null, usageResumeAt: null,
+    writeJson(sp1.status, { state: 'error', since: now().toISOString(), issue: null, pid: null, usageResumeAt: null,
       message: `previous Claude run (pid ${orphanPid}) still running; if no Claude run is really going, press Start (or delete automation/state/status.json)` });
   }
 
@@ -99,7 +103,7 @@ async function main(options = {}) {
       try {
         const settings = loadSettings(rootDir);
         const deps = {
-          rootDir, now, settings, tools,
+          rootDir, now, settings, tools, slot: 1, coord,
           claude: options.claude || resolveClaudeCommand(settings.claudeCmd),
           env: options.env,
           answeredIssues: listQuestions(rootDir).filter((q) => q.answer !== null).map((q) => q.issue),

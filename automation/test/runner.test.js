@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
 const { main } = require('../runner');
-const { paths } = require('../lib/state');
+const { paths, slotPaths } = require('../lib/state');
 const { readHistory } = require('../lib/history');
 
 const AUTOMATION = path.join(__dirname, '..');
@@ -73,7 +73,7 @@ test('runs one no-issue pass after Start, then Stop leaves no lock and closes th
 test('stop-now kills a hanging run and records it as stopped', async (t) => {
   const { rootDir, port, token, stop } = await start(t, 'hang');
   await req(port, 'POST', '/api/control', token, { command: 'run' });
-  const pid = await until(() => { try { return JSON.parse(fs.readFileSync(paths(rootDir).status, "utf8")).pid; } catch { return null; } });
+  const pid = await until(() => { try { return JSON.parse(fs.readFileSync(slotPaths(rootDir, 1).status, "utf8")).pid; } catch { return null; } });
   await req(port, 'POST', '/api/control', token, { command: 'stop-now' });
   await until(() => readHistory(rootDir).length === 1);
   assert.strictEqual(readHistory(rootDir)[0].outcome, 'stopped');
@@ -81,7 +81,7 @@ test('stop-now kills a hanging run and records it as stopped', async (t) => {
   await stop();
 });
 
-const readStatus = (rootDir) => { try { return JSON.parse(fs.readFileSync(paths(rootDir).status, 'utf8')); } catch { return {}; } };
+const readStatus = (rootDir) => { try { return JSON.parse(fs.readFileSync(slotPaths(rootDir, 1).status, 'utf8')); } catch { return {}; } };
 const writeState = (rootDir, name, value) => {
   fs.mkdirSync(paths(rootDir).stateDir, { recursive: true });
   fs.writeFileSync(path.join(paths(rootDir).stateDir, name), JSON.stringify(value));
