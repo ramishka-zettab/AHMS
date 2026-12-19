@@ -189,8 +189,9 @@ public class SyncUploadService {
             refusal = CODE_INVALID_TIME;
         } else {
             // A temporary number this device already got a permanent number for is swapped before the module sees
-            // the change. The idempotency hash above was taken from the payload as sent, so a repeat still matches.
-            JsonNode payload = tempNumbers.rewrite(deviceId, change.payload());
+            // the change (unless the handler registers the record and maps the number itself). The idempotency hash above was taken from the payload as sent, so a repeat still matches.
+            JsonNode payload = handler.remapsTempNumbers()
+                ? tempNumbers.rewrite(deviceId, change.payload()) : change.payload();
             ChangeContext context = new ChangeContext(principal, deviceId, ip, payload, change.eventAt(),
                 change.enteredAt());
             entityId = handler.apply(context);   // a ChangeRejectedException rolls this transaction back

@@ -15,6 +15,15 @@ public interface SyncChangeHandler {
     String requiredPermission();
 
     /**
+     * Whether the sync layer swaps already-mapped temporary numbers in the payload for permanent ones before
+     * {@link #apply}. A handler that registers an offline record and calls {@code TempNumbers.map} with the record's own
+     * temporary number returns false, so it sees that number as typed and a reused one is refused.
+     */
+    default boolean remapsTempNumbers() {
+        return true;
+    }
+
+    /**
      * Applies the change inside the caller's transaction, using {@link ChangeContext#eventAt()} and
      * {@link ChangeContext#enteredAt()} as the record's times.
      *

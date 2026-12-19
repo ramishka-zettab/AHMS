@@ -22,7 +22,7 @@ public class TempNumberTestHandlers {
     /** Registers a patient: payload {@code {temp, permanent, reject}}; maps temp to permanent in the change's transaction. */
     @Bean
     SyncChangeHandler registerHandler(TempNumbers tempNumbers) {
-        return handler("test.register", context -> {
+        return handler("test.register", false, context -> {
             String permanent = context.payload().get("permanent").asString();
             tempNumbers.map(context.deviceId(), "PATIENT", context.payload().get("temp").asString(), permanent,
                 context.principal().userId(), context.ipAddress());
@@ -36,7 +36,7 @@ public class TempNumberTestHandlers {
     /** A visit that names its patient by number, as typed on the offline computer. */
     @Bean
     SyncChangeHandler visitHandler() {
-        return handler("test.visit", context -> {
+        return handler("test.visit", true, context -> {
             VISITS.add(context.payload());
             return "V-" + context.payload().get("id").asString();
         });
@@ -52,11 +52,17 @@ public class TempNumberTestHandlers {
         };
     }
 
-    private static SyncChangeHandler handler(String type, java.util.function.Function<ChangeContext, String> body) {
+    private static SyncChangeHandler handler(String type, boolean remaps,
+        java.util.function.Function<ChangeContext, String> body) {
         return new SyncChangeHandler() {
             @Override
             public String changeType() {
                 return type;
+            }
+
+            @Override
+            public boolean remapsTempNumbers() {
+                return remaps;
             }
 
             @Override

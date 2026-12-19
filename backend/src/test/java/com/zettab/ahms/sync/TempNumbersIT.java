@@ -143,6 +143,17 @@ class TempNumbersIT extends PostgresIntegrationTest {
     }
 
     @Test
+    void aRegistrationSentAgainWithTheSameNumbersChangesNothing() throws Exception {
+        upload(device, register(1, "TMP-REC1-0008", "PID000131"));
+
+        JsonNode response = upload(device, register(2, "TMP-REC1-0008", "PID000131"));
+
+        assertThat(status(response, 0)).isEqualTo("APPLIED");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM sync.temp_number_map WHERE device_id = ?",
+            Integer.class, device)).isEqualTo(1);
+    }
+
+    @Test
     void mappingAnAlreadyMappedNumberToTheSameOneChangesNothing(@Autowired TempNumbers tempNumbers) {
         tempNumbers.map(device, "PATIENT", "TMP-REC1-0006", "PID000129", "u", null);
         tempNumbers.map(device, "PATIENT", "TMP-REC1-0006", "PID000129", "u", null);
