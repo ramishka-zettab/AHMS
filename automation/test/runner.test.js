@@ -139,3 +139,111 @@ test('pressing Start overrides an orphan check whose pid may have been reused', 
   assert.notStrictEqual(readStatus(rootDir).state, 'error');
   await stop();
 });
+
+const readSlotStatus = (rootDir, slot) => { try { return JSON.parse(fs.readFileSync(slotPaths(rootDir, slot).status, 'utf8')); } catch { return {}; } };
+const envForSlot = (slot) => ({ FAKE_ISSUE: `AHMS-${slot}0` });
+
+test('with parallelRuns 2 both slots run at once and Stop now stops both', async (t) => {
+  const { rootDir, port, token, stop } = await start(t, 'hang', {
+    before: (dir) => writeState(dir, 'settings.json', { parallelRuns: 2 }),
+    main: { envForSlot },
+  });
+  await req(port, 'POST', '/api/control', token, { command: 'run' });
+  await until(() => readSlotStatus(rootDir, 1).state === 'running' && readSlotStatus(rootDir, 2).state === 'running', 15000);
+  const pids = [1, 2].map((s) => readSlotStatus(rootDir, s).pid);
+  assert.notStrictEqual(pids[0], pids[1]);
+  await req(port, 'POST', '/api/control', token, { command: 'stop-now' });
+  await until(() => readHistory(rootDir).length === 2, 15000);
+  assert.deepStrictEqual(readHistory(rootDir).map((r) => r.outcome), ['stopped', 'stopped']);
+  pids.forEach((pid) => assert.throws(() => process.kill(pid, 0)));
+  await stop();
+});
+
+test('lowering parallelRuns never kills a running slot; that slot starts no new run afterwards', async (t) => {
+  const { rootDir, port, token, stop } = await start(t, 'hang', {
+    before: (dir) => writeState(dir, 'settings.json', { parallelRuns: 2 }),
+    main: { envForSlot },
+  });
+  await req(port, 'POST', '/api/control', token, { command: 'run' });
+  await until(() => readSlotStatus(rootDir, 1).state === 'running' && readSlotStatus(rootDir, 2).state === 'running', 15000);
+  const pid2 = readSlotStatus(rootDir, 2).pid;
+  writeState(rootDir, 'settings.json', { parallelRuns: 1 });
+  await new Promise((r) => setTimeout(r, 2000));
+  assert.doesNotThrow(() => process.kill(pid2, 0), 'slot 2 run must still be alive');
+  process.kill(pid2);
+  await until(() => readHistory(rootDir).length === 1, 15000);
+  await new Promise((r) => setTimeout(r, 2500));
+  assert.strictEqual(readHistory(rootDir).length, 1, 'slot 2 must not start another run');
+  assert.notStrictEqual(readSlotStatus(rootDir, 2).state, 'running');
+  await req(port, 'POST', '/api/control', token, { command: 'stop-now' });
+  await stop();
+});
+
+test('runner.lock holds this process pid while running and is gone after stop()', async (t) => {
+  const { rootDir, stop } = await start(t, 'no-issue');
+  assert.strictEqual(fs.readFileSync(paths(rootDir).lock, 'utf8'), String(process.pid));
+  await stop();
+  assert.strictEqual(fs.existsSync(paths(rootDir).lock), false);
+});
+
+test('an old state/status.json with a live orphan pid is moved to slot 1 and blocks every slot until Start', async (t) => {
+  const { rootDir, stop } = await start(t, 'no-issue', {
+    before: (dir) => writeState(dir, 'status.json', { state: 'running', pid: 424242, issue: 'AHMS-1' }),
+    main: { isAlive: (pid) => pid === 424242 },
+  });
+  assert.strictEqual(fs.existsSync(path.join(paths(rootDir).stateDir, 'status.json')), false);
+  assert.strictEqual(readSlotStatus(rootDir, 1).state, 'error');
+  await new Promise((r) => setTimeout(r, 1500));
+  assert.strictEqual(readHistory(rootDir).length, 0);
+  assert.strictEqual(readSlotStatus(rootDir, 2).state, undefined);
+  await stop();
+});
+
+test('reset is refused with BUSY while a run is going', async (t) => {
+  const { rootDir, port, token, controller, stop } = await start(t, 'hang');
+  await req(port, 'POST', '/api/control', token, { command: 'run' });
+  await until(() => readSlotStatus(rootDir, 1).state === 'running');
+  assert.throws(() => controller.reset(), (e) => e.code === 'BUSY');
+  await req(port, 'POST', '/api/control', token, { command: 'stop-now' });
+  await until(() => readHistory(rootDir).length === 1);
+  await stop();
+});
+
+test('reset when idle clears errors, progress, usage wait and the orphan flag, and keeps the rest', async (t) => {
+  const { appendRun } = require('../lib/history');
+  const { rootDir, controller, stop } = await start(t, 'no-issue', {
+    before: (dir) => {
+      const sp = slotPaths(dir, 1);
+      fs.mkdirSync(sp.dir, { recursive: true });
+      fs.writeFileSync(sp.status, JSON.stringify({ state: 'error', issue: 'AHMS-7', message: 'boom' }));
+      fs.writeFileSync(sp.progress, '{"issue":"AHMS-7"}');
+      fs.writeFileSync(sp.lastResult, '{"issue":"AHMS-7","outcome":"failed"}');
+      writeState(dir, 'usage-wait.json', { resumeAt: '2999-01-01T00:00:00Z' });
+      writeState(dir, 'owned.json', { 'AHMS-7': 1 });
+      writeState(dir, 'skip.json', ['AHMS-9']);
+      writeState(dir, 'pending-jira.json', [{ title: 'x' }]);
+      fs.writeFileSync(path.join(dir, 'needs-human.md'), 'keep');
+      appendRun(dir, { issue: 'AHMS-7', outcome: 'failed', startedAt: new Date().toISOString() });
+      appendRun(dir, { issue: 'AHMS-8', outcome: 'merged', startedAt: new Date().toISOString() });
+    },
+  });
+  const sd = paths(rootDir).stateDir;
+  const before = (n) => fs.readFileSync(path.join(sd, n), 'utf8');
+  const kept = ['owned.json', 'skip.json', 'pending-jira.json'].map(before);
+  controller.reset();
+  const st = readSlotStatus(rootDir, 1);
+  assert.strictEqual(st.state, 'stopped');
+  assert.ok(!st.issue);
+  assert.strictEqual(fs.existsSync(slotPaths(rootDir, 1).progress), false);
+  assert.strictEqual(fs.existsSync(slotPaths(rootDir, 1).lastResult), false);
+  assert.strictEqual(fs.existsSync(path.join(sd, 'usage-wait.json')), false);
+  assert.deepStrictEqual(['owned.json', 'skip.json', 'pending-jira.json'].map(before), kept);
+  assert.strictEqual(fs.readFileSync(path.join(rootDir, 'needs-human.md'), 'utf8'), 'keep');
+  assert.strictEqual(JSON.parse(before('control.json')).cmd, 'stop');
+  const lines = before('history.jsonl').trim().split('\n').map((l) => JSON.parse(l));
+  assert.strictEqual(lines.length, 3);
+  assert.deepStrictEqual(lines[2].issue, 'AHMS-7');
+  assert.strictEqual(lines[2].outcome, 'reset');
+  assert.strictEqual(readHistory(rootDir).length, 2);
+  await stop();
+});
