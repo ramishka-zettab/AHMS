@@ -34,21 +34,39 @@ async function show(data, opts = {}) {
     createElementNS: makeEl,
     createTextNode: (t) => ({ textContent: String(t) }),
   };
+  let gets = 0;
+  const intervals = [];
+  const timeouts = [];
+  // A request that never answers until its AbortController fires, like a runner that is stuck.
+  const hang = (o) => new Promise((resolve, reject) => {
+    if (o && o.signal) o.signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+  });
   const fetch = (url, o) => {
     if (o && o.method === 'POST') {
       posts.push({ url, body: JSON.parse(o.body), token: o.headers['X-Runner-Token'] });
+      if (opts.hangPost) return hang(o);
       return opts.fail ? Promise.resolve({ ok: false, status: 409, json: () => Promise.resolve({ error: opts.fail }) })
         : Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) });
     }
-    return Promise.resolve({ ok: true, json: () => Promise.resolve(data) });
+    gets += 1;
+    if (opts.hangGetAfter !== undefined && gets > opts.hangGetAfter) return hang(o);
+    return Promise.resolve({ ok: true, json: () => Promise.resolve(opts.nextData && gets > 1 ? opts.nextData : data) });
   };
   const confirm = (m) => { confirms.push(m); return opts.confirm !== false; };
-  vm.runInNewContext(script.split('__TOKEN__').join('tok-1'), { document, fetch, setInterval() {}, confirm, Date, JSON, Number, String, Math, isNaN, Object });
+  const timerStubs = opts.timers ? {
+    AbortController: class { constructor() { const l = []; this.signal = { addEventListener: (t, f) => l.push(f) }; this.abort = () => l.forEach((f) => f()); } },
+    setTimeout: (fn, ms) => { timeouts.push({ fn, ms }); return timeouts.length; },
+    clearTimeout() {},
+  } : {};
+  vm.runInNewContext(script.split('__TOKEN__').join('tok-1'), { document, fetch, setInterval: (fn, ms) => { intervals.push({ fn, ms }); }, confirm, Date, JSON, Number, String, Math, isNaN, Object, ...timerStubs });
   for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
   els.document = document;
   els.posts = posts;
   els.confirms = confirms;
   els.settle = async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r)); };
+  els.poll = async () => { intervals.find((t) => t.ms === 2000).fn(); await els.settle(); }; // the 2 s status poll
+  els.timeouts = timeouts;
+  els.gets = () => gets;
   return els;
 }
 
@@ -452,4 +470,93 @@ test('KPIs: an older server without a kpi block draws no cards and no error', as
   const els = await show(withState('idle'));
   assert.strictEqual(els.kpis.children.length, 0);
   assert.strictEqual(els.lost.style.display, 'none');
+});
+
+// ---- AHMS-243: the controls must stay put between polls, show a pending pause/stop, and never hang ----
+
+test('polls: an unchanged poll keeps the same button, slot and Retry elements, so a click is never lost to a rebuild', async () => {
+  const els = await show(withState('running', { skip: ['AHMS-5'] }));
+  const before = { buttons: [...els.buttons.children], slots: [...els.slots.children], skip: [...els.skip.children] };
+  await els.poll();
+  assert.ok(els.gets() >= 2, 'the page polled again');
+  assert.ok(els.buttons.children.every((b, i) => b === before.buttons[i]) && els.buttons.children.length === before.buttons.length, 'control buttons');
+  assert.ok(els.slots.children.every((b, i) => b === before.slots[i]) && els.slots.children.length === before.slots.length, 'slot panels');
+  assert.ok(els.skip.children.every((b, i) => b === before.skip[i]) && els.skip.children.length === before.skip.length, 'skip list');
+});
+
+test('polls: a change in state still rebuilds the buttons and slot panels', async () => {
+  const els = await show(withState('running'), { nextData: withState('stopped') });
+  assert.deepStrictEqual(labels(els), ['Pause', 'Stop', 'Force stop', 'Reset']);
+  await els.poll();
+  assert.deepStrictEqual(labels(els), ['Start', 'Force stop', 'Reset']);
+  assert.match(titleOf(els), /Idle|Stopped|last run|no issue/i);
+});
+
+test('pending pause: running with control=pause shows it and offers Resume to cancel it', async () => {
+  const els = await show(withState('running', { status: { state: 'running', control: 'pause', since: new Date().toISOString(), issue: null, message: '' } }));
+  assert.match(els.pillTxt.textContent, /pausing/i);
+  assert.deepStrictEqual(labels(els), ['Resume', 'Stop', 'Force stop', 'Reset']);
+  button(els, 'Resume').handlers.click();
+  await els.settle();
+  assert.deepStrictEqual(els.posts.map((p) => p.body), [{ command: 'run' }]);
+});
+
+test('pending stop: running with control=stop shows it and offers Keep running to cancel it', async () => {
+  const els = await show(withState('running', { status: { state: 'running', control: 'stop', since: new Date().toISOString(), issue: null, message: '' } }));
+  assert.match(els.pillTxt.textContent, /stopping/i);
+  assert.deepStrictEqual(labels(els), ['Keep running', 'Force stop', 'Reset']);
+  assert.ok(!button(els, 'Force stop').disabled);
+  button(els, 'Keep running').handlers.click();
+  await els.settle();
+  assert.deepStrictEqual(els.posts.map((p) => p.body), [{ command: 'run' }]);
+});
+
+test('pending pause or stop clears from the pill when nothing is pending', async () => {
+  const els = await show(withState('running', { status: { state: 'running', control: 'run', since: new Date().toISOString(), issue: null, message: '' } }));
+  assert.strictEqual(els.pillTxt.textContent, 'Running');
+  assert.deepStrictEqual(labels(els), ['Pause', 'Stop', 'Force stop', 'Reset']);
+});
+
+test('buttons: a second click while the first is still working posts only once', async () => {
+  const els = await show(withState('stopped'));
+  const start = button(els, 'Start');
+  start.handlers.click();
+  start.handlers.click();
+  await els.settle();
+  assert.strictEqual(els.posts.length, 1);
+});
+
+test('buttons: the result shows as soon as the runner accepts the command, even if the status refresh is slow', async () => {
+  const els = await show(withState('stopped'), { hangGetAfter: 1 });
+  button(els, 'Start').handlers.click();
+  await els.settle();
+  assert.strictEqual(els.result.textContent, 'Started');
+});
+
+test('buttons: a runner that never answers gives an error after the timeout and the buttons work again', async () => {
+  const els = await show(withState('stopped'), { hangPost: true, timers: true });
+  button(els, 'Start').handlers.click();
+  await els.settle();
+  assert.strictEqual(els.result.textContent, 'Working...');
+  const t = els.timeouts.filter((x) => x.ms >= 5000).pop(); // the newest request's timer
+  assert.ok(t, 'a request timeout was set');
+  t.fn();
+  await els.settle();
+  assert.match(els.result.textContent, /did not answer/i);
+  assert.match(els.result.className, /err/);
+  button(els, 'Start').handlers.click();
+  await els.settle();
+  assert.strictEqual(els.posts.length, 2, 'a second try is not blocked');
+});
+
+test('polls: a status request that never answers shows "Connection lost" and polling continues', async () => {
+  const els = await show(withState('stopped'), { hangGetAfter: 1, timers: true });
+  await els.poll(); // second poll hangs
+  const t = els.timeouts.filter((x) => x.ms >= 5000).pop(); // the newest request's timer
+  assert.ok(t, 'the status request has a timeout');
+  t.fn();
+  await els.settle();
+  assert.match(els.lost.textContent, /Connection lost/);
+  await els.poll();
+  assert.ok(els.gets() >= 3, 'the next poll was sent after the stuck one was given up');
 });

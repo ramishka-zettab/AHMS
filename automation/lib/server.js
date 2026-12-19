@@ -143,13 +143,14 @@ function createServer({ rootDir, port, token, controller, coord }) {
     });
     const main = slots.find((s) => s.status.state === 'running') || slots[0];
     const usageResumeAt = (readJson(p.usageWait, null) || {}).resumeAt;
+    const control = getControl(rootDir);
     const global = coordinator.globalState({
       slotStatuses: slots.map((s) => ({ slot: s.slot, state: s.status.state, message: s.status.message })),
-      control: getControl(rootDir),
+      control,
       usageResumeAt,
     });
     return {
-      status: { ...main.status, ...global, ...(global.state === 'waiting-usage' ? { usageResumeAt } : {}) },
+      status: { ...main.status, ...global, control, ...(global.state === 'waiting-usage' ? { usageResumeAt } : {}) },
       progress: main.progress,
       slots,
       settings,
