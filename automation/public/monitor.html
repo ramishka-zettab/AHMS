@@ -272,6 +272,9 @@ footer a{color:inherit}
   function derive(d) {
     var s = d.status, p = d.progress || null, running = s.state === 'running';
     var issue = (p && p.issue) || s.issue || null;
+    // After a restart the runner has forgotten the last outcome: take it from the run history (same issue only).
+    var lastRun = (d.recent || [])[0];
+    var outcome = s.outcome || (!running && lastRun && issue && lastRun.issue === issue ? lastRun.outcome : null);
     var n = p ? Number(p.step) : NaN;
     var step = Number.isInteger(n) && n >= 1 && n <= 10 ? n : 0;
     var round = p && Number.isInteger(p.reviewRound) ? p.reviewRound : 0;
@@ -289,12 +292,12 @@ footer a{color:inherit}
     }
     if (running) {
       if (step) { upTo(step); now = String(step); } else now = 'pick';
-    } else if (s.outcome === 'merged') {
+    } else if (outcome === 'merged') {
       ['pick', '1', '2', '3', '4', '5', '7', '8', '9', '10', 'merged', 'done'].forEach(function (k) { done[k] = true; });
       if (debugged) done['6'] = true;
     } else if (step) {
       upTo(step);
-      bad = BLOCKED_OUTCOMES.indexOf(s.outcome) >= 0;
+      bad = BLOCKED_OUTCOMES.indexOf(outcome) >= 0;
     }
     // the edge that is "carrying" the run right now
     var on = null;
@@ -302,7 +305,7 @@ footer a{color:inherit}
       if (step === 5) on = round >= 1 ? '9>5' : '4>5';
       else on = EDGES.filter(function (e) { return e.t === String(step) && !e.loop; }).map(function (e) { return e.f + '>' + e.t; })[0] || null;
     } else if (running && now === 'pick') on = null;
-    return { running: running, issue: issue, step: step, round: round, log: log, done: done, now: now, bad: bad, on: on, p: p };
+    return { running: running, outcome: outcome, issue: issue, step: step, round: round, log: log, done: done, now: now, bad: bad, on: on, p: p };
   }
 
   function drawFlow(v) {
@@ -355,9 +358,10 @@ footer a{color:inherit}
     $('nowLabel').textContent = v.running ? 'Now working on' : 'Last run';
     $('key').textContent = v.issue || 'No issue';
     var title = v.running ? (v.p && v.p.stepName ? v.p.stepName : (v.issue ? 'Starting' : 'Picking the next issue')) :
-      (s.outcome ? (OUTCOME[s.outcome] || [s.outcome])[0] : 'Waiting for the next run');
+      (v.outcome ? (OUTCOME[v.outcome] || [v.outcome])[0] : 'Waiting for the next run');
     $('ttl').textContent = title;
-    $('mStep').textContent = v.step ? v.step + ' of 10 \u00b7 ' + STEP_NAMES[v.step - 1] : (v.running ? 'Picking an issue' : '-');
+    $('mStep').textContent = !v.running && v.outcome === 'merged' ? 'Finished \u00b7 merged into dev' :
+      (v.step ? v.step + ' of 10 \u00b7 ' + STEP_NAMES[v.step - 1] : (v.running ? 'Picking an issue' : '-'));
     $('mRound').textContent = v.round ? v.round + ' of ' + MAX_ROUNDS : 'Not started';
     $('fRuns').textContent = d.today.runs + ' / ' + d.settings.maxRunsPerDay;
     $('fMerged').textContent = d.today.merged;
