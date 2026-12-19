@@ -245,7 +245,7 @@ footer a{color:inherit}
   var BLOCKED_OUTCOMES = ['needs-human', 'failed', 'timeout'];
   var LIMIT_LABELS = {
     runTimeoutMin: ['Run timeout', ' min'], maxRunsPerDay: ['Runs per day', ''], maxFailuresInRow: ['Failures in a row', ''],
-    usageWaitMin: ['Usage wait', ' min'], sleepAfterRunMin: ['Sleep after run', ' min'], sleepNoIssueMin: ['Sleep, no issue', ' min']
+    usageWaitMin: ['Usage wait', ' min'], parallelRuns: ['Parallel runs', ''], pickTimeoutMin: ['Pick timeout', ' min'], sleepAfterRunMin: ['Sleep after run', ' min'], sleepNoIssueMin: ['Sleep, no issue', ' min']
   };
   var FEED_TAGS = { say: 'Claude', tool: 'Tool', denied: 'Blocked', error: 'Error', result: 'Done' };
   var MAX_ROUNDS = 5;
@@ -494,6 +494,8 @@ footer a{color:inherit}
 
   function renderSlots(d) {
     var box = $('slots');
+    var ae = document.activeElement;
+    var hadFocus = ae && ae.getAttribute ? ae.getAttribute('data-slot') : null;
     box.replaceChildren();
     $('slotsBand').style.display = d.slots && d.slots.length ? 'block' : 'none';
     (d.slots || []).forEach(function (sl) {
@@ -501,6 +503,7 @@ footer a{color:inherit}
       var c = el('div', null, 'slot');
       c.setAttribute('role', 'button');
       c.setAttribute('tabindex', '0');
+      c.setAttribute('data-slot', String(sl.slot));
       c.setAttribute('aria-pressed', sl.slot === selectedSlot ? 'true' : 'false');
       c.appendChild(el('b', 'Slot ' + sl.slot + ' \u00b7 ' + st.state));
       if (issue) {
@@ -521,6 +524,7 @@ footer a{color:inherit}
         if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); choose(); }
       });
       box.appendChild(c);
+      if (hadFocus === String(sl.slot) && c.focus) c.focus();
     });
   }
 

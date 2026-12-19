@@ -17,20 +17,24 @@ function makeEl() {
     replaceChildren(...c) { this.children = c; },
     setAttribute(k, v) { this.attrs[k] = v; },
     addEventListener(t, fn) { this.handlers[t] = fn; },
+    getAttribute(k) { return this.attrs[k] === undefined ? null : this.attrs[k]; },
+    focus() { if (this.doc) this.doc.activeElement = this; },
   };
 }
 
 async function show(data) {
   const els = {};
   const document = {
+    activeElement: null,
     getElementById: (id) => (els[id] = els[id] || makeEl()),
-    createElement: makeEl,
+    createElement: (t) => { const e = makeEl(t); e.doc = document; return e; },
     createElementNS: makeEl,
     createTextNode: (t) => ({ textContent: String(t) }),
   };
   const fetch = () => Promise.resolve({ ok: true, json: () => Promise.resolve(data) });
   vm.runInNewContext(script, { document, fetch, setInterval() {}, Date });
   for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+  els.document = document;
   els.settle = async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r)); };
   return els;
 }
@@ -115,7 +119,7 @@ test('no data at all: draws without error', async () => {
   assert.strictEqual(els.lost.style.display, 'none');
 });
 
-const texts = (e) => [e.textContent, ...e.children.map(texts)].filter(Boolean).join(' ');
+const texts = (e) => [e.textContent, ...(e.children || []).map(texts)].filter(Boolean).join(' ');
 const slot = (n, state, issue, step, over) => ({
   slot: n,
   status: { state, since: new Date().toISOString(), issue: issue || null, pid: null, message: '' },
@@ -162,4 +166,23 @@ test('slots: an older server without slots still draws from the top-level fields
   const els = await show(base({ status: { state: 'running', since: new Date().toISOString(), issue: 'AHMS-7' }, progress: { issue: 'AHMS-7', step: 3, stepName: 'Branch' } }));
   assert.strictEqual(els.slots.children.length, 0);
   assert.strictEqual(els.key.textContent, 'AHMS-7');
+});
+
+test('slots: keyboard focus stays on the same slot card after a click and after a poll', async () => {
+  const els = await show(slotted());
+  els.slots.children[1].focus();
+  els.slots.children[1].handlers.click(); // choose: re-renders the cards
+  assert.strictEqual(els.slots.children[1].attrs['aria-pressed'], 'true');
+  assert.strictEqual(els.document.activeElement, els.slots.children[1]);
+  els.slots.children[2].focus();
+  els.slots.children[2].handlers.keydown({ key: 'Enter', preventDefault() {} });
+  assert.strictEqual(els.document.activeElement, els.slots.children[2]);
+  assert.strictEqual(els.slots.children[2].attrs['aria-pressed'], 'true');
+});
+
+test('limits list shows parallel runs and pick timeout', async () => {
+  const els = await show(base({ settings: { maxRunsPerDay: 500, parallelRuns: 3, pickTimeoutMin: 60 } }));
+  const t = texts(els.lim);
+  assert.match(t, /Parallel runs.*3/);
+  assert.match(t, /Pick timeout.*60 min/);
 });

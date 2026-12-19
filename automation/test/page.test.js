@@ -101,7 +101,7 @@ const status = (over) => ({
   status: { state: 'running', since: new Date().toISOString(), issue: 'AHMS-1', message: '' },
   progress: { issue: 'AHMS-1', step: 4, stepName: 'Plan' },
   settings: { maxRunsPerDay: 500, parallelRuns: 3, pickTimeoutMin: 60 },
-  limits: { parallelRuns: 4, pickTimeoutMin: 240 },
+  limits: { parallelRuns: 3, pickTimeoutMin: 60 },
   today: { runs: 1, merged: 0, blocked: 0 },
   activity: [], questions: [], skip: [], recent: [], logTail: '',
   slots: [slot(1, 'idle', null), slot(2, 'running', 'AHMS-2', 5, { progress: { issue: 'AHMS-2', step: 5, stepName: 'Implement', reviewRound: 2 } }), slot(3, 'running', 'AHMS-3', 4)],
@@ -159,7 +159,7 @@ test('dashboard settings form shows parallelRuns and pickTimeoutMin with their l
   const { els } = await run(status());
   const inputs = els.settings.children.map((l) => l.children[0]);
   const byKey = (k) => inputs.find((i) => i.attrs['data-key'] === k);
-  assert.strictEqual(byKey('parallelRuns').max, '4');
+  assert.strictEqual(byKey('parallelRuns').max, '3');
   assert.strictEqual(byKey('parallelRuns').value, 3);
-  assert.strictEqual(byKey('pickTimeoutMin').max, '240');
+  assert.strictEqual(byKey('pickTimeoutMin').max, '60');
 });
