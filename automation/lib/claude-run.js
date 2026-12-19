@@ -6,7 +6,8 @@ const { spawn, spawnSync } = require('node:child_process');
 const TAIL_BYTES = 64 * 1024;
 const USAGE_SCAN_CHARS = 4 * 1024; // the CLI's own final error; earlier text is the model's and the issue's
 // "You've hit your 5-hour limit" / "hit your weekly limit" (plan limit), the older wording, or a 429 result line
-const USAGE_RE = /usage limit|rate limit|\bhit your\b[^\n"]{0,40}?\blimit\b|"api_error_status"\s*:\s*429\b/i;
+const STRICT_USAGE_RE = /\bhit your\b[^\n"]{0,40}?\blimit\b|"api_error_status"\s*:\s*429\b/i;
+const USAGE_RE = new RegExp(`usage limit|rate limit|${STRICT_USAGE_RE.source}`, 'i');
 const ISO_RE = /resets?\b[^\n\d]*(\d{4}-\d{2}-\d{2}T[\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)/i;
 const CLOCK_RE = /resets?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b/i;
 
@@ -46,6 +47,12 @@ function detectUsageLimit(fullText, now) {
     }
   }
   return new Date(0);
+}
+
+// True for the CLI's own plan-limit wording or a 429 result; "rate limit" prose is not enough
+// (a normal run's summary can say it), so only these count when the run exits 0.
+function isStrictUsageLimit(fullText) {
+  return STRICT_USAGE_RE.test(fullText.slice(-USAGE_SCAN_CHARS));
 }
 
 function killTree(pid) {
@@ -105,6 +112,7 @@ function startRun({ cmd, args, cwd, logFile, timeoutMs, env, now }) {
         killed,
         logError,
         usageLimitResetAt: detectUsageLimit(tail, now || new Date()),
+        usageLimitStrict: isStrictUsageLimit(tail),
       });
       if (log.destroyed) resolveNow();
       else log.end((err) => { if (err && !logError) logError = err.message; resolveNow(); });
@@ -144,4 +152,4 @@ function resolveClaudeCommand(cmd, env = process.env) {
   return { cmd, argsPrefix: [] };
 }
 
-module.exports = { buildArgs, startRun, detectUsageLimit, resolveClaudeCommand };
+module.exports = { buildArgs, startRun, detectUsageLimit, isStrictUsageLimit, resolveClaudeCommand };

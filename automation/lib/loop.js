@@ -204,7 +204,7 @@ async function runPass(deps) {
     if (exit.killed && !exit.timedOut) outcome = 'stopped';
     else if (exit.timedOut) outcome = 'timeout';
     else if (fresh && fresh.outcome) outcome = RUN_OUTCOMES.includes(fresh.outcome) ? fresh.outcome : 'failed';
-    else if (exit.usageLimitResetAt) { // the CLI may exit 0 or non-0 on a plan limit
+    else if (exit.usageLimitResetAt && (exit.exitCode !== 0 || exit.usageLimitStrict)) { // exit 0 only counts for the strict plan-limit wording
       outcome = 'usage-limit';
       const reset = exit.usageLimitResetAt;
       usageResume = reset.getTime() > 0 ? reset : new Date(deps.now().getTime() + minToMs(settings.usageWaitMin));

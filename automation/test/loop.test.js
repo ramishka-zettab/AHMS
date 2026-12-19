@@ -141,12 +141,24 @@ test('a detected usage limit is usage-limit even with exit 0, and is not a count
   const c = setup('merged', {
     deps: {
       startRun: () => ({ pid: 1, kill() {},
-        done: Promise.resolve({ exitCode: 0, timedOut: false, killed: false, usageLimitResetAt: new Date(0) }) }),
+        done: Promise.resolve({ exitCode: 0, timedOut: false, killed: false, usageLimitResetAt: new Date(0), usageLimitStrict: true }) }),
     },
   });
   const r = await runPass(c.deps);
   assert.equal(history.readHistory(c.rootDir)[0].outcome, 'usage-limit');
   assert.equal(r.sleepMs, 30 * 60000);
+  cleanup(c);
+});
+
+test('legacy "rate limit" wording with exit 0 stays failed (AHMS-237)', async () => {
+  const c = setup('merged', {
+    deps: {
+      startRun: () => ({ pid: 1, kill() {},
+        done: Promise.resolve({ exitCode: 0, timedOut: false, killed: false, usageLimitResetAt: new Date(0), usageLimitStrict: false }) }),
+    },
+  });
+  await runPass(c.deps);
+  assert.equal(history.readHistory(c.rootDir)[0].outcome, 'failed');
   cleanup(c);
 });
 

@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { buildArgs, startRun, detectUsageLimit, resolveClaudeCommand } = require('../lib/claude-run');
+const { buildArgs, startRun, detectUsageLimit, isStrictUsageLimit, resolveClaudeCommand } = require('../lib/claude-run');
 
 const FAKE = path.join(__dirname, 'fake-claude.js');
 
@@ -74,6 +74,13 @@ test('detectUsageLimit: next occurrence, sentinel, ISO, no match', () => {
   assert.equal(detectUsageLimit('rate limit hit', early).getTime(), 0);
   assert.equal(detectUsageLimit('usage limit, resets 2026-06-10T09:30:00Z', early).toISOString(), '2026-06-10T09:30:00.000Z');
   assert.equal(detectUsageLimit('all good', early), null);
+});
+
+test('isStrictUsageLimit: only the plan-limit wording or a 429, not "rate limit" prose (AHMS-237)', () => {
+  assert.equal(isStrictUsageLimit("You've hit your 5-hour limit \u00b7 resets 6pm"), true);
+  assert.equal(isStrictUsageLimit('{"api_error_status":429}'), true);
+  assert.equal(isStrictUsageLimit('Added rate limit to the login endpoint'), false);
+  assert.equal(isStrictUsageLimit('Claude usage limit reached'), false);
 });
 
 test('log file receives output', async (t) => {
