@@ -7,19 +7,46 @@
     "online": "Online",
     "offline": "Offline",
     "userMenu": "User",
-    "signedOut": "Not signed in"
+    "search": "Search patients by name, PID, phone or NIC"
   },
   "menu": {
     "home": "Home",
     "audit": "Audit log",
-    "referenceData": "Reference data"
+    "referenceData": "Reference data",
+    "numberSequences": "Number formats",
+    "patients": "Patients",
+    "duplicates": "Possible duplicates",
+    "appointments": "Appointments",
+    "consultations": "Consultations",
+    "beds": "Beds and wards",
+    "pharmacy": "Pharmacy",
+    "billing": "Billing",
+    "store1": "Head Office store",
+    "store2": "Manufacturing store",
+    "reports": "Reports",
+    "sync": "Sync",
+    "users": "Users",
+    "roles": "Roles and permissions",
+    "settings": "Settings"
   },
   "home": {
-    "title": "Welcome",
     "subtitle": "Hospital management system",
     "today": "Today",
     "number": "Number",
-    "amount": "Amount"
+    "amount": "Amount",
+    "welcome": "Welcome, {name}",
+    "roles": {
+      "generic": "Your dashboard arrives in a later release.",
+      "ADMIN": "Admin home: users, roles, settings and the audit log will appear here.",
+      "RECEPTION": "Reception home: patient registration and appointments will appear here.",
+      "DOCTOR": "Doctor home: your patients and consultations will appear here.",
+      "NURSE": "Nurse home: your ward and patients will appear here.",
+      "THERAPIST": "Therapist home: your therapy sessions will appear here.",
+      "PHARMACIST": "Pharmacy home: prescriptions to enter, verify and dispense will appear here.",
+      "CASHIER": "Cashier home: invoices and payments will appear here.",
+      "STORE1_KEEPER": "Head Office store home: stock and transfers will appear here.",
+      "STORE2_KEEPER": "Manufacturing store home: materials, production and transfers will appear here."
+    }
   },
   "notFound": {
     "title": "Page not found",
@@ -33,10 +60,19 @@
     "network": "Cannot reach the server.",
     "unknown": "Something went wrong.",
     "validation": "Some fields are not valid.",
-    "internal": "Unexpected error. Quote the trace ID when you report it."
+    "internal": "Unexpected error. Quote the trace ID when you report it.",
+    "http": {
+      "401": "Please sign in again.",
+      "403": "You do not have permission to do that."
+    }
   },
   "validation": {
-    "invalid": "Invalid value"
+    "invalid": "Invalid value",
+    "NumberFormatLength": "The format must be 1 to 60 characters long.",
+    "NumberFormatCounter": "The format needs exactly one counter, written as {'{NNN}'} with 3 to 12 N letters.",
+    "NumberFormatToken": "Only the tokens {'{YYYY}'}, {'{NNN...}'} (the counter) and {'{DEVICE}'} are allowed.",
+    "NumberFormatCharacters": "Text outside the tokens may use only letters, digits, . _ / - and space.",
+    "NumberFormatYearRequired": "A number that restarts every year needs {'{YYYY}'} in the format."
   },
   "audit": {
     "title": "Audit log",
@@ -81,5 +117,90 @@
     "cancel": "Cancel",
     "duplicate": "This code already exists in the list.",
     "preview": "Dropdown shows"
+  },
+  "numberSequences": {
+    "title": "Number formats",
+    "intro": "How patient, invoice, receipt and other numbers look. A change affects only new numbers.",
+    "docType": "Document",
+    "format": "Format",
+    "reset": "Restarts",
+    "lastValue": "Last value",
+    "next": "Next number",
+    "edit": "Edit",
+    "editing": "Edit format: {name}",
+    "fixedNote": "The restart rule and the counter cannot be changed here.",
+    "formatHint": "Tokens: {'{YYYY}'} year, {'{NNN}'} counter (3 to 12 N), {'{DEVICE}'} computer name.",
+    "preview": "Next number with this format",
+    "save": "Save",
+    "cancel": "Cancel",
+    "resetRule": {
+      "NEVER": "Never",
+      "YEARLY": "Every year",
+      "DAILY": "Every day"
+    }
+  },
+  "duplicates": {
+    "title": "Possible duplicate patients",
+    "intro": "Records the system flagged as possibly the same person. Review each pair and decide.",
+    "empty": "No flags with this status.",
+    "score": "Score",
+    "recordA": "Record A",
+    "recordB": "Record B",
+    "reasons": "Why flagged",
+    "previous": "Previous",
+    "next": "Next",
+    "compare": "Compare the two records",
+    "same": "Same",
+    "linkNote": "Confirming a duplicate only links the two records and names the primary PID. No record is changed or merged.",
+    "reasonLabel": "Reason",
+    "reasonHint": "Required, at least {min} characters.",
+    "notDuplicate": "Not the same person",
+    "primaryLabel": "If they are the same person, which PID is the primary?",
+    "confirm": "Confirmed duplicate",
+    "confirmedPrimary": "Confirmed as the same person. Primary PID: {pid}.",
+    "notDuplicateReason": "Marked as not the same person. Reason: {reason}",
+    "decidedBy": "Decided by {user}",
+    "undo": "Undo",
+    "conflict": "This flag was already decided by someone else. The list has been refreshed.",
+    "status": {
+      "OPEN": "Open",
+      "NOT_DUPLICATE": "Not the same person",
+      "CONFIRMED": "Confirmed duplicate"
+    },
+    "reason": {
+      "SAME_NAME": "Same name",
+      "SIMILAR_NAME": "Similar name",
+      "SAME_DOB": "Same date of birth",
+      "SAME_PHONE": "Same phone",
+      "SAME_NIC": "Same NIC"
+    },
+    "field": {
+      "pid": "PID",
+      "firstName": "First name",
+      "lastName": "Last name",
+      "dateOfBirth": "Date of birth",
+      "sexCode": "Sex",
+      "mobile": "Mobile",
+      "nic": "NIC",
+      "cityCode": "City",
+      "status": "Status"
+    }
+  },
+  "auth": {
+    "signIn": "Sign in",
+    "signOut": "Sign out",
+    "username": "Username",
+    "password": "Password",
+    "error": {
+      "invalid": "Wrong username or password."
+    },
+    "lock": {
+      "title": "Session locked",
+      "body": "Locked after a period of inactivity, {name}. Enter your password to continue.",
+      "unlock": "Unlock"
+    }
+  },
+  "placeholder": {
+    "body": "This screen is built in a later release."
   }
 }

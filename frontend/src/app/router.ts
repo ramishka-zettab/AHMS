@@ -1,16 +1,44 @@
-import { createRouter, createWebHistory, type RouterHistory } from 'vue-router'
+import { createRouter, createWebHistory, type RouteRecordRaw, type RouterHistory } from 'vue-router'
 import { permissionGuard } from '../core/auth/permissionGuard'
 import AuditLogPage from '../modules/audit/AuditLogPage.vue'
+import DuplicateReviewPage from '../modules/duplicates/DuplicateReviewPage.vue'
+import NumberSequencesPage from '../modules/number-sequences/NumberSequencesPage.vue'
 import ReferenceDataAdminPage from '../modules/reference-data/ReferenceDataAdminPage.vue'
+import { MENU } from './menu'
 import HomePage from './pages/HomePage.vue'
+import LoginPage from './pages/LoginPage.vue'
 import NoAccessPage from './pages/NoAccessPage.vue'
 import NotFoundPage from './pages/NotFoundPage.vue'
+import PlaceholderPage from './pages/PlaceholderPage.vue'
+
+declare module 'vue-router' {
+  interface RouteMeta {
+    /** Locale key of the screen title, for placeholder screens. */
+    titleKey?: string
+  }
+}
+
+// Screens whose module is not built yet. Same permission as their menu entry.
+const placeholderRoutes: RouteRecordRaw[] = MENU.filter((item) => item.placeholder).map((item) => ({
+  path: item.path,
+  name: item.name,
+  component: PlaceholderPage,
+  meta: { permission: item.permission, titleKey: item.labelKey },
+}))
 
 export function createAppRouter(history: RouterHistory = createWebHistory()) {
   const router = createRouter({
     history,
     routes: [
       { path: '/', name: 'home', component: HomePage },
+      { path: '/login', name: 'login', component: LoginPage, meta: { public: true } },
+      ...placeholderRoutes,
+      {
+        path: '/patients/duplicates',
+        name: 'duplicates',
+        component: DuplicateReviewPage,
+        meta: { permission: 'duplicate.review' },
+      },
       {
         path: '/admin/audit',
         name: 'audit',
@@ -21,6 +49,12 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         path: '/admin/reference-data',
         name: 'reference-data-admin',
         component: ReferenceDataAdminPage,
+        meta: { permission: 'settings.edit' },
+      },
+      {
+        path: '/admin/number-sequences',
+        name: 'number-sequences-admin',
+        component: NumberSequencesPage,
         meta: { permission: 'settings.edit' },
       },
       { path: '/no-access', name: 'no-access', component: NoAccessPage },

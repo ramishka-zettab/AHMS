@@ -33,6 +33,7 @@ The rules are in [CLAUDE.md](../CLAUDE.md#documentation) and are not repeated he
 | [i18n/](i18n/) | English, Sinhala and Tamil glossary and the translation workflow |
 | [modules/](modules/) | One page per module |
 | [modules/audit.md](modules/audit.md) | Audit log: append-only table, hash chain, nightly verification |
+| [modules/sync-device.md](modules/sync-device.md) | Device registry: registered computers, credentials, silence warnings |
 | [runbooks/](runbooks/) | Deploy, backup and restore, offline incident, day-end print, downtime forms |
 | [reviews/](reviews/) | Review notes, for example the [Sprint 0 exit check](reviews/2026-12-20-sprint-0-exit.md) |
 | [security/](security/) | Permission catalogue, data-scope rules, PDPA |

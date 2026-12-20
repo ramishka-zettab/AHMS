@@ -22,7 +22,10 @@ VALUES
     ('count_difference_reason', 'Stock count difference reasons', 'Store counts (proposed)'),
     ('qc_reject_reason', 'Quality check reject reasons', 'System plan Q21 checks: identity, dirt, mould or insects, dryness'),
     ('session_skip_reason', 'Therapy session skip reasons', 'System plan, "skip with reason" (values proposed)'),
-    ('mar_skip_reason', 'Medicine dose skip reasons', 'System plan MAR, "a skipped dose needs a reason" (values proposed)')
+    ('mar_skip_reason', 'Medicine dose skip reasons', 'System plan MAR, "a skipped dose needs a reason" (values proposed)'),
+    ('city', 'Cities', 'Patient contact; city ref (AHMS-46); items from the hospital'),
+    ('allergy_type', 'Allergy types', 'Patient allergies (AHMS-46); items from the hospital, pending clinical sign-off'),
+    ('allergy_severity', 'Allergy severities', 'Patient allergies (AHMS-46); items from the hospital, pending clinical sign-off')
 ON CONFLICT (list_key) DO NOTHING;
 
 INSERT INTO core.ref_item (list_id, code, label_en, sort_order)

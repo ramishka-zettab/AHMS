@@ -16,7 +16,7 @@ For any agent (Claude Code, Codex, Copilot and others). This file is the short e
 | Path | Contents |
 |------|----------|
 | `backend/` | Spring Boot modular monolith (empty until AHMS-77) |
-| `frontend/` | Vue 3 + TypeScript + Vuetify: app shell, three languages, HTTP client, permission guard stub (AHMS-83) |
+| `frontend/` | Vue 3 + TypeScript + Vuetify: app shell, three languages, HTTP client with token refresh, sign-in, idle lock, permission-driven menu and route guard (AHMS-83, AHMS-153) |
 | `infra/` | Docker Compose, reverse proxy, backups |
 | `scripts/` | Developer helper scripts |
 | `docs/` | All lasting documentation; index in [docs/README.md](docs/README.md) |

@@ -31,8 +31,23 @@ function createCoordinator({ rootDir, now }) {
     },
 
     setRunning(slot, isRunning) {
-      if (isRunning) running.set(slot, true);
+      if (isRunning) running.set(slot, now().getTime());
       else running.delete(slot);
+    },
+    // Who else holds `issue`: a slot number, 'orphan' (a run left by a crashed runner) or null.
+    holderOf(issue, exceptSlot) {
+      for (const slot of running.keys()) {
+        if (slot !== exceptSlot && issueOf(slot) === issue) return slot;
+      }
+      return coord.orphanIssues.includes(issue) ? 'orphan' : null;
+    },
+    // Two slots on one issue: the one that started later stops (the higher slot number on a tie).
+    // `holder` is the other slot's number, or 'orphan' for a run left by a crashed runner, which is older.
+    mustYield(slot, holder) {
+      if (!running.has(holder)) return true;
+      const mine = running.get(slot);
+      const theirs = running.get(holder);
+      return mine > theirs || (mine === theirs && slot > holder);
     },
     runningCount() {
       return running.size;

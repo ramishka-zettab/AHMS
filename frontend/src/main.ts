@@ -13,9 +13,7 @@ import { createAppI18n } from './core/i18n'
 const i18n = createAppI18n()
 document.documentElement.lang = i18n.global.locale.value
 
-createApp(App)
-  .use(createPinia())
-  .use(createAppVuetify())
-  .use(i18n)
-  .use(createAppRouter())
-  .mount('#app')
+const router = createAppRouter()
+// Wait for the first navigation (which may restore a saved session) so no screen flashes before sign-in.
+const app = createApp(App).use(createPinia()).use(createAppVuetify()).use(i18n).use(router)
+void router.isReady().then(() => app.mount('#app'))
