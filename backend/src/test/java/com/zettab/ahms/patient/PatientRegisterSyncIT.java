@@ -2,6 +2,7 @@ package com.zettab.ahms.patient;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.zettab.ahms.numbering.NumberSequenceService;
 import com.zettab.ahms.refdata.NewRefItem;
 import com.zettab.ahms.refdata.RefLabels;
 import com.zettab.ahms.refdata.ReferenceDataService;
@@ -266,6 +267,25 @@ class PatientRegisterSyncIT extends PostgresIntegrationTest {
         assertThat(r.get("status").asString()).isEqualTo("REJECTED");
         assertThat(r.get("code").asString()).isEqualTo("TEMP_NUMBER_REUSED");
         assertThat(patientsNamed(second)).isZero();
+    }
+
+    /** sync.temp_number_map refuses temp = permanent; that must be a rejection, not a server error that stops the queue. */
+    @Test
+    void aTemporaryNumberEqualToTheNewPidIsRejectedNotAServerError(@Autowired NumberSequenceService numbers)
+            throws Exception {
+        String nextPid = numbers.list().stream().filter(s -> s.docType().equals("PATIENT")).findFirst()
+            .orElseThrow().next();
+        String name = letters();
+        String after = letters();
+
+        JsonNode response = upload(REC,
+            change(1, payload(nextPid, false, full(name, uniqueDob()))),
+            change(2, payload(temp(2), false, full(after, uniqueDob()))));
+
+        assertThat(result(response, 0).get("status").asString()).as(response.toString()).isEqualTo("REJECTED");
+        assertThat(result(response, 0).get("code").asString()).isEqualTo("VALIDATION_FAILED");
+        assertThat(patientsNamed(name)).isZero();
+        assertThat(result(response, 1).get("status").asString()).isEqualTo("APPLIED");
     }
 
     @Test

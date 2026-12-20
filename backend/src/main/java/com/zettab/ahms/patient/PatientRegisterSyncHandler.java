@@ -83,6 +83,10 @@ class PatientRegisterSyncHandler implements SyncChangeHandler {
         String userId = ctx.principal().userId();
         PatientRegistrationView view = service.registerOffline(full, quickRequest, userId, ctx.deviceId(),
             ctx.ipAddress(), ctx.eventAt());
+        if (temp.asString().equals(view.pid())) {
+            // sync.temp_number_map refuses temp = permanent; refuse it here, so it is not a server error.
+            throw new InvalidInputException(List.of(FieldIssue.of("tempNumber", "invalid")));
+        }
         tempNumbers.map(ctx.deviceId(), PatientRegistrationService.PATIENT_DOC_TYPE, temp.asString(), view.pid(),
             userId, ctx.ipAddress());
         return view.pid();

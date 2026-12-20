@@ -7,5 +7,7 @@ CREATE TABLE patient.registration_rule (
     rule_key   varchar(40)  PRIMARY KEY,
     value      integer      NOT NULL,
     updated_at timestamptz  NOT NULL DEFAULT now(),
-    CONSTRAINT registration_rule_value_positive CHECK (value > 0)
+    CONSTRAINT registration_rule_value_positive CHECK (value > 0),
+    -- The phone columns (V010) are varchar(20): a longer digit count would fail every insert.
+    CONSTRAINT registration_rule_phone_digits_max CHECK (rule_key <> 'PHONE_DIGITS' OR value <= 20)
 );

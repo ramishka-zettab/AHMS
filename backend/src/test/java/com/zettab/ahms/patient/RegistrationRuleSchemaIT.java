@@ -36,4 +36,16 @@ class RegistrationRuleSchemaIT extends PostgresIntegrationTest {
                 .hasMessageContaining("registration_rule_value_positive");
         });
     }
+
+    /** The phone columns are varchar(20), so a longer digit count would make every valid phone fail on insert. */
+    @Test
+    void phoneDigitsAboveTheColumnLengthIsRefused() {
+        tx.executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            jdbc.update("UPDATE patient.registration_rule SET value = 20 WHERE rule_key = 'PHONE_DIGITS'");
+            assertThatThrownBy(() -> jdbc.update(
+                "UPDATE patient.registration_rule SET value = 21 WHERE rule_key = 'PHONE_DIGITS'"))
+                .hasMessageContaining("registration_rule_phone_digits_max");
+        });
+    }
 }
