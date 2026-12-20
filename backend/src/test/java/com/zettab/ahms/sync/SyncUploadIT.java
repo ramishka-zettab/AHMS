@@ -364,6 +364,8 @@ class SyncUploadIT extends PostgresIntegrationTest {
         // A missing time is a malformed batch; only a time that is present but unreadable is refused per change.
         String noEventAt = change(1, "k", "test.note", "a").replace("\"eventAt\":\"2026-12-18T08:00:00Z\",", "");
         assertThat(upload(batch(noEventAt), "u-sync", GRANTS).statusCode()).isEqualTo(400);
+        String nullEventAt = change(1, "k", "test.note", "a").replace("\"2026-12-18T08:00:00Z\"", "null");
+        assertThat(upload(batch(nullEventAt), "u-sync", GRANTS).statusCode()).isEqualTo(400);
         assertThat(SyncTestHandlers.APPLIED).isEmpty();
     }
 
@@ -429,6 +431,22 @@ class SyncUploadIT extends PostgresIntegrationTest {
         assertThat(statuses(result)).containsExactly("REJECTED", "REJECTED", "APPLIED");
         assertThat(result.get("results").get(0).get("code").asString()).isEqualTo("INVALID_TIME");
         assertThat(result.get("results").get(1).get("code").asString()).isEqualTo("INVALID_TIME");
+    }
+
+    @Test
+    void anObjectOrAnArrayAsATimeIsRefusedPerChange() throws Exception {
+        String object = change(1, "k1", "test.note", "a").replace("\"2026-12-18T08:00:00Z\"", "{\"a\":1}");
+        String array = change(2, "k2", "test.note", "b").replace("\"2026-12-18T08:05:00Z\"",
+            "[\"2026-12-18T08:05:00Z\"]");
+
+        JsonNode result = ok(batch(object, array, change(3, "k3", "test.note", "c")));
+
+        assertThat(statuses(result)).containsExactly("REJECTED", "REJECTED", "APPLIED");
+        assertThat(result.get("results").get(0).get("code").asString()).isEqualTo("INVALID_TIME");
+        assertThat(result.get("results").get(1).get("code").asString()).isEqualTo("INVALID_TIME");
+        String details = jdbc.queryForObject("SELECT details::text FROM audit.audit_event "
+            + "WHERE device_id = ? AND action = 'SYNC_CHANGE_REJECTED' AND entity_id = 'k1'", String.class, device);
+        assertThat(details).isNotNull();
     }
 
     @Test

@@ -18,13 +18,14 @@ public final class SyncUpload {
      * @param seq            the device's running number for this change, starting at 1 and never reused
      * @param idempotencyKey a unique key the device made up for this change; sending it again changes nothing
      * @param type           the change type a handler owns
-     * @param eventAt        when it happened on the device, as ISO-8601 text; text that cannot be read as a time
-     *                       refuses this change only (INVALID_TIME)
+     * @param eventAt        when it happened on the device, as ISO-8601 text; any value that cannot be read as a
+     *                       time (unreadable text, a number, an object, an array) refuses this change only
+     *                       (INVALID_TIME). Kept as JSON so such a value never fails the whole request.
      * @param enteredAt      when the user entered it on the device, same rule as {@code eventAt}
      * @param payload        the change body
      */
     public record Change(
-        Long seq, String idempotencyKey, String type, String eventAt, String enteredAt, JsonNode payload) { }
+        Long seq, String idempotencyKey, String type, JsonNode eventAt, JsonNode enteredAt, JsonNode payload) { }
 
     public enum Status {
         /** Applied now. */

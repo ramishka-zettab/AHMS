@@ -49,3 +49,9 @@ Details:
    → verify: read.
 7. `./mvnw -B verify` in `backend/` → verify: green; note whether integration tests ran or were skipped (no
    Docker on the runner PC; CI runs them).
+
+## What changed from the plan
+
+After review round 1 the `eventAt` and `enteredAt` fields became `JsonNode` instead of `String`, so an object or an
+array is also refused per change (`INVALID_TIME`) instead of failing the whole request with `400`. A number, an
+object or an array is no longer read as text.

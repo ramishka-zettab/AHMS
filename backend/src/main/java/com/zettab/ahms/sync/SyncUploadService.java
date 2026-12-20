@@ -272,17 +272,24 @@ public class SyncUploadService {
         return rows.isEmpty() ? 0 : rows.get(0);
     }
 
-    /** The time as a point in time, or null when the text is not ISO-8601 or beyond what {@link Instant} holds. */
-    static Instant parseTime(String text) {
+    /**
+     * The time as a point in time, or null when the value is not text, or the text is not ISO-8601 or beyond what
+     * {@link Instant} holds.
+     */
+    static Instant parseTime(JsonNode node) {
+        if (node == null || !node.isString()) {
+            return null;
+        }
         try {
-            return text == null ? null : Instant.parse(text);
+            return Instant.parse(node.asString());
         } catch (DateTimeException e) {
             return null;
         }
     }
 
-    /** A time as sent, cut so an oversized value cannot bloat the audit row. */
-    static String auditText(String text) {
+    /** A time as sent (its JSON when it is not text), cut so an oversized value cannot bloat the audit row. */
+    static String auditText(JsonNode node) {
+        String text = node.isString() ? node.asString() : node.toString();
         return text.length() > MAX_TEXT ? text.substring(0, MAX_TEXT) : text;
     }
 
@@ -343,10 +350,10 @@ public class SyncUploadService {
                 if (isBlank(c.type()) || c.type().length() > MAX_TEXT) {
                     issues.add(FieldIssue.of(at + "type", "NotBlank"));
                 }
-                if (c.eventAt() == null) {
+                if (c.eventAt() == null || c.eventAt().isNull()) {
                     issues.add(FieldIssue.of(at + "eventAt", "NotNull"));
                 }
-                if (c.enteredAt() == null) {
+                if (c.enteredAt() == null || c.enteredAt().isNull()) {
                     issues.add(FieldIssue.of(at + "enteredAt", "NotNull"));
                 }
                 if (c.payload() == null || c.payload().isNull()) {
