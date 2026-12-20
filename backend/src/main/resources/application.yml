@@ -27,6 +27,10 @@ ahms:
   sync:
     max-batch-size: 100           # most changes one upload may carry; a device sends bigger queues in parts
     future-tolerance: 5m          # how far ahead of the server clock a device's event/entered time may be
+    # Earliest event/entered time accepted (that instant itself is fine). A technical floor: no change predates the
+    # system, a computer with a reset clock (1970, 2000) sends nonsense, and it keeps every accepted time inside
+    # what PostgreSQL stores. How long a computer may stay offline is Q3 (AHMS-161), which may tighten this later.
+    earliest-time: 2000-01-01T00:00:00Z
     device:
       warn-after: 4h              # a computer silent this long shows a warning in the admin device list
       alert-after: 24h            # ...and an alert after this long

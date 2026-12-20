@@ -1,6 +1,7 @@
 package com.zettab.ahms.sync;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.zettab.ahms.support.PostgresIntegrationTest;
 import java.net.URI;
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -233,6 +235,75 @@ class SyncUploadIT extends PostgresIntegrationTest {
 
         assertThat(result.get("results").get(0).get("code").asString()).isEqualTo("INVALID_TIME");
         assertThat(SyncTestHandlers.APPLIED).isEmpty();
+    }
+
+    @Test
+    void aTimeFarInThePastIsRefusedAndTheNextChangeStillApplies() throws Exception {
+        // -5000 is before PostgreSQL's minimum timestamp, so storing it as sent would fail the refusal itself.
+        String past = change(1, "k1", "test.note", "a").replace("2026-12-18T08:00:00Z", "-5000-01-01T00:00:00Z");
+
+        JsonNode result = ok(batch(past, change(2, "k2", "test.note", "b")));
+
+        assertThat(statuses(result)).containsExactly("REJECTED", "APPLIED");
+        assertThat(result.get("results").get(0).get("code").asString()).isEqualTo("INVALID_TIME");
+        assertThat(result.get("ackedSeq").asLong()).isEqualTo(2);
+        assertThat(SyncTestHandlers.APPLIED).extracting(c -> c.payload().get("id").asString()).containsExactly("b");
+        assertThat(jdbc.queryForObject("SELECT event_at IS NULL FROM sync.idempotency WHERE device_id = ? AND seq = 1",
+            Boolean.class, device)).isTrue();
+        assertThat(jdbc.queryForObject("SELECT entered_at IS NOT NULL FROM sync.idempotency "
+            + "WHERE device_id = ? AND seq = 1", Boolean.class, device)).isTrue();
+    }
+
+    @Test
+    void aTimeJustBeforeTheEarliestTimeIsRefusedAndTheEarliestTimeItselfIsAccepted() throws Exception {
+        String before = change(1, "k1", "test.note", "a").replace("2026-12-18T08:05:00Z", "1999-12-31T23:59:59Z");
+        String exactly = change(2, "k2", "test.note", "b").replace("2026-12-18T08:05:00Z", "2000-01-01T00:00:00Z");
+
+        JsonNode result = ok(batch(before, exactly));
+
+        assertThat(statuses(result)).containsExactly("REJECTED", "APPLIED");
+        assertThat(result.get("results").get(0).get("code").asString()).isEqualTo("INVALID_TIME");
+        assertThat(SyncTestHandlers.APPLIED).extracting(c -> c.payload().get("id").asString()).containsExactly("b");
+        assertThat(jdbc.queryForObject("SELECT entered_at IS NULL FROM sync.idempotency "
+            + "WHERE device_id = ? AND seq = 1", Boolean.class, device)).isTrue();
+        assertThat(jdbc.queryForObject("SELECT event_at IS NOT NULL FROM sync.idempotency "
+            + "WHERE device_id = ? AND seq = 1", Boolean.class, device)).isTrue();
+    }
+
+    @Test
+    void aTimeBeyondWhatPostgresqlStoresIsRefusedAndTheNextChangeStillApplies() throws Exception {
+        String future = change(1, "k1", "test.note", "a").replace("2026-12-18T08:00:00Z", "+300000-01-01T00:00:00Z");
+
+        JsonNode result = ok(batch(future, change(2, "k2", "test.note", "b")));
+
+        assertThat(statuses(result)).containsExactly("REJECTED", "APPLIED");
+        assertThat(result.get("results").get(0).get("code").asString()).isEqualTo("INVALID_TIME");
+        assertThat(result.get("ackedSeq").asLong()).isEqualTo(2);
+    }
+
+    @Test
+    void anUnknownTypeWithATimeBeyondWhatPostgresqlStoresIsRefusedAndTheNextChangeStillApplies() throws Exception {
+        // The time is checked before the type, so this refusal never tries to store the unstorable time.
+        String unknown = change(1, "k1", "no.such.type", "a")
+            .replace("2026-12-18T08:00:00Z", "-5000-01-01T00:00:00Z");
+
+        JsonNode result = ok(batch(unknown, change(2, "k2", "test.note", "b")));
+
+        assertThat(statuses(result)).containsExactly("REJECTED", "APPLIED");
+        assertThat(result.get("results").get(0).get("code").asString()).isEqualTo("INVALID_TIME");
+        assertThat(result.get("ackedSeq").asLong()).isEqualTo(2);
+    }
+
+    @Test
+    void theDatabaseAllowsNoTimeOnlyForAnInvalidTimeRefusal() {
+        String insert = "INSERT INTO sync.idempotency (device_id, idempotency_key, seq, change_type, payload_hash, "
+            + "status, result_code, event_at, entered_at, received_at, user_id) "
+            + "VALUES (?, ?, 1, 'test.note', repeat('a', 64), ?, ?, ?, now(), now(), 'u')";
+
+        assertThatThrownBy(() -> jdbc.update(insert, device, "ck-applied", "APPLIED", null, null))
+            .isInstanceOf(DataIntegrityViolationException.class)
+            .hasMessageContaining("idempotency_time_present_unless_invalid_time");
+        assertThat(jdbc.update(insert, device, "ck-invalid", "REJECTED", "INVALID_TIME", null)).isEqualTo(1);
     }
 
     @Test

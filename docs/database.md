@@ -429,6 +429,7 @@ erDiagram
     DEVICE_CURSOR ||--o{ IDEMPOTENCY : "settled changes of"
 ```
 Built (V007, AHMS-157): `DEVICE_CURSOR` and `IDEMPOTENCY` back the sync upload API ([sync-upload](api/sync-upload.md)).
+`V015` (AHMS-248) lets `event_at` and `entered_at` be NULL only on an `INVALID_TIME` refusal (CHECK `idempotency_time_present_unless_invalid_time`), because a refused time can be beyond what PostgreSQL stores.
 `SYNC_BATCH` and `CHANGE_LOG` stay planned; the upload keeps one row per change instead.
 
 ### audit
