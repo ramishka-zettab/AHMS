@@ -11,7 +11,7 @@ The counter must survive a restart: the in-memory store is for tests, and the lo
 ## On upload (backend)
 1. The module's `SyncChangeHandler` for the registration (patient: AHMS-49) allocates the permanent number with `NumberSequenceService.next(...)` and calls `TempNumbers.map(deviceId, docType, tempNumber, permanentNumber, userId, ip)`. This is in the change's own transaction, so a refused change leaves no mapping. Saying the same mapping twice changes nothing; the same temporary number for a different permanent number is `REJECTED` with `TEMP_NUMBER_REUSED`.
 2. For every later change from the same device, `SyncUploadService` replaces each string value of the payload that **equals** a mapped temporary number with the permanent one, before the module's handler sees it. A handler that registers the record and calls `TempNumbers.map` itself returns false from `remapsTempNumbers()`, so it sees its own temporary number as typed (otherwise a reused number could never be refused). Part of a longer text and field names are never changed. The mapping is per device, so another computer's identical number is left alone. The idempotency hash is taken from the payload as sent, so a repeated upload still matches.
-3. After an applied change commits (not for a repeat), every `PostUploadCheck` bean is called with the device, change type, entity id and user. The duplicate check (AHMS-56) implements it. A check cannot undo the change; its exception is logged by class name and does not fail the upload or the next change.
+3. After an applied change commits (not for a repeat), every `PostUploadCheck` bean is called with the device, change type, entity id and user. `PatientDuplicateUploadCheck` (AHMS-49) implements it for `patient.register`, running the duplicate check (AHMS-56). A check cannot undo the change; its exception is logged by class name and does not fail the upload or the next change.
 
 Table `sync.temp_number_map` (`V013`): `device_id`, `doc_type`, `temp_number`, `permanent_number`, `mapped_by`, `mapped_at`, `reissued_at`, `reissued_by`; unique on `(device_id, temp_number)`. Identifiers only, no patient data. Audit rows: `TEMP_NUMBER_MAPPED`, `TEMP_NUMBER_REISSUED` (document type, temporary and permanent number).
 
@@ -23,7 +23,6 @@ Table `sync.temp_number_map` (`V013`): `device_id`, `doc_type`, `temp_number`, `
 `frontend/src/modules/sync/TempNumberBanner.vue` takes `permanentNumber` and `canReissue`: "Registered offline as TMP-REC1-0001 ... the permanent number is PID000123", with a button to mark the documents reissued, in English, Sinhala and Tamil (the Sinhala and Tamil texts are drafts for the language reviewers, Q7). It shows nothing when no temporary number is waiting. It is not yet placed on a patient header: the patient screens do not exist.
 
 ## Not done here
-- The `patient.register` handler (AHMS-49) that calls `TempNumbers.map`, and the visit and other handlers whose payloads carry the temporary number.
+- The visit and other handlers whose payloads carry the temporary number. (The `patient.register` handler is built: AHMS-49, see [patient-registration](patient-registration.md).)
 - The local store and outbox (AHMS-156): it must also swap the number in its own copy of the records after upload, and keep the counter.
-- The duplicate check itself (AHMS-56).
 - A temporary number inside free text or a composed string is not rewritten; payloads must carry the number as its own field.

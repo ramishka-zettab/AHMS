@@ -255,14 +255,22 @@ erDiagram
         bigint uploaded_by FK
         timestamptz uploaded_at
     }
+    REGISTRATION_RULE {
+        varchar rule_key PK
+        integer value
+        timestamptz updated_at
+    }
 ```
 Built (V010, AHMS-46), all six tables:
 - The PID is unique (`patient_pid_key`) and permanent: a trigger rejects any change of `pid`.
 - Nothing is deleted: a trigger rejects `DELETE` and `TRUNCATE` on every patient table and the rights are revoked. A record stops being used through `patient.status` or `allergy.state`.
 - A record cannot be moved to another patient (`patient_id` is fixed once written) and a document's `storage_key` never changes, so an `UPDATE` cannot take a record off a chart. A consent's document must belong to the same patient (composite foreign key).
 - Lookup codes have no foreign key and hold the item code of a reference list: `title_code` (`title`), `sex_code` (`gender`), `referred_by_code` (`referral_source`), `city_code` (`city`), `relationship_code` (`relationship`), `allergy_type_code` (`allergy_type`), `severity_code` (`allergy_severity`). The lists `city`, `allergy_type` and `allergy_severity` are seeded with no items; the hospital supplies them.
-- Phone numbers are digits only in the database. The length and pattern of the mobile number is a setting (AHMS-144) checked by the registration API (AHMS-49).
-- The required fields of decision Q9 are enforced by the registration API (AHMS-49), because quick registration may skip some. The database makes only `pid`, first name, sex, date of birth, language, patient type, allergy status and status mandatory.
+- Phone numbers are digits only in the database. The registration API (AHMS-49) checks the digit count against `patient.registration_rule.PHONE_DIGITS`.
+- The required fields of decision Q9 are enforced by the registration API (AHMS-49, `PatientRegistrationValidator`), because quick registration may skip some. The database makes only `pid`, first name, sex, date of birth, language, patient type, allergy status and status mandatory.
+
+Built (V014, AHMS-49), registration rules:
+- `patient.registration_rule (rule_key PK, value > 0)` holds `PHONE_DIGITS` and `ADULT_AGE_YEARS` (below it a guardian signs the privacy notice). Seeded once by `R__patient_registration_rule.sql` (`ON CONFLICT DO NOTHING`), so an admin's change survives. There is no settings screen for it yet; it moves to the settings module (AHMS-144) later.
 
 Built (V012, AHMS-56), duplicate detection:
 - `patient.duplicate_rule (rule_key PK, value)` holds the scoring weights, the flag threshold and `SIMILAR_NAME_MAX_EDITS`. Seeded once by `R__patient_duplicate_rule.sql` (`ON CONFLICT DO NOTHING`), so an admin's change survives; the settings screen is AHMS-247.
