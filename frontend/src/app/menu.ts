@@ -29,6 +29,12 @@ export const MENU: readonly MenuItem[] = [
     placeholder: true,
   },
   {
+    name: 'duplicates',
+    path: '/patients/duplicates',
+    labelKey: 'menu.duplicates',
+    permission: 'duplicate.review',
+  },
+  {
     name: 'appointments',
     path: '/appointments',
     labelKey: 'menu.appointments',

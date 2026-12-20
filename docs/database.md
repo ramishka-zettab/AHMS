@@ -264,6 +264,10 @@ Built (V010, AHMS-46), all six tables:
 - Phone numbers are digits only in the database. The length and pattern of the mobile number is a setting (AHMS-144) checked by the registration API (AHMS-49).
 - The required fields of decision Q9 are enforced by the registration API (AHMS-49), because quick registration may skip some. The database makes only `pid`, first name, sex, date of birth, language, patient type, allergy status and status mandatory.
 
+Built (V012, AHMS-56), duplicate detection:
+- `patient.duplicate_rule (rule_key PK, value)` holds the scoring weights, the flag threshold and `SIMILAR_NAME_MAX_EDITS`. Seeded once by `R__patient_duplicate_rule.sql` (`ON CONFLICT DO NOTHING`), so an admin's change survives; the settings screen is AHMS-247.
+- `patient.duplicate_flag (id, patient_id FK, candidate_patient_id FK, score, reasons text[], status, decision_reason, primary_patient_id FK, decided_by, decided_at, created_at)`: one flag per unordered pair (unique index on `least/greatest`), status `OPEN`, `NOT_DUPLICATE` (reason required) or `CONFIRMED` (primary must be one of the pair). Flags are never deleted (trigger). A flag never changes a patient row.
+
 ### opd (appointments and visits)
 ```mermaid
 erDiagram
@@ -454,7 +458,7 @@ not map rules to tasks, so keys were chosen from the task titles and each owner 
 | 4 | Permission keys are dotted lowercase; one grant per role and permission; a user may hold several roles | **Built.** `CHECK`, composite primary keys | AHMS-118 |
 | 5 | Every endpoint checks a permission that exists | Test, not a table rule | AHMS-126 |
 | 6 | A user's ward scope for nurses is stored per user | New table and loader | AHMS-240 |
-| 7 | Patient number is unique and permanent; likely duplicates are flagged, never merged automatically | **Built (V010)** for the unique, permanent PID: `UNIQUE` plus a trigger that blocks any change. Review queue for duplicates still planned | AHMS-46, AHMS-56 |
+| 7 | Patient number is unique and permanent; likely duplicates are flagged, never merged automatically | **Built (V010)** for the unique, permanent PID: `UNIQUE` plus a trigger that blocks any change. **Built (V012)** for duplicates: flags in `patient.duplicate_flag`, decided by a reviewer, no merge | AHMS-46, AHMS-56 |
 | 8 | Every readable number is unique, issued once, never reused; temporary offline numbers map to the permanent one on upload | `UNIQUE` columns; sequence service; mapping table | AHMS-149, AHMS-25 |
 | 9 | A bed never has two active allocations at once, online or offline; released only by the discharge workflow | Exclusion constraint on active allocation periods plus a transaction; concurrency test | AHMS-73, AHMS-91, AHMS-127 |
 | 10 | Inpatient orders stay blocked until allergy status is set | Application check on a stored status | AHMS-87, AHMS-103 |
