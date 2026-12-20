@@ -282,6 +282,19 @@ class SyncUploadIT extends PostgresIntegrationTest {
     }
 
     @Test
+    void anUnknownTypeWithATimeBeyondWhatPostgresqlStoresIsRefusedAndTheNextChangeStillApplies() throws Exception {
+        // The time is checked before the type, so this refusal never tries to store the unstorable time.
+        String unknown = change(1, "k1", "no.such.type", "a")
+            .replace("2026-12-18T08:00:00Z", "-5000-01-01T00:00:00Z");
+
+        JsonNode result = ok(batch(unknown, change(2, "k2", "test.note", "b")));
+
+        assertThat(statuses(result)).containsExactly("REJECTED", "APPLIED");
+        assertThat(result.get("results").get(0).get("code").asString()).isEqualTo("INVALID_TIME");
+        assertThat(result.get("ackedSeq").asLong()).isEqualTo(2);
+    }
+
+    @Test
     void theDatabaseAllowsNoTimeOnlyForAnInvalidTimeRefusal() {
         String insert = "INSERT INTO sync.idempotency (device_id, idempotency_key, seq, change_type, payload_hash, "
             + "status, result_code, event_at, entered_at, received_at, user_id) "

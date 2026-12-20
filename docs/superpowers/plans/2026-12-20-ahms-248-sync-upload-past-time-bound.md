@@ -49,3 +49,10 @@ Two failures follow from a far-past (or extreme) time:
    `CHANGELOG.md` Fixed entry → verify: read.
 8. `./mvnw -B verify` in `backend/` → verify: all green, and note whether integration tests ran or were
    skipped (no Docker here).
+
+## What changed from the plan
+
+- The time window is now checked before the unknown-type and permission refusals, not after them. Otherwise an
+  `UNKNOWN_TYPE` or `FORBIDDEN` refusal carrying an unstorable time would still fail its idempotency insert and
+  stop the queue. IT `anUnknownTypeWithATimeBeyondWhatPostgresqlStoresIsRefusedAndTheNextChangeStillApplies`.
+- Integration tests ran in CI only (no Docker on the runner PC); unit tests ran locally.

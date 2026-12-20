@@ -184,12 +184,13 @@ public class SyncUploadService {
         String entityId = null;
         if (moduleRefusal != null) {
             refusal = moduleRefusal;
+        } else if (outsideWindow(change.eventAt()) || outsideWindow(change.enteredAt())) {
+            // First, so no other refusal tries to store a time PostgreSQL cannot hold (only INVALID_TIME stores NULL).
+            refusal = CODE_INVALID_TIME;
         } else if (handler == null) {
             refusal = CODE_UNKNOWN_TYPE;
         } else if (!principal.holds(handler.requiredPermission())) {
             refusal = CODE_FORBIDDEN;
-        } else if (outsideWindow(change.eventAt()) || outsideWindow(change.enteredAt())) {
-            refusal = CODE_INVALID_TIME;
         } else {
             // A temporary number this device already got a permanent number for is swapped before the module sees
             // the change (unless the handler registers the record and maps the number itself). The idempotency hash above was taken from the payload as sent, so a repeat still matches.
