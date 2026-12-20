@@ -48,7 +48,8 @@ The two spike tests build the PDF, extract its text with PDFBox and render it to
 1. ADR-0001 to ADR-0004 are all still **Proposed**; none is approved. CLAUDE.md says so for ADR-0001.
 2. The native-reader glyph check ([AHMS-224](https://zettabv2.atlassian.net/browse/AHMS-224), sheet in `docs/decisions/ADR-0003-pdf/native-reader-check-sheet.md`) is not done. ADR-0003 stays Proposed until it is.
 3. Not run in this check (the run was not allowed to start the shell scripts or fake a database):
-   - `scripts/setup`, `scripts/reset-db --yes` and `bash scripts/tests/test-dev-scripts.sh`: the command was refused for approval, so none of the three was run. They are listed in CLAUDE.md from README.md and the script sources, not from a run in this task.
+   - `bash scripts/tests/test-dev-scripts.sh`: **run on 2026-12-20** after merging `dev` into this branch; it printed "All checks passed" (one case skipped because port 5432 is in use on this machine). It exercises `scripts/setup` and `scripts/reset-db` with a stand-in for Docker.
+   - `scripts/setup` and `scripts/reset-db --yes` against real Docker: **not run**. The Docker daemon did not answer on this machine (`docker info` hung), and `reset-db` wipes the local database volume. A human with a working Docker Desktop should run both once; see `automation/needs-human.md`.
    - Backend `./mvnw spring-boot:run -Dspring-boot.run.profiles=local`: started and reached Tomcat initialisation, then stopped with exit 1 because there was no `.env` (no `DB_HOST`, `DB_PORT`, `DB_NAME`) and so no database. The backend was not shown to start against a database outside the integration tests.
    - The AHMS_TEST_DB_* fallback (tests without Docker) was not run.
 4. Frontend dev server (`npm run dev`) was started: Vite 8.4.4 printed `Local: http://localhost:5173/` and was then stopped.
