@@ -139,6 +139,11 @@
       "DAILY": "Every day"
     }
   },
+  "tempNumber": {
+    "registeredOffline": "Registered offline as {temp}. Printed documents may still show {temp}; the permanent number is {permanent}.",
+    "reissued": "Documents reissued",
+    "error": "Could not update the temporary number. Try again."
+  },
   "duplicates": {
     "title": "Possible duplicate patients",
     "intro": "Records the system flagged as possibly the same person. Review each pair and decide.",
