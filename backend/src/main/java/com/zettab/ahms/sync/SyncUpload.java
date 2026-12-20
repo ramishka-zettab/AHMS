@@ -1,6 +1,5 @@
 package com.zettab.ahms.sync;
 
-import java.time.Instant;
 import java.util.List;
 import tools.jackson.databind.JsonNode;
 
@@ -19,12 +18,13 @@ public final class SyncUpload {
      * @param seq            the device's running number for this change, starting at 1 and never reused
      * @param idempotencyKey a unique key the device made up for this change; sending it again changes nothing
      * @param type           the change type a handler owns
-     * @param eventAt        when it happened on the device
-     * @param enteredAt      when the user entered it on the device
+     * @param eventAt        when it happened on the device, as ISO-8601 text; text that cannot be read as a time
+     *                       refuses this change only (INVALID_TIME)
+     * @param enteredAt      when the user entered it on the device, same rule as {@code eventAt}
      * @param payload        the change body
      */
     public record Change(
-        Long seq, String idempotencyKey, String type, Instant eventAt, Instant enteredAt, JsonNode payload) { }
+        Long seq, String idempotencyKey, String type, String eventAt, String enteredAt, JsonNode payload) { }
 
     public enum Status {
         /** Applied now. */

@@ -14,6 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
+import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -180,11 +181,13 @@ public class SyncUploadService {
         }
 
         SyncChangeHandler handler = handlers.get(change.type());
+        Instant eventAt = parseTime(change.eventAt());
+        Instant enteredAt = parseTime(change.enteredAt());
         String refusal = null;
         String entityId = null;
         if (moduleRefusal != null) {
             refusal = moduleRefusal;
-        } else if (outsideWindow(change.eventAt()) || outsideWindow(change.enteredAt())) {
+        } else if (outsideWindow(eventAt) || outsideWindow(enteredAt)) {
             // First, so no other refusal tries to store a time PostgreSQL cannot hold (only INVALID_TIME stores NULL).
             refusal = CODE_INVALID_TIME;
         } else if (handler == null) {
@@ -196,13 +199,12 @@ public class SyncUploadService {
             // the change (unless the handler registers the record and maps the number itself). The idempotency hash above was taken from the payload as sent, so a repeat still matches.
             JsonNode payload = handler.remapsTempNumbers()
                 ? tempNumbers.rewrite(deviceId, change.payload()) : change.payload();
-            ChangeContext context = new ChangeContext(principal, deviceId, ip, payload, change.eventAt(),
-                change.enteredAt());
+            ChangeContext context = new ChangeContext(principal, deviceId, ip, payload, eventAt, enteredAt);
             entityId = handler.apply(context);   // a ChangeRejectedException rolls this transaction back
         }
 
         Status status = refusal == null ? Status.APPLIED : Status.REJECTED;
-        record(principal, ip, deviceId, change, hash, status, refusal, entityId);
+        record(principal, ip, deviceId, change, eventAt, enteredAt, hash, status, refusal, entityId);
         return new Settled(new Result(change.seq(), status, refusal, entityId, false), false);
     }
 
@@ -223,14 +225,14 @@ public class SyncUploadService {
         }
     }
 
-    private void record(AhmsPrincipal principal, String ip, String deviceId, Change change, String hash,
-            Status status, String code, String entityId) {
+    private void record(AhmsPrincipal principal, String ip, String deviceId, Change change, Instant eventAt,
+            Instant enteredAt, String hash, Status status, String code, String entityId) {
         Instant received = now();
         jdbc.update("INSERT INTO sync.idempotency (device_id, idempotency_key, seq, change_type, payload_hash, "
             + "status, result_code, entity_id, event_at, entered_at, received_at, user_id) "
             + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             deviceId, change.idempotencyKey(), change.seq(), change.type(), hash, status.name(), code, entityId,
-            storableTime(code, change.eventAt()), storableTime(code, change.enteredAt()), utc(received),
+            storableTime(code, eventAt), storableTime(code, enteredAt), utc(received),
             principal.userId());
         jdbc.update("UPDATE sync.device_cursor SET last_seq = ?, updated_at = ? WHERE device_id = ?", change.seq(),
             utc(received), deviceId);
@@ -238,8 +240,8 @@ public class SyncUploadService {
         Map<String, String> details = new HashMap<>();
         details.put("changeType", change.type());
         details.put("seq", Long.toString(change.seq()));
-        details.put("eventAt", change.eventAt().toString());
-        details.put("enteredAt", change.enteredAt().toString());
+        details.put("eventAt", auditText(change.eventAt()));
+        details.put("enteredAt", auditText(change.enteredAt()));
         if (entityId != null) {
             details.put("recordId", entityId);
         }
@@ -270,14 +272,32 @@ public class SyncUploadService {
         return rows.isEmpty() ? 0 : rows.get(0);
     }
 
-    /** Before the earliest accepted time (that time itself is fine) or too far ahead of the server clock. */
-    private boolean outsideWindow(Instant time) {
-        return time.isBefore(earliestTime) || time.isAfter(now().plus(futureTolerance));
+    /** The time as a point in time, or null when the text is not ISO-8601 or beyond what {@link Instant} holds. */
+    static Instant parseTime(String text) {
+        try {
+            return text == null ? null : Instant.parse(text);
+        } catch (DateTimeException e) {
+            return null;
+        }
+    }
+
+    /** A time as sent, cut so an oversized value cannot bloat the audit row. */
+    static String auditText(String text) {
+        return text.length() > MAX_TEXT ? text.substring(0, MAX_TEXT) : text;
     }
 
     /**
-     * What goes into the idempotency row. A time outside the window may be beyond what PostgreSQL stores, so an
-     * INVALID_TIME refusal keeps NULL for it (the audit row still has it as sent); every other time is stored.
+     * Unreadable (null), before the earliest accepted time (that time itself is fine) or too far ahead of the
+     * server clock.
+     */
+    private boolean outsideWindow(Instant time) {
+        return time == null || time.isBefore(earliestTime) || time.isAfter(now().plus(futureTolerance));
+    }
+
+    /**
+     * What goes into the idempotency row. A time that cannot be read or is outside the window may be beyond what
+     * PostgreSQL stores, so an INVALID_TIME refusal keeps NULL for it (the audit row still has it as sent); every
+     * other time is stored.
      */
     private OffsetDateTime storableTime(String code, Instant time) {
         return CODE_INVALID_TIME.equals(code) && outsideWindow(time) ? null : utc(time);

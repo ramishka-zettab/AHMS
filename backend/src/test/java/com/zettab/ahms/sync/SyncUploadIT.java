@@ -361,7 +361,88 @@ class SyncUploadIT extends PostgresIntegrationTest {
             GRANTS).statusCode()).isEqualTo(400);
         assertThat(upload("{\"deviceId\":\" \",\"changes\":[" + change(1, "k", "test.note", "a") + "]}", "u-sync",
             GRANTS).statusCode()).isEqualTo(400);
+        // A missing time is a malformed batch; only a time that is present but unreadable is refused per change.
+        String noEventAt = change(1, "k", "test.note", "a").replace("\"eventAt\":\"2026-12-18T08:00:00Z\",", "");
+        assertThat(upload(batch(noEventAt), "u-sync", GRANTS).statusCode()).isEqualTo(400);
         assertThat(SyncTestHandlers.APPLIED).isEmpty();
+    }
+
+    @Test
+    void aTimeBeyondWhatInstantCanReadIsRefusedPerChangeAndTheNextChangeStillApplies() throws Exception {
+        String unreadable = change(1, "k1", "test.note", "a")
+            .replace("2026-12-18T08:00:00Z", "-1000000001-01-01T00:00:00Z");
+
+        JsonNode result = ok(batch(unreadable, change(2, "k2", "test.note", "b")));
+
+        assertThat(statuses(result)).containsExactly("REJECTED", "APPLIED");
+        assertThat(result.get("results").get(0).get("code").asString()).isEqualTo("INVALID_TIME");
+        assertThat(result.get("ackedSeq").asLong()).isEqualTo(2);
+        assertThat(SyncTestHandlers.APPLIED).extracting(c -> c.payload().get("id").asString()).containsExactly("b");
+        assertThat(jdbc.queryForObject("SELECT event_at IS NULL FROM sync.idempotency WHERE device_id = ? AND seq = 1",
+            Boolean.class, device)).isTrue();
+        assertThat(jdbc.queryForObject("SELECT entered_at IS NOT NULL FROM sync.idempotency "
+            + "WHERE device_id = ? AND seq = 1", Boolean.class, device)).isTrue();
+        String details = jdbc.queryForObject("SELECT details::text FROM audit.audit_event "
+            + "WHERE device_id = ? AND action = 'SYNC_CHANGE_REJECTED' AND entity_id = 'k1'", String.class, device);
+        assertThat(details).contains("-1000000001-01-01T00:00:00Z");
+    }
+
+    @Test
+    void anEnteredTimeThatIsNotATimeIsRefusedWithoutCallingTheHandler() throws Exception {
+        String notATime = change(1, "k1", "test.note", "a").replace("2026-12-18T08:05:00Z", "not a time");
+
+        JsonNode result = ok(batch(notATime, change(2, "k2", "test.note", "b")));
+
+        assertThat(statuses(result)).containsExactly("REJECTED", "APPLIED");
+        assertThat(result.get("results").get(0).get("code").asString()).isEqualTo("INVALID_TIME");
+        assertThat(SyncTestHandlers.APPLIED).extracting(c -> c.payload().get("id").asString()).containsExactly("b");
+        assertThat(jdbc.queryForObject("SELECT entered_at IS NULL FROM sync.idempotency "
+            + "WHERE device_id = ? AND seq = 1", Boolean.class, device)).isTrue();
+        assertThat(jdbc.queryForObject("SELECT event_at IS NOT NULL FROM sync.idempotency "
+            + "WHERE device_id = ? AND seq = 1", Boolean.class, device)).isTrue();
+    }
+
+    @Test
+    void aRepeatOfAChangeWithAnUnreadableTimeAnswersTheStoredRefusal() throws Exception {
+        String body = batch(change(1, "k1", "test.note", "a").replace("2026-12-18T08:00:00Z", "yesterday"),
+            change(2, "k2", "test.note", "b"));
+
+        JsonNode first = ok(body);
+        JsonNode again = ok(body);
+
+        assertThat(statuses(again)).containsExactly("REJECTED", "APPLIED");
+        assertThat(again.get("results").get(0).get("code").asString()).isEqualTo("INVALID_TIME");
+        assertThat(first.get("results").get(0).get("replayed").asBoolean()).isFalse();
+        assertThat(again.get("results").get(0).get("replayed").asBoolean()).isTrue();
+        assertThat(SyncTestHandlers.APPLIED).hasSize(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM sync.idempotency WHERE device_id = ?", Integer.class,
+            device)).isEqualTo(2);
+    }
+
+    @Test
+    void anEmptyTimeAndANumberAsATimeAreRefusedPerChange() throws Exception {
+        String empty = change(1, "k1", "test.note", "a").replace("2026-12-18T08:00:00Z", "");
+        String number = change(2, "k2", "test.note", "b").replace("\"2026-12-18T08:05:00Z\"", "1766045100");
+
+        JsonNode result = ok(batch(empty, number, change(3, "k3", "test.note", "c")));
+
+        assertThat(statuses(result)).containsExactly("REJECTED", "REJECTED", "APPLIED");
+        assertThat(result.get("results").get(0).get("code").asString()).isEqualTo("INVALID_TIME");
+        assertThat(result.get("results").get(1).get("code").asString()).isEqualTo("INVALID_TIME");
+    }
+
+    @Test
+    void aVeryLongTimeTextIsRefusedAndOnlyItsFirst100CharactersGoToTheAudit() throws Exception {
+        String longText = "x".repeat(150);
+        String change = change(1, "k1", "test.note", "a").replace("2026-12-18T08:00:00Z", longText);
+
+        JsonNode result = ok(batch(change, change(2, "k2", "test.note", "b")));
+
+        assertThat(statuses(result)).containsExactly("REJECTED", "APPLIED");
+        assertThat(result.get("results").get(0).get("code").asString()).isEqualTo("INVALID_TIME");
+        String details = jdbc.queryForObject("SELECT details::text FROM audit.audit_event "
+            + "WHERE device_id = ? AND action = 'SYNC_CHANGE_REJECTED' AND entity_id = 'k1'", String.class, device);
+        assertThat(details).contains("x".repeat(100)).doesNotContain("x".repeat(101));
     }
 
     @Test
