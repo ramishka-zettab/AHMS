@@ -74,12 +74,14 @@ public class SyncUploadService {
     private final Map<String, SyncChangeHandler> handlers = new HashMap<>();
     private final int maxBatchSize;
     private final Duration futureTolerance;
+    private final Instant earliestTime;
 
     SyncUploadService(JdbcTemplate jdbc, PlatformTransactionManager txManager, AuditService audit, Clock clock,
             DeviceRegistry devices, TempNumbers tempNumbers, List<PostUploadCheck> postUploadChecks,
             List<SyncChangeHandler> handlerBeans,
             @Value("${ahms.sync.max-batch-size}") int maxBatchSize,
-            @Value("${ahms.sync.future-tolerance}") Duration futureTolerance) {
+            @Value("${ahms.sync.future-tolerance}") Duration futureTolerance,
+            @Value("${ahms.sync.earliest-time}") Instant earliestTime) {
         this.jdbc = jdbc;
         this.tx = new TransactionTemplate(txManager);
         this.audit = audit;
@@ -89,6 +91,7 @@ public class SyncUploadService {
         this.postUploadChecks = postUploadChecks;
         this.maxBatchSize = maxBatchSize;
         this.futureTolerance = futureTolerance;
+        this.earliestTime = earliestTime;
         for (SyncChangeHandler handler : handlerBeans) {
             if (handlers.put(handler.changeType(), handler) != null) {
                 throw new IllegalStateException("Two sync handlers for change type " + handler.changeType());
@@ -185,7 +188,7 @@ public class SyncUploadService {
             refusal = CODE_UNKNOWN_TYPE;
         } else if (!principal.holds(handler.requiredPermission())) {
             refusal = CODE_FORBIDDEN;
-        } else if (tooFarAhead(change.eventAt()) || tooFarAhead(change.enteredAt())) {
+        } else if (outsideWindow(change.eventAt()) || outsideWindow(change.enteredAt())) {
             refusal = CODE_INVALID_TIME;
         } else {
             // A temporary number this device already got a permanent number for is swapped before the module sees
@@ -226,7 +229,8 @@ public class SyncUploadService {
             + "status, result_code, entity_id, event_at, entered_at, received_at, user_id) "
             + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             deviceId, change.idempotencyKey(), change.seq(), change.type(), hash, status.name(), code, entityId,
-            utc(change.eventAt()), utc(change.enteredAt()), utc(received), principal.userId());
+            storableTime(code, change.eventAt()), storableTime(code, change.enteredAt()), utc(received),
+            principal.userId());
         jdbc.update("UPDATE sync.device_cursor SET last_seq = ?, updated_at = ? WHERE device_id = ?", change.seq(),
             utc(received), deviceId);
 
@@ -265,8 +269,17 @@ public class SyncUploadService {
         return rows.isEmpty() ? 0 : rows.get(0);
     }
 
-    private boolean tooFarAhead(Instant time) {
-        return time.isAfter(now().plus(futureTolerance));
+    /** Before the earliest accepted time (that time itself is fine) or too far ahead of the server clock. */
+    private boolean outsideWindow(Instant time) {
+        return time.isBefore(earliestTime) || time.isAfter(now().plus(futureTolerance));
+    }
+
+    /**
+     * What goes into the idempotency row. A time outside the window may be beyond what PostgreSQL stores, so an
+     * INVALID_TIME refusal keeps NULL for it (the audit row still has it as sent); every other time is stored.
+     */
+    private OffsetDateTime storableTime(String code, Instant time) {
+        return CODE_INVALID_TIME.equals(code) && outsideWindow(time) ? null : utc(time);
     }
 
     private Instant now() {
