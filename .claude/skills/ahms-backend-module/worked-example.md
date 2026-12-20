@@ -2,7 +2,7 @@
 
 An illustrative module (`housekeeping`, table `ipd.room_cleaning`) that shows every item of the [endpoint checklist](SKILL.md#endpoint-checklist). It is not part of AHMS; do not copy the names, copy the shape. It uses the existing key `nursing.note` so it passes `PermissionKeysExistIT`.
 
-**Verified (AHMS-55):** the five main classes and the test class were placed in `backend/src`, and `./mvnw test-compile` succeeded. `EndpointGuardArchTest` passed with the controller present. They were then removed. The integration test and the SQL were **not** run: no Docker or PostgreSQL was available when this was written. Run them with the real migration number before relying on them.
+**Verified (AHMS-55):** every Java block below was placed in `backend/src`, `./mvnw test-compile` succeeded and `EndpointGuardArchTest` passed with the controller present (3 tests, 0 failures); the files were then removed. The integration test and the SQL were **not** run: no Docker or PostgreSQL was available when this was written. Run them with the real migration number before relying on them.
 
 ## 1. Migration (`V0NN__ipd_room_cleaning.sql`)
 
@@ -23,6 +23,16 @@ CREATE TABLE ipd.room_cleaning (
 );
 
 CREATE INDEX room_cleaning_ward_code_idx ON ipd.room_cleaning (ward_code);
+
+-- Never changed, never deleted: a correction is a new row (as core.number_sequence_protect does).
+CREATE FUNCTION ipd.room_cleaning_protect() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'room_cleaning rows cannot be changed or deleted' USING ERRCODE = 'restrict_violation';
+END;
+$$;
+
+CREATE TRIGGER room_cleaning_protect BEFORE UPDATE OR DELETE ON ipd.room_cleaning
+    FOR EACH ROW EXECUTE FUNCTION ipd.room_cleaning_protect();
 ```
 
 ## 2. Java
@@ -213,27 +223,36 @@ public class CleaningController {
 
 ## 3. Integration test
 
-`CleaningControllerIT.java`: not signed in is 401, a missing key is 403, a ward outside the scope is 403, bad input is 400 in the standard shape, and a nurse in the ward gets 201.
+`CleaningControllerIT.java`: not signed in is 401, a missing key is 403, a ward outside the scope is 403, bad input is 400 in the standard shape, a nurse in the ward gets 201, the audit row holds the ward but not the note, another ward's row is 404 and absent from the list, and the table refuses an update.
 
 ```java
 package com.zettab.ahms.housekeeping;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.zettab.ahms.support.PostgresIntegrationTest;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.List;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 /** The three negative tests every endpoint needs, plus the happy path. Synthetic data only. */
 class CleaningControllerIT extends PostgresIntegrationTest {
 
     @Value("${local.server.port}")
     int port;
+
+    @Autowired
+    JdbcTemplate jdbc;
 
     private HttpResponse<String> post(String user, String grants, String wards, String json) throws Exception {
         HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/room-cleanings"))
@@ -248,6 +267,12 @@ class CleaningControllerIT extends PostgresIntegrationTest {
         if (wards != null) {
             request.header("X-Test-Wards", wards);
         }
+        return HttpClient.newHttpClient().send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpResponse<String> get(String path, String user, String grants, String wards) throws Exception {
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+            .header("X-Test-User", user).header("X-Test-Grants", grants).header("X-Test-Wards", wards);
         return HttpClient.newHttpClient().send(request.build(), HttpResponse.BodyHandlers.ofString());
     }
 
@@ -284,6 +309,34 @@ class CleaningControllerIT extends PostgresIntegrationTest {
     @Test
     void aNurseInTheWardRecordsACleaning() throws Exception {
         assertThat(post(newUser(), "nursing.note:F", "W1", BODY).statusCode()).isEqualTo(201);
+    }
+
+    @Test
+    void theCleaningIsAuditedWithoutTheNote() throws Exception {
+        String user = newUser();
+        post(user, "nursing.note:F", "W1", BODY);
+        List<String> details = jdbc.queryForList("SELECT details::text FROM audit.audit_event "
+            + "WHERE action = 'ROOM_CLEANING_RECORDED' AND user_id = ?", String.class, user);
+        assertThat(details).hasSize(1);
+        assertThat(details.get(0)).contains("W1").doesNotContain("mopped");
+    }
+
+    @Test
+    void aRowInAnotherWardIs404AndTheListShowsOnlyTheCallersWards() throws Exception {
+        HttpResponse<String> created = post(newUser(), "nursing.note:F", "W1", BODY);
+        Matcher id = Pattern.compile("\"id\":(\\d+)").matcher(created.body());
+        assertThat(id.find()).isTrue();
+
+        assertThat(get("/api/v1/room-cleanings/" + id.group(1), newUser(), "nursing.note:F", "W2").statusCode())
+            .isEqualTo(404);
+        assertThat(get("/api/v1/room-cleanings", newUser(), "nursing.note:F", "W2").body()).doesNotContain("mopped");
+    }
+
+    @Test
+    void aCleaningRowCannotBeChanged() throws Exception {
+        post(newUser(), "nursing.note:F", "W1", BODY);
+        assertThatThrownBy(() -> jdbc.update("UPDATE ipd.room_cleaning SET note = 'x'"))
+            .hasMessageContaining("cannot be changed or deleted");
     }
 }
 ```

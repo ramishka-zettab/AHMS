@@ -29,11 +29,11 @@ Take the highest `V` number plus one, in three digits. Again before opening the 
 
 | Kind | Pattern | Example |
 |---|---|---|
-| Versioned | `V<NNN>__<schema>_<what>.sql`, snake_case, one concern per script | `V012__patient_duplicate.sql` |
-| Repeatable | `R__<schema>_<what>.sql`, for reference data re-applied when the file changes | `R__core_permission_catalogue.sql` |
+| Versioned | `V<NNN>__<snake_case_description>.sql`, one concern per script; naming the schema in the description helps but is not required (`V008__user_ward_assignment.sql`) | `V012__patient_duplicate.sql` |
+| Repeatable | `R__<schema>_<what>.sql` (schema prefix required), for reference data re-applied when the file changes | `R__core_permission_catalogue.sql` |
 
 - Header comment on line 1: the Jira key and why (`-- Duplicate detection (AHMS-56): ...`). Say what the script never does if that matters ("never changes or merges a patient").
-- Repeatable scripts insert only what is missing and never update or delete a row, so admin changes survive. They never hold demo data.
+- A repeatable script never deletes a row and never holds demo data. Seeds an admin can change (role grants, reference data, settings, rules) insert only what is missing (`ON CONFLICT DO NOTHING`), so admin changes survive. A fixed catalogue such as the permission list may refresh its descriptions (`ON CONFLICT ... DO UPDATE`).
 
 ## Conventions
 
@@ -50,7 +50,7 @@ Take the highest `V` number plus one, in three digits. Again before opening the 
 
 ## Required constraints
 
-- Every relationship inside a schema is a declared foreign key; the column is indexed (`<table>_<column>_idx`). No cascade except on join tables.
+- Every relationship inside a schema is a declared foreign key; a foreign key column that is not the first column of a key is indexed (`<table>_<column>_idx`). No cascade except on join tables.
 - `NOT NULL` unless a missing value means something. Named `CHECK` for ranges, non-blank text and states: `<table>_<what>` (`app_user_status`); unique index `<table>_<column>_key`.
 - History that must not change gets a trigger that refuses `UPDATE` and `DELETE` (see `core.number_sequence_protect`, `audit.audit_event`). Finalised invoices, payments and clinical notes are never edited; corrections are new rows.
 - A script that can fail on existing data (a new unique index, a new `NOT NULL`) says so in its header and stops; it never merges or drops data silently (`V004`).

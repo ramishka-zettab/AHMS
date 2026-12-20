@@ -10,8 +10,8 @@ Every module handles authorisation, data scope, audit, validation and errors the
 ## Hard rules
 
 1. **No endpoint without a permission check.** Every `@RestController` method (or its class) carries `@PreAuthorize("hasPermission(null, '<key>')")`: exactly one key, nothing else in the expression. `EndpointGuardArchTest` fails the build otherwise, and `permitAll()`, `or` branches and role names are rejected too.
-2. **No permission key yet?** Add it to `R__core_permission_catalogue.sql` (and the default roles in `R__core_role_defaults.sql`, and the table in `docs/security/rbac-permissions.md`). `PermissionKeysExistIT` fails on a mistyped key. Never skip the check "for now", never use `@PublicEndpoint` to get around a missing key.
-3. **`@PublicEndpoint` is a human decision.** It also needs an entry in `SecurityConfig`. Nothing uses it today. If a task seems to need one (sign-in is the expected case, AHMS-123), say so and ask; do not add it on your own.
+2. **No permission key yet?** Add it to `R__core_permission_catalogue.sql` (and the default roles in `R__core_role_defaults.sql`, and the table in `docs/security/rbac-permissions.md`). `PermissionKeysExistIT` fails on a mistyped key, and a new key also changes the expected key list and count in `IdentitySchemaIT` and the seed-reading frontend role tests (`frontend/src/test/roleGrants.ts`), so update those in the same PR. Never skip the check "for now", never use `@PublicEndpoint` to get around a missing key.
+3. **`@PublicEndpoint` is a human decision.** It also needs an entry in `SecurityConfig`. Today only `ReferenceDataController` and `SyncUploadController` use it. If a task seems to need another (sign-in is the expected case, AHMS-123), say so and ask; do not add it on your own.
 4. **Scope is enforced on the server**, in the query, not in the screen. Hiding a menu item is not security.
 5. **Hospital rules still apply.** Money, stock, clinical notes and beds also follow `ahms-domain-rules`; load it when the module touches them.
 
@@ -64,7 +64,7 @@ Copy this into the PR description for each new endpoint and tick it.
 |---|---|
 | Permission only checked in the Vue menu | Add the `@PreAuthorize`; the frontend is a convenience |
 | `findAll()` then filtering in Java | Filter in SQL with bound parameters so totals and pages are right |
-| Returning 403 for another ward's row | Return 404 so existence is not revealed (as `CleaningService.get` does) |
+| Returning 403 for another ward's row | Return 404 so existence is not revealed (as the worked example's `CleaningService.get` does) |
 | Catching an exception to return a custom body | Throw; let `GlobalExceptionHandler` shape it |
 | Personal data in a log line, error message or audit `details` | Ids and codes only |
 | Table or column change in a service PR | Schema changes are a Flyway script: load `ahms-db-migration` |
