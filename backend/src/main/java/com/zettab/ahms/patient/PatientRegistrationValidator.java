@@ -105,7 +105,13 @@ final class PatientRegistrationValidator {
                 issues.add(FieldIssue.of("dateOfBirth", "PastOrPresent"));
                 return null;
             }
-            return Period.between(dateOfBirth, today).getYears();
+            int years = Period.between(dateOfBirth, today).getYears();
+            if (years > MAX_AGE_YEARS) {
+                // Also keeps the date inside PostgreSQL's date range.
+                issues.add(FieldIssue.of("dateOfBirth", "Range"));
+                return null;
+            }
+            return years;
         }
         if (ageYears < 0 || ageYears > MAX_AGE_YEARS) {
             issues.add(FieldIssue.of("ageYears", "Range"));
@@ -134,6 +140,8 @@ final class PatientRegistrationValidator {
         boolean guardian = ConsentSigner.GUARDIAN.name().equals(signedBy);
         if (!ConsentSigner.PATIENT.name().equals(signedBy)) {
             required("privacyNotice.guardianName", notice.guardianName(), NAME_MAX);
+        } else {
+            optionalText("privacyNotice.guardianName", notice.guardianName(), NAME_MAX);
         }
         if (age != null && age < rules.adultAgeYears() && !guardian) {
             issues.add(FieldIssue.of("privacyNotice.signedBy", "GuardianRequired"));
@@ -145,8 +153,8 @@ final class PatientRegistrationValidator {
         boolean noCity = cityCode == null || cityCode.isBlank();
         if (noAddress && noCity) {
             issues.add(FieldIssue.of("address", "NotBlank"));
-        } else if (!noAddress && address.length() > ADDRESS_MAX) {
-            issues.add(FieldIssue.of("address", "Size"));
+        } else if (!noAddress) {
+            optionalText("address", address, ADDRESS_MAX);
         }
         optionalCode("cityCode", cityCode, CITY);
     }
@@ -208,6 +216,8 @@ final class PatientRegistrationValidator {
         }
         if (email.length() > EMAIL_MAX) {
             issues.add(FieldIssue.of("email", "Size"));
+        } else if (hasNul(email)) {
+            issues.add(FieldIssue.of("email", "Pattern"));
         } else if (!EMAIL_SHAPE.matcher(email).matches()) {
             issues.add(FieldIssue.of("email", "Email"));
         }
@@ -227,13 +237,27 @@ final class PatientRegistrationValidator {
             issues.add(FieldIssue.of(field, "Size"));
             return false;
         }
+        if (hasNul(value)) {
+            issues.add(FieldIssue.of(field, "Pattern"));
+            return false;
+        }
         return true;
     }
 
     private void optionalText(String field, String value, int max) {
-        if (value != null && value.length() > max) {
-            issues.add(FieldIssue.of(field, "Size"));
+        if (value == null) {
+            return;
         }
+        if (value.length() > max) {
+            issues.add(FieldIssue.of(field, "Size"));
+        } else if (hasNul(value)) {
+            issues.add(FieldIssue.of(field, "Pattern"));
+        }
+    }
+
+    /** PostgreSQL text cannot hold a NUL character, so it is refused here instead of failing in the database. */
+    private static boolean hasNul(String value) {
+        return value.indexOf('\u0000') >= 0;
     }
 
     private void optionalCode(String field, String value, String listKey) {

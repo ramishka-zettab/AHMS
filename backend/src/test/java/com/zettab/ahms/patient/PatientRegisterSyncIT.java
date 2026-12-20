@@ -82,7 +82,8 @@ class PatientRegisterSyncIT extends PostgresIntegrationTest {
     }
 
     private static LocalDate uniqueDob() {
-        return LocalDate.of(1800, 1, 1).plusDays(ThreadLocalRandom.current().nextInt(0, 60_000));
+        // Inside the validator's 150-year bound, and away from today so no guardian is needed.
+        return LocalDate.of(1890, 1, 1).plusDays(ThreadLocalRandom.current().nextInt(0, 40_000));
     }
 
     private Map<String, Object> full(String firstName, LocalDate dob) {
@@ -216,18 +217,28 @@ class PatientRegisterSyncIT extends PostgresIntegrationTest {
     void aMalformedPayloadIsRejectedNotAServerError() throws Exception {
         Map<String, Object> badDate = full(letters(), uniqueDob());
         badDate.put("dateOfBirth", "notadate");
+        Map<String, Object> nul = full(letters(), uniqueDob());
+        nul.put("address", "1 Test\u0000Road");
+        Map<String, Object> longGuardian = full(letters(), uniqueDob());
+        longGuardian.put("privacyNotice", Map.of("signed", true, "signedBy", "PATIENT", "guardianName",
+            "x".repeat(201)));
+        Map<String, Object> ancient = full(letters(), LocalDate.of(-5000, 1, 1));
         String name = letters();
 
         JsonNode response = upload(REC,
             change(1, payload(temp(1), false, "x")),
             change(2, payload(temp(2), false, badDate)),
-            change(3, payload(temp(3), false, full(name, uniqueDob()))));
+            change(3, payload(temp(3), false, nul)),
+            change(4, payload(temp(4), false, longGuardian)),
+            change(5, payload(temp(5), false, ancient)),
+            change(6, payload(temp(6), false, full(name, uniqueDob()))));
 
-        assertThat(result(response, 0).get("status").asString()).isEqualTo("REJECTED");
-        assertThat(result(response, 0).get("code").asString()).isEqualTo("VALIDATION_FAILED");
-        assertThat(result(response, 1).get("status").asString()).isEqualTo("REJECTED");
-        assertThat(result(response, 1).get("code").asString()).isEqualTo("VALIDATION_FAILED");
-        assertThat(result(response, 2).get("status").asString()).isEqualTo("APPLIED");
+        for (int i = 0; i < 5; i++) {
+            assertThat(result(response, i).get("status").asString()).as("change %d", i + 1).isEqualTo("REJECTED");
+            assertThat(result(response, i).get("code").asString()).as("change %d", i + 1)
+                .isEqualTo("VALIDATION_FAILED");
+        }
+        assertThat(result(response, 5).get("status").asString()).isEqualTo("APPLIED");
         assertThat(patientsNamed(name)).isEqualTo(1);
     }
 

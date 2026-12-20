@@ -134,6 +134,47 @@ class PatientRegistrationValidatorTest {
     }
 
     @Test
+    void dobOlderThanTheMaximumAgeRefused() {
+        assertThat(validate(r -> r.dateOfBirth = TODAY.minusYears(150))).isEmpty();
+        assertThat(validate(r -> r.dateOfBirth = TODAY.minusYears(151))).contains(issue("dateOfBirth", "Range"));
+        assertThat(validate(r -> r.dateOfBirth = LocalDate.of(-5000, 1, 1))).contains(issue("dateOfBirth", "Range"));
+    }
+
+    @Test
+    void guardianNameIsBoundedForEverySigner() {
+        String tooLong = "x".repeat(201);
+        assertThat(validate(r -> r.privacyNotice = new PrivacyNoticeInput(true, "PATIENT", tooLong)))
+            .contains(issue("privacyNotice.guardianName", "Size"));
+        assertThat(validate(r -> r.privacyNotice = new PrivacyNoticeInput(true, "PATIENT", "x".repeat(200))))
+            .isEmpty();
+    }
+
+    static Stream<Arguments> textFieldsWithNul() {
+        String nul = "a\u0000b";
+        return Stream.of(
+            Arguments.of((Consumer<Req>) r -> r.firstName = nul, "firstName"),
+            Arguments.of((Consumer<Req>) r -> r.lastName = nul, "lastName"),
+            Arguments.of((Consumer<Req>) r -> r.nic = nul, "nic"),
+            Arguments.of((Consumer<Req>) r -> r.email = "a\u0000@b.lk", "email"),
+            Arguments.of((Consumer<Req>) r -> r.address = nul, "address"),
+            Arguments.of((Consumer<Req>) r -> r.emergencyContact = new EmergencyContactInput(nul, "SPOUSE",
+                "0712345679"), "emergencyContact.name"),
+            Arguments.of((Consumer<Req>) r -> r.allergies = List.of(new AllergyInput(nul, null, null, null)),
+                "allergies[0].substance"),
+            Arguments.of((Consumer<Req>) r -> r.allergies = List.of(new AllergyInput("S", null, null, nul)),
+                "allergies[0].reaction"),
+            Arguments.of((Consumer<Req>) r -> r.privacyNotice = new PrivacyNoticeInput(true, "PATIENT", nul),
+                "privacyNotice.guardianName"));
+    }
+
+    /** PostgreSQL refuses a NUL character in text, so it must be a validation issue, never a database error. */
+    @ParameterizedTest(name = "{1}")
+    @MethodSource("textFieldsWithNul")
+    void aNulCharacterIsRefused(Consumer<Req> change, String field) {
+        assertThat(validate(change)).contains(issue(field, "Pattern"));
+    }
+
+    @Test
     void allergyStatusRules() {
         assertThat(validate(r -> r.allergyStatus = "NOT_RECORDED")).contains(issue("allergyStatus", "Pattern"));
         assertThat(validate(r -> r.allergies = List.of())).contains(issue("allergies", "NotEmpty"));

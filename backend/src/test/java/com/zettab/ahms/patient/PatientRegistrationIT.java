@@ -84,7 +84,8 @@ class PatientRegistrationIT extends PostgresIntegrationTest {
     }
 
     private static LocalDate uniqueDob() {
-        return LocalDate.of(1800, 1, 1).plusDays(ThreadLocalRandom.current().nextInt(0, 60_000));
+        // Inside the validator's 150-year bound, and away from today so no guardian is needed.
+        return LocalDate.of(1890, 1, 1).plusDays(ThreadLocalRandom.current().nextInt(0, 40_000));
     }
 
     private Map<String, Object> full(String firstName, LocalDate dob) {

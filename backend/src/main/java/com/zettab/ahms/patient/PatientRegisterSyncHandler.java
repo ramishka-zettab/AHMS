@@ -55,7 +55,7 @@ class PatientRegisterSyncHandler implements SyncChangeHandler {
         JsonNode payload = ctx.payload();
         JsonNode temp = payload == null ? null : payload.get("tempNumber");
         if (temp == null || !temp.isString() || temp.asString().isBlank()
-                || temp.asString().length() > TEMP_NUMBER_MAX) {
+                || temp.asString().length() > TEMP_NUMBER_MAX || temp.asString().indexOf('\u0000') >= 0) {
             throw new InvalidInputException(List.of(FieldIssue.of("tempNumber", "invalid")));
         }
         JsonNode quickNode = payload.get("quick");
