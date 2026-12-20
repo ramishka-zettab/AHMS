@@ -392,4 +392,9 @@ Flyway, PostgreSQL 18, JUnit 5 + AssertJ, `PostgresIntegrationTest`.
 
 ## What changed from the plan
 
-(Fill in during implementation if anything differs.)
+- Locally the full `./mvnw -B verify` hung in the integration-test phase (Testcontainers Docker detection, no Docker
+  on this PC), so the local check was `./mvnw -B verify -DskipITs` (all unit tests, ITs compiled). The ITs ran in CI.
+- The sync handler also refuses a non-boolean `quick` as `VALIDATION_FAILED`, so a malformed payload never reaches the
+  service.
+- `docs/api/temp-numbers.md`: the stale "Not done: the duplicate check itself (AHMS-56)" line was removed, since
+  AHMS-56 is merged.
