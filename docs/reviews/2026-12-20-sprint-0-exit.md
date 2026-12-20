@@ -47,9 +47,9 @@ The two spike tests build the PDF, extract its text with PDFBox and render it to
 
 1. ADR-0001 to ADR-0004 are all still **Proposed**; none is approved. CLAUDE.md says so for ADR-0001.
 2. The native-reader glyph check ([AHMS-224](https://zettabv2.atlassian.net/browse/AHMS-224), sheet in `docs/decisions/ADR-0003-pdf/native-reader-check-sheet.md`) is not done. ADR-0003 stays Proposed until it is.
-3. Not run in this check (the run was not allowed to start the shell scripts or fake a database):
+3. Not run in this check (no Docker daemon was available, and no database was faked):
    - `bash scripts/tests/test-dev-scripts.sh`: **run on 2026-12-20** after merging `dev` into this branch; it printed "All checks passed" (one case skipped because port 5432 is in use on this machine). It exercises `scripts/setup` and `scripts/reset-db` with a stand-in for Docker.
-   - `scripts/setup` and `scripts/reset-db --yes` against real Docker: **not run**. The Docker daemon did not answer on this machine (`docker info` hung), and `reset-db` wipes the local database volume. A human with a working Docker Desktop should run both once; see `automation/needs-human.md`.
+   - `scripts/setup` and `scripts/reset-db --yes` against real Docker: **not run**. The Docker daemon did not answer on this machine (`docker info` hung), and `reset-db` wipes the local database volume. Open human action: someone with a working Docker Desktop runs both once, plus `./mvnw spring-boot:run -Dspring-boot.run.profiles=local` after setup, and reports anything in CLAUDE.md that is wrong (also noted in a Jira comment on AHMS-113).
    - Backend `./mvnw spring-boot:run -Dspring-boot.run.profiles=local`: started and reached Tomcat initialisation, then stopped with exit 1 because there was no `.env` (no `DB_HOST`, `DB_PORT`, `DB_NAME`) and so no database. The backend was not shown to start against a database outside the integration tests.
    - The AHMS_TEST_DB_* fallback (tests without Docker) was not run.
 4. Frontend dev server (`npm run dev`) was started: Vite 8.4.4 printed `Local: http://localhost:5173/` and was then stopped.
