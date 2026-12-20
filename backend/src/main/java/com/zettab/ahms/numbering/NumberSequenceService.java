@@ -31,7 +31,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class NumberSequenceService {
 
     /** The hospital's calendar: "daily" and "yearly" mean its days and years, not UTC's. */
-    static final ZoneId HOSPITAL_ZONE = ZoneId.of("Asia/Colombo");
+    public static final ZoneId HOSPITAL_ZONE = ZoneId.of("Asia/Colombo");
 
     // Period start of the row's reset rule for today: the year's first day, today, or null for NEVER.
     private static final String PERIOD = "(CASE s.reset WHEN 'YEARLY' THEN date_trunc('year', t.today)::date "
