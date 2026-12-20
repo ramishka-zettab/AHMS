@@ -9,8 +9,8 @@ Files live in `.claude/skills/<name>/SKILL.md`. Skills marked *planned* are writ
 | Skill | When to load it | What it enforces | File / task |
 |-------|-----------------|------------------|-------------|
 | `ahms-domain-rules` | Any change touching patients, clinical data, stock, money, beds or packages | The 14 non-negotiable domain rules (clinical, stock, money, beds, settings, data scope); the list is in the skill file | [.claude/skills/ahms-domain-rules/SKILL.md](.claude/skills/ahms-domain-rules/SKILL.md) |
-| `ahms-backend-module` | Adding or changing a backend module, endpoint or service | Package layout, DTOs, permission key and data scope on every endpoint, one error shape, audit | *planned*, AHMS-55 |
-| `ahms-db-migration` | Any schema change | Flyway naming, schema ownership, never edit an applied migration | *planned*, AHMS-55 |
+| `ahms-backend-module` | Adding or changing a backend module, endpoint or service | Package layout, DTOs, permission key and data scope on every endpoint, one error shape, audit | [.claude/skills/ahms-backend-module/SKILL.md](.claude/skills/ahms-backend-module/SKILL.md) (worked example: [worked-example.md](.claude/skills/ahms-backend-module/worked-example.md)) |
+| `ahms-db-migration` | Any schema change | Flyway naming, schema ownership, never edit an applied migration | [.claude/skills/ahms-db-migration/SKILL.md](.claude/skills/ahms-db-migration/SKILL.md) |
 | `ahms-frontend-screen` | Adding or changing a screen | Folder per module, i18n keys, permission-driven menu, offline banner | *planned*, AHMS-58 |
 | `ahms-i18n-print` | Adding labels, PDFs, receipts or the day-end print | Three locales, glossary, no machine translation of clinical text | *planned*, AHMS-58 |
 | `ahms-offline-sync` | Any feature that saves data | Offline mode declared, outbox with idempotency key, conflict rules | *planned*, AHMS-62 |
