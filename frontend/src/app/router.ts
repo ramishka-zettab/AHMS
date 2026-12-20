@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory, type RouteRecordRaw, type RouterHistory } from 'vue-router'
 import { permissionGuard } from '../core/auth/permissionGuard'
 import AuditLogPage from '../modules/audit/AuditLogPage.vue'
+import DuplicateReviewPage from '../modules/duplicates/DuplicateReviewPage.vue'
 import NumberSequencesPage from '../modules/number-sequences/NumberSequencesPage.vue'
 import ReferenceDataAdminPage from '../modules/reference-data/ReferenceDataAdminPage.vue'
 import { MENU } from './menu'
@@ -32,6 +33,12 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
       { path: '/', name: 'home', component: HomePage },
       { path: '/login', name: 'login', component: LoginPage, meta: { public: true } },
       ...placeholderRoutes,
+      {
+        path: '/patients/duplicates',
+        name: 'duplicates',
+        component: DuplicateReviewPage,
+        meta: { permission: 'duplicate.review' },
+      },
       {
         path: '/admin/audit',
         name: 'audit',

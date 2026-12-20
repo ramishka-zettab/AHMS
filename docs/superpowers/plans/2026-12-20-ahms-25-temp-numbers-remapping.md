@@ -12,7 +12,7 @@ parts that stand on their own and a hook the later tasks plug into:
 | Issue step | Built here | Left to the later task |
 |---|---|---|
 | 1. Client temp-number generator | `frontend/src/core/offline/tempNumber.ts`: per device and document type, over a counter store | The IndexedDB counter store (AHMS-156) |
-| 2. Allocate on upload, `sync.temp_number_map`, rewrite later changes | `TempNumbers` service, `V012` table, rewrite of every later change from the same device inside `SyncUploadService` | The `patient.register` handler (AHMS-49) calls `TempNumbers.map(...)` |
+| 2. Allocate on upload, `sync.temp_number_map`, rewrite later changes | `TempNumbers` service, `V013` table, rewrite of every later change from the same device inside `SyncUploadService` | The `patient.register` handler (AHMS-49) calls `TempNumbers.map(...)` |
 | 3. "TMP → PID" banner with audit row | API `GET/POST /api/v1/sync/temp-numbers`, `TempNumberBanner.vue`, audit rows | Placing the banner in the patient header (patient screens) |
 | 4. Post-upload check hook | `PostUploadCheck` bean interface, called after each applied change commits | The duplicate check (AHMS-56) implements it |
 
@@ -30,7 +30,7 @@ parts that stand on their own and a hook the later tasks plug into:
 
 1. `TempNumberRewriter` (pure) → verify: `TempNumberRewriterTest`.
 2. `tempNumber.ts` generator → verify: `tempNumber.test.ts`.
-3. `V012__sync_temp_number_map.sql`, `TempNumbers` service, audit rows → verify: `TempNumbersIT` (CI, needs PostgreSQL).
+3. `V013__sync_temp_number_map.sql`, `TempNumbers` service, audit rows → verify: `TempNumbersIT` (CI, needs PostgreSQL).
 4. Wire the rewrite and the hook into `SyncUploadService` → verify: `TempNumberSyncIT`: an offline patient and an
    offline visit both map correctly; the hook is called.
 5. `TempNumberController` → verify: `TempNumberControllerIT`; `EndpointGuardArchTest` stays green.
