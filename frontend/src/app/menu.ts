@@ -29,6 +29,12 @@ export const MENU: readonly MenuItem[] = [
     placeholder: true,
   },
   {
+    name: 'register-patient',
+    path: '/patients/register',
+    labelKey: 'menu.registerPatient',
+    permission: 'patient.create',
+  },
+  {
     name: 'duplicates',
     path: '/patients/duplicates',
     labelKey: 'menu.duplicates',

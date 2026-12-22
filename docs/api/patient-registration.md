@@ -55,4 +55,18 @@ text). Offline rows carry the device id.
 
 ## Not done
 
-Photo (file upload), a settings screen for the registration rules, the registration form (AHMS-52).
+Photo (file upload), a settings screen for the registration rules, offline save from the registration form (AHMS-250).
+
+## Preview likely duplicates
+
+`POST /api/v1/patients/duplicates/preview` (needs `patient.create`). Used by the wizard while the front desk types. It reads only: nothing is saved, flagged, merged or audited. It is a POST so that no personal data is put in a URL.
+
+Body, every field optional: `firstName`, `lastName`, `dateOfBirth`, `ageYears`, `mobile`, `nic`.
+
+Answer: the saved patients at or above the duplicate flag threshold (`patient.duplicate_rule`), highest score first:
+
+```json
+[{ "pid": "<pid>", "firstName": "<first>", "lastName": "<last>", "score": 85, "reasons": ["SAME_NAME", "SAME_DOB"] }]
+```
+
+With the seeded rules the threshold is reached by a shared date of birth, phone or NIC alone, or a similar name alone.

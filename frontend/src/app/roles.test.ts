@@ -24,7 +24,7 @@ const EXPECTED_MENU: Record<string, string[]> = {
     m.referenceData,
     m.numberSequences,
   ],
-  RECEPTION: [m.home, m.patients, m.appointments, m.beds],
+  RECEPTION: [m.home, m.patients, m.registerPatient, m.appointments, m.beds],
   DOCTOR: [m.home, m.patients, m.consultations, m.beds],
   NURSE: [m.home, m.patients, m.consultations, m.beds],
   THERAPIST: [m.home, m.patients, m.consultations],

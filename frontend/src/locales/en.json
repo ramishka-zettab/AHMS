@@ -27,7 +27,8 @@
     "sync": "Sync",
     "users": "Users",
     "roles": "Roles and permissions",
-    "settings": "Settings"
+    "settings": "Settings",
+    "registerPatient": "Register patient"
   },
   "home": {
     "subtitle": "Hospital management system",
@@ -72,7 +73,20 @@
     "NumberFormatCounter": "The format needs exactly one counter, written as {'{NNN}'} with 3 to 12 N letters.",
     "NumberFormatToken": "Only the tokens {'{YYYY}'}, {'{NNN...}'} (the counter) and {'{DEVICE}'} are allowed.",
     "NumberFormatCharacters": "Text outside the tokens may use only letters, digits, . _ / - and space.",
-    "NumberFormatYearRequired": "A number that restarts every year needs {'{YYYY}'} in the format."
+    "NumberFormatYearRequired": "A number that restarts every year needs {'{YYYY}'} in the format.",
+    "NotNull": "This field is required.",
+    "NotBlank": "This field cannot be blank.",
+    "NotEmpty": "Add at least one entry.",
+    "Size": "Too long.",
+    "Pattern": "Not in the expected form.",
+    "Email": "Enter a valid email address.",
+    "PhoneDigits": "Enter the phone number with the right number of digits.",
+    "UnknownCode": "Choose a value from the list.",
+    "PastOrPresent": "The date cannot be in the future.",
+    "Range": "The value is out of range.",
+    "OnlyOne": "Give a date of birth or an age, not both.",
+    "AssertTrue": "This must be confirmed.",
+    "GuardianRequired": "A guardian must sign for this patient."
   },
   "audit": {
     "title": "Audit log",
@@ -207,5 +221,81 @@
   },
   "placeholder": {
     "body": "This screen is built in a later release."
+  },
+  "registration": {
+    "title": "Register a patient",
+    "stepOf": "Step {step} of {total}",
+    "step": {
+      "personal": "Personal",
+      "contact": "Contact",
+      "care": "Emergency and care",
+      "privacy": "Review and privacy notice"
+    },
+    "field": {
+      "titleCode": "Title",
+      "firstName": "First name",
+      "lastName": "Last name",
+      "sexCode": "Sex",
+      "dateOfBirth": "Date of birth",
+      "ageYears": "Age in years",
+      "nic": "NIC",
+      "referredByCode": "Referred by",
+      "mobile": "Mobile",
+      "otherPhone": "Other phone",
+      "email": "Email",
+      "address": "Address",
+      "cityCode": "City",
+      "language": "Preferred language",
+      "contactName": "Emergency contact name",
+      "relationshipCode": "Relationship",
+      "contactPhone": "Emergency contact phone",
+      "patientType": "Patient type",
+      "allergyStatus": "Allergies",
+      "substance": "Allergic to",
+      "allergyTypeCode": "Allergy type",
+      "severityCode": "Severity",
+      "reaction": "Reaction",
+      "signed": "The privacy notice is signed",
+      "signedBy": "Signed by",
+      "guardianName": "Name of the person who signed"
+    },
+    "language": {
+      "EN": "English",
+      "SI": "Sinhala",
+      "TA": "Tamil"
+    },
+    "patientType": {
+      "PAYING": "Paying",
+      "NON_PAYING": "Non-paying"
+    },
+    "allergy": {
+      "NONE_KNOWN": "No known allergies",
+      "RECORDED": "Has allergies"
+    },
+    "signer": {
+      "PATIENT": "Patient",
+      "GUARDIAN": "Guardian",
+      "NEXT_OF_KIN": "Next of kin"
+    },
+    "ageHint": "Use when the date of birth is not known.",
+    "addressHint": "Give an address or a city.",
+    "privacyNotice": "Give the patient or their guardian the privacy notice to read and sign.",
+    "addAllergy": "Add another allergy",
+    "removeAllergy": "Remove this allergy",
+    "possibleDuplicates": "Possible duplicates",
+    "neverMerged": "Records are never merged automatically.",
+    "previewFailed": "Could not check for duplicates.",
+    "listsFailed": "Some lists could not be loaded.",
+    "retry": "Try again",
+    "offline": "You are offline. A patient cannot be saved until the connection is back.",
+    "back": "Back",
+    "next": "Next",
+    "save": "Register",
+    "done": "Registered. Patient ID: {pid}",
+    "notYet": "Tokens, appointments and the patient profile are not available yet.",
+    "issueToken": "Issue walk-in token",
+    "bookAppointment": "Book appointment",
+    "openProfile": "Open profile",
+    "another": "Register another"
   }
 }
