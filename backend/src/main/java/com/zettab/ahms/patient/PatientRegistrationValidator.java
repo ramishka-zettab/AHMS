@@ -21,7 +21,7 @@ final class PatientRegistrationValidator {
     private static final int ADDRESS_MAX = 500;
     private static final int REACTION_MAX = 500;
     /** Input sanity bound for an age in years. */
-    private static final int MAX_AGE_YEARS = 150;
+    static final int MAX_AGE_YEARS = 150;
     private static final Pattern EMAIL_SHAPE = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
     private static final Pattern DIGITS = Pattern.compile("[0-9]+");
 

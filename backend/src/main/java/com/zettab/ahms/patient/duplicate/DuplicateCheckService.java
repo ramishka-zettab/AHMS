@@ -6,6 +6,7 @@ import java.sql.Date;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -73,6 +74,26 @@ public class DuplicateCheckService {
         return created;
     }
 
+    /**
+     * Likely matches for a patient who is not saved yet, highest score first. It reads only: no flag, no audit row.
+     * The subject's id is ignored (use 0); any of its other fields may be null.
+     */
+    @Transactional(readOnly = true)
+    public List<DuplicateMatch> preview(PatientProfile subject) {
+        DuplicateRules rules = loadRules();
+        List<DuplicateMatch> matches = new ArrayList<>();
+        for (PatientProfile candidate : candidates(subject, rules)) {
+            DuplicateScore score = DuplicateScorer.score(subject, candidate, rules);
+            if (score.flagged()) {
+                matches.add(jdbc.queryForObject("SELECT pid, first_name, last_name FROM patient.patient WHERE id = ?",
+                    (rs, i) -> new DuplicateMatch(rs.getString("pid"), rs.getString("first_name"),
+                        rs.getString("last_name"), score.score(), score.reasons()), candidate.id()));
+            }
+        }
+        matches.sort(Comparator.comparingInt(DuplicateMatch::score).reversed().thenComparing(DuplicateMatch::pid));
+        return matches;
+    }
+
     DuplicateRules loadRules() {
         Map<String, Integer> values = new HashMap<>();
         jdbc.query("SELECT rule_key, value FROM patient.duplicate_rule",
@@ -87,7 +108,7 @@ public class DuplicateCheckService {
             + "p.date_of_birth = ? "
             + "OR (?::text <> '' AND c.mobile = ?) "
             + "OR (?::text <> '' AND upper(p.nic) = upper(?)))", Long.class,
-            subject.id(), Date.valueOf(subject.dateOfBirth()),
+            subject.id(), subject.dateOfBirth() == null ? null : Date.valueOf(subject.dateOfBirth()),
             text(subject.mobile()), text(subject.mobile()), text(subject.nic()), text(subject.nic())));
         ids.addAll(similarNameIds(subject, rules.similarNameMaxEdits()));
         if (ids.isEmpty()) {

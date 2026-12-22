@@ -4,6 +4,8 @@ import com.zettab.ahms.audit.AuditEvent;
 import com.zettab.ahms.audit.AuditService;
 import com.zettab.ahms.numbering.NumberSequenceService;
 import com.zettab.ahms.patient.duplicate.DuplicateCheckService;
+import com.zettab.ahms.patient.duplicate.DuplicateMatch;
+import com.zettab.ahms.patient.duplicate.PatientProfile;
 import com.zettab.ahms.refdata.ReferenceDataService;
 import com.zettab.ahms.shared.error.FieldIssue;
 import com.zettab.ahms.shared.error.InvalidInputException;
@@ -75,6 +77,22 @@ public class PatientRegistrationService {
     public PatientRegistrationView registerOffline(RegisterPatientRequest full, QuickRegisterPatientRequest quick,
             String userId, String deviceId, String ip, Instant eventAt) {
         return registerAt(full, quick, userId, deviceId, ip, eventAt, true);
+    }
+
+    /** Likely duplicates of what has been typed so far. Reads only; see {@link DuplicateCheckService#preview}. */
+    public List<DuplicateMatch> previewDuplicates(DuplicatePreviewRequest request) {
+        LocalDate today = LocalDate.ofInstant(now(), NumberSequenceService.HOSPITAL_ZONE);
+        LocalDate dob = request.dateOfBirth();
+        if (dob == null && request.ageYears() != null) {
+            dob = PatientRegistrationValidator.dateOfBirth(null, request.ageYears(), today);
+        }
+        // A date no patient can have (a half-typed year) is left out, not sent to the database.
+        if (dob != null && (dob.isAfter(today) || dob.isBefore(today.minusYears(
+                PatientRegistrationValidator.MAX_AGE_YEARS + 1)))) {
+            dob = null;
+        }
+        return duplicates.preview(new PatientProfile(0, request.firstName(), request.lastName(), dob,
+            request.mobile(), request.nic()));
     }
 
     public Optional<Long> idForPid(String pid) {
