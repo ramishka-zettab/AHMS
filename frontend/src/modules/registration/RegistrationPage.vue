@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useAuthStore } from '../../core/auth/authStore'
 import { ApiRequestError } from '../../core/http/apiError'
 import { createReferenceDataApi, type ReferenceDataApi } from '../reference-data/api'
 import { useReferenceList } from '../reference-data/useReferenceList'
@@ -30,6 +31,8 @@ const props = defineProps<{ api?: RegistrationApi; referenceApi?: ReferenceDataA
 const api = props.api ?? createRegistrationApi()
 const refApi = props.referenceApi ?? createReferenceDataApi()
 const { t, te } = useI18n()
+const auth = useAuthStore()
+const canViewPatient = computed(() => auth.has('patient.view'))
 
 const lists = {
   title: useReferenceList('title', refApi),
@@ -224,7 +227,12 @@ onBeforeUnmount(() => {
     <div class="d-flex flex-wrap ga-2">
       <v-btn disabled data-test="token">{{ t('registration.issueToken') }}</v-btn>
       <v-btn disabled data-test="appointment">{{ t('registration.bookAppointment') }}</v-btn>
-      <v-btn disabled data-test="profile">{{ t('registration.openProfile') }}</v-btn>
+      <v-btn
+        :disabled="!canViewPatient"
+        :to="canViewPatient ? { name: 'patient-profile', params: { id: saved.id } } : undefined"
+        data-test="profile"
+        >{{ t('registration.openProfile') }}</v-btn
+      >
       <v-btn color="primary" data-test="another" @click="registerAnother">{{
         t('registration.another')
       }}</v-btn>

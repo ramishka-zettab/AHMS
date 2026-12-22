@@ -1,10 +1,13 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import { VCheckbox, VSelect, VTextField, VTextarea } from 'vuetify/components'
 import { createAppVuetify } from '../../app/vuetify'
+import { useAuthStore } from '../../core/auth/authStore'
 import { ApiRequestError, UNKNOWN_ERROR } from '../../core/http/apiError'
 import { createAppI18n, messages } from '../../core/i18n'
+import { testUser } from '../../test/mountApp'
 import type { ReferenceDataApi } from '../reference-data/api'
 import type { RegistrationApi } from './api'
 import { PREVIEW_DELAY_MS } from './form'
@@ -32,14 +35,34 @@ const referenceApi = () => ({
   getList: vi.fn().mockResolvedValue({ key: 'x', name: 'x', items: [] }),
 })
 
-async function mountPage(api = fakeApi(), refApi = referenceApi()) {
+const Stub = { template: '<div />' }
+
+async function mountPage(
+  api = fakeApi(),
+  refApi = referenceApi(),
+  permissions = ['patient.create', 'patient.view'],
+) {
+  const pinia = createPinia()
+  useAuthStore(pinia).apply({
+    accessToken: 'a',
+    refreshToken: 'r',
+    user: testUser({ permissions }),
+  })
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/', component: Stub },
+      { path: '/patients/:id', name: 'patient-profile', component: Stub },
+    ],
+  })
+  await router.push('/')
   const wrapper = mount(RegistrationPage, {
     props: { api, referenceApi: refApi as unknown as ReferenceDataApi },
-    global: { plugins: [createPinia(), createAppVuetify(), createAppI18n('en')] },
+    global: { plugins: [pinia, createAppVuetify(), createAppI18n('en'), router] },
     attachTo: document.body,
   })
   await flushPromises()
-  return wrapper
+  return Object.assign(wrapper, { router })
 }
 
 type Wrapper = Awaited<ReturnType<typeof mountPage>>
@@ -183,12 +206,28 @@ describe('registration wizard', () => {
     answer({ id: 1, pid: 'PID-T9', quickRegistered: false })
     await flushPromises()
     expect(wrapper.get('[data-test="pid"]').text()).toContain('PID-T9')
-    for (const name of ['token', 'appointment', 'profile']) {
+    for (const name of ['token', 'appointment']) {
       expect(wrapper.get(`[data-test="${name}"]`).attributes('disabled')).toBeDefined()
     }
     await click(wrapper, 'another')
     expect(wrapper.find('[data-test="pid"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="next"]').exists()).toBe(true)
+  })
+
+  it('opens the profile of the patient just registered', async () => {
+    const register = vi.fn().mockResolvedValue({ id: 7, pid: 'PID-T9', quickRegistered: false })
+    const wrapper = await mountPage(fakeApi({ register }))
+    await fillToPrivacy(wrapper)
+    await click(wrapper, 'save')
+    await click(wrapper, 'profile')
+    expect(wrapper.router.currentRoute.value.fullPath).toBe('/patients/7')
+  })
+
+  it('keeps Open profile disabled for a user who may not view patients', async () => {
+    const wrapper = await mountPage(fakeApi(), referenceApi(), ['patient.create'])
+    await fillToPrivacy(wrapper)
+    await click(wrapper, 'save')
+    expect(wrapper.get('[data-test="profile"]').attributes('disabled')).toBeDefined()
   })
 
   it('goes back to the step the server rejected and names the field', async () => {
