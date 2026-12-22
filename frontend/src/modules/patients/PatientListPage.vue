@@ -14,7 +14,8 @@ const api = props.api ?? createPatientsApi()
 const { t } = useI18n()
 const router = useRouter()
 
-const q = ref(searchTerm.value)
+const q = ref(searchTerm.value ?? '')
+searchTerm.value = null
 const patientType = ref<string | null>(null)
 const status = ref<string | null>(null)
 const page = ref(0)
@@ -59,6 +60,8 @@ function turn(delta: number) {
 }
 
 watch(searchTerm, (value) => {
+  if (value === null) return
+  searchTerm.value = null
   q.value = value
   search()
 })
@@ -71,7 +74,13 @@ onMounted(load)
 <template>
   <h1 class="text-h4 mb-4">{{ t('patients.title') }}</h1>
   <v-form class="d-flex flex-wrap ga-2 align-center mb-4" @submit.prevent="search">
-    <v-text-field v-model="q" :label="t('patients.search')" hide-details min-width="260" />
+    <v-text-field
+      v-model="q"
+      data-test="patient-q"
+      :label="t('patients.search')"
+      hide-details
+      min-width="260"
+    />
     <v-select
       v-model="patientType"
       :items="PATIENT_TYPES.map((v) => ({ value: v, title: t(`registration.patientType.${v}`) }))"
@@ -88,7 +97,7 @@ onMounted(load)
       hide-details
       max-width="220"
     />
-    <v-btn color="primary" data-test="search" @click="search">{{ t('patients.find') }}</v-btn>
+    <v-btn type="submit" color="primary" data-test="search">{{ t('patients.find') }}</v-btn>
   </v-form>
 
   <v-alert v-if="error" type="error" class="mb-4" data-test="error">{{ error }}</v-alert>

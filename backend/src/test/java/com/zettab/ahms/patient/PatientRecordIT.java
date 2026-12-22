@@ -172,6 +172,16 @@ class PatientRecordIT extends PostgresIntegrationTest {
     }
 
     @Test
+    void anUnchangedCodeThatIsNoLongerActiveDoesNotBlockAnEdit() throws Exception {
+        jdbc.update("UPDATE patient.patient_contact SET city_code = 'RETIRED' WHERE patient_id = ?", id);
+        String body = "{\"version\":0,\"mobile\":\"" + mobile + "\",\"cityCode\":\"%s\",\"patientType\":\"PAYING\"}";
+
+        assertThat(send("PUT", "/" + id, RECEPTION, body.formatted("OTHER")).body()).contains("UnknownCode");
+        assertThat(ok(send("PUT", "/" + id, RECEPTION, body.formatted("RETIRED"))).get("cityCode").asString())
+            .isEqualTo("RETIRED");
+    }
+
+    @Test
     void recordsNoKnownAllergiesThenAnAllergy() throws Exception {
         JsonNode none = ok(send("POST", "/" + id + "/allergies/none-known", RECEPTION, null));
         assertThat(none.get("allergyStatus").asString()).isEqualTo("NONE_KNOWN");

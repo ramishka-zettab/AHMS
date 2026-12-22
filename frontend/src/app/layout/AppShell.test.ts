@@ -1,4 +1,3 @@
-import { searchTerm } from '../../modules/patients/searchTerm'
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as authApi from '../../core/auth/authApi'
@@ -25,7 +24,9 @@ describe('app shell', () => {
       timeout: 4000,
     })
     expect(router.currentRoute.value.fullPath).toBe('/patients')
-    expect(searchTerm.value).toBe('Ann')
+    expect((wrapper.get('[data-test="patient-q"] input').element as HTMLInputElement).value).toBe(
+      'Ann',
+    )
   })
 
   it('shows the brand, the side menu, the search box and the online pill in English', async () => {

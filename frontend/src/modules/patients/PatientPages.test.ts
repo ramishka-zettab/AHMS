@@ -1,4 +1,4 @@
-import { flushPromises, mount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -120,8 +120,9 @@ async function click(wrapper: Wrapper, name: string) {
   await flushPromises()
 }
 
+enableAutoUnmount(afterEach)
 beforeEach(() => {
-  searchTerm.value = ''
+  searchTerm.value = null
 })
 afterEach(() => {
   document.body.innerHTML = ''
@@ -157,6 +158,21 @@ describe('patient list', () => {
     searchTerm.value = 'Bo'
     await flushPromises()
     expect(api.search).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'Bo' }))
+  })
+
+  it('uses the header term once: none is left behind, and the same term searches again', async () => {
+    searchTerm.value = 'Ann'
+    const api = fakeApi()
+    await mountList(api)
+    expect(searchTerm.value).toBeNull()
+    searchTerm.value = 'Ann'
+    await flushPromises()
+    expect(api.search).toHaveBeenCalledTimes(2)
+  })
+
+  it('submits from the keyboard through a submit button', async () => {
+    const { wrapper } = await mountList()
+    expect(wrapper.get('[data-test="search"]').attributes('type')).toBe('submit')
   })
 
   it('says when the role may not see patient records', async () => {

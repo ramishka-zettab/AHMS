@@ -26,6 +26,7 @@ import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -101,7 +102,8 @@ public class PatientRecordService {
         return PageResult.of(items, page, total == null ? 0 : total);
     }
 
-    @Transactional(readOnly = true)
+    /** One snapshot, so the version returned always belongs to the contact and allergies returned with it. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PatientDetails get(long id) {
         LocalDate today = today();
         List<AllergyInput> allergies = jdbc.query("SELECT substance, allergy_type_code, severity_code, reaction "
@@ -128,7 +130,12 @@ public class PatientRecordService {
     @Transactional
     public PatientDetails update(long id, PatientUpdateRequest request, String userId, String ip) {
         PatientDetails before = get(id);
-        List<FieldIssue> issues = PatientRegistrationValidator.validateUpdate(request, loadRules(), this::isActive);
+        // A code already on the record stays acceptable after an admin deactivates it.
+        String city = before.cityCode();
+        String relationship = before.emergencyContact() == null ? null : before.emergencyContact().relationshipCode();
+        RefCodes codes = (list, code) -> isActive(list, code) || ("city".equals(list) && code.equals(city))
+            || ("relationship".equals(list) && code.equals(relationship));
+        List<FieldIssue> issues = PatientRegistrationValidator.validateUpdate(request, loadRules(), codes);
         // A record that has an address or a city keeps at least one of them.
         if (blank(request.address()) && blank(request.cityCode())
                 && !(blank(before.address()) && blank(before.cityCode()))) {
