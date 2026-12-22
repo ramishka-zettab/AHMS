@@ -21,7 +21,9 @@ describe('app shell', () => {
     const input = wrapper.get('.global-search input')
     await input.setValue('Ann')
     await input.trigger('keyup.enter')
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('patients'), { timeout: 4000 })
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('patients'), {
+      timeout: 4000,
+    })
     expect(router.currentRoute.value.fullPath).toBe('/patients')
     expect(searchTerm.value).toBe('Ann')
   })
