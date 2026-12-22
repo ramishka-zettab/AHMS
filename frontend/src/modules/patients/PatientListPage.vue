@@ -22,18 +22,20 @@ const page = ref(0)
 const totalPages = ref(0)
 const rows = ref<PatientSummary[]>([])
 const error = ref<string | null>(null)
+/** What the rows on screen were searched with; paging repeats it, whatever is now in the boxes. */
+let applied = current()
+
+function current() {
+  return { q: q.value.trim(), patientType: patientType.value, status: status.value }
+}
+
 /** Counts every load; an answer for an older request is dropped. */
 let loadSeq = 0
 
 async function load() {
   const seq = ++loadSeq
   try {
-    const result = await api.search({
-      q: q.value.trim(),
-      patientType: patientType.value,
-      status: status.value,
-      page: page.value,
-    })
+    const result = await api.search({ ...applied, page: page.value })
     if (seq !== loadSeq) return
     rows.value = result.items
     totalPages.value = result.totalPages
@@ -50,6 +52,7 @@ async function load() {
 }
 
 function search() {
+  applied = current()
   page.value = 0
   void load()
 }
@@ -128,6 +131,8 @@ onMounted(load)
   </v-table>
   <div v-if="totalPages > 1" class="d-flex ga-2">
     <v-btn :disabled="page === 0" @click="turn(-1)">{{ t('duplicates.previous') }}</v-btn>
-    <v-btn :disabled="page + 1 >= totalPages" @click="turn(1)">{{ t('duplicates.next') }}</v-btn>
+    <v-btn :disabled="page + 1 >= totalPages" data-test="next" @click="turn(1)">{{
+      t('duplicates.next')
+    }}</v-btn>
   </div>
 </template>

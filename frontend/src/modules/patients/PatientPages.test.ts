@@ -170,6 +170,17 @@ describe('patient list', () => {
     expect(api.search).toHaveBeenCalledTimes(2)
   })
 
+  it('pages with the search that was run, not with filters changed since', async () => {
+    const search = vi
+      .fn()
+      .mockResolvedValue({ items: [row], page: 0, size: 20, totalItems: 40, totalPages: 2 })
+    const { wrapper } = await mountList(fakeApi({ search }))
+    await set(wrapper, t.search, 'Ann')
+    await set(wrapper, f.patientType, 'PAYING')
+    await click(wrapper, 'next')
+    expect(search).toHaveBeenLastCalledWith({ q: '', patientType: null, status: null, page: 1 })
+  })
+
   it('submits from the keyboard through a submit button', async () => {
     const { wrapper } = await mountList()
     expect(wrapper.get('[data-test="search"]').attributes('type')).toBe('submit')
