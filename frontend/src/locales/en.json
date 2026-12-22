@@ -297,5 +297,31 @@
     "bookAppointment": "Book appointment",
     "openProfile": "Open profile",
     "another": "Register another"
+  },
+  "patients": {
+    "title": "Patients",
+    "search": "Name, PID, phone or NIC",
+    "find": "Search",
+    "empty": "No patients found.",
+    "pid": "PID",
+    "name": "Name",
+    "statusLabel": "Status",
+    "status": {
+      "ACTIVE": "Active",
+      "INACTIVE": "Inactive"
+    },
+    "noAccess": "Your role cannot see patient records yet.",
+    "notFound": "Patient not found.",
+    "conflict": "Someone else changed this record. It has been reloaded; make your change again.",
+    "allergyNotRecorded": "Allergies: not recorded",
+    "allergyNone": "No known allergies",
+    "privacySigned": "Privacy notice signed",
+    "privacyMissing": "Privacy notice not signed",
+    "edit": "Edit details",
+    "markNoAllergies": "No known allergies",
+    "recordAllergy": "Record allergy",
+    "save": "Save",
+    "cancel": "Cancel",
+    "overview": "Overview"
   }
 }

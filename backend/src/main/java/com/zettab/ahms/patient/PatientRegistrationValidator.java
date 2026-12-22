@@ -67,6 +67,37 @@ final class PatientRegistrationValidator {
         return List.copyOf(v.issues);
     }
 
+    /** The edit rules (AHMS-60): the same checks as registration for the fields reception may change. */
+    static List<FieldIssue> validateUpdate(PatientUpdateRequest r, RegistrationRules rules, RefCodes codes) {
+        PatientRegistrationValidator v = new PatientRegistrationValidator(rules, codes, null);
+        if (r.version() == null) {
+            v.issues.add(FieldIssue.of("version", "NotNull"));
+        }
+        if (v.required("mobile", r.mobile(), null)) {
+            v.phone("mobile", r.mobile());
+        }
+        v.oneOf("patientType", r.patientType(), PatientType.class);
+        v.email(blankToNull(r.email()));
+        v.optionalText("address", r.address(), ADDRESS_MAX);
+        v.optionalCode("cityCode", r.cityCode(), CITY);
+        if (r.emergencyContact() != null) {
+            v.emergencyContact(r.emergencyContact());
+        }
+        return List.copyOf(v.issues);
+    }
+
+    /** One allergy added after registration. */
+    static List<FieldIssue> validateAllergy(AllergyInput allergy, RegistrationRules rules, RefCodes codes) {
+        PatientRegistrationValidator v = new PatientRegistrationValidator(rules, codes, null);
+        v.allergy("allergy", allergy);
+        return v.issues.stream()
+            .map(i -> new FieldIssue(i.field().replace("allergy.", ""), i.messageKey())).toList();
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value;
+    }
+
     /** The given date of birth, or the registration date minus the age. The caller has already validated them. */
     static LocalDate dateOfBirth(LocalDate dateOfBirth, Integer ageYears, LocalDate today) {
         return dateOfBirth != null ? dateOfBirth : today.minusYears(ageYears);

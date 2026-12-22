@@ -1,3 +1,4 @@
+import { searchTerm } from '../../modules/patients/searchTerm'
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as authApi from '../../core/auth/authApi'
@@ -13,6 +14,16 @@ describe('app shell', () => {
     sessionStorage.clear()
     document.body.innerHTML = ''
     document.documentElement.lang = 'en'
+  })
+
+  it('hands the header search to the patient list without putting it in the address', async () => {
+    const { wrapper, router } = await mountApp('/', testUser({ permissions: ['patient.view'] }))
+    const input = wrapper.get('.global-search input')
+    await input.setValue('Ann')
+    await input.trigger('keyup.enter')
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('patients'), { timeout: 4000 })
+    expect(router.currentRoute.value.fullPath).toBe('/patients')
+    expect(searchTerm.value).toBe('Ann')
   })
 
   it('shows the brand, the side menu, the search box and the online pill in English', async () => {
