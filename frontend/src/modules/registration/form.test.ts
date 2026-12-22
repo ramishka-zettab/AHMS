@@ -74,6 +74,11 @@ describe('registration form', () => {
     })
   })
 
+  it('drops a guardian name when the patient signs', () => {
+    const request = toRequest({ ...filled(), guardianName: 'Kamal' })
+    expect(request.privacyNotice.guardianName).toBeNull()
+  })
+
   it('previews only once there is something that identifies a person', () => {
     expect(toPreview(emptyForm())).toBeNull()
     expect(toPreview({ ...emptyForm(), age: '40' })).toBeNull()

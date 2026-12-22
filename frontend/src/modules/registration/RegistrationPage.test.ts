@@ -135,6 +135,43 @@ describe('registration wizard', () => {
     expect(wrapper.find('[data-test="duplicates"]').exists()).toBe(false)
   })
 
+  it('shows what was entered for review before saving', async () => {
+    const refApi = referenceApi()
+    refApi.getList.mockImplementation(async (key: string) => ({
+      key,
+      name: key,
+      items:
+        key === 'gender'
+          ? [
+              {
+                code: 'F',
+                labels: { en: 'Female', si: null, ta: null },
+                sortOrder: 1,
+                active: true,
+              },
+            ]
+          : [],
+    }))
+    const wrapper = await mountPage(fakeApi(), refApi)
+    await fillToPrivacy(wrapper)
+    const review = wrapper.get('[data-test="review"]').text()
+    for (const value of ['Ann', 'Female', '40', '0700000000', '1 Sample Road', 'Bo']) {
+      expect(review).toContain(value)
+    }
+    expect(review).toContain(t.patientType.PAYING)
+    expect(review).toContain(t.allergy.NONE_KNOWN)
+  })
+
+  it('does not keep matches for old input once offline', async () => {
+    const wrapper = await mountPage()
+    await set(wrapper, t.field.firstName, 'Ann')
+    await waitForPreview()
+    expect(wrapper.find('[data-test="duplicates"]').exists()).toBe(true)
+    setOnline(false)
+    await set(wrapper, t.field.firstName, 'Zed')
+    expect(wrapper.find('[data-test="duplicates"]').exists()).toBe(false)
+  })
+
   it('registers once and shows the PID, with unbuilt actions disabled', async () => {
     let answer: (value: unknown) => void = () => {}
     const register = vi.fn(() => new Promise((resolve) => (answer = resolve)))

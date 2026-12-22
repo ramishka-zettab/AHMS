@@ -128,7 +128,7 @@ export function toRequest(f: RegistrationForm) {
     privacyNotice: {
       signed: f.signed,
       signedBy: f.signedBy,
-      guardianName: text(f.guardianName),
+      guardianName: f.signedBy === 'PATIENT' ? null : text(f.guardianName),
     },
   }
 }

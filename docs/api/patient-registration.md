@@ -55,7 +55,7 @@ text). Offline rows carry the device id.
 
 ## Not done
 
-Photo (file upload), a settings screen for the registration rules, the registration form (AHMS-52).
+Photo (file upload), a settings screen for the registration rules, offline save from the registration form (AHMS-250).
 
 ## Preview likely duplicates
 

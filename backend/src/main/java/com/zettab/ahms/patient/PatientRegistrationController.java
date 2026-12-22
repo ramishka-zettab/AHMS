@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Registers a patient online and previews likely duplicates. Needs {@code patient.create}. There is no {@code @Valid}: the request records carry no
+ * Registers a patient online and previews likely duplicates. Needs {@code patient.create}. The registration bodies have no {@code @Valid} and their records no
  * annotations, because {@link PatientRegistrationValidator} is the one rule source for this and the offline path.
  */
 @RestController

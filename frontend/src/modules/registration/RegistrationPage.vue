@@ -129,7 +129,8 @@ watch(
     const seq = ++previewSeq
     const body = toPreview(form.value)
     previewFailed.value = false
-    if (!body) matches.value = []
+    // Matches for older input must not stay when no new lookup can replace them.
+    if (!body || !online.value) matches.value = []
     if (!body || !online.value || saved.value) return
     timer = setTimeout(async () => {
       try {
@@ -146,6 +147,49 @@ watch(
 
 const reasonLabel = (key: string) =>
   te(`duplicates.reason.${key}`) ? t(`duplicates.reason.${key}`) : key
+
+/** What was entered on the earlier steps, as it reads on screen, for a check before saving. */
+const review = computed(() => {
+  const f = form.value
+  const request = toRequest(f)
+  const title = (items: { value: string; title: string }[], value: string | null) =>
+    items.find((i) => i.value === value)?.title ?? value
+  const choice = (group: string, value: string | null) =>
+    value ? t(`registration.${group}.${value}`) : null
+  const rows: [string, string | number | null][] = [
+    ['titleCode', title(lists.title.options.value, f.titleCode)],
+    ['firstName', request.firstName],
+    ['lastName', request.lastName],
+    ['sexCode', title(lists.gender.options.value, f.sexCode)],
+    ['dateOfBirth', request.dateOfBirth],
+    ['ageYears', request.ageYears],
+    ['nic', request.nic],
+    ['referredByCode', title(lists.referral.options.value, f.referredByCode)],
+    ['mobile', request.mobile],
+    ['otherPhone', request.otherPhone],
+    ['email', request.email],
+    ['address', request.address],
+    ['cityCode', title(lists.city.options.value, f.cityCode)],
+    ['language', choice('language', f.language)],
+    ['contactName', request.emergencyContact.name],
+    ['relationshipCode', title(lists.relationship.options.value, f.relationshipCode)],
+    ['contactPhone', request.emergencyContact.phone],
+    ['patientType', choice('patientType', f.patientType)],
+    ['allergyStatus', choice('allergy', f.allergyStatus)],
+    ...request.allergies.map((a): [string, string] => [
+      'substance',
+      [
+        a.substance,
+        title(lists.allergyType.options.value, a.allergyTypeCode),
+        title(lists.severity.options.value, a.severityCode),
+        a.reaction,
+      ]
+        .filter(Boolean)
+        .join(', '),
+    ]),
+  ]
+  return rows.filter(([, value]) => value !== null && value !== '')
+})
 
 const setDateOfBirth = (value: string) => {
   form.value.dateOfBirth = value
@@ -336,6 +380,14 @@ onBeforeUnmount(() => {
       </template>
 
       <template v-else>
+        <v-table density="compact" class="mb-4" data-test="review">
+          <tbody>
+            <tr v-for="([field, value], i) in review" :key="i">
+              <th>{{ t(`registration.field.${field}`) }}</th>
+              <td>{{ value }}</td>
+            </tr>
+          </tbody>
+        </v-table>
         <p class="mb-2">{{ t('registration.privacyNotice') }}</p>
         <v-checkbox v-model="form.signed" :label="t('registration.field.signed')" />
         <v-select
