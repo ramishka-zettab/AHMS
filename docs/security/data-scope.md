@@ -33,6 +33,10 @@ Added by AHMS-126. Two checks run on the server for every `/api` request. Hiding
 
 A refusal returns 403 in the standard error shape (`FORBIDDEN`, `error.http.403`); nobody signed in returns 401 (`UNAUTHORIZED`, `error.http.401`). Every refusal writes an audit row with action `ACCESS_REFUSED` and reason `MISSING_PERMISSION` or `OUTSIDE_SCOPE`.
 
+### Patient records (AHMS-60)
+
+Owner decision 2026-12-22: search, profile and edits need a full `patient.view` grant. A limited grant (Admin, Therapist, Pharmacist, Cashier by default) sees no patient until a rule is defined. This is stricter than the Admin and Pharmacist rows above. A nurse holds a full grant and is not yet narrowed to their ward (needs admissions, AHMS-73).
+
 ### Reports, exports and prints
 
 Every list, search, report, export and print that reads scoped data must filter with `ScopeSql` (`storeIn` for store locations, `ownedBy` for own records). It adds bound parameters only and returns `1 = 0` when the user may see nothing, never all rows. Checking scope only in the screen is not enough.

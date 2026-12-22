@@ -4,6 +4,8 @@ import AuditLogPage from '../modules/audit/AuditLogPage.vue'
 import DuplicateReviewPage from '../modules/duplicates/DuplicateReviewPage.vue'
 import NumberSequencesPage from '../modules/number-sequences/NumberSequencesPage.vue'
 import ReferenceDataAdminPage from '../modules/reference-data/ReferenceDataAdminPage.vue'
+import PatientListPage from '../modules/patients/PatientListPage.vue'
+import PatientProfilePage from '../modules/patients/PatientProfilePage.vue'
 import RegistrationPage from '../modules/registration/RegistrationPage.vue'
 import { MENU } from './menu'
 import HomePage from './pages/HomePage.vue'
@@ -39,6 +41,19 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         name: 'register-patient',
         component: RegistrationPage,
         meta: { permission: 'patient.create' },
+      },
+      {
+        path: '/patients',
+        name: 'patients',
+        component: PatientListPage,
+        meta: { permission: 'patient.view' },
+      },
+      {
+        path: '/patients/:id(\\d+)',
+        name: 'patient-profile',
+        component: PatientProfilePage,
+        props: (route) => ({ id: Number(route.params.id) }),
+        meta: { permission: 'patient.view' },
       },
       {
         path: '/patients/duplicates',
