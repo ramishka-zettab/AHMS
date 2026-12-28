@@ -54,6 +54,8 @@ and Tamil labels are draft wording for the hospital's language reviewer.
 | `money.currency` | TEXT | LKR | 3 | |
 | `money.tax_rate` | DECIMAL | 0 | 0 to 100 | percent |
 | `money.rounding` | DECIMAL | 1 | 0.01 to 1000 | money |
+| `money.consultation_price_item` | INTEGER | unset | price-list item id | |
+| `money.consultation_follow_up_price_item` | INTEGER | unset | price-list item id | |
 | `security.idle_timeout` | INTEGER | 15 | 1 to 480 | minutes |
 | `security.mfa` | CHOICE: `ALL`, `ADMIN_CASHIER`, `OPTIONAL` | unset | | |
 | `security.password_min_length` | INTEGER | 10 | 8 to 128 | characters |
@@ -75,12 +77,17 @@ and Tamil labels are draft wording for the hospital's language reviewer.
 | `limits.default_advance` | DECIMAL | 30 | 0 to 100 | percent |
 | `limits.token_slot` | INTEGER | 10 | 1 to 240 | minutes |
 | `limits.late_arrival` | INTEGER | 15 | 0 to 240 | minutes |
+| `limits.follow_up_window` | INTEGER | unset | 1 to 3650 | days |
 | `offline.upload_warning` | INTEGER | 4 | 1 to 168 | hours |
 | `offline.admin_alert` | INTEGER | 24 | 1 to 720 | hours |
+| `offline.history_months` | INTEGER | 12 | 1 to 120 | months |
 
-Payment methods are not here: they are a reference-data list ([reference-data](../reference-data.md)). Sign-in
-reads the `security.*` settings (AHMS-123, [auth API](../api/auth.md)). No other module reads its settings yet, so changing one
-has no effect until its own task connects it (for example AHMS-254 for the `offline.*` hours).
+Payment methods are not here: they are a reference-data list ([reference-data](../reference-data.md)). The visit
+service reads the two consultation price items and the follow-up window ([M04](M04-opd.md)). The
+[sync pull](../api/sync-pull.md) sends the values in force to computers (of `security.*` only the idle timeout) and
+reads `offline.history_months` to decide what else to send. Sign-in reads the `security.*` settings (AHMS-123,
+[auth API](../api/auth.md)). Changing any other setting has no other effect until its own task connects it (for example
+AHMS-254 for the `offline.*` hours).
 
 ### Adding a setting
 1. Add the row to `R__core_setting.sql` with all three labels and sensible bounds. Do not invent a value: leave it

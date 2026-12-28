@@ -16,10 +16,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** AHMS-52: likely duplicates of a patient who is not saved yet. Read-only, needs patient.create. */
+/** AHMS-52: likely duplicates of a patient who is not saved yet. Read-only, needs patient.create and full patient.view. */
 class PatientDuplicatePreviewIT extends PostgresIntegrationTest {
 
     private static final String PATH = "/api/v1/patients/duplicates/preview";
+    private static final String GRANTS = "patient.create:F,patient.view:F";
 
     @Value("${local.server.port}")
     int port;
@@ -80,7 +81,7 @@ class PatientDuplicatePreviewIT extends PostgresIntegrationTest {
         int flags = count("patient.duplicate_flag");
         int audits = count("audit.audit_event");
 
-        HttpResponse<String> response = preview("patient.create:F",
+        HttpResponse<String> response = preview(GRANTS,
             "{\"firstName\":\"" + first + "\",\"lastName\":\"" + lastNameOf(first) + "\",\"dateOfBirth\":\"" + dob + "\"}");
 
         assertThat(response.statusCode()).isEqualTo(200);
@@ -100,7 +101,7 @@ class PatientDuplicatePreviewIT extends PostgresIntegrationTest {
         LocalDate dob = LocalDate.now(java.time.ZoneId.of("Asia/Colombo")).minusYears(44);
         String first = savedPatient(dob);
 
-        HttpResponse<String> response = preview("patient.create:F",
+        HttpResponse<String> response = preview(GRANTS,
             "{\"firstName\":\"" + first + "\",\"lastName\":\"" + lastNameOf(first) + "\",\"ageYears\":44}");
 
         assertThat(json(response).get(0).get("reasons").toString()).contains("SAME_DOB");
@@ -108,8 +109,8 @@ class PatientDuplicatePreviewIT extends PostgresIntegrationTest {
 
     @Test
     void anEmptyFormAndAnUnrelatedNameShowNothing() throws Exception {
-        assertThat(json(preview("patient.create:F", "{}")).size()).isZero();
-        assertThat(json(preview("patient.create:F", "{\"firstName\":\"" + uniqueName() + "\"}")).size()).isZero();
+        assertThat(json(preview(GRANTS, "{}")).size()).isZero();
+        assertThat(json(preview(GRANTS, "{\"firstName\":\"" + uniqueName() + "\"}")).size()).isZero();
     }
 
     @Test
@@ -117,13 +118,24 @@ class PatientDuplicatePreviewIT extends PostgresIntegrationTest {
         assertThat(preview("patient.view:F", "{}").statusCode()).isEqualTo(403);
     }
 
+    /** AHMS-253: the answer names other patients, so it needs what search and profile need. */
+    @Test
+    void needsPatientViewAsWell() throws Exception {
+        assertThat(preview("patient.create:F", "{}").statusCode()).isEqualTo(403);
+    }
+
+    @Test
+    void refusesALimitedPatientView() throws Exception {
+        assertThat(preview("patient.create:F,patient.view:L", "{}").statusCode()).isEqualTo(403);
+    }
+
     @Test
     void refusesInputItCannotSafelyUse() throws Exception {
-        assertThat(preview("patient.create:F", "{\"firstName\":\"" + "a".repeat(201) + "\"}").statusCode())
+        assertThat(preview(GRANTS, "{\"firstName\":\"" + "a".repeat(201) + "\"}").statusCode())
             .isEqualTo(400);
-        assertThat(preview("patient.create:F", "{\"nic\":\"a\\u0000b\"}").statusCode()).isEqualTo(400);
-        assertThat(preview("patient.create:F", "{\"ageYears\":-1}").statusCode()).isEqualTo(400);
-        assertThat(preview("patient.create:F", "{\"dateOfBirth\":\"+999999999-01-01\"}").statusCode())
+        assertThat(preview(GRANTS, "{\"nic\":\"a\\u0000b\"}").statusCode()).isEqualTo(400);
+        assertThat(preview(GRANTS, "{\"ageYears\":-1}").statusCode()).isEqualTo(400);
+        assertThat(preview(GRANTS, "{\"dateOfBirth\":\"+999999999-01-01\"}").statusCode())
             .isEqualTo(200);
     }
 }

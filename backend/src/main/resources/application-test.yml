@@ -5,6 +5,7 @@ ahms:
     viewer-api:
       enabled: true
   sync:
+    pull-page-size: 2             # small, so paging is exercised
     device:
       api:
         enabled: true

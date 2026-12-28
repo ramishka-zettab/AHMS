@@ -31,6 +31,7 @@ ahms:
       enabled: false              # audit search/export/chain-status API; needs the audit.view permission; off by default, turning it on in staging or prod is a separate decision, see docs/modules/audit.md
   sync:
     max-batch-size: 100           # most changes one upload may carry; a device sends bigger queues in parts
+    pull-page-size: 100           # most records one pull returns; a device asks again while hasMore is true
     future-tolerance: 5m          # how far ahead of the server clock a device's event/entered time may be
     # Earliest event/entered time accepted (that instant itself is fine). A technical floor: no change predates the
     # system, a computer with a reset clock (1970, 2000) sends nonsense, and it keeps every accepted time inside

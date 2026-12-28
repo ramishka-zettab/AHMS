@@ -1,6 +1,6 @@
 # Sign-in API (AHMS-123)
 
-Code: `com.zettab.ahms.identity.auth`, tables in `V017`, screens `/login`, `/reset-password` and the lock overlay. The session shape is in
+Code: `com.zettab.ahms.identity.auth`, tables in `V019`, screens `/login`, `/reset-password` and the lock overlay. The session shape is in
 [conventions](conventions.md#sign-in-contract). Rules come from the `security.*` settings ([M01](../modules/M01-identity.md)).
 
 ## Calls

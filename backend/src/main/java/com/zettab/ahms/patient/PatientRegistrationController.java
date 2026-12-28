@@ -15,8 +15,9 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Registers a patient online and previews likely duplicates. Needs {@code patient.create}. The registration bodies have no {@code @Valid} and their records no
- * annotations, because {@link PatientRegistrationValidator} is the one rule source for this and the offline path.
+ * Registers a patient online and previews likely duplicates. Needs {@code patient.create}; the preview also needs a full
+ * {@code patient.view}. The registration bodies have no {@code @Valid} and their records no annotations, because
+ * {@link PatientRegistrationValidator} is the one rule source for this and the offline path.
  */
 @RestController
 @RequestMapping("/api/v1/patients")
@@ -36,9 +37,14 @@ public class PatientRegistrationController {
         return service.register(body, principal.userId(), request.getRemoteAddr());
     }
 
-    /** Likely duplicates of an unsaved patient. POST, so that no personal data is put in a URL. */
+    /**
+     * Likely duplicates of an unsaved patient. POST, so that no personal data is put in a URL. The answer names other
+     * patients, so it needs the same full view as search and profile.
+     */
     @PostMapping("/duplicates/preview")
-    public List<DuplicateMatch> previewDuplicates(@Valid @RequestBody DuplicatePreviewRequest body) {
+    public List<DuplicateMatch> previewDuplicates(@Valid @RequestBody DuplicatePreviewRequest body,
+            @AuthenticationPrincipal AhmsPrincipal principal) {
+        PatientRecordController.requireAllPatients(principal);
         return service.previewDuplicates(body);
     }
 

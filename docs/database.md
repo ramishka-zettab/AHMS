@@ -227,7 +227,7 @@ erDiagram
     AUTH_SESSION ||--o{ AUTH_USED_REFRESH_TOKEN : "replaced"
     APP_USER ||--o{ PASSWORD_RESET : "may use"
 ```
-Built: all of these. The four sign-in tables are AHMS-123 (`V017`, [auth API](api/auth.md)). `SETTING` and `SETTING_HISTORY` are `core.setting` and `core.setting_history` (AHMS-144, `V016`, [M01 identity](modules/M01-identity.md): typed settings; the seed `R__core_setting.sql` only inserts missing keys). Reference data (`REF_LIST`, `REF_ITEM`, AHMS-152: item codes are permanent, a trigger blocks code change and delete) and the
+Built: all of these. The four sign-in tables are AHMS-123 (`V019`, [auth API](api/auth.md)). `SETTING` and `SETTING_HISTORY` are `core.setting` and `core.setting_history` (AHMS-144, `V016`, [M01 identity](modules/M01-identity.md): typed settings; the seed `R__core_setting.sql` only inserts missing keys). Reference data (`REF_LIST`, `REF_ITEM`, AHMS-152: item codes are permanent, a trigger blocks code change and delete) and the
 number sequence table `core.number_sequence` (AHMS-149, `V011`, [number-sequences](number-sequences.md): one row per document type, counters only go up) also live in `core` and are not in the plan's entity list.
 
 ### patient
@@ -335,7 +335,12 @@ erDiagram
     PATIENT ||--o{ VISIT : attends
     APPOINTMENT |o--o| VISIT : "becomes (walk-ins have none)"
     VISIT |o--o| QUEUE_TOKEN : "waits with"
+    DOCTOR_PROFILE ||--o{ SCHEDULE : works
+    DOCTOR_PROFILE ||--o{ LEAVE : takes
+    DOCTOR_PROFILE ||--o{ APPOINTMENT : receives
+    DOCTOR_PROFILE ||--o{ VISIT : sees
 ```
+Built (V017, AHMS-84), all tables above. A visit is paying or non-paying, has a unique number, and a patient has at most one open visit per day (partial unique index). A trigger refuses deleting a visit, changing its number, patient, date or source, and changing a finished visit except `COMPLETED` to `BILLED`. `consultation_amount` is set on completion (0 when nothing is charged). See [M04](modules/M04-opd.md).
 
 ### clinical
 ```mermaid
@@ -484,6 +489,8 @@ Built (V007, AHMS-157): `DEVICE_CURSOR` and `IDEMPOTENCY` back the sync upload A
 `V015` (AHMS-248) lets `event_at` and `entered_at` be NULL only on an `INVALID_TIME` refusal (CHECK `idempotency_time_present_unless_invalid_time`), because a refused time can be beyond what PostgreSQL stores.
 `SYNC_BATCH` and `CHANGE_LOG` stay planned; the upload keeps one row per change instead.
 
+Built (V018, AHMS-19): `sync.change_mark` (one row per record: `entity`, `entity_id`, `version`, `changed_at`; no record contents), the one-row `sync.change_counter` and `sync.change_version` (version and random token, to detect a restore) back the [sync pull API](api/sync-pull.md). `sync.mark_change` takes versions from the counter row, which stays locked until commit, so versions appear in commit order. Call it from a deferred trigger, so the counter is the last lock a transaction takes.
+
 ### audit
 ```mermaid
 erDiagram
@@ -543,6 +550,7 @@ not map rules to tasks, so keys were chosen from the task titles and each owner 
 | 28 | A setting is never deleted and its key, type and approval rule never change; only a clinical setting can have a pending value | **Built** (`V016`). Trigger and `CHECK`s on `core.setting` | AHMS-144 |
 | 29 | Setting history is append-only | **Built** (`V016`). Triggers block UPDATE, DELETE, TRUNCATE | AHMS-144 |
 | 30 | A clinical value is used only after a second person approves it | **Built.** Pending value kept apart from the value in force; service refuses the proposer | AHMS-144 |
+| 31 | A patient has one open visit per day; a visit is never deleted and a finished one is not edited | **Built** (`V017`). Partial unique index and trigger on `opd.visit` | AHMS-84 |
 
 Rule 14 and rule 15 meet an open point: offline, two computers may dispense the last units, and the plan flags the
 shortfall on upload. A strict "stock never below zero" constraint would reject that second upload. See section 5.

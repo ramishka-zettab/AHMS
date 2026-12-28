@@ -61,6 +61,17 @@ public class SettingsService {
     }
 
     /**
+     * The values in force that an offline computer keeps (AHMS-19), by key. Every signed-in user gets these, so the
+     * sign-in security policy stays on the server; the screen lock time is the one a computer needs.
+     */
+    public List<SettingInForce> offlineValues() {
+        return jdbc.query("SELECT setting_key, value_type, value, unit FROM core.setting "
+            + "WHERE group_code <> 'SECURITY' OR setting_key = ? ORDER BY setting_key",
+            (rs, i) -> new SettingInForce(rs.getString("setting_key"), rs.getString("value_type"),
+                rs.getString("value"), rs.getString("unit")), SettingKeys.SECURITY_IDLE_TIMEOUT);
+    }
+
+    /**
      * Called by whoever changes a value in force. Inside a transaction the copy is dropped when it ends, not before,
      * so other requests keep the committed value until then.
      */

@@ -22,6 +22,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -100,6 +101,16 @@ public class PatientRecordService {
                 rs.getString("sex_code"), age(rs, today), rs.getString("mobile"),
                 rs.getString("patient_type_default"), rs.getString("status")), args.toArray());
         return PageResult.of(items, page, total == null ? 0 : total);
+    }
+
+    /**
+     * For a module that opens a visit: the patient's default type, {@code PAYING} or {@code NON_PAYING}. Empty when
+     * no active patient has the id.
+     */
+    @Transactional(readOnly = true)
+    public Optional<String> activeDefaultType(long id) {
+        return jdbc.queryForList("SELECT patient_type_default FROM patient.patient WHERE id = ? AND status = 'ACTIVE'",
+            String.class, id).stream().findFirst();
     }
 
     /** One snapshot, so the version returned always belongs to the contact and allergies returned with it. */

@@ -73,6 +73,8 @@ class NumberSequenceIT extends PostgresIntegrationTest {
             String.class, "WALKIN_TOKEN")).isEqualTo("W-{NNN} DAILY");
         assertThat(jdbc.queryForObject("SELECT format || ' ' || reset FROM core.number_sequence WHERE doc_type = ?",
             String.class, "PRESCRIPTION")).isEqualTo("P-{NNNNNN} NEVER");
+        assertThat(jdbc.queryForObject("SELECT format || ' ' || reset FROM core.number_sequence WHERE doc_type = ?",
+            String.class, "VISIT")).isEqualTo("V-{YYYY}-{NNNNNN} YEARLY");
         // Every seeded format must parse under its own reset rule.
         jdbc.query("SELECT format, reset FROM core.number_sequence", rs -> {
             NumberFormat.parse(rs.getString("format"), ResetRule.valueOf(rs.getString("reset")));
