@@ -123,6 +123,11 @@ class SettingSchemaIT extends PostgresIntegrationTest {
         rejected(insert("", "'it.type', 'MONEY', 1, 'BOOLEAN', 'x'"), "setting_value_type");
         rejected(insert("", "'it.label', 'MONEY', 1, 'TEXT', '  '"), "setting_label_en_not_blank");
         rejected(insert(", value", "'it.blank', 'MONEY', 1, 'TEXT', 'x', ' '"), "setting_value_not_blank");
+        rejected(insert(", requires_clinical_approval, pending_value",
+            "'it.blank_pending', 'WARD', 1, 'TEXT', 'x', true, ' '"), "setting_value_not_blank");
+        rejected(insert(", requires_clinical_approval, pending_value, pending_by",
+            "'it.proposer', 'WARD', 1, 'TEXT', 'x', true, 'a', -1"), "setting_pending_by_fkey");
+        rejected(insert(", updated_by", "'it.updater', 'MONEY', 1, 'TEXT', 'x', -1"), "setting_updated_by_fkey");
         rejected(insert(", unit", "'it.unit', 'MONEY', 1, 'TEXT', 'x', 'KG'"), "setting_unit");
         rejected(insert(", min_value, max_value", "'it.range', 'MONEY', 1, 'INTEGER', 'x', 5, 4"), "setting_min_max");
         rejected(insert("", "'it.choice', 'MONEY', 1, 'CHOICE', 'x'"), "setting_choices_only_for_choice");
@@ -157,6 +162,9 @@ class SettingSchemaIT extends PostgresIntegrationTest {
             .hasMessageContaining("setting_history_action"));
         rolledBack(() -> assertThatThrownBy(() -> jdbc.update(add, "CHANGED", -1L))
             .hasMessageContaining("setting_history_changed_by_fkey"));
+        rolledBack(() -> assertThatThrownBy(() -> jdbc.update("INSERT INTO core.setting_history (setting_id, action, "
+            + "new_value, changed_by) VALUES (-1, 'CHANGED', '1', ?)", newUser()))
+            .hasMessageContaining("setting_history_setting_id_fkey"));
     }
 
     private long newUser() {

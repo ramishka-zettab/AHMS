@@ -95,8 +95,10 @@ final class SettingValue {
     }
 
     private static String within(SettingDefinition definition, String stored, BigDecimal measure, String code) {
-        if ((definition.min() != null && measure.compareTo(definition.min()) < 0)
-                || (definition.max() != null && measure.compareTo(definition.max()) > 0)) {
+        if (definition.min() != null && measure.compareTo(definition.min()) < 0) {
+            throw refused(definition, "Size".equals(code) ? "TooShort" : code);   // "Size" reads "too long" on screen
+        }
+        if (definition.max() != null && measure.compareTo(definition.max()) > 0) {
             throw refused(definition, code);
         }
         return stored;

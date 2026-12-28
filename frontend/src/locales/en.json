@@ -80,6 +80,7 @@
     "NotBlank": "This field cannot be blank.",
     "NotEmpty": "Add at least one entry.",
     "Size": "Too long.",
+    "TooShort": "Too short.",
     "Pattern": "Not in the expected form.",
     "Email": "Enter a valid email address.",
     "PhoneDigits": "Enter the phone number with the right number of digits.",

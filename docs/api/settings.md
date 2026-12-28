@@ -59,6 +59,6 @@ rejected. `changedBy` is a user id.
 | `409` | the row changed since it was read (`lockVersion`), or nothing is pending |
 
 Field message keys: `validation.NotBlank` (a set value cannot be emptied), `Range` (number outside bounds), `Size`
-(length, number of times, or number of entries), `Email`, `SettingNumber` (not a plain number; money has at most two
+(too long, or too many times), `TooShort`, `Email`, `SettingNumber` (not a plain number; money has at most two
 decimals), `SettingTimes` (`HH:mm`, ascending, no repeats), `UnknownCode` (not one of the choices, or unknown key),
 `SettingNotEditable` (a document, until AHMS-63), `validation.invalid` (the same key sent twice).

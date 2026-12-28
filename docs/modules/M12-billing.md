@@ -64,7 +64,7 @@ Patient, visit, admission, price item and invoice ids have no foreign keys yet; 
 None are read directly. Two ports stand in for modules not built yet; each has a placeholder inside
 `ChargeService` that is used only while no real bean of that type exists:
 - `PriceLookup`: the price list (AHMS-86). Placeholder knows no prices, so every `emit` is refused until it exists.
-- `NonPayingChargePolicy`: the settings module (AHMS-144). Placeholder charges a non-paying patient nothing.
+- `NonPayingChargePolicy`: settings for it do not exist yet (AHMS-255). Placeholder charges a non-paying patient nothing.
 
 ## Offline mode
 Not decided yet; the sync design (AHMS-98). The idempotency key is what lets an offline retry be safe.

@@ -42,7 +42,7 @@ class SettingValueTest {
     void textIsTrimmedAndBoundedByLength() {
         SettingDefinition text = of(SettingType.TEXT, "2", "5", null);
         assertThat(ok(text, "  abc ")).isEqualTo("abc");
-        refused(text, "a", "Size");
+        refused(text, "a", "TooShort");
         refused(text, "abcdef", "Size");
         refused(of(SettingType.TEXT, null, null, null), "a".repeat(1001), "Size");
         refused(text, "a\u0000b", "invalid");
@@ -54,6 +54,7 @@ class SettingValueTest {
         assertThat(ok(email, " a@example.test ")).isEqualTo("a@example.test");
         refused(email, "a@example", "Email");
         refused(email, "nobody", "Email");
+        refused(email, "a@", "TooShort");
         refused(email, "a".repeat(250) + "@example.test", "Size");
     }
 

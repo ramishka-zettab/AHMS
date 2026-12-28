@@ -45,7 +45,8 @@ public class ChargeService {
     private final AuditService audit;
 
     /**
-     * The price list (AHMS-86) and settings (AHMS-144) are not built yet. Until a real {@link PriceLookup} or
+     * The price list (AHMS-86) and the non-paying charge settings (AHMS-255) are not built yet.
+     * Until a real {@link PriceLookup} or
      * {@link NonPayingChargePolicy} bean exists, the placeholders refuse to guess: no prices are known, and a
      * non-paying patient is charged nothing.
      */

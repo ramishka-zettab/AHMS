@@ -32,7 +32,7 @@ Java, for other modules: `com.zettab.ahms.settings.SettingsService`.
   hashes of the values, never the values.
 - **Clinical approval.** Round times, the vitals interval and meal times are used only after a second person approves
   them. A new value waits as *pending*; the approved value stays in force meanwhile. The person who proposed a value
-  cannot approve it (403), but may reject (withdraw) it. A seeded proposal has no proposer, so any holder of the key
+  cannot approve it (403), but may reject (withdraw) it if they hold the approval key. A seeded proposal has no proposer, so any holder of the key
   may approve it. Sending the waiting value again changes nothing. Sending the value in force while another value is
   waiting replaces the waiting one, and it still needs approval.
 - The permission `settings.clinical.approve` belongs to the Doctor role by default. An admin may grant it to others.
@@ -77,7 +77,8 @@ and Tamil labels are draft wording for the hospital's language reviewer.
 | `offline.admin_alert` | INTEGER | 24 | 1 to 720 | hours |
 
 Payment methods are not here: they are a reference-data list ([reference-data](../reference-data.md)). No existing
-module reads these settings yet; each is rewired by its own task.
+module reads these settings yet, so changing one has no effect until its own task connects it (for example AHMS-254 for
+the `offline.*` hours, AHMS-123 for `security.*`).
 
 ### Adding a setting
 1. Add the row to `R__core_setting.sql` with all three labels and sensible bounds. Do not invent a value: leave it
