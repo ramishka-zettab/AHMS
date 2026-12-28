@@ -2,6 +2,7 @@ package com.zettab.ahms.sync;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.zettab.ahms.settings.SettingsService;
 import com.zettab.ahms.support.PostgresIntegrationTest;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -24,6 +25,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -45,6 +47,9 @@ class SyncPullIT extends PostgresIntegrationTest {
 
     @Autowired
     DataSource dataSource;
+
+    @Autowired
+    SettingsService settingsService;
 
     private String user;
     private String deviceA;
@@ -299,9 +304,80 @@ class SyncPullIT extends PostgresIntegrationTest {
     void onlyRegisteredDevicesAndSignedInUsersMayPull() throws Exception {
         assertThat(pullRaw(deviceA, null, null).statusCode()).isEqualTo(401);
         assertThat(pullRaw("NOSUCH1", null, FULL).statusCode()).isEqualTo(403);
+        assertThat(pullRaw("%00", null, FULL).statusCode()).isEqualTo(403);
         jdbc.update("UPDATE sync.device SET status = 'REVOKED', revoked_at = now(), revoked_by = 'x' "
             + "WHERE short_name = ?", deviceB);
         assertThat(pullRaw(deviceB, null, FULL).statusCode()).isEqualTo(403);
+    }
+
+    @Test
+    void aRestoredDatabaseRestartsTheCopyEvenAfterNewWrites() throws Exception {
+        newPatient("Before");
+        Replica a = new Replica(deviceA, FULL);
+        a.sync();
+        long backup = jdbc.queryForObject("SELECT last_version FROM sync.change_counter", Long.class);
+        newPatient("Lost");
+        a.sync();
+        // What a restore does: the history after the backup is gone and its version numbers are handed out again.
+        jdbc.update("DELETE FROM sync.change_mark WHERE version > ?", backup);
+        jdbc.update("DELETE FROM sync.change_version WHERE version > ?", backup);
+        jdbc.update("UPDATE sync.change_counter SET last_version = ?", backup);
+        List<Long> after = List.of(newPatient("Afterone"), newPatient("Aftertwo"), newPatient("Afterthree"));
+
+        assertThat(a.sync()).containsAll(after);
+        assertThat(a.resets).containsExactly(true);
+    }
+
+    @Test
+    void aCursorAheadOfTheServerRestartsTheCopy() throws Exception {
+        newPatient("Ahead");
+        Replica a = new Replica(deviceA, FULL);
+        a.sync();
+        long last = jdbc.queryForObject("SELECT last_version FROM sync.change_counter", Long.class);
+        jdbc.update("DELETE FROM sync.change_version WHERE version = ?", last);
+
+        assertThat(pull(deviceA, a.cursor, FULL).get("reset").asBoolean()).isTrue();
+    }
+
+    @Test
+    void nothingIsSentWhileTheMonthsAreUnset() throws Exception {
+        newPatient("Unset");
+        jdbc.update("UPDATE core.setting SET value = NULL WHERE setting_key = 'offline.history_months'");
+        ReflectionTestUtils.invokeMethod(settingsService, "dropCacheAfterCommit");
+        try {
+            Replica a = new Replica(deviceA, FULL);
+            assertThat(a.sync()).isEmpty();
+        } finally {
+            jdbc.update("UPDATE core.setting SET value = '12' WHERE setting_key = 'offline.history_months'");
+            ReflectionTestUtils.invokeMethod(settingsService, "dropCacheAfterCommit");
+        }
+    }
+
+    @Test
+    void onlyWhatOfflineScreensNeedIsSentFromSettings() throws Exception {
+        jdbc.update("UPDATE core.setting SET pending_value = '03:33', pending_at = now() "
+            + "WHERE setting_key = 'ward.meal_times'");
+        try {
+            Replica a = new Replica(deviceA, "sync.status.view:F");
+            a.sync();
+            String sent = a.lastSnapshots.get("settings").toString();
+
+            assertThat(sent).contains("security.idle_timeout", "limits.discount_auto_approve")
+                .doesNotContain("03:33", "security.lockout_attempts", "security.password_min_length", "security.mfa");
+        } finally {
+            jdbc.update("UPDATE core.setting SET pending_value = NULL, pending_at = NULL "
+                + "WHERE setting_key = 'ward.meal_times'");
+        }
+    }
+
+    @Test
+    void theOfflineRecordCarriesNoAge() throws Exception {
+        long id = newPatient("Ageless");
+        Replica a = new Replica(deviceA, FULL);
+        a.sync();
+
+        assertThat(a.patients.get(id).has("dateOfBirth")).isTrue();
+        assertThat(a.patients.get(id).has("age")).isFalse();
     }
 
     @Test

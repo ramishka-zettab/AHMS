@@ -83,10 +83,11 @@ public class SyncPullService {
         String monthsKey = months == null ? "-" : months.toString();
         String feedsKey = String.join(",", visible);
         boolean reset = previous != null && (!previous.months().equals(monthsKey)
-            || !previous.feeds().equals(feedsKey) || previous.version() > latestVersion());
+            || !previous.feeds().equals(feedsKey)
+            || !previous.token().equals(tokenOf(previous.version())));
         long after = previous == null || reset ? 0 : previous.version();
 
-        Snapshots snapshots = new Snapshots(refData.snapshot(), settings.inForce());
+        Snapshots snapshots = new Snapshots(refData.snapshot(), settings.offlineValues());
         String hash = sha256(json.writeValueAsString(snapshots));
         boolean sendSnapshots = previous == null || reset || !previous.snapshots().equals(hash);
 
@@ -109,7 +110,7 @@ public class SyncPullService {
             audit.record(new AuditEvent(principal.userId(), deviceId, ipAddress, PULLED_AUDIT, AUDIT_ENTITY, deviceId,
                 null, null, Map.of("records", String.valueOf(changes.size()))));
         }
-        return new Response(new SyncCursor(monthsKey, feedsKey, hash, reached).encode(), reset, hasMore,
+        return new Response(new SyncCursor(monthsKey, feedsKey, hash, reached, tokenOf(reached)).encode(), reset, hasMore,
             new Window(months, from), changes, sendSnapshots ? snapshots : null);
     }
 
@@ -126,8 +127,10 @@ public class SyncPullService {
             args.toArray());
     }
 
-    private long latestVersion() {
-        return jdbc.queryForObject("SELECT last_version FROM sync.change_counter", Long.class);
+    /** {@code -} for version 0 and for a version this database never handed out. */
+    private String tokenOf(long version) {
+        return jdbc.queryForList("SELECT token::text FROM sync.change_version WHERE version = ?", String.class,
+            version).stream().findFirst().orElse("-");
     }
 
     private static String sha256(String text) {

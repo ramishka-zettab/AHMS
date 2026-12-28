@@ -15,15 +15,16 @@ import java.util.regex.Pattern;
  * @param feeds     the kinds of record the user could hold
  * @param snapshots hash of the reference data and settings last sent
  * @param version   the last change version received
+ * @param token     that version's random token, or {@code -} for version 0
  */
-record SyncCursor(String months, String feeds, String snapshots, long version) {
+record SyncCursor(String months, String feeds, String snapshots, long version, String token) {
 
     private static final int MAX_LENGTH = 500;
     private static final Pattern TEXT =
-        Pattern.compile("1\\|([0-9]{1,9}|-)\\|([a-z_,]*)\\|([0-9a-f]{64})\\|([0-9]{1,18})");
+        Pattern.compile("1\\|([0-9]{1,9}|-)\\|([a-z_,]*)\\|([0-9a-f]{64})\\|([0-9]{1,18})\\|([0-9a-f-]{1,36})");
 
     String encode() {
-        String text = String.join("|", "1", months, feeds, snapshots, Long.toString(version));
+        String text = String.join("|", "1", months, feeds, snapshots, Long.toString(version), token);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(text.getBytes(StandardCharsets.UTF_8));
     }
 
@@ -33,7 +34,8 @@ record SyncCursor(String months, String feeds, String snapshots, long version) {
             try {
                 Matcher m = TEXT.matcher(new String(Base64.getUrlDecoder().decode(cursor), StandardCharsets.UTF_8));
                 if (m.matches()) {
-                    return new SyncCursor(m.group(1), m.group(2), m.group(3), Long.parseLong(m.group(4)));
+                    return new SyncCursor(m.group(1), m.group(2), m.group(3), Long.parseLong(m.group(4)),
+                        m.group(5));
                 }
             } catch (IllegalArgumentException e) {
                 // Not Base64: refused below like any other foreign text.
