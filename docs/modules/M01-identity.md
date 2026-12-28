@@ -77,9 +77,11 @@ and Tamil labels are draft wording for the hospital's language reviewer.
 | `offline.admin_alert` | INTEGER | 24 | 1 to 720 | hours |
 | `offline.history_months` | INTEGER | 12 | 1 to 120 | months |
 
-Payment methods are not here: they are a reference-data list ([reference-data](../reference-data.md)). No existing
-module reads these settings yet, so changing one has no effect until its own task connects it (for example AHMS-254 for
-the `offline.*` hours, AHMS-123 for `security.*`).
+Payment methods are not here: they are a reference-data list ([reference-data](../reference-data.md)). The
+[sync pull](../api/sync-pull.md) sends the values in force to computers (of `security.*` only the idle timeout) and
+reads `offline.history_months` to decide what else to send. No other module reads these settings yet, so changing one
+has no other effect until its own task connects it (for example AHMS-254 for the `offline.*` hours, AHMS-123 for
+`security.*`).
 
 ### Adding a setting
 1. Add the row to `R__core_setting.sql` with all three labels and sensible bounds. Do not invent a value: leave it
