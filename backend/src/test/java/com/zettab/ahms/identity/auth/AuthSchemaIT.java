@@ -4,7 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.zettab.ahms.support.PostgresIntegrationTest;
+import java.util.List;
+import java.util.function.Function;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -118,22 +121,25 @@ class AuthSchemaIT extends PostgresIntegrationTest {
         });
     }
 
+    /** History must not vanish with its parent (docs/database.md). A user who leaves is disabled, not deleted. */
     @Test
-    void deletingAUserRemovesTheirSignInRows() {
+    void aUserOrSessionWithSignInRowsCannotBeDeleted() {
+        deleteRefused("core.app_user", user -> List.of(credential(user, "'h'", 0)));
+        deleteRefused("core.app_user", user -> List.of(session(SESSION, user, HASH, "NULL", "NULL")));
+        deleteRefused("core.app_user", user -> List.of(reset(user, HASH, "'1'", LATER, "NULL", "NULL")));
+        deleteRefused("core.auth_session", user -> List.of(session(SESSION, user, HASH, "NULL", "NULL"),
+            used(OTHER_HASH, SESSION)));
+    }
+
+    private void deleteRefused(String table, Function<String, List<String>> rows) {
         tx.executeWithoutResult(status -> {
             status.setRollbackOnly();
             String user = String.valueOf(jdbc.queryForObject("INSERT INTO core.app_user (username, display_name) "
                 + "VALUES (gen_random_uuid()::text, 'Test') RETURNING id", Long.class));
-            jdbc.update(credential(user, "'h'", 0));
-            jdbc.update(session(SESSION, user, HASH, "NULL", "NULL"));
-            jdbc.update(used(OTHER_HASH, SESSION));
-            jdbc.update(reset(user, HASH, "'1'", LATER, "NULL", "NULL"));
-            jdbc.update("DELETE FROM core.app_user WHERE id = " + user);
-            assertThat(jdbc.queryForObject("SELECT (SELECT count(*) FROM core.user_credential WHERE user_id = " + user
-                + ") + (SELECT count(*) FROM core.auth_session WHERE user_id = " + user
-                + ") + (SELECT count(*) FROM core.auth_used_refresh_token WHERE session_id = '" + SESSION
-                + "') + (SELECT count(*) FROM core.password_reset WHERE user_id = " + user + ")", Integer.class))
-                .isZero();
+            rows.apply(user).forEach(jdbc::update);
+            String where = table.endsWith("app_user") ? "id = " + user : "user_id = " + user;
+            assertThatThrownBy(() -> jdbc.update("DELETE FROM " + table + " WHERE " + where))
+                .isInstanceOf(DataIntegrityViolationException.class);
         });
     }
 }

@@ -3,7 +3,7 @@
 -- row is changed.
 
 CREATE TABLE core.user_credential (
-    user_id             bigint       PRIMARY KEY REFERENCES core.app_user (id) ON DELETE CASCADE,
+    user_id             bigint       PRIMARY KEY REFERENCES core.app_user (id),
     password_hash       varchar(255) NOT NULL,
     password_changed_at timestamptz  NOT NULL,
     failed_attempts     integer      NOT NULL DEFAULT 0,          -- wrong passwords in a row
@@ -14,7 +14,7 @@ CREATE TABLE core.user_credential (
 -- One row per sign-in. A session is live while ended_at is null and it was seen within the idle timeout.
 CREATE TABLE core.auth_session (
     id           uuid        PRIMARY KEY,
-    user_id      bigint      NOT NULL REFERENCES core.app_user (id) ON DELETE CASCADE,
+    user_id      bigint      NOT NULL REFERENCES core.app_user (id),
     refresh_hash char(64)    NOT NULL UNIQUE,
     created_at   timestamptz NOT NULL,
     last_seen_at timestamptz NOT NULL,
@@ -30,7 +30,7 @@ CREATE INDEX auth_session_user_id_idx ON core.auth_session (user_id);
 -- Refresh tokens already replaced, so that a copied one is recognised when it comes back.
 CREATE TABLE core.auth_used_refresh_token (
     token_hash char(64)    PRIMARY KEY,
-    session_id uuid        NOT NULL REFERENCES core.auth_session (id) ON DELETE CASCADE,
+    session_id uuid        NOT NULL REFERENCES core.auth_session (id),
     used_at    timestamptz NOT NULL,
     CONSTRAINT auth_used_refresh_token_hash_hex CHECK (token_hash ~ '^[0-9a-f]{64}$')
 );
@@ -39,7 +39,7 @@ CREATE INDEX auth_used_refresh_token_session_id_idx ON core.auth_used_refresh_to
 
 CREATE TABLE core.password_reset (
     id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    user_id      bigint       NOT NULL REFERENCES core.app_user (id) ON DELETE CASCADE,
+    user_id      bigint       NOT NULL REFERENCES core.app_user (id),
     token_hash   char(64)     NOT NULL UNIQUE,
     created_by   varchar(100) NOT NULL,
     created_at   timestamptz  NOT NULL,

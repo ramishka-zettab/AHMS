@@ -36,7 +36,7 @@ class FirstAdminIT extends AuthItSupport {
 
     @AfterEach
     void restoreAdmins() {
-        created.forEach(name -> jdbc.update("DELETE FROM core.app_user WHERE lower(username) = lower(?)", name));
+        created.forEach(this::deleteUser);
         admins.forEach(row -> jdbc.update("INSERT INTO core.user_role (user_id, role_id) VALUES (?, ?) "
             + "ON CONFLICT DO NOTHING", row.get("user_id"), row.get("role_id")));
     }

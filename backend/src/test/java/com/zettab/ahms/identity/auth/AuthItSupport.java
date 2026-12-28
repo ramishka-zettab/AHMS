@@ -90,6 +90,17 @@ abstract class AuthItSupport extends PostgresIntegrationTest {
             userId, role);
     }
 
+    /** The sign-in rows first: they do not vanish with the user. */
+    void deleteUser(String username) {
+        String user = "(SELECT id FROM core.app_user WHERE lower(username) = lower(?))";
+        jdbc.update("DELETE FROM core.auth_used_refresh_token WHERE session_id IN "
+            + "(SELECT id FROM core.auth_session WHERE user_id = " + user + ")", username);
+        for (String table : List.of("auth_session", "password_reset", "user_credential")) {
+            jdbc.update("DELETE FROM core." + table + " WHERE user_id = " + user, username);
+        }
+        jdbc.update("DELETE FROM core.app_user WHERE lower(username) = lower(?)", username);
+    }
+
     void setStatus(long userId, String status) {
         jdbc.update("UPDATE core.app_user SET status = ? WHERE id = ?", status, userId);
     }

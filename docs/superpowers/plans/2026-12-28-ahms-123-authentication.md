@@ -49,11 +49,11 @@ Planned as `V017`; renumbered because AHMS-84 and AHMS-19 reached `dev` first.
 - `core.user_credential`: `user_id` PK FK `app_user`, `password_hash varchar(255)` not blank, `password_changed_at`, `failed_attempts int` default 0, CHECK >= 0.
 - `core.auth_session`: `id uuid` PK, `user_id` FK, `refresh_hash char(64)` UNIQUE, hex CHECK, `created_at`, `last_seen_at`, `ended_at` null, `end_reason` null, CHECK in
   (`LOGOUT`, `TOKEN_REUSE`, `PASSWORD_RESET`), both or neither set. Index on `user_id`.
-- `core.auth_used_refresh_token`: `token_hash char(64)` PK, hex CHECK, `session_id` FK ON DELETE CASCADE, `used_at`. Index on `session_id`. It is how reuse is recognised.
+- `core.auth_used_refresh_token`: `token_hash char(64)` PK, hex CHECK, `session_id` FK, `used_at`. Index on `session_id`. It is how reuse is recognised.
 - `core.password_reset`: `id`, `user_id` FK, `token_hash char(64)` UNIQUE, hex CHECK, `created_by varchar(100)`, `created_at`, `expires_at` CHECK > `created_at`, `used_at`, `cancelled_at`.
   Partial unique index: one open link per user.
 
-FKs to `app_user` cascade like the other V003 tables. The seed `R__core_setting.sql` gains the key in decision 6 with three labels (drafts).
+No foreign key cascades: only join tables do ([database](../../database.md)), so a user with sign-in rows cannot be deleted, only disabled. The seed `R__core_setting.sql` gains the key in decision 6 with three labels (drafts).
 
 ## API contract
 
