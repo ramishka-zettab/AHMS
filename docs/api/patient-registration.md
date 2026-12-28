@@ -63,7 +63,7 @@ Photo (file upload), a settings screen for the registration rules, offline save 
 
 Body, every field optional: `firstName`, `lastName`, `dateOfBirth`, `ageYears`, `mobile`, `nic`.
 
-Answer: the saved patients at or above the duplicate flag threshold (`patient.duplicate_rule`), highest score first:
+Answer: the saved patients at or above the duplicate flag threshold (the `limits.duplicate_flag_threshold` setting), highest score first:
 
 ```json
 [{ "pid": "<pid>", "firstName": "<first>", "lastName": "<last>", "score": 85, "reasons": ["SAME_NAME", "SAME_DOB"] }]

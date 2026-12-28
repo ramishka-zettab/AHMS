@@ -6,6 +6,8 @@ import NumberSequencesPage from '../modules/number-sequences/NumberSequencesPage
 import ReferenceDataAdminPage from '../modules/reference-data/ReferenceDataAdminPage.vue'
 import PatientListPage from '../modules/patients/PatientListPage.vue'
 import PatientProfilePage from '../modules/patients/PatientProfilePage.vue'
+import QueueBoardPage from '../modules/queue/QueueBoardPage.vue'
+import QueueDisplayPage from '../modules/queue/QueueDisplayPage.vue'
 import RegistrationPage from '../modules/registration/RegistrationPage.vue'
 import ClinicalSettingsPage from '../modules/settings/ClinicalSettingsPage.vue'
 import SettingsPage from '../modules/settings/SettingsPage.vue'
@@ -21,6 +23,8 @@ declare module 'vue-router' {
   interface RouteMeta {
     /** Locale key of the screen title, for placeholder screens. */
     titleKey?: string
+    /** Shown without the menu, the header and the idle lock (the waiting-room screen). */
+    fullScreen?: boolean
   }
 }
 
@@ -99,6 +103,18 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         name: 'number-sequences-admin',
         component: NumberSequencesPage,
         meta: { permission: 'settings.edit' },
+      },
+      {
+        path: '/queue',
+        name: 'queue',
+        component: QueueBoardPage,
+        meta: { permission: 'appointment.manage' },
+      },
+      {
+        path: '/queue/display',
+        name: 'queue-display',
+        component: QueueDisplayPage,
+        meta: { permission: 'appointment.manage', fullScreen: true },
       },
       { path: '/no-access', name: 'no-access', component: NoAccessPage },
       { path: '/:pathMatch(.*)*', name: 'not-found', component: NotFoundPage },

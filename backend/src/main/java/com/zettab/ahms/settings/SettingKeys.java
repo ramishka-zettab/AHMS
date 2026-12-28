@@ -39,6 +39,13 @@ public final class SettingKeys {
     public static final String LIMITS_TOKEN_SLOT = "limits.token_slot";
     public static final String LIMITS_LATE_ARRIVAL = "limits.late_arrival";
     public static final String LIMITS_FOLLOW_UP_WINDOW = "limits.follow_up_window";
+    public static final String LIMITS_DUPLICATE_SAME_NAME = "limits.duplicate_same_name";
+    public static final String LIMITS_DUPLICATE_SIMILAR_NAME = "limits.duplicate_similar_name";
+    public static final String LIMITS_DUPLICATE_SAME_DOB = "limits.duplicate_same_dob";
+    public static final String LIMITS_DUPLICATE_SAME_PHONE = "limits.duplicate_same_phone";
+    public static final String LIMITS_DUPLICATE_SAME_NIC = "limits.duplicate_same_nic";
+    public static final String LIMITS_DUPLICATE_FLAG_THRESHOLD = "limits.duplicate_flag_threshold";
+    public static final String LIMITS_DUPLICATE_NAME_MAX_EDITS = "limits.duplicate_name_max_edits";
     public static final String OFFLINE_UPLOAD_WARNING = "offline.upload_warning";
     public static final String OFFLINE_ADMIN_ALERT = "offline.admin_alert";
     public static final String OFFLINE_HISTORY_MONTHS = "offline.history_months";

@@ -61,4 +61,10 @@ rejected. `changedBy` is a user id.
 Field message keys: `validation.NotBlank` (a set value cannot be emptied), `Range` (number outside bounds), `Size`
 (too long, or too many times), `TooShort`, `Email`, `SettingNumber` (not a plain number; money has at most two
 decimals), `SettingTimes` (`HH:mm`, ascending, no repeats), `UnknownCode` (not one of the choices, or unknown key),
-`SettingNotEditable` (a document, until AHMS-63), `validation.invalid` (the same key sent twice).
+`DuplicateThreshold` (see below), `SettingNotEditable` (a document, until AHMS-63), `validation.invalid` (the same key sent twice).
+
+`validation.DuplicateThreshold`: a save that changes `limits.duplicate_flag_threshold`, a duplicate-check weight or
+`limits.duplicate_name_max_edits` is refused when, with the whole batch applied, the threshold is higher than the
+highest score two records can reach: max(`same_name`, `similar_name`) + `same_dob` + `same_phone` + `same_nic`, where
+`similar_name` counts only if `name_max_edits` is above 0. `field` is the threshold if the batch changes it, else the
+changed weights (and the edit limit, if it was set to 0).

@@ -227,7 +227,7 @@ erDiagram
     AUTH_SESSION ||--o{ AUTH_USED_REFRESH_TOKEN : "replaced"
     APP_USER ||--o{ PASSWORD_RESET : "may use"
 ```
-Built: all of these. The four sign-in tables are AHMS-123 (`V019`, [auth API](api/auth.md)). `SETTING` and `SETTING_HISTORY` are `core.setting` and `core.setting_history` (AHMS-144, `V016`, [M01 identity](modules/M01-identity.md): typed settings; the seed `R__core_setting.sql` only inserts missing keys). Reference data (`REF_LIST`, `REF_ITEM`, AHMS-152: item codes are permanent, a trigger blocks code change and delete) and the
+Built: all of these. The four sign-in tables are AHMS-123 (`V020`, [auth API](api/auth.md)). `SETTING` and `SETTING_HISTORY` are `core.setting` and `core.setting_history` (AHMS-144, `V016`, [M01 identity](modules/M01-identity.md): typed settings; the seed `R__core_setting.sql` only inserts missing keys). Reference data (`REF_LIST`, `REF_ITEM`, AHMS-152: item codes are permanent, a trigger blocks code change and delete) and the
 number sequence table `core.number_sequence` (AHMS-149, `V011`, [number-sequences](number-sequences.md): one row per document type, counters only go up) also live in `core` and are not in the plan's entity list.
 
 ### patient
@@ -325,7 +325,7 @@ Built (V014, AHMS-49), registration rules:
 - `patient.registration_rule (rule_key PK, value > 0)` holds `PHONE_DIGITS` and `ADULT_AGE_YEARS` (below it a guardian signs the privacy notice). Seeded once by `R__patient_registration_rule.sql` (`ON CONFLICT DO NOTHING`), so an admin's change survives. There is no settings screen for it yet; AHMS-144 built the settings module but did not move these rules into it.
 
 Built (V012, AHMS-56), duplicate detection:
-- `patient.duplicate_rule (rule_key PK, value)` holds the scoring weights, the flag threshold and `SIMILAR_NAME_MAX_EDITS`. Seeded once by `R__patient_duplicate_rule.sql` (`ON CONFLICT DO NOTHING`), so an admin's change survives; the settings screen is AHMS-247.
+- `patient.duplicate_rule (rule_key PK, value)` is no longer read (AHMS-247): the scoring weights, the flag threshold and the name edit limit are the `limits.duplicate_*` rows of `core.setting`, changed on the settings screen. Those rows were first filled from this table, which is kept, so changing it has no effect.
 - `patient.duplicate_flag (id, patient_id FK, candidate_patient_id FK, score, reasons text[], status, decision_reason, primary_patient_id FK, decided_by, decided_at, created_at)`: one flag per unordered pair (unique index on `least/greatest`), status `OPEN`, `NOT_DUPLICATE` (reason required) or `CONFIRMED` (primary must be one of the pair). Flags are never deleted (trigger). A flag never changes a patient row.
 
 ### opd (appointments and visits)
@@ -335,12 +335,13 @@ erDiagram
     PATIENT ||--o{ VISIT : attends
     APPOINTMENT |o--o| VISIT : "becomes (walk-ins have none)"
     VISIT |o--o| QUEUE_TOKEN : "waits with"
+    DOCTOR_PROFILE ||--o{ QUEUE_TOKEN : "queues"
     DOCTOR_PROFILE ||--o{ SCHEDULE : works
     DOCTOR_PROFILE ||--o{ LEAVE : takes
     DOCTOR_PROFILE ||--o{ APPOINTMENT : receives
     DOCTOR_PROFILE ||--o{ VISIT : sees
 ```
-Built (V017, AHMS-84), all tables above. A visit is paying or non-paying, has a unique number, and a patient has at most one open visit per day (partial unique index). A trigger refuses deleting a visit, changing its number, patient, date or source, and changing a finished visit except `COMPLETED` to `BILLED`. `consultation_amount` is set on completion (0 when nothing is charged). See [M04](modules/M04-opd.md).
+Built (V017, AHMS-84), all tables above. A visit is paying or non-paying, has a unique number, and a patient has at most one open visit per day (partial unique index). A trigger refuses deleting a visit, changing its number, patient, date or source, and changing a finished visit except `COMPLETED` to `BILLED`. `consultation_amount` is set on completion (0 when nothing is charged). See [M04](modules/M04-opd.md). `V019` (AHMS-89) adds each queue token's doctor, status and times.
 
 ### clinical
 ```mermaid
@@ -551,7 +552,8 @@ not map rules to tasks, so keys were chosen from the task titles and each owner 
 | 29 | Setting history is append-only | **Built** (`V016`). Triggers block UPDATE, DELETE, TRUNCATE | AHMS-144 |
 | 30 | A clinical value is used only after a second person approves it | **Built.** Pending value kept apart from the value in force; service refuses the proposer | AHMS-144 |
 | 31 | A patient has one open visit per day; a visit is never deleted and a finished one is not edited | **Built** (`V017`). Partial unique index and trigger on `opd.visit` | AHMS-84 |
-| 32 | A user has one open password reset link; tokens are stored only as unique SHA-256 hashes; an ended session has a reason; a user with sign-in rows cannot be deleted | **Built** (`V019`). Partial unique index, unique and CHECK constraints, foreign keys without cascade | AHMS-123 |
+| 32 | A doctor has one called patient at a time | **Built** (`V019`). Partial unique index on `opd.queue_token` | AHMS-89 |
+| 33 | A user has one open password reset link; tokens are stored only as unique SHA-256 hashes; an ended session has a reason; a user with sign-in rows cannot be deleted | **Built** (`V020`). Partial unique index, unique and CHECK constraints, foreign keys without cascade | AHMS-123 |
 
 Rule 14 and rule 15 meet an open point: offline, two computers may dispense the last units, and the plan flags the
 shortfall on upload. A strict "stock never below zero" constraint would reject that second upload. See section 5.

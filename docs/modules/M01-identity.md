@@ -78,6 +78,13 @@ and Tamil labels are draft wording for the hospital's language reviewer.
 | `limits.token_slot` | INTEGER | 10 | 1 to 240 | minutes |
 | `limits.late_arrival` | INTEGER | 15 | 0 to 240 | minutes |
 | `limits.follow_up_window` | INTEGER | unset | 1 to 3650 | days |
+| `limits.duplicate_same_name` | INTEGER | 55 | 0 to 1000 | points |
+| `limits.duplicate_similar_name` | INTEGER | 30 | 0 to 1000 | points |
+| `limits.duplicate_same_dob` | INTEGER | 30 | 0 to 1000 | points |
+| `limits.duplicate_same_phone` | INTEGER | 40 | 0 to 1000 | points |
+| `limits.duplicate_same_nic` | INTEGER | 70 | 0 to 1000 | points |
+| `limits.duplicate_flag_threshold` | INTEGER | 30 | 0 to 1000 | points |
+| `limits.duplicate_name_max_edits` | INTEGER | 2 | 0 to 10 | letters |
 | `offline.upload_warning` | INTEGER | 4 | 1 to 168 | hours |
 | `offline.admin_alert` | INTEGER | 24 | 1 to 720 | hours |
 | `offline.history_months` | INTEGER | 12 | 1 to 120 | months |
@@ -86,8 +93,12 @@ Payment methods are not here: they are a reference-data list ([reference-data](.
 service reads the two consultation price items and the follow-up window ([M04](M04-opd.md)). The
 [sync pull](../api/sync-pull.md) sends the values in force to computers (of `security.*` only the idle timeout) and
 reads `offline.history_months` to decide what else to send. Sign-in reads the `security.*` settings (AHMS-123,
-[auth API](../api/auth.md)). Changing any other setting has no other effect until its own task connects it (for example
-AHMS-254 for the `offline.*` hours).
+[auth API](../api/auth.md)). reads `offline.history_months` to decide what else to send. The duplicate patient check reads the `limits.duplicate_*`
+values (AHMS-247): a pair is flagged when its points reach the threshold, and a change applies to the next check, not
+to flags already raised. A save that would put the threshold above the highest reachable score, max(same name, similar
+name) + date of birth + mobile + NIC points (similar name counts only when the name edit limit is above 0), is refused.
+A value carried over from the old table is not checked until one of those seven settings is changed. Changing any other
+setting has no other effect until its own task connects it (for example AHMS-254 for the `offline.*` hours).
 
 ### Adding a setting
 1. Add the row to `R__core_setting.sql` with all three labels and sensible bounds. Do not invent a value: leave it

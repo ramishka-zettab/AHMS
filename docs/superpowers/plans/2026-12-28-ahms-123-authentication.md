@@ -42,7 +42,7 @@ out, locked or disabled. Rules come from `SettingsService`. Every event is audit
 13. **Not here:** offline unlock (ADR-0002, AHMS-156), email and user screens (AHMS-137), changing your own password while signed in (AHMS-137),
     second sign-in step (M14).
 
-## Data model: `V019__core_authentication.sql`
+## Data model: `V020__core_authentication.sql`
 
 Planned as `V017`; renumbered because AHMS-84 and AHMS-19 reached `dev` first.
 

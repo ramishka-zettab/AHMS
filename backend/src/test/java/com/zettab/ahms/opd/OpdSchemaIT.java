@@ -150,11 +150,32 @@ class OpdSchemaIT extends PostgresIntegrationTest {
             + "VALUES (?, current_date, current_date, ' ')", doctor), "leave_reason");
         rejected(() -> appointment("LATE"), "appointment_status");
         rejected(() -> {
-            String token = "INSERT INTO opd.queue_token (visit_id, token_no, token_date) "
-                + "VALUES (?, 'IT-009', current_date)";
-            jdbc.update(token, visit("COMPLETED", "PAYING"));
-            jdbc.update(token, visit("COMPLETED", "PAYING"));
+            token(visit("COMPLETED", "PAYING"), "IT-009");
+            token(visit("COMPLETED", "PAYING"), "IT-009");
         }, "queue_token_number_key");
+    }
+
+    private void token(long visitId, String number) {
+        jdbc.update("INSERT INTO opd.queue_token (visit_id, doctor_id, token_no, token_date, arrived_at) "
+            + "VALUES (?, ?, ?, current_date, now())", visitId, doctor, number);
+    }
+
+    @Test
+    void queueStateIsChecked() {
+        String set = "UPDATE opd.queue_token SET ";
+        rejected(() -> {
+            token(visit("OPEN", "PAYING"), "IT-101");
+            jdbc.update(set + "status = 'GONE', called_at = now() WHERE token_no = 'IT-101'");
+        }, "queue_token_status");
+        rejected(() -> {
+            token(visit("OPEN", "PAYING"), "IT-102");
+            jdbc.update(set + "status = 'CALLED' WHERE token_no = 'IT-102'");
+        }, "queue_token_times");
+        rejected(() -> {
+            token(visit("COMPLETED", "PAYING"), "IT-103");
+            token(visit("COMPLETED", "PAYING"), "IT-104");
+            jdbc.update(set + "status = 'CALLED', called_at = now() WHERE token_no IN ('IT-103', 'IT-104')");
+        }, "queue_token_one_called_key");
     }
 
     @Test
@@ -169,9 +190,8 @@ class OpdSchemaIT extends PostgresIntegrationTest {
             + "created_by) VALUES (?, ?, now(), 'CANCELLED', 'it')", patient, doctor), "appointment_cancel_reason");
         rejected(() -> {
             long visit = visit("OPEN", "PAYING");
-            String token = "INSERT INTO opd.queue_token (visit_id, token_no, token_date) VALUES (?, ?, current_date)";
-            jdbc.update(token, visit, "IT-001");
-            jdbc.update(token, visit, "IT-002");
+            token(visit, "IT-001");
+            token(visit, "IT-002");
         }, "queue_token_visit_id_key");
     }
 }

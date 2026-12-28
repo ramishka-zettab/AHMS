@@ -4,6 +4,8 @@
 -- give are left unset. Clinical values start as a proposal that a clinician must approve before it is used.
 -- The Sinhala and Tamil labels are draft wording for the hospital's language reviewer.
 -- Ranges are sanity bounds, not hospital policy.
+-- The limits.duplicate_* rows (AHMS-247) replace patient.duplicate_rule: each starts from the value stored there, so a
+-- value changed in an existing database is kept. On an empty database that table is still empty (its seed runs later).
 
 INSERT INTO core.setting (setting_key, group_code, sort_order, value_type, value, unit, min_value, max_value, choices,
     label_en, label_si, label_ta, requires_clinical_approval, pending_value, pending_at, source)
@@ -107,6 +109,34 @@ VALUES
     ('limits.follow_up_window', 'LIMITS', 130, 'INTEGER', NULL, 'DAYS', 1, 3650, NULL,
      'A visit is a follow-up if the last one was within', 'පසුගිය පැමිණීම මෙම කාලය ඇතුළත නම් පසු විපරම් පැමිණීමකි', 'முந்தைய வருகை இந்தக் காலத்திற்குள் இருந்தால் தொடர் வருகை',
      false, NULL, NULL, NULL),
+    ('limits.duplicate_same_name', 'LIMITS', 140, 'INTEGER',
+     COALESCE((SELECT value::text FROM patient.duplicate_rule WHERE rule_key = 'SAME_NAME'), '55'), NULL, 0, 1000, NULL,
+     'Duplicate check: points for the same name', 'අනුපිටපත් පරීක්ෂාව: නම සමාන වීම සඳහා ලකුණු', 'நகல் சரிபார்ப்பு: ஒரே பெயருக்கான புள்ளிகள்',
+     false, NULL, NULL, 'Default given in AHMS-56'),
+    ('limits.duplicate_similar_name', 'LIMITS', 150, 'INTEGER',
+     COALESCE((SELECT value::text FROM patient.duplicate_rule WHERE rule_key = 'SIMILAR_NAME'), '30'), NULL, 0, 1000, NULL,
+     'Duplicate check: points for a similar name', 'අනුපිටපත් පරීක්ෂාව: නම ආසන්න වශයෙන් සමාන වීම සඳහා ලකුණු', 'நகல் சரிபார்ப்பு: ஒத்த பெயருக்கான புள்ளிகள்',
+     false, NULL, NULL, 'Default given in AHMS-56'),
+    ('limits.duplicate_same_dob', 'LIMITS', 160, 'INTEGER',
+     COALESCE((SELECT value::text FROM patient.duplicate_rule WHERE rule_key = 'SAME_DOB'), '30'), NULL, 0, 1000, NULL,
+     'Duplicate check: points for the same date of birth', 'අනුපිටපත් පරීක්ෂාව: උපන් දිනය සමාන වීම සඳහා ලකුණු', 'நகல் சரிபார்ப்பு: ஒரே பிறந்த திகதிக்கான புள்ளிகள்',
+     false, NULL, NULL, 'Default given in AHMS-56'),
+    ('limits.duplicate_same_phone', 'LIMITS', 170, 'INTEGER',
+     COALESCE((SELECT value::text FROM patient.duplicate_rule WHERE rule_key = 'SAME_PHONE'), '40'), NULL, 0, 1000, NULL,
+     'Duplicate check: points for the same mobile number', 'අනුපිටපත් පරීක්ෂාව: ජංගම දුරකථන අංකය සමාන වීම සඳහා ලකුණු', 'நகல் சரிபார்ப்பு: ஒரே கைபேசி எண்ணுக்கான புள்ளிகள்',
+     false, NULL, NULL, 'Default given in AHMS-56'),
+    ('limits.duplicate_same_nic', 'LIMITS', 180, 'INTEGER',
+     COALESCE((SELECT value::text FROM patient.duplicate_rule WHERE rule_key = 'SAME_NIC'), '70'), NULL, 0, 1000, NULL,
+     'Duplicate check: points for the same NIC', 'අනුපිටපත් පරීක්ෂාව: ජාතික හැඳුනුම්පත් අංකය සමාන වීම සඳහා ලකුණු', 'நகல் சரிபார்ப்பு: ஒரே தேசிய அடையாள அட்டை எண்ணுக்கான புள்ளிகள்',
+     false, NULL, NULL, 'Default given in AHMS-56'),
+    ('limits.duplicate_flag_threshold', 'LIMITS', 190, 'INTEGER',
+     COALESCE((SELECT value::text FROM patient.duplicate_rule WHERE rule_key = 'FLAG_THRESHOLD'), '30'), NULL, 0, 1000, NULL,
+     'Duplicate check: total points that flag a possible duplicate', 'අනුපිටපත් පරීක්ෂාව: අනුපිටපතක් විය හැකි බව සලකුණු කරන මුළු ලකුණු', 'நகல் சரிபார்ப்பு: சாத்தியமான நகலாகக் குறிக்கும் மொத்தப் புள்ளிகள்',
+     false, NULL, NULL, 'Default given in AHMS-56'),
+    ('limits.duplicate_name_max_edits', 'LIMITS', 200, 'INTEGER',
+     COALESCE((SELECT value::text FROM patient.duplicate_rule WHERE rule_key = 'SIMILAR_NAME_MAX_EDITS'), '2'), NULL, 0, 10, NULL,
+     'Duplicate check: letters two similar names may differ by', 'අනුපිටපත් පරීක්ෂාව: ආසන්න නම් දෙකක වෙනස් විය හැකි අකුරු ගණන', 'நகல் சரிபார்ப்பு: ஒத்த இரு பெயர்களில் வேறுபடக்கூடிய எழுத்துகள்',
+     false, NULL, NULL, 'Default given in AHMS-56'),
     ('offline.upload_warning', 'OFFLINE', 10, 'INTEGER', '4', 'HOURS', 1, 168, NULL,
      'Warn when changes are not uploaded for', 'වෙනස්කම් උඩුගත නොවී මෙතරම් කාලයක් ගිය විට අනතුරු අඟවන්න', 'மாற்றங்கள் பதிவேற்றப்படாமல் இருந்தால் எச்சரிக்கும் நேரம்',
      false, NULL, NULL, 'Proposed default (AHMS-144), to be confirmed in AHMS-50'),
