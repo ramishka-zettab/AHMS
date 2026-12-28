@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { isLocaleCode } from '../../core/i18n'
 import { formatDateTime } from '../../core/i18n/formats'
 import { createQueueApi, type QueueApi } from './api'
-import { queueErrorKey } from './formatError'
+import { checkInErrorKey, queueErrorKey } from './formatError'
 import TokenTicket from './TokenTicket.vue'
 import type { QueueBoard, QueueRoom, QueueTicket } from './types'
 import { usePolling } from './usePolling'
@@ -34,23 +34,26 @@ async function load() {
 }
 
 /** Runs one action, then reloads: also after a failure, since someone else may have moved the queue. */
-async function act(action: () => Promise<unknown>) {
+async function act(action: () => Promise<unknown>, errorKey = queueErrorKey) {
   if (busy.value) return
   busy.value = true
   actionError.value = null
   try {
     await action()
   } catch (e) {
-    actionError.value = t(queueErrorKey(e))
+    actionError.value = t(errorKey(e))
   }
   await load()
   busy.value = false
 }
 
-const callNext = (room: QueueRoom) =>
-  act(() => api.callNext(room.doctorId, room.current?.tokenId ?? null))
+/** The second click of a double-click would carry the new token and so call a second patient. */
+function callNext(room: QueueRoom, event: MouseEvent) {
+  if (event.detail > 1) return
+  void act(() => api.callNext(room.doctorId, room.current?.tokenId ?? null))
+}
 const checkIn = (appointmentId: number) =>
-  act(async () => (ticket.value = await api.checkIn(appointmentId)))
+  act(async () => (ticket.value = await api.checkIn(appointmentId)), checkInErrorKey)
 const showTicket = (tokenId: number) => act(async () => (ticket.value = await api.ticket(tokenId)))
 
 const roomName = (room: { room: string | null; title: string | null; doctorId: number }) =>
@@ -96,7 +99,7 @@ usePolling(load)
         color="primary"
         :disabled="busy || (!room.current && room.waiting.length === 0)"
         :data-test="`call-next-${room.doctorId}`"
-        @click="callNext(room)"
+        @click="callNext(room, $event)"
         >{{ t('queue.callNext') }}</v-btn
       >
       <v-table density="compact" class="mt-4" :data-test="`waiting-${room.doctorId}`">

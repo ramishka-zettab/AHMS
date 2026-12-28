@@ -10,6 +10,12 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -111,10 +117,13 @@ class QueueServiceIT extends PostgresIntegrationTest {
     @Test
     void tokenNumbersStartAgainAfterMidnight() {
         // Straight from the number service, so no visit is created on a date that may fall in another year.
-        at("23:59");
+        // Starts after the date the counter is on, so it also passes on a database an earlier run has used.
+        LocalDate evening = jdbc.queryForObject("SELECT greatest(last_reset, ?) FROM core.number_sequence "
+            + "WHERE doc_type = 'WALKIN_TOKEN'", LocalDate.class, day).plusDays(1);
+        clock.set(instant(evening, "23:59"));
         numbers.next("WALKIN_TOKEN");
-        numbers.next("WALKIN_TOKEN");
-        clock.set(instant(day.plusDays(1), "00:01"));
+        assertThat(numbers.next("WALKIN_TOKEN")).isEqualTo("W-002");
+        clock.set(instant(evening.plusDays(1), "00:01"));
 
         assertThat(numbers.next("WALKIN_TOKEN")).isEqualTo("W-001");
     }
@@ -169,6 +178,35 @@ class QueueServiceIT extends PostgresIntegrationTest {
 
         assertThatThrownBy(() -> queue.callNext(doctor, null, actor)).isInstanceOf(VisitConflictException.class);
         assertThat(room().waiting()).hasSize(2);
+    }
+
+    @Test
+    void twoCallersAtOnceCallOnlyOnePatient() throws Exception {
+        walkIn();
+        walkIn();
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            CountDownLatch start = new CountDownLatch(1);
+            Callable<QueueRoom> call = () -> {
+                start.await();
+                return queue.callNext(doctor, null, actor);
+            };
+            List<Future<QueueRoom>> results = List.of(pool.submit(call), pool.submit(call));
+            start.countDown();
+            List<Throwable> refused = new java.util.ArrayList<>();
+            for (Future<QueueRoom> result : results) {
+                try {
+                    result.get();
+                } catch (ExecutionException e) {
+                    refused.add(e.getCause());
+                }
+            }
+
+            assertThat(refused).singleElement().isInstanceOf(VisitConflictException.class);
+            assertThat(room().waiting()).hasSize(1);
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     @Test

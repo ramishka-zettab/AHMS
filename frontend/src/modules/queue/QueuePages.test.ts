@@ -134,6 +134,33 @@ describe('queue board', () => {
     wrapper.unmount()
   })
 
+  it.each([
+    [409, t.checkInRefused],
+    [400, t.checkInUnavailable],
+  ])('explains a refused check-in (%i) as a check-in problem', async (status, message) => {
+    const api = fakeApi({
+      checkIn: vi.fn().mockRejectedValue(new ApiRequestError(status, UNKNOWN_ERROR)),
+    })
+    const wrapper = mountWith(QueueBoardPage, api)
+    await flushPromises()
+    await click('check-in-7')
+    expect(wrapper.find('[data-test="error"]').text()).toContain(message)
+    wrapper.unmount()
+  })
+
+  it('ignores the second click of a double-click on call next', async () => {
+    const api = fakeApi()
+    const wrapper = mountWith(QueueBoardPage, api)
+    await flushPromises()
+    const button = document.querySelector('[data-test="call-next-5"]')!
+    for (const detail of [1, 2]) {
+      button.dispatchEvent(new MouseEvent('click', { bubbles: true, detail }))
+      await flushPromises()
+    }
+    expect(api.callNext).toHaveBeenCalledOnce()
+    wrapper.unmount()
+  })
+
   it('refreshes on its own until it is closed', async () => {
     const api = fakeApi()
     const wrapper = mountWith(QueueBoardPage, api)

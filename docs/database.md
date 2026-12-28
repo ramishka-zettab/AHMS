@@ -305,6 +305,7 @@ erDiagram
     PATIENT ||--o{ VISIT : attends
     APPOINTMENT |o--o| VISIT : "becomes (walk-ins have none)"
     VISIT |o--o| QUEUE_TOKEN : "waits with"
+    DOCTOR_PROFILE ||--o{ QUEUE_TOKEN : "queues"
     DOCTOR_PROFILE ||--o{ SCHEDULE : works
     DOCTOR_PROFILE ||--o{ LEAVE : takes
     DOCTOR_PROFILE ||--o{ APPOINTMENT : receives

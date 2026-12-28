@@ -427,6 +427,8 @@
       "close": "Close",
       "token": "Your token",
       "room": "Room {room}"
-    }
+    },
+    "checkInRefused": "This patient already has an open visit today, or the booking has changed.",
+    "checkInUnavailable": "Cannot check in: the patient or the doctor is not active."
   }
 }
