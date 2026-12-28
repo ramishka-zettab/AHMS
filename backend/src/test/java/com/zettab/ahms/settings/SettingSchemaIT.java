@@ -31,6 +31,8 @@ class SettingSchemaIT extends PostgresIntegrationTest {
         "money.currency|TEXT|MONEY|LKR|-|3|3|-",
         "money.tax_rate|DECIMAL|MONEY|0|-|0|100|PERCENT",
         "money.rounding|DECIMAL|MONEY|1|-|0.01|1000|MONEY",
+        "money.consultation_price_item|INTEGER|MONEY|-|-|1|2147483647|-",
+        "money.consultation_follow_up_price_item|INTEGER|MONEY|-|-|1|2147483647|-",
         "security.idle_timeout|INTEGER|SECURITY|15|-|1|480|MINUTES",
         "security.mfa|CHOICE|SECURITY|-|-|-|-|-",
         "security.password_min_length|INTEGER|SECURITY|10|-|8|128|CHARACTERS",
@@ -51,6 +53,7 @@ class SettingSchemaIT extends PostgresIntegrationTest {
         "limits.default_advance|DECIMAL|LIMITS|30|-|0|100|PERCENT",
         "limits.token_slot|INTEGER|LIMITS|10|-|1|240|MINUTES",
         "limits.late_arrival|INTEGER|LIMITS|15|-|0|240|MINUTES",
+        "limits.follow_up_window|INTEGER|LIMITS|-|-|1|3650|DAYS",
         "offline.upload_warning|INTEGER|OFFLINE|4|-|1|168|HOURS",
         "offline.admin_alert|INTEGER|OFFLINE|24|-|1|720|HOURS");
 

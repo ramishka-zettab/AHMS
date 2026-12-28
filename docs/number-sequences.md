@@ -27,8 +27,9 @@ These are the standard defaults for Q8, Q11 and Q14 (project owner approved buil
 | `APPOINTMENT_TOKEN` | `A-{NNN}` | daily | Q11 |
 | `WALKIN_TOKEN` | `W-{NNN}` | daily | Q11 |
 | `PRESCRIPTION` | `P-{NNNNNN}` | never | Q14 |
+| `VISIT` | `V-{YYYY}-{NNNNNN}` | yearly | project owner (AHMS-84) |
 
-Visit, admission, transfer, lot and batch numbers in the issue are proposals without a decided format. The module that needs one adds its document type to `R__core_number_sequence.sql` with its own format. Offline temporary numbers (`TMP-<device>-<4 digits>`) are AHMS-25.
+Admission, transfer, lot and batch numbers in the issue are proposals without a decided format. The module that needs one adds its document type to `R__core_number_sequence.sql` with its own format. Offline temporary numbers (`TMP-<device>-<4 digits>`) are AHMS-25.
 
 ## Admin API (needs `settings.edit`)
 | Call | What it does |

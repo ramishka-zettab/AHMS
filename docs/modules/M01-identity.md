@@ -53,6 +53,8 @@ and Tamil labels are draft wording for the hospital's language reviewer.
 | `money.currency` | TEXT | LKR | 3 | |
 | `money.tax_rate` | DECIMAL | 0 | 0 to 100 | percent |
 | `money.rounding` | DECIMAL | 1 | 0.01 to 1000 | money |
+| `money.consultation_price_item` | INTEGER | unset | price-list item id | |
+| `money.consultation_follow_up_price_item` | INTEGER | unset | price-list item id | |
 | `security.idle_timeout` | INTEGER | 15 | 1 to 480 | minutes |
 | `security.mfa` | CHOICE: `ALL`, `ADMIN_CASHIER`, `OPTIONAL` | unset | | |
 | `security.password_min_length` | INTEGER | 10 | 8 to 128 | characters |
@@ -73,11 +75,13 @@ and Tamil labels are draft wording for the hospital's language reviewer.
 | `limits.default_advance` | DECIMAL | 30 | 0 to 100 | percent |
 | `limits.token_slot` | INTEGER | 10 | 1 to 240 | minutes |
 | `limits.late_arrival` | INTEGER | 15 | 0 to 240 | minutes |
+| `limits.follow_up_window` | INTEGER | unset | 1 to 3650 | days |
 | `offline.upload_warning` | INTEGER | 4 | 1 to 168 | hours |
 | `offline.admin_alert` | INTEGER | 24 | 1 to 720 | hours |
 
-Payment methods are not here: they are a reference-data list ([reference-data](../reference-data.md)). No existing
-module reads these settings yet, so changing one has no effect until its own task connects it (for example AHMS-254 for
+Payment methods are not here: they are a reference-data list ([reference-data](../reference-data.md)). The visit
+service reads the two consultation price items and the follow-up window ([M04](M04-opd.md)); changing any other
+setting has no effect until its own task connects it (for example AHMS-254 for
 the `offline.*` hours, AHMS-123 for `security.*`).
 
 ### Adding a setting
