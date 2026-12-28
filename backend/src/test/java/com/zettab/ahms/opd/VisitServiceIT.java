@@ -105,7 +105,8 @@ class VisitServiceIT extends PostgresIntegrationTest {
 
     private List<Map<String, Object>> charges(long visitId) {
         return jdbc.queryForList("SELECT kind, payer_type, amount, price_item_id, source_module, source_id "
-            + "FROM billing.charge WHERE visit_id = ?", visitId);
+            // By source, not visit_id: other tests commit charges with made-up visit ids.
+            + "FROM billing.charge WHERE source_module = 'opd' AND source_id = ?", String.valueOf(visitId));
     }
 
     private List<String> auditActions(long visitId) {

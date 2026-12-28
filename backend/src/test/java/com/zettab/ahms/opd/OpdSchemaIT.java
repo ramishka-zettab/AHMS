@@ -83,6 +83,71 @@ class OpdSchemaIT extends PostgresIntegrationTest {
             patient, doctor), "visit_source_appointment");
     }
 
+    private long appointment(String status) {
+        return jdbc.queryForObject("INSERT INTO opd.appointment (patient_id, doctor_id, starts_at, status, "
+            + "created_by) VALUES (?, ?, now(), ?, 'it') RETURNING id", Long.class, patient, doctor, status);
+    }
+
+    private void insertVisit(String number, String columns, String values) {
+        jdbc.update("INSERT INTO opd.visit (visit_no, patient_id, doctor_id, visit_date, visit_type, created_by, "
+            + columns + ") VALUES ('" + number + "', ?, ?, current_date, 'PAYING', 'it', " + values + ")",
+            patient, doctor);
+    }
+
+    @Test
+    void visitNumbersAndAppointmentsAreUsedOnce() {
+        String done = "status, source, completed_at, consultation_amount";
+        String doneValues = "'COMPLETED', 'WALK_IN', now(), 0";
+        rejected(() -> {
+            insertVisit("IT-SAME", done, doneValues);
+            insertVisit("IT-SAME", done, doneValues);
+        }, "visit_visit_no_key");
+        rejected(() -> {
+            long id = appointment("ARRIVED");
+            String values = "'COMPLETED', 'APPOINTMENT', now(), 0, " + id;
+            insertVisit("IT-A", done + ", appointment_id", values);
+            insertVisit("IT-B", done + ", appointment_id", values);
+        }, "visit_appointment_id_key");
+    }
+
+    @Test
+    void sourceCompletionAndAmountAreChecked() {
+        rejected(() -> insertVisit("IT-C", "status, source", "'OPEN', 'PHONE'"), "visit_source");
+        rejected(() -> insertVisit("IT-D", "status, source", "'COMPLETED', 'WALK_IN'"), "visit_completion");
+        rejected(() -> insertVisit("IT-E", "status, source, consultation_amount", "'OPEN', 'WALK_IN', 0"),
+            "visit_completion");
+        rejected(() -> insertVisit("IT-F", "status, source, completed_at, consultation_amount",
+            "'COMPLETED', 'WALK_IN', now(), -1"), "visit_consultation_amount");
+    }
+
+    @Test
+    void visitsCannotBeTruncated() {
+        rejected(() -> jdbc.execute("TRUNCATE opd.visit CASCADE"), "cannot be deleted");
+    }
+
+    @Test
+    void doctorSessionLeaveAppointmentAndTokenKeys() {
+        rejected(() -> jdbc.update("INSERT INTO opd.doctor_profile (user_id, registration_number) "
+            + "SELECT user_id, 'IT-2' FROM opd.doctor_profile WHERE id = ?", doctor), "doctor_profile_user_id_key");
+        rejected(() -> jdbc.update("INSERT INTO opd.doctor_profile (user_id, registration_number) VALUES (?, ' ')",
+            OpdFixtures.user(jdbc)), "doctor_profile_registration_number");
+        rejected(() -> {
+            String session = "INSERT INTO opd.schedule (doctor_id, weekday, start_time, end_time) "
+                + "VALUES (?, 1, '09:00', '10:00')";
+            jdbc.update(session, doctor);
+            jdbc.update(session, doctor);
+        }, "schedule_start_key");
+        rejected(() -> jdbc.update("INSERT INTO opd.leave (doctor_id, from_date, to_date, reason) "
+            + "VALUES (?, current_date, current_date, ' ')", doctor), "leave_reason");
+        rejected(() -> appointment("LATE"), "appointment_status");
+        rejected(() -> {
+            String token = "INSERT INTO opd.queue_token (visit_id, token_no, token_date) "
+                + "VALUES (?, 'IT-009', current_date)";
+            jdbc.update(token, visit("COMPLETED", "PAYING"));
+            jdbc.update(token, visit("COMPLETED", "PAYING"));
+        }, "queue_token_number_key");
+    }
+
     @Test
     void scheduleLeaveAppointmentAndTokenRules() {
         rejected(() -> jdbc.update("INSERT INTO opd.schedule (doctor_id, weekday, start_time, end_time) "
