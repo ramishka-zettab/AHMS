@@ -6,7 +6,7 @@ import static org.mockito.Mockito.mock;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
-/** The device API exists only when the property turns it on, until sign-in exists. */
+/** The device API exists only when the property turns it on. */
 class DeviceControllerSwitchTest {
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()

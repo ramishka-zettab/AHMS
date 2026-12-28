@@ -25,6 +25,7 @@
     <jasperreports.version>7.0.8</jasperreports.version>
     <pdfbox.version>3.0.8</pdfbox.version>
     <archunit.version>1.5.1</archunit.version>
+    <bouncycastle.version>1.87</bouncycastle.version>
   </properties>
 
   <dependencies>
@@ -60,6 +61,17 @@
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-security</artifactId>
+    </dependency>
+    <!-- AHMS-123: signing and checking the access token (JWT). Version managed by Spring Boot. -->
+    <dependency>
+      <groupId>org.springframework.security</groupId>
+      <artifactId>spring-security-oauth2-jose</artifactId>
+    </dependency>
+    <!-- AHMS-123: Spring Security's Argon2 password hashing needs Bouncy Castle. -->
+    <dependency>
+      <groupId>org.bouncycastle</groupId>
+      <artifactId>bcprov-jdk18on</artifactId>
+      <version>${bouncycastle.version}</version>
     </dependency>
     <dependency>
       <groupId>org.springdoc</groupId>

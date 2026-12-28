@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.expression.method.DefaultMethodSecurityExpressionHandler;
 import org.springframework.security.access.expression.method.MethodSecurityExpressionHandler;
@@ -44,8 +45,8 @@ public class SecurityConfig {
     SecurityFilterChain securityFilterChain(HttpSecurity http, List<RequestAuthenticator> authenticators,
             ApiErrorWriter errors, AccessRefusals refusals) throws Exception {
         http
-            // Token API with no cookies or sessions, so there is no ambient credential to forge a request with.
-            // Revisit when AHMS-123 decides how tokens are carried.
+            // Token API with no cookies or servlet sessions: tokens travel in a header or body (AHMS-123), so there
+            // is no ambient credential to forge a request with.
             .csrf(AbstractHttpConfigurer::disable)
             .httpBasic(AbstractHttpConfigurer::disable)
             .formLogin(AbstractHttpConfigurer::disable)
@@ -54,6 +55,9 @@ public class SecurityConfig {
             .authorizeHttpRequests(a -> a
                 .requestMatchers("/actuator/health", "/actuator/health/**", "/v3/api-docs", "/v3/api-docs/**",
                     "/swagger-ui.html", "/swagger-ui/**").permitAll()
+                // Signing in: the password or token in the body is the credential (AHMS-123).
+                .requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/refresh",
+                    "/api/v1/auth/logout", "/api/v1/auth/password-reset").permitAll()
                 .anyRequest().authenticated())
             .addFilterBefore(new AuthenticatorFilter(authenticators), AnonymousAuthenticationFilter.class)
             .exceptionHandling(e -> e
@@ -76,13 +80,13 @@ public class SecurityConfig {
     }
 
     /**
-     * Passwords are not checked on this chain until AHMS-123. Declaring a manager that refuses everything stops Spring
-     * Boot from creating its default user with a generated password.
+     * Passwords are checked by the sign-in endpoint, not on this chain. Declaring a manager that refuses everything
+     * stops Spring Boot from creating its default user with a generated password.
      */
     @Bean
-    AuthenticationManager noPasswordSignInYet() {
+    AuthenticationManager noPasswordOnTheFilterChain() {
         return authentication -> {
-            throw new AuthenticationServiceException("password sign-in is not available");
+            throw new AuthenticationServiceException("password sign-in is not available here");
         };
     }
 

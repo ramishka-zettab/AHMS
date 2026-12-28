@@ -20,6 +20,7 @@ public final class SettingKeys {
     public static final String SECURITY_PASSWORD_MIN_LENGTH = "security.password_min_length";
     public static final String SECURITY_RESET_LINK_VALIDITY = "security.reset_link_validity";
     public static final String SECURITY_LOCKOUT_ATTEMPTS = "security.lockout_attempts";
+    public static final String SECURITY_ACCESS_TOKEN_LIFETIME = "security.access_token_lifetime";
     public static final String WARD_ROUND_TIMES = "ward.round_times";
     public static final String WARD_VITALS_INTERVAL = "ward.vitals_interval";
     public static final String WARD_MEAL_TIMES = "ward.meal_times";
