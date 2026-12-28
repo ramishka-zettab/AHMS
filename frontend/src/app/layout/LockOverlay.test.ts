@@ -79,4 +79,19 @@ describe('idle lock overlay', () => {
     expect(authApi.login).toHaveBeenLastCalledWith('test.user', 'right')
     expect(auth.locked).toBe(false)
   })
+
+  it('does not keep the old screen when another user comes back from an unlock', async () => {
+    const { wrapper, router, auth } = await mountApp('/no-access')
+    const before = wrapper.find('.v-main .v-container').element
+    auth.lock()
+    vi.mocked(authApi.login).mockResolvedValue({
+      accessToken: 'new',
+      refreshToken: 'new-r',
+      user: testUser({ id: 'u2' }),
+    })
+    await auth.unlock('pw')
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('home'))
+    await flushPromises()
+    expect(wrapper.find('.v-main .v-container').element).not.toBe(before)
+  })
 })

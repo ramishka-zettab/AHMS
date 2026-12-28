@@ -3,8 +3,18 @@ import { ApiRequestError } from '../http/apiError'
 import * as authApi from './authApi'
 import { savedSession, type SessionResponse, type SessionUser } from './session'
 
-/** Raised when the server cannot be reached; the session is kept, since the user did nothing wrong. */
-const NETWORK_STATUS = 0
+/** No answer (0) or a server failure: the session is kept, since it was not refused. */
+const isRefusal = (error: unknown) =>
+  !(error instanceof ApiRequestError && (error.status === 0 || error.status >= 500))
+
+/** Ends a session on the server. The device no longer uses it either way, so a failure is ignored. */
+async function dropServerSession(refreshToken: string) {
+  try {
+    await authApi.logout(refreshToken)
+  } catch {
+    // The server drops the session when it goes stale.
+  }
+}
 
 // A sign-out (or any session change) bumps this, so a refresh that was already running cannot undo it.
 let sessionGeneration = 0
@@ -18,6 +28,8 @@ export const useAuthStore = defineStore('auth', {
     user: null as SessionUser | null,
     permissions: [] as string[],
     locked: false,
+    /** When the request that gave the current session was sent. */
+    renewedAt: 0,
   }),
   getters: {
     isSignedIn: (state) => state.accessToken !== null,
@@ -27,7 +39,8 @@ export const useAuthStore = defineStore('auth', {
       return this.permissions.includes(permissionKey)
     },
 
-    apply(session: SessionResponse) {
+    apply(session: SessionResponse, sentAt = Date.now()) {
+      this.renewedAt = sentAt
       this.accessToken = session.accessToken
       this.refreshToken = session.refreshToken
       this.user = session.user
@@ -42,11 +55,15 @@ export const useAuthStore = defineStore('auth', {
       this.user = null
       this.permissions = []
       this.locked = false
+      this.renewedAt = 0
       savedSession.clear()
     },
 
     async login(username: string, password: string) {
-      this.apply(await authApi.login(username, password))
+      const sentAt = Date.now()
+      const session = await authApi.login(username, password)
+      sessionGeneration += 1 // a renewal of the session being replaced must not overwrite this one
+      this.apply(session, sentAt)
       this.locked = false
       savedSession.saveLocked(false)
     },
@@ -63,14 +80,15 @@ export const useAuthStore = defineStore('auth', {
       const token = this.refreshToken ?? savedSession.refreshToken()
       if (!token) return null
       const generation = sessionGeneration
+      const sentAt = Date.now()
       try {
         const session = await authApi.refresh(token)
-        if (generation !== sessionGeneration) return null // signed out meanwhile
-        this.apply(session)
+        if (generation !== sessionGeneration) return null // signed out or in again meanwhile
+        this.apply(session, sentAt)
         return this.accessToken
       } catch (error) {
-        const unreachable = error instanceof ApiRequestError && error.status === NETWORK_STATUS
-        if (!unreachable && generation === sessionGeneration) this.clear()
+        // A locked screen stays, with its unsaved work: unlocking signs in again.
+        if (isRefusal(error) && generation === sessionGeneration && !this.locked) this.clear()
         return null
       }
     },
@@ -87,12 +105,7 @@ export const useAuthStore = defineStore('auth', {
     async logout() {
       const token = this.refreshToken
       this.clear()
-      if (!token) return
-      try {
-        await authApi.logout(token)
-      } catch {
-        // The device is signed out either way; the server drops the token when it expires.
-      }
+      if (token) await dropServerSession(token)
     },
 
     lock() {
@@ -104,7 +117,9 @@ export const useAuthStore = defineStore('auth', {
     /** Checks the password again, for the same user. Throws when it is wrong. */
     async unlock(password: string) {
       if (!this.user) return
+      const replaced = this.refreshToken
       await this.login(this.user.username, password)
+      if (replaced && replaced !== this.refreshToken) void dropServerSession(replaced)
     },
   },
 })

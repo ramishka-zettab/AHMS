@@ -26,3 +26,8 @@ export async function refresh(refreshToken: string): Promise<SessionResponse> {
 export async function logout(refreshToken: string): Promise<void> {
   await http().post('/api/v1/auth/logout', { refreshToken }, AUTH_CALL)
 }
+
+/** Sets a new password with the one-time token from an administrator's reset link. */
+export async function passwordReset(token: string, newPassword: string): Promise<void> {
+  await http().post('/api/v1/auth/password-reset', { token, newPassword }, AUTH_CALL)
+}

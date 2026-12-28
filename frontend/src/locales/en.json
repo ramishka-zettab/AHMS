@@ -92,7 +92,9 @@
     "GuardianRequired": "A guardian must sign for this patient.",
     "SettingNumber": "Enter a number.",
     "SettingTimes": "Enter times as HH:mm, in order, without repeats.",
-    "SettingNotEditable": "This setting cannot be changed here."
+    "SettingNotEditable": "This setting cannot be changed here.",
+    "PasswordTooShort": "The password is too short.",
+    "ResetLinkInvalid": "This link is not valid any more. Ask an administrator for a new one."
   },
   "audit": {
     "title": "Audit log",
@@ -217,7 +219,16 @@
     "username": "Username",
     "password": "Password",
     "error": {
-      "invalid": "Wrong username or password."
+      "invalid": "Wrong username or password, or the account is locked."
+    },
+    "forgotPassword": "Forgotten your password? Ask an administrator for a reset link.",
+    "reset": {
+      "title": "Set a new password",
+      "newPassword": "New password",
+      "repeat": "Repeat the new password",
+      "mismatch": "The two passwords do not match.",
+      "submit": "Set password",
+      "done": "Your password has been changed. You can now sign in with it."
     },
     "lock": {
       "title": "Session locked",

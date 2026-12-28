@@ -18,8 +18,32 @@ const router = useRouter()
 const items = computed(() => MENU.filter((item) => !item.permission || auth.has(item.permission)))
 
 const SECONDS = 1000
-const idleSeconds = auth.user?.idleTimeoutSeconds ?? DEFAULT_IDLE_TIMEOUT_SECONDS
-const idle = new IdleTimer(idleSeconds * SECONDS, () => auth.lock())
+const idleTimeoutMs = computed(
+  () => (auth.user?.idleTimeoutSeconds ?? DEFAULT_IDLE_TIMEOUT_SECONDS) * SECONDS,
+)
+const idle = new IdleTimer(idleTimeoutMs.value, () => auth.lock())
+
+// The server ends a session it has not heard from for the idle timeout, and it cannot see typing. So the
+// session is renewed after activity, often enough that an active user is never refused.
+const RENEWALS_PER_TIMEOUT = 3
+let keepAlive: ReturnType<typeof setInterval> | undefined
+
+function renewIfActive() {
+  idle.expireIfDue()
+  if (auth.isSignedIn && !auth.locked && idle.lastActivityAt > auth.renewedAt) void auth.refresh()
+}
+
+function startKeepAlive() {
+  clearInterval(keepAlive)
+  keepAlive = setInterval(renewIfActive, idleTimeoutMs.value / RENEWALS_PER_TIMEOUT)
+}
+
+watch(idleTimeoutMs, (timeoutMs) => {
+  if (!auth.isSignedIn) return
+  idle.setTimeoutMs(timeoutMs)
+  renewIfActive()
+  startKeepAlive()
+})
 // Signing out, or a session that can no longer be renewed, leads back to the sign-in page.
 watch(
   () => auth.isSignedIn,
@@ -27,8 +51,14 @@ watch(
     if (!signedIn) void router.push({ name: 'login' })
   },
 )
-onMounted(() => idle.start())
-onBeforeUnmount(() => idle.stop())
+onMounted(() => {
+  idle.start()
+  startKeepAlive()
+})
+onBeforeUnmount(() => {
+  idle.stop()
+  clearInterval(keepAlive)
+})
 </script>
 
 <template>

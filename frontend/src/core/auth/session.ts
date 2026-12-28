@@ -1,7 +1,4 @@
-/**
- * What the sign-in and refresh endpoints return. The backend side is AHMS-123; this shape is what the
- * frontend expects until that lands (see docs/api/conventions.md, "Sign-in contract").
- */
+/** What the sign-in and refresh endpoints return (see docs/api/conventions.md, "Sign-in contract"). */
 export interface SessionRole {
   code: string
   name: string
@@ -16,6 +13,8 @@ export interface SessionUser {
   permissions: string[]
   /** Idle-lock timeout from the server setting; the default applies when absent. */
   idleTimeoutSeconds?: number
+  /** A second sign-in step applies to this user but is not set up. There is no screen for it yet. */
+  mfaRequired?: boolean
 }
 
 export interface SessionResponse {
