@@ -14,6 +14,7 @@ one screen, with history and an audit row for each change. Permissions are in
 | Screen | Who | Does |
 |---|---|---|
 | `/admin/settings` | `settings.edit` (Admin) | Change settings by section, see each one's history |
+| `/login`, `/reset-password` | everyone | Sign in; set a password from a one-time link ([auth API](../api/auth.md)) |
 | `/clinical-settings` | `settings.clinical.approve` (Doctor) | Approve or reject a waiting clinical value |
 
 ## API group
@@ -57,7 +58,8 @@ and Tamil labels are draft wording for the hospital's language reviewer.
 | `security.mfa` | CHOICE: `ALL`, `ADMIN_CASHIER`, `OPTIONAL` | unset | | |
 | `security.password_min_length` | INTEGER | 10 | 8 to 128 | characters |
 | `security.reset_link_validity` | INTEGER | 30 | 5 to 1440 | minutes |
-| `security.lockout_attempts` | INTEGER | unset | 3 to 20 | times |
+| `security.lockout_attempts` | INTEGER | unset: **nobody is locked out** | 3 to 20 | times |
+| `security.access_token_lifetime` | INTEGER | 15 | 1 to 60 | minutes |
 | `ward.round_times` (clinical) | TIME_LIST | pending 06:00, 10:00, 14:00, 18:00, 22:00 | 1 to 24 | |
 | `ward.vitals_interval` (clinical) | INTEGER | pending 4 | 1 to 24 | hours |
 | `ward.meal_times` (clinical) | TIME_LIST | unset | 1 to 8 | |
@@ -76,9 +78,9 @@ and Tamil labels are draft wording for the hospital's language reviewer.
 | `offline.upload_warning` | INTEGER | 4 | 1 to 168 | hours |
 | `offline.admin_alert` | INTEGER | 24 | 1 to 720 | hours |
 
-Payment methods are not here: they are a reference-data list ([reference-data](../reference-data.md)). No existing
-module reads these settings yet, so changing one has no effect until its own task connects it (for example AHMS-254 for
-the `offline.*` hours, AHMS-123 for `security.*`).
+Payment methods are not here: they are a reference-data list ([reference-data](../reference-data.md)). Sign-in
+reads the `security.*` settings (AHMS-123, [auth API](../api/auth.md)). No other module reads its settings yet, so changing one
+has no effect until its own task connects it (for example AHMS-254 for the `offline.*` hours).
 
 ### Adding a setting
 1. Add the row to `R__core_setting.sql` with all three labels and sensible bounds. Do not invent a value: leave it

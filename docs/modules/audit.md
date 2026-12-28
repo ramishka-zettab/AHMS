@@ -22,7 +22,7 @@ Modules write with `com.zettab.ahms.audit.AuditService.record(AuditEvent)` in Ja
 - `GET /chain-status`: `{ "intact", "rowsChecked", "firstBrokenId" }` from `AuditChainVerifier`.
 
 **Switch.** These endpoints exist only when `ahms.audit.viewer-api.enabled=true`: default `false`, `true` in the
-`local` and `test` profiles. Decision (AHMS-229): it stays `false` in staging and prod until sign-in (AHMS-123) is in place, because `audit.view` is now enforced but nothing can sign a user in yet (every `/api` call is 401). Turning it on is then a one-line deployment setting, with no code change.
+`local` and `test` profiles. Decision (AHMS-229): it stayed `false` in staging and prod until sign-in was in place. Sign-in now exists (AHMS-123), so it can be turned on there: a one-line deployment setting, with no code change (AHMS-45 sets up the environments).
 
 ## Entities
 `audit.audit_event` (migration `V002__audit_event.sql`): `id`, `at`, `user_id`, `device_id`, `ip_address`, `action`,
@@ -44,7 +44,7 @@ See [database.md](../database.md) for the schema conventions and the other schem
   `AuditChainVerificationJob` runs it on a schedule and logs an ERROR with only the row id when the chain is broken.
 - **Export is audited.** Every CSV export first records `AUDIT_LOG_EXPORTED` (entity `audit_event`) in its own
   committed transaction, so it is logged even if the download breaks. Its details hold references only: `userFilter`,
-  `from`, `to` and `textSearch=true`, never the search text. The actor is the signed-in user's id (AHMS-126), with the caller's address in `ip_address`. `device_id` stays empty: sign-in does not carry a device id yet (to be added with AHMS-123); the constant `unauthenticated` remains only as an unreachable fallback.
+  `from`, `to` and `textSearch=true`, never the search text. The actor is the signed-in user's id (AHMS-126), with the caller's address in `ip_address`. `device_id` stays empty: sign-in does not carry a device id yet (the browser gets one with the offline store, AHMS-156); the constant `unauthenticated` remains only as an unreachable fallback.
 - **CSV safety.** RFC 4180 quoting; a cell starting with `=`, `+`, `-`, `@`, tab or CR gets a `'` prefix against
   spreadsheet formula injection.
 - **Read access.** Record a read with a read action such as `PATIENT_RECORD_VIEWED`; it is chained like any other.

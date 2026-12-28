@@ -66,7 +66,7 @@ FKs to `app_user` cascade like the other V003 tables. The seed `R__core_setting.
 Session: the shape in `docs/api/conventions.md`, with `idleTimeoutSeconds` always sent and `mfaRequired` added. A short password does not
 use up the link. Length counts characters (code points), spaces kept as typed.
 
-The four `/auth` paths are `permitAll` for POST only and `@PublicEndpoint`. CSRF stays off: tokens travel in a header or body, never a cookie.
+The four `/auth` paths are `permitAll` for POST only and `@PublicEndpoint` (approved by the project owner, 2026-12-28). CSRF stays off: tokens travel in a header or body, never a cookie.
 Answers that carry a token send `Cache-Control: no-store`.
 
 ## Steps
@@ -78,4 +78,5 @@ Answers that carry a token send `Cache-Control: no-store`.
    refreshes at the same moment, audit rows, and no password or token in audit rows or captured logs.
 3. Frontend → verify: Vitest: keep-alive only while active and never when locked; a locked screen survives a refused renewal; reset page; three locales.
 4. Docs: `docs/api/auth.md` (new), conventions, M01, database, rbac or data-scope text on "next sign-in", audit and sync-device switches, `.env.example`, README, CHANGELOG.
-5. Full checks, then sign-in, lock, unlock, reset and sign-out in a browser against the real server.
+5. Vite development proxy for `/api`, because the frontend and backend run on different ports and the browser blocks the call otherwise.
+6. Full checks, then sign-in, lock, unlock, reset and sign-out in a browser against the real server.

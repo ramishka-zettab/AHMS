@@ -11,7 +11,7 @@ Every module handles authorisation, data scope, audit, validation and errors the
 
 1. **No endpoint without a permission check.** Every `@RestController` method (or its class) carries `@PreAuthorize("hasPermission(null, '<key>')")`: exactly one key, nothing else in the expression. `EndpointGuardArchTest` fails the build otherwise, and `permitAll()`, `or` branches and role names are rejected too.
 2. **No permission key yet?** Add it to `R__core_permission_catalogue.sql` (and the default roles in `R__core_role_defaults.sql`, and the table in `docs/security/rbac-permissions.md`). `PermissionKeysExistIT` fails on a mistyped key, and a new key also changes the expected key list and count in `IdentitySchemaIT` and the seed-reading frontend role tests (`frontend/src/test/roleGrants.ts`), so update those in the same PR. Never skip the check "for now", never use `@PublicEndpoint` to get around a missing key.
-3. **`@PublicEndpoint` is a human decision.** It also needs an entry in `SecurityConfig`. Today only `ReferenceDataController` and `SyncUploadController` use it. If a task seems to need another (sign-in is the expected case, AHMS-123), say so and ask; do not add it on your own.
+3. **`@PublicEndpoint` is a human decision.** It also needs an entry in `SecurityConfig`. Today only `ReferenceDataController`, `SyncUploadController` and the sign-in endpoints (`AuthController`, approved for AHMS-123) use it. If a task seems to need another, say so and ask; do not add it on your own.
 4. **Scope is enforced on the server**, in the query, not in the screen. Hiding a menu item is not security.
 5. **Hospital rules still apply.** Money, stock, clinical notes and beds also follow `ahms-domain-rules`; load it when the module touches them.
 

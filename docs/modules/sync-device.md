@@ -10,8 +10,7 @@ ward-main-computer rule depend on that identity ([PLAN] Q4, Q30). The registry a
 credential the sync upload API uses to know who is calling, and lets an admin revoke a lost or retired computer.
 
 ## Screens
-None yet. The admin device list (name, department, last upload, warning) needs the frontend, sign-in (AHMS-123)
-and the sync-status screen; it will call the API below.
+None yet. The admin device list (name, department, last upload, warning) needs the sync-status screen (AHMS-31); it will call the API below.
 
 ## API group
 `/api/v1/devices`, all endpoints need `settings.edit`:
@@ -25,7 +24,7 @@ and the sync-status screen; it will call the API below.
 - `POST /{id}/revoke` returns `204`; `404` unknown, `409` already revoked. The credential stops working at once.
 
 **Switch.** The controller exists only when `ahms.sync.device.api.enabled=true` (default `false`; `true` in the `local`
-and `test` profiles) until sign-in exists (AHMS-123), the same as the audit viewer API.
+and `test` profiles), the same as the audit viewer API. Sign-in now exists (AHMS-123), so a deployment may turn it on.
 
 **For other modules (Java).** `DeviceService` is the `DeviceRegistry` bean: `isActive(shortName)` is what the sync
 upload API (AHMS-157) checks before accepting a batch, and `recordUpload(shortName)` runs after each accepted batch and

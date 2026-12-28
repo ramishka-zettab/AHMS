@@ -1,0 +1,66 @@
+# Sign-in API (AHMS-123)
+
+Code: `com.zettab.ahms.identity.auth`, tables in `V017`, screens `/login`, `/reset-password` and the lock overlay. The session shape is in
+[conventions](conventions.md#sign-in-contract). Rules come from the `security.*` settings ([M01](../modules/M01-identity.md)).
+
+## Calls
+
+| Call | Who | Body | Answer |
+|---|---|---|---|
+| `POST /api/v1/auth/login` | anyone | `{ "username", "password" }` | `200` session; `401` refused; `400` blank or too long |
+| `POST /api/v1/auth/refresh` | anyone | `{ "refreshToken" }` | `200` session with a new refresh token; `401` |
+| `POST /api/v1/auth/logout` | anyone | `{ "refreshToken" }` | `204`, also for an unknown token |
+| `POST /api/v1/auth/password-reset` | anyone with a link | `{ "token", "newPassword" }` | `204`; `400` with a field error |
+| `POST /api/v1/admin/users/{userId}/password-reset` | `user.manage` | none | `201 { "token", "expiresAt" }`; `404` unknown; `409` disabled user |
+
+Reset field errors: `token` `validation.ResetLinkInvalid` (unknown, used, replaced or expired); `newPassword` `validation.PasswordTooShort`,
+`validation.Size` (over 200) or `validation.NotBlank`. A refused password does not use up the link.
+
+## Rules
+
+- **Passwords** are stored as Argon2id hashes, tokens as SHA-256. The minimum length counts characters; spaces are kept as typed.
+- **One answer for every refused sign-in** (unknown user, wrong password, locked, disabled), taking the same time.
+- **Session.** Each request checks the access token (JWT, HS256, user and session id only), that the session is live and the user `ACTIVE`,
+  and reads the grants again. Sign-out, disabling a user and role changes therefore apply at the next request.
+- **Idle.** A session with no contact for longer than `security.idle_timeout` is refused. The browser renews it about every third of that time
+  while the user is active, so typing a long form keeps it alive.
+- **Refresh tokens work once.** One that comes back after being replaced was copied, so the whole session ends. Side effect: a duplicated
+  browser tab copies the token and both tabs are signed out. Sign in separately in a second tab.
+- **Lockout.** `security.lockout_attempts` wrong passwords in a row set the user to `LOCKED`. **While the setting is empty nobody is locked and
+  guessing is not limited: set it before go-live.** Sign-in has no other rate limit; add one at the reverse proxy (AHMS-45).
+- **Two-step sign-in.** `security.mfa` is read at sign-in and reported as `mfaRequired`, but there is no second step yet, so it does not stop anyone.
+- **Reset link.** An admin with `user.manage` creates it and hands over `https://<site>/reset-password#token=<token>`. The part after `#` is not sent to a
+  server. A new link cancels the earlier one. Using it sets the password, unlocks a locked account and ends all the user's sessions. The
+  button for it and sending by email come with AHMS-137.
+
+## First administrator and recovery
+
+Set `FIRST_ADMIN_USERNAME` and `FIRST_ADMIN_PASSWORD` and start the backend. An administrator is created only while no user has the ADMIN role.
+Remove both values after the first sign-in.
+
+If the **only** administrator is locked, nobody can create a link. Someone with database access then runs, for that username:
+
+```sql
+UPDATE core.app_user SET status = 'ACTIVE' WHERE lower(username) = lower('<username>') AND status = 'LOCKED';
+```
+
+This is not audited, so record it. Keep at least two administrators.
+
+## Audit
+
+Entity `user`, entity id the user, with the caller's address. Never a password, token or typed username.
+
+| Action | Actor | Details |
+|---|---|---|
+| `LOGIN_SUCCEEDED` | the user | `session`; `mfa=REQUIRED_NOT_SET_UP` when it applies |
+| `LOGIN_FAILED` | the user, or `unknown` | `reason`: `UNKNOWN_USER`, `WRONG_PASSWORD`, `LOCKED`, `DISABLED`, `NO_PASSWORD`, `CHANGED_DURING_SIGN_IN` |
+| `USER_LOCKED` | the user | `failedAttempts` |
+| `LOGOUT` | the user | `session` |
+| `SESSION_REVOKED` | the user | `session` (a used refresh token came back) |
+| `PASSWORD_RESET_LINK_CREATED` | the admin | `resetId` |
+| `PASSWORD_RESET` | the user | `resetId`, `unlocked`, `sessionsEnded` |
+| `FIRST_ADMIN_CREATED` | `system` | none |
+
+## Not built yet
+
+Offline unlock (AHMS-156), user screens, email and changing your own password (AHMS-137), the second sign-in step (M14).
