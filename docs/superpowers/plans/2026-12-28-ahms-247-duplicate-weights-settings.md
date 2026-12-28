@@ -19,3 +19,10 @@ Move the seven `patient.duplicate_rule` values into `core.setting` (AHMS-144), g
 4. UI test: the screen shows the seeded labels in EN, SI, TA (labels read from the seed script) -> verify: fails
    before step 3's seed, passes after.
 5. Docs and changelog -> verify: `./mvnw verify`, `npm run lint && npm test && npm run build`.
+
+## What changed from the plan
+The plan had no rule across settings. Review of PR #78 added one: a save that would leave the flag threshold above the
+highest score two records can reach is refused (`DuplicateThresholdRule`, `validation.DuplicateThreshold`), because
+duplicate detection would then be silently off. It is checked on the whole batch, and all seven duplicate settings are
+locked so two admins cannot break it between them. The similar-name weight counts only when the name edit limit is
+above 0. Values carried over from the old table are not checked until one of those settings is changed.

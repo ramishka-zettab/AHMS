@@ -81,6 +81,28 @@ class DuplicateSettingsIT extends SettingsItSupport {
             change("limits.duplicate_flag_threshold", "160")).statusCode()).isEqualTo(200);
     }
 
+    /** With no edits allowed no name is ever "similar", so that weight cannot be scored. */
+    @Test
+    void withANameEditLimitOfZeroTheSimilarNameWeightDoesNotCount() throws Exception {
+        String admin = newUser();
+        assertThat(save(admin, change("limits.duplicate_name_max_edits", "0"),
+            change("limits.duplicate_similar_name", "90")).statusCode()).isEqualTo(200);
+
+        refused(save(admin, change("limits.duplicate_flag_threshold", "196")), "limits.duplicate_flag_threshold");
+        assertThat(save(admin, change("limits.duplicate_flag_threshold", "195")).statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void loweringTheNameEditLimitToZeroIsRefusedWhenTheThresholdNeedsSimilarNames() throws Exception {
+        String admin = newUser();
+        assertThat(save(admin, change("limits.duplicate_similar_name", "90"),
+            change("limits.duplicate_flag_threshold", "230")).statusCode()).isEqualTo(200);
+
+        refused(save(admin, change("limits.duplicate_name_max_edits", "0")), "limits.duplicate_name_max_edits");
+        assertThat(stored("value", "limits.duplicate_name_max_edits")).isEqualTo("2");
+        assertThat(save(admin, change("limits.duplicate_name_max_edits", "1")).statusCode()).isEqualTo(200);
+    }
+
     private static void refused(HttpResponse<String> response, String field) {
         assertThat(response.statusCode()).isEqualTo(400);
         JsonNode errors = json(response).get("fieldErrors");
