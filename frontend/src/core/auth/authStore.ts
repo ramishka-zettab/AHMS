@@ -18,6 +18,8 @@ async function dropServerSession(refreshToken: string) {
 
 // A sign-out (or any session change) bumps this, so a refresh that was already running cannot undo it.
 let sessionGeneration = 0
+// Only a sign-out bumps this, so a sign-in or unlock that was still waiting cannot undo it.
+let signOuts = 0
 // One refresh at a time: refresh tokens are single-use, so a second parallel call would be refused.
 let refreshing: Promise<string | null> | null = null
 
@@ -61,7 +63,9 @@ export const useAuthStore = defineStore('auth', {
 
     async login(username: string, password: string) {
       const sentAt = Date.now()
+      const signOutsBefore = signOuts
       const session = await authApi.login(username, password)
+      if (signOutsBefore !== signOuts) return dropServerSession(session.refreshToken)
       sessionGeneration += 1 // a renewal of the session being replaced must not overwrite this one
       this.apply(session, sentAt)
       this.locked = false
@@ -104,6 +108,7 @@ export const useAuthStore = defineStore('auth', {
 
     async logout() {
       const token = this.refreshToken
+      signOuts += 1
       this.clear()
       if (token) await dropServerSession(token)
     },

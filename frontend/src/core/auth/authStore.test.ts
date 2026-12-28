@@ -230,6 +230,21 @@ describe('auth store', () => {
     expect(auth.refreshToken).toBe('refresh-2')
   })
 
+  it('stays signed out when the user signs out while an unlock is waiting', async () => {
+    const auth = useAuthStore()
+    auth.apply(session())
+    auth.lock()
+    let answer!: (value: SessionResponse) => void
+    vi.mocked(authApi.login).mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const unlocking = auth.unlock('pw')
+    await auth.logout()
+    answer(session({ accessToken: 'access-2', refreshToken: 'refresh-2' }))
+    await unlocking
+    expect(auth.isSignedIn).toBe(false)
+    expect(JSON.stringify({ ...sessionStorage })).not.toContain('refresh-2')
+    expect(authApi.logout).toHaveBeenCalledWith('refresh-2') // the server session it started is ended too
+  })
+
   it('ignores a renewal of the old session that answers after an unlock', async () => {
     const auth = await lockedStore()
     let finish!: (s: SessionResponse) => void
