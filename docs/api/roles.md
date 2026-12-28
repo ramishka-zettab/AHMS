@@ -13,7 +13,7 @@ Code: `com.zettab.ahms.identity`, screen `/admin/roles`. Errors use the [standar
 
 Role body: `{"name":"...","grants":{"audit.view":"FULL"},"stores":{"S1":"VIEW"},"lockVersion":0}`.
 
-- Name 3 to 100 characters, unique ignoring case (409). At least one grant; `FULL` or `LIMITED`. A permission or store left out is not granted.
+- Name 3 to 100 characters, unique ignoring case (400, `validation.NameTaken` or `validation.TooShort`). At least one grant; `FULL` or `LIMITED`. A permission or store left out is not granted.
 - Stores are `S1` and `S2`; levels `NONE`, `VIEW`, `FULL`. A user's level is the higher of their own and their roles'.
 - A stale `lockVersion` is refused with 409.
 - The `ADMIN` role must keep `role.manage`, `user.manage` and `user.scope.assign` in full (400, `validation.AdminMustKeep`).

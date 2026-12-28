@@ -62,7 +62,7 @@ public class RoleService {
             id = jdbc.queryForObject("INSERT INTO core.role (code, name) VALUES (?, ?) RETURNING id", Long.class,
                 "CUSTOM_" + UUID.randomUUID().toString().replace("-", "").toUpperCase(), name);
         } catch (DuplicateKeyException e) {
-            throw new RoleNameTakenException();
+            throw invalid("name", "NameTaken");
         }
         saveAccess(id, request);
         RoleView created = find(id);
@@ -87,7 +87,7 @@ public class RoleService {
             rows = jdbc.update("UPDATE core.role SET name = ?, lock_version = lock_version + 1 "
                 + "WHERE id = ? AND lock_version = ?", name, id, request.lockVersion());
         } catch (DuplicateKeyException e) {
-            throw new RoleNameTakenException();
+            throw invalid("name", "NameTaken");
         }
         if (rows == 0) {
             throw new ResponseStatusException(HttpStatus.CONFLICT);
@@ -102,8 +102,11 @@ public class RoleService {
 
     private String validate(RoleRequest request) {
         String name = request.name().strip();
-        if (name.length() < MIN_NAME_LENGTH || name.indexOf('\0') >= 0) {
-            throw invalid("name", "Size");
+        if (name.length() < MIN_NAME_LENGTH) {
+            throw invalid("name", "TooShort");
+        }
+        if (name.indexOf('\0') >= 0) {
+            throw invalid("name", "Pattern");
         }
         Stores.requireKnown(request.stores());
         List<String> known = jdbc.queryForList("SELECT key FROM core.permission", String.class);

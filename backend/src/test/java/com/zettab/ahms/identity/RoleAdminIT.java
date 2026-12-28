@@ -235,8 +235,12 @@ class RoleAdminIT extends PostgresIntegrationTest {
         String name = unique();
         long id = create(name, "\"audit.view\":\"FULL\"", "").get("id").asLong();
 
-        assertThat(send("POST", ROLES, ADMIN, body(name.toUpperCase(), "\"audit.view\":\"FULL\"", "", 0)).statusCode())
-            .isEqualTo(409);
+        HttpResponse<String> taken = send("POST", ROLES, ADMIN,
+            body(name.toUpperCase(), "\"audit.view\":\"FULL\"", "", 0));
+        assertThat(taken.statusCode()).isEqualTo(400);
+        assertThat(taken.body()).contains("validation.NameTaken");
+        assertThat(send("POST", ROLES, ADMIN, body("ab", "\"audit.view\":\"FULL\"", "", 0)).body())
+            .contains("validation.TooShort");
         assertThat(send("PUT", ROLES + "/" + id, ADMIN, body(name, "\"audit.view\":\"FULL\"", "", 7)).statusCode())
             .isEqualTo(409);
         assertThat(send("PUT", ROLES + "/999999", ADMIN, body(unique(), "\"audit.view\":\"FULL\"", "", 0)).statusCode())
