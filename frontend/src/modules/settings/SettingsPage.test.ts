@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
 import { createAppRouter } from '../../app/router'
 import { createAppVuetify } from '../../app/vuetify'
+import seedSql from '../../../../backend/src/main/resources/db/migration/R__core_setting.sql?raw'
 import { createAppI18n, messages, type LocaleCode } from '../../core/i18n'
 import type { SettingsApi } from './api'
 import SettingsPage from './SettingsPage.vue'
@@ -297,5 +298,73 @@ describe('settings screen', () => {
     await openConfirm(wrapper)
     await confirm()
     for (const spy of spies) expect(spy).not.toHaveBeenCalled()
+  })
+})
+
+/** The duplicate check rows as the database seeds them, so the labels on screen are the real ones. */
+const duplicateRules = [
+  ...seedSql.matchAll(
+    /\('(limits\.duplicate_[a-z_]+)',[\s\S]*?NULL,\r?\n\s*'([^']+)', '([^']+)', '([^']+)',/g,
+  ),
+].map(([, key, en, si, ta]) =>
+  setting({
+    key: key!,
+    group: 'LIMITS',
+    type: 'INTEGER',
+    value: '1',
+    labels: { en: en!, si: si!, ta: ta! },
+  }),
+)
+
+describe('duplicate check settings', () => {
+  it.each(['en', 'si', 'ta'] as const)(
+    'shows every weight and the threshold in %s',
+    async (locale) => {
+      expect(duplicateRules.map((s) => s.key)).toEqual(
+        [
+          'same_name',
+          'similar_name',
+          'same_dob',
+          'same_phone',
+          'same_nic',
+          'flag_threshold',
+          'name_max_edits',
+        ].map((name) => `limits.duplicate_${name}`),
+      )
+      const wrapper = await mountPage(loaded(duplicateRules), locale)
+      for (const s of duplicateRules) {
+        expect(row(wrapper, s.key).text()).toContain(s.labels[locale])
+        expect(input(wrapper, s.key).attributes('type')).toBe('number')
+      }
+    },
+  )
+
+  it.each(['en', 'si', 'ta'] as const)(
+    'says in %s why an unreachable threshold was refused',
+    async (locale) => {
+      const api = loaded(duplicateRules)
+      const field = 'limits.duplicate_flag_threshold'
+      api.save.mockRejectedValue(
+        apiError(400, [{ field, messageKey: 'validation.DuplicateThreshold' }]),
+      )
+      const wrapper = await mountPage(api, locale)
+      await type(wrapper, field, '999')
+      await openConfirm(wrapper)
+      await confirm()
+      const message = (messages[locale].validation as Record<string, string>).DuplicateThreshold
+      expect(message).toBeTruthy()
+      expect(row(wrapper, field).text()).toContain(message)
+    },
+  )
+
+  it('saves a changed weight', async () => {
+    const api = loaded(duplicateRules)
+    const wrapper = await mountPage(api)
+    await type(wrapper, 'limits.duplicate_same_dob', '45')
+    await openConfirm(wrapper)
+    await confirm()
+    expect(api.save).toHaveBeenCalledExactlyOnceWith([
+      { key: 'limits.duplicate_same_dob', value: '45', lockVersion: 0 },
+    ])
   })
 })

@@ -3,6 +3,9 @@ package com.zettab.ahms.patient.duplicate;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.zettab.ahms.settings.SettingKeys;
+import com.zettab.ahms.settings.SettingsService;
+import com.zettab.ahms.settings.TestSettings;
 import com.zettab.ahms.support.PostgresIntegrationTest;
 import java.time.LocalDate;
 import java.util.List;
@@ -20,6 +23,9 @@ class DuplicateCheckServiceIT extends PostgresIntegrationTest {
     @Autowired
     DuplicateCheckService service;
 
+    @Autowired
+    SettingsService settings;
+
     private DuplicateFixtures fixtures() {
         return new DuplicateFixtures(jdbc);
     }
@@ -31,7 +37,7 @@ class DuplicateCheckServiceIT extends PostgresIntegrationTest {
     }
 
     private void setRule(String key, int value) {
-        jdbc.update("UPDATE patient.duplicate_rule SET value = ? WHERE rule_key = ?", value, key);
+        TestSettings.set(jdbc, settings, key, String.valueOf(value));
     }
 
     @Test
@@ -139,26 +145,24 @@ class DuplicateCheckServiceIT extends PostgresIntegrationTest {
     }
 
     @Test
-    void changingARuleInTheDatabaseChangesTheResult() {
+    void changingARuleSettingChangesTheResult() {
         DuplicateFixtures f = fixtures();
         LocalDate dob = DuplicateFixtures.uniqueDob();
         long a = f.patient(DuplicateFixtures.uniqueName(), "A", dob, null, null);
         long b = f.patient(DuplicateFixtures.uniqueName(), "B", dob, null, null);
-        int threshold = jdbc.queryForObject("SELECT value FROM patient.duplicate_rule WHERE rule_key = 'FLAG_THRESHOLD'",
-            Integer.class);
-        int sameDob = jdbc.queryForObject("SELECT value FROM patient.duplicate_rule WHERE rule_key = 'SAME_DOB'",
-            Integer.class);
+        int threshold = settings.integer(SettingKeys.LIMITS_DUPLICATE_FLAG_THRESHOLD).orElseThrow();
+        int sameDob = settings.integer(SettingKeys.LIMITS_DUPLICATE_SAME_DOB).orElseThrow();
         try {
-            setRule("FLAG_THRESHOLD", 31);
+            setRule(SettingKeys.LIMITS_DUPLICATE_FLAG_THRESHOLD, 31);
             assertThat(service.checkPatient(b)).isEmpty();
 
-            setRule("FLAG_THRESHOLD", threshold);
-            setRule("SAME_DOB", 45);
+            setRule(SettingKeys.LIMITS_DUPLICATE_FLAG_THRESHOLD, threshold);
+            setRule(SettingKeys.LIMITS_DUPLICATE_SAME_DOB, 45);
             assertThat(service.checkPatient(b)).hasSize(1);
             assertThat(flagsOf(a).get(0).get("score")).isEqualTo(45);
         } finally {
-            setRule("FLAG_THRESHOLD", threshold);
-            setRule("SAME_DOB", sameDob);
+            setRule(SettingKeys.LIMITS_DUPLICATE_FLAG_THRESHOLD, threshold);
+            setRule(SettingKeys.LIMITS_DUPLICATE_SAME_DOB, sameDob);
         }
     }
 

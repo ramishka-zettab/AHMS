@@ -15,11 +15,15 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -86,10 +90,11 @@ public class SettingsAdminService {
                 issues.add(FieldIssue.of(change.key(), null));
             }
         }
+        Map<String, Row> rows = lockInKeyOrder(byKey.keySet());
         List<Pending> writes = new ArrayList<>();
         boolean stale = false;
         for (SettingChange change : byKey.values()) {
-            Row row = lock(change.key());
+            Row row = rows.get(change.key());
             if (row == null) {
                 issues.add(FieldIssue.of(change.key(), "UnknownCode"));
                 continue;
@@ -107,6 +112,7 @@ public class SettingsAdminService {
         if (stale) {
             throw new SettingConflictException();
         }
+        requireReachableThreshold(rows, writes);
         long me = Long.parseLong(userId);
         for (Pending write : writes) {
             Row row = write.row();
@@ -121,6 +127,36 @@ public class SettingsAdminService {
             }
         }
         return list();
+    }
+
+    /**
+     * Locks the rows of the save, and every row a rule across settings reads, so two savers cannot break it between
+     * them. Key order, so they cannot deadlock. An unknown key maps to null.
+     */
+    private Map<String, Row> lockInKeyOrder(Set<String> saved) {
+        Set<String> keys = new TreeSet<>(saved);
+        if (saved.stream().anyMatch(DuplicateThresholdRule.KEYS::contains)) {
+            keys.addAll(DuplicateThresholdRule.KEYS);
+        }
+        Map<String, Row> rows = new HashMap<>();
+        keys.forEach(key -> rows.put(key, lock(key)));
+        return rows;
+    }
+
+    /** Checked on the values as they will be after the whole batch. */
+    private void requireReachableThreshold(Map<String, Row> rows, List<Pending> writes) {
+        Map<String, String> changed = writes.stream()
+            .filter(w -> DuplicateThresholdRule.KEYS.contains(w.row().key()) && !w.value().equals(w.row().value()))
+            .collect(Collectors.toMap(w -> w.row().key(), Pending::value));
+        if (changed.isEmpty()) {
+            return;
+        }
+        Map<String, String> after = new HashMap<>();
+        DuplicateThresholdRule.KEYS.forEach(key -> after.put(key, changed.getOrDefault(key, rows.get(key).value())));
+        List<FieldIssue> issues = DuplicateThresholdRule.check(after, changed.keySet());
+        if (!issues.isEmpty()) {
+            throw new InvalidInputException(issues);
+        }
     }
 
     /** Puts the waiting value in force. Nobody approves their own proposal. */

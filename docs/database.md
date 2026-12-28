@@ -295,7 +295,7 @@ Built (V014, AHMS-49), registration rules:
 - `patient.registration_rule (rule_key PK, value > 0)` holds `PHONE_DIGITS` and `ADULT_AGE_YEARS` (below it a guardian signs the privacy notice). Seeded once by `R__patient_registration_rule.sql` (`ON CONFLICT DO NOTHING`), so an admin's change survives. There is no settings screen for it yet; AHMS-144 built the settings module but did not move these rules into it.
 
 Built (V012, AHMS-56), duplicate detection:
-- `patient.duplicate_rule (rule_key PK, value)` holds the scoring weights, the flag threshold and `SIMILAR_NAME_MAX_EDITS`. Seeded once by `R__patient_duplicate_rule.sql` (`ON CONFLICT DO NOTHING`), so an admin's change survives; the settings screen is AHMS-247.
+- `patient.duplicate_rule (rule_key PK, value)` is no longer read (AHMS-247): the scoring weights, the flag threshold and the name edit limit are the `limits.duplicate_*` rows of `core.setting`, changed on the settings screen. Those rows were first filled from this table, which is kept, so changing it has no effect.
 - `patient.duplicate_flag (id, patient_id FK, candidate_patient_id FK, score, reasons text[], status, decision_reason, primary_patient_id FK, decided_by, decided_at, created_at)`: one flag per unordered pair (unique index on `least/greatest`), status `OPEN`, `NOT_DUPLICATE` (reason required) or `CONFIRMED` (primary must be one of the pair). Flags are never deleted (trigger). A flag never changes a patient row.
 
 ### opd (appointments and visits)

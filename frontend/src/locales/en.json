@@ -93,7 +93,8 @@
     "GuardianRequired": "A guardian must sign for this patient.",
     "SettingNumber": "Enter a number.",
     "SettingTimes": "Enter times as HH:mm, in order, without repeats.",
-    "SettingNotEditable": "This setting cannot be changed here."
+    "SettingNotEditable": "This setting cannot be changed here.",
+    "DuplicateThreshold": "No two records can score this many points, so no duplicate would be flagged. Lower the threshold or raise the points."
   },
   "audit": {
     "title": "Audit log",
