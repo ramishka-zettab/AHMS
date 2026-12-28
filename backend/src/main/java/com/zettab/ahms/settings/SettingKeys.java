@@ -37,6 +37,7 @@ public final class SettingKeys {
     public static final String LIMITS_LATE_ARRIVAL = "limits.late_arrival";
     public static final String OFFLINE_UPLOAD_WARNING = "offline.upload_warning";
     public static final String OFFLINE_ADMIN_ALERT = "offline.admin_alert";
+    public static final String OFFLINE_HISTORY_MONTHS = "offline.history_months";
 
     private SettingKeys() {
     }

@@ -60,6 +60,13 @@ public class SettingsService {
             SettingType.TIME_LIST);
     }
 
+    /** Every setting with its value in force, by key: what an offline computer keeps (AHMS-19). */
+    public List<SettingInForce> inForce() {
+        return jdbc.query("SELECT setting_key, value_type, value, unit FROM core.setting ORDER BY setting_key",
+            (rs, i) -> new SettingInForce(rs.getString("setting_key"), rs.getString("value_type"),
+                rs.getString("value"), rs.getString("unit")));
+    }
+
     /**
      * Called by whoever changes a value in force. Inside a transaction the copy is dropped when it ends, not before,
      * so other requests keep the committed value until then.

@@ -100,5 +100,8 @@ VALUES
      false, NULL, NULL, 'Proposed default (AHMS-144), to be confirmed in AHMS-50'),
     ('offline.admin_alert', 'OFFLINE', 20, 'INTEGER', '24', 'HOURS', 1, 720, NULL,
      'Alert the admin when changes are not uploaded for', 'වෙනස්කම් උඩුගත නොවී මෙතරම් කාලයක් ගිය විට පරිපාලකට දන්වන්න', 'மாற்றங்கள் பதிவேற்றப்படாமல் இருந்தால் நிர்வாகிக்குத் தெரிவிக்கும் நேரம்',
-     false, NULL, NULL, 'Proposed default (AHMS-144), to be confirmed in AHMS-50')
+     false, NULL, NULL, 'Proposed default (AHMS-144), to be confirmed in AHMS-50'),
+    ('offline.history_months', 'OFFLINE', 30, 'INTEGER', '12', NULL, 1, 120, NULL,
+     'Months of patient history each computer keeps', 'සෑම පරිගණකයකම තබාගන්නා රෝගී ඉතිහාස මාස ගණන', 'ஒவ்வொரு கணினியும் வைத்திருக்கும் நோயாளர் வரலாற்று மாதங்கள்',
+     false, NULL, NULL, 'Q3 standard default, to be confirmed in AHMS-161')
 ON CONFLICT (setting_key) DO NOTHING;

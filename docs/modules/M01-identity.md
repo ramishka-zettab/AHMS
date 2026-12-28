@@ -75,6 +75,7 @@ and Tamil labels are draft wording for the hospital's language reviewer.
 | `limits.late_arrival` | INTEGER | 15 | 0 to 240 | minutes |
 | `offline.upload_warning` | INTEGER | 4 | 1 to 168 | hours |
 | `offline.admin_alert` | INTEGER | 24 | 1 to 720 | hours |
+| `offline.history_months` | INTEGER | 12 | 1 to 120 | months |
 
 Payment methods are not here: they are a reference-data list ([reference-data](../reference-data.md)). No existing
 module reads these settings yet, so changing one has no effect until its own task connects it (for example AHMS-254 for

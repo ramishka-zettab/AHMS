@@ -451,6 +451,8 @@ erDiagram
     DEVICE_CURSOR ||--o{ IDEMPOTENCY : "settled changes of"
 ```
 Built (V007, AHMS-157): `DEVICE_CURSOR` and `IDEMPOTENCY` back the sync upload API ([sync-upload](api/sync-upload.md)).
+
+Built (V017, AHMS-19): `sync.change_mark` (one row per record: `entity`, `entity_id`, `version`, `changed_at`; no record contents) and the one-row `sync.change_counter` back the [sync pull API](api/sync-pull.md). `sync.mark_change` takes versions from the counter row, which stays locked until commit, so versions appear in commit order. Call it from a deferred trigger, so the counter is the last lock a transaction takes.
 `V015` (AHMS-248) lets `event_at` and `entered_at` be NULL only on an `INVALID_TIME` refusal (CHECK `idempotency_time_present_unless_invalid_time`), because a refused time can be beyond what PostgreSQL stores.
 `SYNC_BATCH` and `CHANGE_LOG` stay planned; the upload keeps one row per change instead.
 
