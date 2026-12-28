@@ -15,6 +15,8 @@ public final class SettingKeys {
     public static final String MONEY_CURRENCY = "money.currency";
     public static final String MONEY_TAX_RATE = "money.tax_rate";
     public static final String MONEY_ROUNDING = "money.rounding";
+    public static final String MONEY_CONSULTATION_PRICE_ITEM = "money.consultation_price_item";
+    public static final String MONEY_CONSULTATION_FOLLOW_UP_PRICE_ITEM = "money.consultation_follow_up_price_item";
     public static final String SECURITY_IDLE_TIMEOUT = "security.idle_timeout";
     public static final String SECURITY_MFA = "security.mfa";
     public static final String SECURITY_PASSWORD_MIN_LENGTH = "security.password_min_length";
@@ -35,6 +37,7 @@ public final class SettingKeys {
     public static final String LIMITS_DEFAULT_ADVANCE = "limits.default_advance";
     public static final String LIMITS_TOKEN_SLOT = "limits.token_slot";
     public static final String LIMITS_LATE_ARRIVAL = "limits.late_arrival";
+    public static final String LIMITS_FOLLOW_UP_WINDOW = "limits.follow_up_window";
     public static final String OFFLINE_UPLOAD_WARNING = "offline.upload_warning";
     public static final String OFFLINE_ADMIN_ALERT = "offline.admin_alert";
     public static final String OFFLINE_HISTORY_MONTHS = "offline.history_months";

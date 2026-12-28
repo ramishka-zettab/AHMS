@@ -31,7 +31,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Sends a computer what changed since its cursor (AHMS-19). Change versions are handed out in commit order
- * ({@code V017}), so a change that commits late can never fall behind a cursor already given out.
+ * ({@code V018}), so a change that commits late can never fall behind a cursor already given out.
  */
 @Service
 public class SyncPullService {

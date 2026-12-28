@@ -21,13 +21,13 @@ Leave `since` out the first time. A computer pulls after its queue has uploaded 
 - **Scope:** patients go only to a full `patient.view` grant, as for online reading ([patient-records](patient-records.md)). A limited grant gets reference data and settings only. Scope is checked on every pull; the cursor grants nothing.
 - **Settings:** every signed-in user gets the values in force (not proposals, history or who changed them), because offline screens work by these rules. Of the `SECURITY` group only `security.idle_timeout` is sent.
 - **Restore:** each change version has a random token (`sync.change_version`) that the cursor carries, so a restored server answers an older cursor with `reset`, even after it has handed out the same numbers again.
-- **Window:** patients registered or changed in the last `offline.history_months` months (12). If the setting is unset, no records are sent. **Stand-in:** Q3 says "admitted, seen in the last 12 months, and today's appointments"; there are no admission, visit or appointment records yet, so a long-standing patient with no recent change is not kept offline until those modules add their rule.
+- **Window:** patients registered or changed in the last `offline.history_months` months (12). If the setting is unset, no records are sent. **Stand-in:** Q3 says "admitted, seen in the last 12 months, and today's appointments"; the window does not use visits yet (`opd`, AHMS-84, has the tables) and there are no admissions, so a long-standing patient with no recent change to their own record is not kept offline until AHMS-256 adds those rules.
 - **Page size:** `ahms.sync.pull-page-size` (100).
 - **Audit:** a pull that returns records writes `SYNC_PULLED` (user, device, address, number of records).
 
 ## Adding a kind of record
 1. The owning module adds a `SyncRecordFeed` bean: name, who may hold it, how to load one.
-2. Its migration adds deferred triggers that call `sync.mark_change(<name>, <id>)` on every insert and update, and marks the rows already there (see `V017`).
+2. Its migration adds deferred triggers that call `sync.mark_change(<name>, <id>)` on every insert and update, and marks the rows already there (see `V018`).
 
 Records are never deleted, so the feed has no delete message; a record stops being used through its status.
 
