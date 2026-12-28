@@ -393,7 +393,7 @@
     "rejectTitle": "Reject: {name}",
     "approveNote": "The waiting value becomes the value in force.",
     "rejectNote": "The waiting value is dropped. The value in force stays.",
-    "secondPerson": "You proposed this value. A second person must approve or reject it.",
+    "secondPerson": "You proposed this value. A second person must approve it. You can withdraw it with Reject.",
     "reloaded": "Someone else changed this. The list has been reloaded; check it and try again."
   }
 }

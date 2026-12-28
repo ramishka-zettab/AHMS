@@ -87,7 +87,7 @@ onMounted(load)
         >{{ t('settings.approve') }}</v-btn
       >
       <v-btn
-        :disabled="s.pendingByMe || !online || busy"
+        :disabled="!online || busy"
         data-test="reject"
         @click="asking = { setting: s, decision: 'reject' }"
         >{{ t('settings.reject') }}</v-btn

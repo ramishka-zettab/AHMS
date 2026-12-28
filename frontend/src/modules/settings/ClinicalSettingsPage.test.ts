@@ -99,7 +99,7 @@ describe('clinical settings approval screen', () => {
   it('disables both buttons for the person who proposed the value, and says why', async () => {
     const wrapper = await mountPage(loaded())
     expect(button(wrapper, 'ward.vitals_interval', 'approve').attributes('disabled')).toBeDefined()
-    expect(button(wrapper, 'ward.vitals_interval', 'reject').attributes('disabled')).toBeDefined()
+    expect(button(wrapper, 'ward.vitals_interval', 'reject').attributes('disabled')).toBeUndefined()
     expect(row(wrapper, 'ward.vitals_interval').text()).toContain(messages.en.settings.secondPerson)
     expect(row(wrapper, 'ward.round_times').text()).not.toContain(messages.en.settings.secondPerson)
   })
