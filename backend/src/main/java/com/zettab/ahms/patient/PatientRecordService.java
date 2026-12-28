@@ -103,6 +103,21 @@ public class PatientRecordService {
         return PageResult.of(items, page, total == null ? 0 : total);
     }
 
+    /** Numbers and names by patient id, for screens that list patients such as the queue board. */
+    @Transactional(readOnly = true)
+    public Map<Long, PatientName> names(List<Long> ids) {
+        Map<Long, PatientName> names = new HashMap<>();
+        if (ids.isEmpty()) {
+            return names;
+        }
+        String marks = String.join(", ", ids.stream().map(id -> "?").toList());
+        jdbc.query("SELECT id, pid, concat_ws(' ', first_name, last_name) AS name FROM patient.patient "
+            + "WHERE id IN (" + marks + ")", rs -> {
+                names.put(rs.getLong("id"), new PatientName(rs.getString("pid"), rs.getString("name")));
+            }, ids.toArray());
+        return names;
+    }
+
     /**
      * For a module that opens a visit: the patient's default type, {@code PAYING} or {@code NON_PAYING}. Empty when
      * no active patient has the id.

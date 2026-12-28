@@ -6,7 +6,7 @@ const route = useRoute()
 </script>
 
 <template>
-  <v-app v-if="route.meta.public">
+  <v-app v-if="route.meta.public || route.meta.fullScreen">
     <v-main><router-view /></v-main>
   </v-app>
   <AppShell v-else />
