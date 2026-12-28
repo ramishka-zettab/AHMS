@@ -46,13 +46,26 @@ describe('session keep-alive', () => {
   })
 
   // The next tick would be at 90 s, when the server may already have ended the session.
-  it('renews at once on activity after a quiet time', async () => {
+  it('renews right after activity that follows a quiet time', async () => {
     await advance(70)
     expect(authApi.refresh).not.toHaveBeenCalled()
     activity()
+    await advance(1)
     expect(authApi.refresh).toHaveBeenCalledTimes(1)
-    await flushPromises()
     activity()
+    await advance(1)
+    expect(authApi.refresh).toHaveBeenCalledTimes(1)
+  })
+
+  // The answer would be lost with the page, and the reloaded page would send a used refresh token.
+  it('does not renew when the activity was the key or click that reloads the page', async () => {
+    await advance(70)
+    activity()
+    window.dispatchEvent(new Event('beforeunload'))
+    await advance(10)
+    expect(authApi.refresh).not.toHaveBeenCalled()
+    activity() // the user chose to stay on the page
+    await advance(1)
     expect(authApi.refresh).toHaveBeenCalledTimes(1)
   })
 
@@ -71,8 +84,9 @@ describe('session keep-alive', () => {
       await advance(1)
     }
     expect(authApi.refresh).toHaveBeenCalledTimes(1)
-    await advance(1)
+    await advance(2)
     activity()
+    await advance(1)
     expect(authApi.refresh).toHaveBeenCalledTimes(2)
     expect(app.auth.isSignedIn).toBe(true)
   })

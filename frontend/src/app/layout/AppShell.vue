@@ -24,15 +24,25 @@ const idleTimeoutMs = computed(
 const idle = new IdleTimer(idleTimeoutMs.value, () => auth.lock(), renewIfDue)
 
 // The server ends a session it has not heard from for the idle timeout, and it cannot see typing. So the
-// session is renewed after activity: at once when the last renewal is a third of the timeout ago, otherwise at
+// session is renewed after activity: right away when the last renewal is a third of the timeout ago, otherwise at
 // the next tick. Ticks alone are not enough: the third one after a renewal comes when the session is just over.
 const RENEWALS_PER_TIMEOUT = 3
 // While the server gives no answer, activity (every mouse movement) asks again only this often.
 const RETRY_MS = 10 * SECONDS
 let lastTryAt = 0
+// The activity may be the key or click that reloads the page. Then the answer would be lost, and the reloaded
+// page would send a used refresh token, which ends the session. So wait a moment, and stop if the page leaves.
+const RENEW_DELAY_MS = 500
+let renewSoon: ReturnType<typeof setTimeout> | undefined
+
+function cancelRenewSoon() {
+  clearTimeout(renewSoon)
+  renewSoon = undefined
+}
 let keepAlive: ReturnType<typeof setInterval> | undefined
 
 function renewIfActive() {
+  cancelRenewSoon()
   idle.expireIfDue()
   if (!auth.isSignedIn || auth.locked || idle.lastActivityAt <= auth.renewedAt) return
   lastTryAt = Date.now()
@@ -41,8 +51,9 @@ function renewIfActive() {
 
 function renewIfDue() {
   const now = Date.now()
+  if (renewSoon !== undefined || auth.locked) return
   if (now - auth.renewedAt < idleTimeoutMs.value / RENEWALS_PER_TIMEOUT) return
-  if (now - lastTryAt >= RETRY_MS) renewIfActive()
+  if (now - lastTryAt >= RETRY_MS) renewSoon = setTimeout(renewIfActive, RENEW_DELAY_MS)
 }
 
 function startKeepAlive() {
@@ -66,8 +77,11 @@ watch(
 onMounted(() => {
   idle.start(auth.renewedAt || undefined)
   startKeepAlive()
+  window.addEventListener('beforeunload', cancelRenewSoon)
 })
 onBeforeUnmount(() => {
+  window.removeEventListener('beforeunload', cancelRenewSoon)
+  cancelRenewSoon()
   idle.stop()
   clearInterval(keepAlive)
 })
