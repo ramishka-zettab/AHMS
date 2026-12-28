@@ -60,6 +60,7 @@ Roles: ADM Admin, REC Receptionist, DOC Doctor, NUR Nurse, THE Therapist, PHA Ph
 | `user.scope.assign` | Assign roles and store scope to users | admin | ADM F |
 | `audit.view` | Search and export the audit log | admin | ADM F |
 | `settings.edit` | Change system settings (no matrix row: Admin only, from the plan's Admin role card) | admin | ADM F |
+| `settings.clinical.approve` | Approve clinical settings before they are used. Whoever proposed a value cannot approve it (AHMS-144, no plan matrix row) | admin | DOC F |
 | `sync.status.view` | See what is waiting to sync from this computer | sync | ADM F, PHA L, CSH L, ST1 L, ST2 L |
 | `conflict.resolve` | Resolve a sync conflict | sync | ADM F, PHA L, CSH L, ST1 L, ST2 L |
 

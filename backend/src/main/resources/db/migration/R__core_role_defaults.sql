@@ -62,6 +62,7 @@ JOIN (VALUES
     ('DOCTOR', 'nursing.note', false),
     ('DOCTOR', 'vitals.record', false),
     ('DOCTOR', 'therapy.session.record', true),
+    ('DOCTOR', 'settings.clinical.approve', false),
 
     ('NURSE', 'patient.view', false),
     ('NURSE', 'consultation.view', true),

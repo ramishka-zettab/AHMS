@@ -1,0 +1,199 @@
+package com.zettab.ahms.settings;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.zettab.ahms.support.PostgresIntegrationTest;
+import java.io.IOException;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/** AHMS-144: the setting tables, their rules, the seed and the permission. Every change here is rolled back. */
+class SettingSchemaIT extends PostgresIntegrationTest {
+
+    /** key | type | group | value | pending | min | max | unit */
+    private static final List<String> SEED = List.of(
+        "hospital.name|TEXT|HOSPITAL|-|-|1|200|-",
+        "hospital.registration_number|TEXT|HOSPITAL|-|-|1|100|-",
+        "hospital.address|TEXT|HOSPITAL|-|-|1|500|-",
+        "hospital.phone|TEXT|HOSPITAL|-|-|1|40|-",
+        "hospital.email|EMAIL|HOSPITAL|-|-|3|254|-",
+        "hospital.logo|DOCUMENT|HOSPITAL|-|-|-|-|-",
+        "money.currency|TEXT|MONEY|LKR|-|3|3|-",
+        "money.tax_rate|DECIMAL|MONEY|0|-|0|100|PERCENT",
+        "money.rounding|DECIMAL|MONEY|1|-|0.01|1000|MONEY",
+        "security.idle_timeout|INTEGER|SECURITY|15|-|1|480|MINUTES",
+        "security.mfa|CHOICE|SECURITY|-|-|-|-|-",
+        "security.password_min_length|INTEGER|SECURITY|10|-|8|128|CHARACTERS",
+        "security.reset_link_validity|INTEGER|SECURITY|30|-|5|1440|MINUTES",
+        "security.lockout_attempts|INTEGER|SECURITY|-|-|3|20|TIMES",
+        "ward.round_times|TIME_LIST|WARD|-|06:00,10:00,14:00,18:00,22:00|1|24|-",
+        "ward.vitals_interval|INTEGER|WARD|-|4|1|24|HOURS",
+        "ward.meal_times|TIME_LIST|WARD|-|-|1|8|-",
+        "limits.discount_auto_approve|DECIMAL|LIMITS|10|-|0|100|PERCENT",
+        "limits.price_change_approval|DECIMAL|LIMITS|30|-|0|100|PERCENT",
+        "limits.minimum_advance|DECIMAL|LIMITS|1000|-|0|10000000|MONEY",
+        "limits.cashier_difference_alert|DECIMAL|LIMITS|1000|-|0|10000000|MONEY",
+        "limits.expiry_warning|INTEGER|LIMITS|90|-|1|1095|DAYS",
+        "limits.grn_min_shelf_life|INTEGER|LIMITS|180|-|0|1825|DAYS",
+        "limits.production_loss|DECIMAL|LIMITS|10|-|0|100|PERCENT",
+        "limits.count_tolerance_labelled|DECIMAL|LIMITS|0|-|0|100|PERCENT",
+        "limits.count_tolerance_raw|DECIMAL|LIMITS|2|-|0|100|PERCENT",
+        "limits.default_advance|DECIMAL|LIMITS|30|-|0|100|PERCENT",
+        "limits.token_slot|INTEGER|LIMITS|10|-|1|240|MINUTES",
+        "limits.late_arrival|INTEGER|LIMITS|15|-|0|240|MINUTES",
+        "offline.upload_warning|INTEGER|OFFLINE|4|-|1|168|HOURS",
+        "offline.admin_alert|INTEGER|OFFLINE|24|-|1|720|HOURS");
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Autowired
+    TransactionTemplate tx;
+
+    private void rolledBack(Runnable body) {
+        tx.executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            body.run();
+        });
+    }
+
+    private void rejected(String sql, String constraint) {
+        rolledBack(() -> assertThatThrownBy(() -> jdbc.update(sql)).hasMessageContaining(constraint));
+    }
+
+    private static String insert(String columns, String values) {
+        return "INSERT INTO core.setting (setting_key, group_code, sort_order, value_type, label_en" + columns
+            + ") VALUES (" + values + ")";
+    }
+
+    @Test
+    void theSeedHoldsEveryKeyWithItsTypeDefaultRangeAndUnit() {
+        List<String> rows = jdbc.query("SELECT setting_key, value_type, group_code, value, pending_value, min_value, "
+            + "max_value, unit FROM core.setting WHERE setting_key NOT LIKE 'it.%' ORDER BY group_code, sort_order",
+            (rs, i) -> {
+                List<String> cells = new ArrayList<>();
+                for (int c = 1; c <= 8; c++) {
+                    String cell = rs.getString(c);
+                    cells.add(cell == null ? "-" : cell);
+                }
+                return String.join("|", cells);
+            });
+        assertThat(rows).containsExactlyInAnyOrderElementsOf(SEED);
+    }
+
+    @Test
+    void theSeedHasLabelsInThreeLanguagesAndASourceOnEveryDefault() {
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM core.setting WHERE btrim(coalesce(label_si, '')) = '' "
+            + "OR btrim(coalesce(label_ta, '')) = ''", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM core.setting WHERE (value IS NOT NULL OR "
+            + "pending_value IS NOT NULL) AND source IS NULL", Integer.class)).isZero();
+        assertThat(jdbc.queryForList("SELECT setting_key FROM core.setting WHERE requires_clinical_approval",
+            String.class)).containsExactlyInAnyOrder("ward.round_times", "ward.vitals_interval", "ward.meal_times");
+        assertThat(jdbc.queryForObject("SELECT choices FROM core.setting WHERE setting_key = 'security.mfa'",
+            String.class)).isEqualTo("ALL,ADMIN_CASHIER,OPTIONAL");
+    }
+
+    @Test
+    void settingKeysConstantsAreExactlyTheSeededKeys() throws Exception {
+        List<String> constants = new ArrayList<>();
+        for (Field field : SettingKeys.class.getDeclaredFields()) {
+            if (Modifier.isStatic(field.getModifiers()) && field.getType() == String.class) {
+                constants.add((String) field.get(null));
+            }
+        }
+        assertThat(constants).containsExactlyInAnyOrderElementsOf(
+            jdbc.queryForList("SELECT setting_key FROM core.setting", String.class));
+    }
+
+    @Test
+    void theDatabaseRefusesABadSettingRow() {
+        rejected(insert("", "'NoDots', 'MONEY', 1, 'TEXT', 'x'"), "setting_key_format");
+        rejected(insert("", "'money.currency', 'MONEY', 1, 'TEXT', 'x'"), "setting_setting_key_key");
+        rejected(insert("", "'it.group', 'OTHER', 1, 'TEXT', 'x'"), "setting_group_code");
+        rejected(insert("", "'it.type', 'MONEY', 1, 'BOOLEAN', 'x'"), "setting_value_type");
+        rejected(insert("", "'it.label', 'MONEY', 1, 'TEXT', '  '"), "setting_label_en_not_blank");
+        rejected(insert(", value", "'it.blank', 'MONEY', 1, 'TEXT', 'x', ' '"), "setting_value_not_blank");
+        rejected(insert(", unit", "'it.unit', 'MONEY', 1, 'TEXT', 'x', 'KG'"), "setting_unit");
+        rejected(insert(", min_value, max_value", "'it.range', 'MONEY', 1, 'INTEGER', 'x', 5, 4"), "setting_min_max");
+        rejected(insert("", "'it.choice', 'MONEY', 1, 'CHOICE', 'x'"), "setting_choices_only_for_choice");
+        rejected(insert(", choices", "'it.choices', 'MONEY', 1, 'TEXT', 'x', 'A,B'"), "setting_choices_only_for_choice");
+        rejected(insert(", pending_value", "'it.pending', 'MONEY', 1, 'TEXT', 'x', 'a'"),
+            "setting_pending_only_clinical");
+        rejected(insert(", requires_clinical_approval, pending_at", "'it.at', 'WARD', 1, 'TEXT', 'x', true, now()"),
+            "setting_pending_details");
+    }
+
+    @Test
+    void aSettingRowCannotBeDeletedOrChangeItsKeyTypeOrApprovalRule() {
+        String where = " WHERE setting_key = 'money.tax_rate'";
+        rejected("DELETE FROM core.setting" + where, "cannot be deleted");
+        rejected("UPDATE core.setting SET setting_key = 'money.other'" + where, "cannot change");
+        rejected("UPDATE core.setting SET value_type = 'TEXT'" + where, "cannot change");
+        rejected("UPDATE core.setting SET requires_clinical_approval = true" + where, "cannot change");
+    }
+
+    @Test
+    void historyIsAppendOnly() {
+        String add = "INSERT INTO core.setting_history (setting_id, action, new_value, changed_by) "
+            + "SELECT s.id, ?, '1', ? FROM core.setting s WHERE s.setting_key = 'money.tax_rate'";
+        for (String statement : List.of("UPDATE core.setting_history SET new_value = '2'",
+                "DELETE FROM core.setting_history", "TRUNCATE core.setting_history")) {
+            rolledBack(() -> {
+                jdbc.update(add, "CHANGED", newUser());
+                assertThatThrownBy(() -> jdbc.execute(statement)).hasMessageContaining("append-only");
+            });
+        }
+        rolledBack(() -> assertThatThrownBy(() -> jdbc.update(add, "OTHER", newUser()))
+            .hasMessageContaining("setting_history_action"));
+        rolledBack(() -> assertThatThrownBy(() -> jdbc.update(add, "CHANGED", -1L))
+            .hasMessageContaining("setting_history_changed_by_fkey"));
+    }
+
+    private long newUser() {
+        return jdbc.queryForObject("INSERT INTO core.app_user (username, display_name) "
+            + "VALUES (gen_random_uuid()::text, 'Test') RETURNING id", Long.class);
+    }
+
+    @Test
+    void theSeedNeverOverwritesAnAdminsValue() {
+        rolledBack(() -> {
+            jdbc.update("UPDATE core.setting SET value = '7' WHERE setting_key = 'money.tax_rate'");
+            jdbc.execute(script("R__core_setting.sql"));
+            assertThat(jdbc.queryForObject("SELECT value FROM core.setting WHERE setting_key = 'money.tax_rate'",
+                String.class)).isEqualTo("7");
+        });
+    }
+
+    /** An installation that already has the DOCTOR role: the role seed adds nothing, so V016 has to grant. */
+    @Test
+    void theMigrationGrantsTheApprovalKeyToAnExistingDoctorRole() {
+        String migration = script("V016__core_setting.sql");
+        String grant = migration.substring(migration.indexOf("-- [existing-installation]"));
+        rolledBack(() -> {
+            jdbc.update("DELETE FROM core.permission WHERE key = 'settings.clinical.approve'");
+            jdbc.execute(grant);
+            List<Map<String, Object>> grants = jdbc.queryForList("SELECT r.code, rp.limited FROM core.role_permission rp "
+                + "JOIN core.role r ON r.id = rp.role_id JOIN core.permission p ON p.id = rp.permission_id "
+                + "WHERE p.key = 'settings.clinical.approve'");
+            assertThat(grants).containsExactly(Map.of("code", "DOCTOR", "limited", false));
+        });
+    }
+
+    private static String script(String name) {
+        try {
+            return new ClassPathResource("db/migration/" + name).getContentAsString(StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+}
