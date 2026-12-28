@@ -93,7 +93,7 @@ Payment methods are not here: they are a reference-data list ([reference-data](.
 service reads the two consultation price items and the follow-up window ([M04](M04-opd.md)). The
 [sync pull](../api/sync-pull.md) sends the values in force to computers (of `security.*` only the idle timeout) and
 reads `offline.history_months` to decide what else to send. Sign-in reads the `security.*` settings (AHMS-123,
-[auth API](../api/auth.md)). reads `offline.history_months` to decide what else to send. The duplicate patient check reads the `limits.duplicate_*`
+[auth API](../api/auth.md)). The duplicate patient check reads the `limits.duplicate_*`
 values (AHMS-247): a pair is flagged when its points reach the threshold, and a change applies to the next check, not
 to flags already raised. A save that would put the threshold above the highest reachable score, max(same name, similar
 name) + date of birth + mobile + NIC points (similar name counts only when the name edit limit is above 0), is refused.
