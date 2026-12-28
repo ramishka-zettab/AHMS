@@ -305,12 +305,13 @@ erDiagram
     PATIENT ||--o{ VISIT : attends
     APPOINTMENT |o--o| VISIT : "becomes (walk-ins have none)"
     VISIT |o--o| QUEUE_TOKEN : "waits with"
+    DOCTOR_PROFILE ||--o{ QUEUE_TOKEN : "queues"
     DOCTOR_PROFILE ||--o{ SCHEDULE : works
     DOCTOR_PROFILE ||--o{ LEAVE : takes
     DOCTOR_PROFILE ||--o{ APPOINTMENT : receives
     DOCTOR_PROFILE ||--o{ VISIT : sees
 ```
-Built (V017, AHMS-84), all tables above. A visit is paying or non-paying, has a unique number, and a patient has at most one open visit per day (partial unique index). A trigger refuses deleting a visit, changing its number, patient, date or source, and changing a finished visit except `COMPLETED` to `BILLED`. `consultation_amount` is set on completion (0 when nothing is charged). See [M04](modules/M04-opd.md).
+Built (V017, AHMS-84), all tables above. A visit is paying or non-paying, has a unique number, and a patient has at most one open visit per day (partial unique index). A trigger refuses deleting a visit, changing its number, patient, date or source, and changing a finished visit except `COMPLETED` to `BILLED`. `consultation_amount` is set on completion (0 when nothing is charged). See [M04](modules/M04-opd.md). `V019` (AHMS-89) adds each queue token's doctor, status and times.
 
 ### clinical
 ```mermaid
@@ -521,6 +522,7 @@ not map rules to tasks, so keys were chosen from the task titles and each owner 
 | 29 | Setting history is append-only | **Built** (`V016`). Triggers block UPDATE, DELETE, TRUNCATE | AHMS-144 |
 | 30 | A clinical value is used only after a second person approves it | **Built.** Pending value kept apart from the value in force; service refuses the proposer | AHMS-144 |
 | 31 | A patient has one open visit per day; a visit is never deleted and a finished one is not edited | **Built** (`V017`). Partial unique index and trigger on `opd.visit` | AHMS-84 |
+| 32 | A doctor has one called patient at a time | **Built** (`V019`). Partial unique index on `opd.queue_token` | AHMS-89 |
 
 Rule 14 and rule 15 meet an open point: offline, two computers may dispense the last units, and the plan flags the
 shortfall on upload. A strict "stock never below zero" constraint would reject that second upload. See section 5.

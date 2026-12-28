@@ -29,7 +29,8 @@
     "roles": "Roles and permissions",
     "settings": "Settings",
     "registerPatient": "Register patient",
-    "clinicalSettings": "Clinical settings"
+    "clinicalSettings": "Clinical settings",
+    "queue": "Queue"
   },
   "home": {
     "subtitle": "Hospital management system",
@@ -397,5 +398,38 @@
     "rejectNote": "The waiting value is dropped. The value in force stays.",
     "secondPerson": "You proposed this value. A second person must approve it. You can withdraw it with Reject.",
     "reloaded": "Someone else changed this. The list has been reloaded; check it and try again."
+  },
+  "queue": {
+    "title": "Queue",
+    "openDisplay": "Waiting-room screen",
+    "empty": "Nobody is in the queue.",
+    "room": "Room {room}",
+    "doctor": "Doctor {id}",
+    "current": "Now in consultation",
+    "nobody": "Nobody",
+    "callNext": "Call next",
+    "token": "Token",
+    "patient": "Patient",
+    "type": "Type",
+    "late": "Late",
+    "next": "Next",
+    "booked": "Booked, not arrived",
+    "noneBooked": "Everyone booked for today has arrived.",
+    "checkIn": "Check in",
+    "conflict": "The queue had already moved. The list has been refreshed.",
+    "stale": "Not updating. These numbers may be old.",
+    "visitType": {
+      "PAYING": "Paying",
+      "NON_PAYING": "Non-paying"
+    },
+    "ticket": {
+      "show": "Ticket",
+      "print": "Print",
+      "close": "Close",
+      "token": "Your token",
+      "room": "Room {room}"
+    },
+    "checkInRefused": "This patient already has an open visit today, or the booking has changed.",
+    "checkInUnavailable": "Cannot check in: the patient or the doctor is not active."
   }
 }
