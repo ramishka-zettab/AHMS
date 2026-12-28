@@ -509,7 +509,7 @@ not map rules to tasks, so keys were chosen from the task titles and each owner 
 | 24 | The cashier session records expected and counted amounts; closing waits for the upload | Columns; service check against pending sync | AHMS-138 |
 | 25 | A change uploaded twice is recorded once; two edits of one record both survive as a conflict; money and stock are never overwritten automatically | **Built for the idempotency key** (primary key `(device_id, idempotency_key)`, AHMS-157); conflict table still planned | AHMS-157, AHMS-28 |
 | 26 | Each device has a registered short name; receipt and temporary numbers carry it so they never clash | **Built** (`V009`). `UNIQUE` short name, kept even after a device is revoked; at most one active ward main computer per department; only a hash of the device credential is stored | AHMS-155 |
-| 27 | Retention periods are settings, and retention jobs act per record type | Settings rows; scheduled job | AHMS-144, AHMS-128 |
+| 27 | Retention periods are settings, and retention jobs act per record type | Settings rows (not seeded yet, added by AHMS-128); scheduled job | AHMS-128 |
 | 28 | A setting is never deleted and its key, type and approval rule never change; only a clinical setting can have a pending value | **Built** (`V016`). Trigger and `CHECK`s on `core.setting` | AHMS-144 |
 | 29 | Setting history is append-only | **Built** (`V016`). Triggers block UPDATE, DELETE, TRUNCATE | AHMS-144 |
 | 30 | A clinical value is used only after a second person approves it | **Built.** Pending value kept apart from the value in force; service refuses the proposer | AHMS-144 |
