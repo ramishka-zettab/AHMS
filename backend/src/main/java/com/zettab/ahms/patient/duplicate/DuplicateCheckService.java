@@ -2,6 +2,8 @@ package com.zettab.ahms.patient.duplicate;
 
 import com.zettab.ahms.audit.AuditEvent;
 import com.zettab.ahms.audit.AuditService;
+import com.zettab.ahms.settings.SettingKeys;
+import com.zettab.ahms.settings.SettingsService;
 import java.sql.Date;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -25,7 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
  * name pass in Java then keeps every patient whose normalised full name equals the subject's or is within
  * {@code SIMILAR_NAME_MAX_EDITS} of it, using the same normalisation and distance as {@link DuplicateScorer}, so the
  * search is never narrower than the scorer. The name pass streams every other patient's name once per check.
- * {@link DuplicateScorer} then scores each candidate with the weights in {@code patient.duplicate_rule}.
+ * {@link DuplicateScorer} then scores each candidate with the {@code limits.duplicate_*} settings.
  */
 @Service
 public class DuplicateCheckService {
@@ -38,12 +40,23 @@ public class DuplicateCheckService {
     private static final String PROFILE_FROM = " FROM patient.patient p LEFT JOIN patient.patient_contact c "
         + "ON c.patient_id = p.id";
 
+    private static final Map<String, String> RULE_SETTINGS = Map.of(
+        DuplicateRules.SAME_NAME, SettingKeys.LIMITS_DUPLICATE_SAME_NAME,
+        DuplicateRules.SIMILAR_NAME, SettingKeys.LIMITS_DUPLICATE_SIMILAR_NAME,
+        DuplicateRules.SAME_DOB, SettingKeys.LIMITS_DUPLICATE_SAME_DOB,
+        DuplicateRules.SAME_PHONE, SettingKeys.LIMITS_DUPLICATE_SAME_PHONE,
+        DuplicateRules.SAME_NIC, SettingKeys.LIMITS_DUPLICATE_SAME_NIC,
+        DuplicateRules.FLAG_THRESHOLD, SettingKeys.LIMITS_DUPLICATE_FLAG_THRESHOLD,
+        DuplicateRules.SIMILAR_NAME_MAX_EDITS, SettingKeys.LIMITS_DUPLICATE_NAME_MAX_EDITS);
+
     private final JdbcTemplate jdbc;
     private final AuditService audit;
+    private final SettingsService settings;
 
-    DuplicateCheckService(JdbcTemplate jdbc, AuditService audit) {
+    DuplicateCheckService(JdbcTemplate jdbc, AuditService audit, SettingsService settings) {
         this.jdbc = jdbc;
         this.audit = audit;
+        this.settings = settings;
     }
 
     /**
@@ -96,10 +109,7 @@ public class DuplicateCheckService {
 
     DuplicateRules loadRules() {
         Map<String, Integer> values = new HashMap<>();
-        jdbc.query("SELECT rule_key, value FROM patient.duplicate_rule",
-            rs -> {
-                values.put(rs.getString("rule_key"), rs.getInt("value"));
-            });
+        RULE_SETTINGS.forEach((rule, key) -> settings.integer(key).ifPresent(value -> values.put(rule, value)));
         return DuplicateRules.from(values);
     }
 

@@ -3,8 +3,8 @@ package com.zettab.ahms.patient.duplicate;
 import java.util.Map;
 
 /**
- * The weights, the flag threshold and the name closeness, as stored in {@code patient.duplicate_rule}. Nothing here
- * has a default: a missing row is a configuration error, not a reason to guess.
+ * The weights, the flag threshold and the name closeness, as held in the {@code limits.duplicate_*}
+ * settings. Nothing here has a default: a missing value is a configuration error, not a reason to guess.
  */
 public record DuplicateRules(int sameName, int similarName, int sameDob, int samePhone, int sameNic,
         int flagThreshold, int similarNameMaxEdits) {
@@ -26,7 +26,7 @@ public record DuplicateRules(int sameName, int similarName, int sameDob, int sam
     private static int get(Map<String, Integer> values, String key) {
         Integer value = values.get(key);
         if (value == null) {
-            throw new IllegalStateException("patient.duplicate_rule has no row for " + key);
+            throw new IllegalStateException("No duplicate check setting for " + key);
         }
         return value;
     }

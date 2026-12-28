@@ -76,6 +76,13 @@ and Tamil labels are draft wording for the hospital's language reviewer.
 | `limits.token_slot` | INTEGER | 10 | 1 to 240 | minutes |
 | `limits.late_arrival` | INTEGER | 15 | 0 to 240 | minutes |
 | `limits.follow_up_window` | INTEGER | unset | 1 to 3650 | days |
+| `limits.duplicate_same_name` | INTEGER | 55 | 0 to 1000 | points |
+| `limits.duplicate_similar_name` | INTEGER | 30 | 0 to 1000 | points |
+| `limits.duplicate_same_dob` | INTEGER | 30 | 0 to 1000 | points |
+| `limits.duplicate_same_phone` | INTEGER | 40 | 0 to 1000 | points |
+| `limits.duplicate_same_nic` | INTEGER | 70 | 0 to 1000 | points |
+| `limits.duplicate_flag_threshold` | INTEGER | 30 | 0 to 1000 | points |
+| `limits.duplicate_name_max_edits` | INTEGER | 2 | 0 to 10 | letters |
 | `offline.upload_warning` | INTEGER | 4 | 1 to 168 | hours |
 | `offline.admin_alert` | INTEGER | 24 | 1 to 720 | hours |
 | `offline.history_months` | INTEGER | 12 | 1 to 120 | months |
@@ -83,7 +90,9 @@ and Tamil labels are draft wording for the hospital's language reviewer.
 Payment methods are not here: they are a reference-data list ([reference-data](../reference-data.md)). The visit
 service reads the two consultation price items and the follow-up window ([M04](M04-opd.md)). The
 [sync pull](../api/sync-pull.md) sends the values in force to computers (of `security.*` only the idle timeout) and
-reads `offline.history_months` to decide what else to send. Changing any other setting has no other effect until its
+reads `offline.history_months` to decide what else to send. The duplicate patient check reads the `limits.duplicate_*`
+values (AHMS-247): a pair is flagged when its points reach the threshold, and a change applies to the next check, not
+to flags already raised. Changing any other setting has no other effect until its
 own task connects it (for example AHMS-254 for the `offline.*` hours, AHMS-123 for `security.*`).
 
 ### Adding a setting

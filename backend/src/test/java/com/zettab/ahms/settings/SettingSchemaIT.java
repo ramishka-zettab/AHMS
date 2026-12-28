@@ -54,6 +54,13 @@ class SettingSchemaIT extends PostgresIntegrationTest {
         "limits.token_slot|INTEGER|LIMITS|10|-|1|240|MINUTES",
         "limits.late_arrival|INTEGER|LIMITS|15|-|0|240|MINUTES",
         "limits.follow_up_window|INTEGER|LIMITS|-|-|1|3650|DAYS",
+        "limits.duplicate_same_name|INTEGER|LIMITS|55|-|0|1000|-",
+        "limits.duplicate_similar_name|INTEGER|LIMITS|30|-|0|1000|-",
+        "limits.duplicate_same_dob|INTEGER|LIMITS|30|-|0|1000|-",
+        "limits.duplicate_same_phone|INTEGER|LIMITS|40|-|0|1000|-",
+        "limits.duplicate_same_nic|INTEGER|LIMITS|70|-|0|1000|-",
+        "limits.duplicate_flag_threshold|INTEGER|LIMITS|30|-|0|1000|-",
+        "limits.duplicate_name_max_edits|INTEGER|LIMITS|2|-|0|10|-",
         "offline.upload_warning|INTEGER|OFFLINE|4|-|1|168|HOURS",
         "offline.admin_alert|INTEGER|OFFLINE|24|-|1|720|HOURS",
         "offline.history_months|INTEGER|OFFLINE|12|-|1|120|-");
@@ -183,6 +190,29 @@ class SettingSchemaIT extends PostgresIntegrationTest {
             jdbc.execute(script("R__core_setting.sql"));
             assertThat(jdbc.queryForObject("SELECT value FROM core.setting WHERE setting_key = 'money.tax_rate'",
                 String.class)).isEqualTo("7");
+        });
+    }
+
+    /** AHMS-247: an installation that changed a rule in the old table keeps it when the rows are first seeded. */
+    @Test
+    void theDuplicateRuleSettingsStartFromTheValuesAlreadyStored() {
+        Map<String, String> keys = Map.of("SAME_NAME", "same_name", "SIMILAR_NAME", "similar_name",
+            "SAME_DOB", "same_dob", "SAME_PHONE", "same_phone", "SAME_NIC", "same_nic",
+            "FLAG_THRESHOLD", "flag_threshold", "SIMILAR_NAME_MAX_EDITS", "name_max_edits");
+        rolledBack(() -> {
+            // Stands in for a database that does not have the rows yet. Rows cannot be deleted, so rename them.
+            jdbc.execute("ALTER TABLE core.setting DISABLE TRIGGER setting_protect");
+            jdbc.update("UPDATE core.setting SET setting_key = 'it.' || setting_key "
+                + "WHERE setting_key LIKE 'limits.duplicate%'");
+            jdbc.update("UPDATE patient.duplicate_rule SET value = value + 1");
+
+            jdbc.execute(script("R__core_setting.sql"));
+
+            keys.forEach((rule, key) -> assertThat(jdbc.queryForObject(
+                "SELECT value FROM core.setting WHERE setting_key = ?", String.class, "limits.duplicate_" + key))
+                .as(rule)
+                .isEqualTo(jdbc.queryForObject("SELECT value::text FROM patient.duplicate_rule WHERE rule_key = ?",
+                    String.class, rule)));
         });
     }
 
