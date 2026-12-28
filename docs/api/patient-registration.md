@@ -6,7 +6,7 @@ standard defaults (owner approved building on them, 2026-12-19; not yet approved
 
 ## Endpoints
 
-Both need `patient.create` (by default only RECEPTION holds it; a nurse gets 403 and an `ACCESS_REFUSED` audit row).
+Both registration endpoints need `patient.create` (by default only RECEPTION holds it; a nurse gets 403 and an `ACCESS_REFUSED` audit row).
 
 | Method and path | Body | Answer |
 |---|---|---|
@@ -59,7 +59,7 @@ Photo (file upload), a settings screen for the registration rules, offline save 
 
 ## Preview likely duplicates
 
-`POST /api/v1/patients/duplicates/preview` (needs `patient.create`). Used by the wizard while the front desk types. It reads only: nothing is saved, flagged, merged or audited. It is a POST so that no personal data is put in a URL.
+`POST /api/v1/patients/duplicates/preview` needs `patient.create` and a **full** `patient.view` grant, because the answer names other patients; an absent or limited grant gets 403. Used by the wizard while the front desk types. It reads only: nothing is saved, flagged, merged or audited. It is a POST so that no personal data is put in a URL.
 
 Body, every field optional: `firstName`, `lastName`, `dateOfBirth`, `ageYears`, `mobile`, `nic`.
 
