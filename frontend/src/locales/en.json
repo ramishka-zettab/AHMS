@@ -28,7 +28,8 @@
     "users": "Users",
     "roles": "Roles and permissions",
     "settings": "Settings",
-    "registerPatient": "Register patient"
+    "registerPatient": "Register patient",
+    "clinicalSettings": "Clinical settings"
   },
   "home": {
     "subtitle": "Hospital management system",
@@ -64,7 +65,8 @@
     "internal": "Unexpected error. Quote the trace ID when you report it.",
     "http": {
       "401": "Please sign in again.",
-      "403": "You do not have permission to do that."
+      "403": "You do not have permission to do that.",
+      "409": "Someone else changed this. Reload and try again."
     }
   },
   "validation": {
@@ -78,6 +80,7 @@
     "NotBlank": "This field cannot be blank.",
     "NotEmpty": "Add at least one entry.",
     "Size": "Too long.",
+    "TooShort": "Too short.",
     "Pattern": "Not in the expected form.",
     "Email": "Enter a valid email address.",
     "PhoneDigits": "Enter the phone number with the right number of digits.",
@@ -86,7 +89,10 @@
     "Range": "The value is out of range.",
     "OnlyOne": "Give a date of birth or an age, not both.",
     "AssertTrue": "This must be confirmed.",
-    "GuardianRequired": "A guardian must sign for this patient."
+    "GuardianRequired": "A guardian must sign for this patient.",
+    "SettingNumber": "Enter a number.",
+    "SettingTimes": "Enter times as HH:mm, in order, without repeats.",
+    "SettingNotEditable": "This setting cannot be changed here."
   },
   "audit": {
     "title": "Audit log",
@@ -323,5 +329,72 @@
     "save": "Save",
     "cancel": "Cancel",
     "overview": "Overview"
+  },
+  "settings": {
+    "title": "Settings",
+    "intro": "Rates, limits and rules used across the system. Every change is recorded.",
+    "group": {
+      "HOSPITAL": "Hospital",
+      "MONEY": "Money",
+      "SECURITY": "Security",
+      "WARD": "Ward",
+      "LIMITS": "Limits",
+      "OFFLINE": "Offline work"
+    },
+    "unit": {
+      "PERCENT": "%",
+      "MINUTES": "minutes",
+      "HOURS": "hours",
+      "DAYS": "days",
+      "TIMES": "times",
+      "CHARACTERS": "characters"
+    },
+    "choice": {
+      "ALL": "Everyone",
+      "ADMIN_CASHIER": "Administrators and cashiers",
+      "OPTIONAL": "Optional"
+    },
+    "range": {
+      "value": "Allowed: {min} to {max}",
+      "length": "Length: {min} to {max} characters",
+      "times": "{min} to {max} times of day"
+    },
+    "timesHint": "Times as HH:mm, separated by commas.",
+    "notSet": "Not set",
+    "documentLater": "Uploading the logo comes in a later release.",
+    "inForce": "In force",
+    "waiting": "Waiting for approval",
+    "nothingWaiting": "Nothing is waiting for approval.",
+    "paymentMethods": "Payment methods",
+    "changed": "Changed",
+    "discard": "Discard",
+    "save": "Save {count} change | Save {count} changes",
+    "confirmTitle": "Save these changes?",
+    "needsDoctor": "A clinical change waits for a doctor's approval. The current value stays in force until then.",
+    "confirm": "Save",
+    "cancel": "Cancel",
+    "close": "Close",
+    "reload": "Reload",
+    "history": "History",
+    "historyTitle": "History: {name}",
+    "historyEmpty": "No changes yet.",
+    "changedBy": "by user {user}",
+    "action": {
+      "CHANGED": "Changed",
+      "PROPOSED": "Proposed",
+      "APPROVED": "Approved",
+      "REJECTED": "Rejected"
+    },
+    "offline": "You are offline. Settings cannot be changed until the connection is back.",
+    "clinicalTitle": "Clinical settings",
+    "clinicalIntro": "A clinical value is used only after a second person approves it.",
+    "approve": "Approve",
+    "reject": "Reject",
+    "approveTitle": "Approve: {name}",
+    "rejectTitle": "Reject: {name}",
+    "approveNote": "The waiting value becomes the value in force.",
+    "rejectNote": "The waiting value is dropped. The value in force stays.",
+    "secondPerson": "You proposed this value. A second person must approve it. You can withdraw it with Reject.",
+    "reloaded": "Someone else changed this. The list has been reloaded; check it and try again."
   }
 }

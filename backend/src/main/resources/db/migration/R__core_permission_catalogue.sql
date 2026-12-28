@@ -50,6 +50,7 @@ VALUES
     ('user.scope.assign',       'Assign roles and store scope to users', 'admin'),
     ('audit.view',              'Search and export the audit log', 'admin'),
     ('settings.edit',           'Change system settings', 'admin'),
+    ('settings.clinical.approve', 'Approve clinical settings before they are used', 'admin'),
     ('sync.status.view',        'See what is waiting to sync from this computer', 'sync'),
     ('conflict.resolve',        'Resolve a sync conflict', 'sync')
 ON CONFLICT (key) DO UPDATE

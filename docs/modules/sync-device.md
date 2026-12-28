@@ -48,8 +48,8 @@ AHMS-155's criteria and is not built.
 - Registration and revocation are audited (`DEVICE_REGISTERED`, `DEVICE_REVOKED`), never with the credential.
 
 ## Settings used
-`ahms.sync.device.warn-after` (4h) and `ahms.sync.device.alert-after` (24h) in `application.yml`. They become
-admin-editable settings when the settings module exists (AHMS-144).
+`ahms.sync.device.warn-after` (4h) and `ahms.sync.device.alert-after` (24h) in `application.yml`. The settings
+`offline.upload_warning` and `offline.admin_alert` exist (AHMS-144), but changing them has no effect here until AHMS-254.
 
 ## Offline mode
 Registration and revocation need a connection. A computer keeps working offline with its stored credential; a

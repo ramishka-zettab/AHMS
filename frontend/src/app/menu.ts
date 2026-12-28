@@ -61,6 +61,12 @@ export const MENU: readonly MenuItem[] = [
     placeholder: true,
   },
   {
+    name: 'clinicalSettings',
+    path: '/clinical-settings',
+    labelKey: 'menu.clinicalSettings',
+    permission: 'settings.clinical.approve',
+  },
+  {
     name: 'pharmacy',
     path: '/pharmacy',
     labelKey: 'menu.pharmacy',
@@ -127,7 +133,6 @@ export const MENU: readonly MenuItem[] = [
     path: '/admin/settings',
     labelKey: 'menu.settings',
     permission: 'settings.edit',
-    placeholder: true,
   },
   {
     name: 'reference-data-admin',
