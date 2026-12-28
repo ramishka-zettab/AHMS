@@ -92,7 +92,9 @@ service reads the two consultation price items and the follow-up window ([M04](M
 [sync pull](../api/sync-pull.md) sends the values in force to computers (of `security.*` only the idle timeout) and
 reads `offline.history_months` to decide what else to send. The duplicate patient check reads the `limits.duplicate_*`
 values (AHMS-247): a pair is flagged when its points reach the threshold, and a change applies to the next check, not
-to flags already raised. Changing any other setting has no other effect until its
+to flags already raised. A save that would put the threshold above the highest reachable score, max(same name, similar
+name) + date of birth + mobile + NIC points, is refused. A value carried over from the old table is not checked until
+one of those six settings is changed. Changing any other setting has no other effect until its
 own task connects it (for example AHMS-254 for the `offline.*` hours, AHMS-123 for `security.*`).
 
 ### Adding a setting

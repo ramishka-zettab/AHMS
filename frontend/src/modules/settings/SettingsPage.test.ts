@@ -339,6 +339,24 @@ describe('duplicate check settings', () => {
     },
   )
 
+  it.each(['en', 'si', 'ta'] as const)(
+    'says in %s why an unreachable threshold was refused',
+    async (locale) => {
+      const api = loaded(duplicateRules)
+      const field = 'limits.duplicate_flag_threshold'
+      api.save.mockRejectedValue(
+        apiError(400, [{ field, messageKey: 'validation.DuplicateThreshold' }]),
+      )
+      const wrapper = await mountPage(api, locale)
+      await type(wrapper, field, '999')
+      await openConfirm(wrapper)
+      await confirm()
+      const message = (messages[locale].validation as Record<string, string>).DuplicateThreshold
+      expect(message).toBeTruthy()
+      expect(row(wrapper, field).text()).toContain(message)
+    },
+  )
+
   it('saves a changed weight', async () => {
     const api = loaded(duplicateRules)
     const wrapper = await mountPage(api)
