@@ -23,7 +23,7 @@ describe('idle lock overlay', () => {
   })
 
   it('locks after the idle timeout from the server setting', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     const { auth } = await mountApp('/', testUser({ idleTimeoutSeconds: 60 }))
     vi.advanceTimersByTime(59_000)
     expect(auth.locked).toBe(false)
@@ -35,7 +35,7 @@ describe('idle lock overlay', () => {
   })
 
   it('locks after 15 minutes when the server sends no setting', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     const { auth } = await mountApp()
     vi.advanceTimersByTime(15 * 60_000 - 1)
     expect(auth.locked).toBe(false)

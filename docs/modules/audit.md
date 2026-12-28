@@ -9,7 +9,7 @@ Keeps a log of who did what to which record that nobody can change afterwards, a
 complete. Every other module calls it from inside its own transaction.
 
 ## Screens
-**Audit log** (`/admin/audit`, AHMS-229; route and menu entry need `audit.view`): a table of when, user, action, record and before/after hash, newest first, 20 per page; filters by user, text and date range (calendar days in Colombo time); chain status banner ("Chain intact" with rows checked, or "Chain broken at row N"); a row opens a detail view with device, address and details; **Export CSV** downloads with the same filters. Code: `frontend/src/modules/audit/`. Until sign-in and the frontend auth shell exist (AHMS-123, AHMS-153) nobody holds `audit.view` in the browser, so the screen cannot be opened outside tests.
+**Audit log** (`/admin/audit`, AHMS-229; route and menu entry need `audit.view`): a table of when, user, action, record and before/after hash, newest first, 20 per page; filters by user, text and date range (calendar days in Colombo time); chain status banner ("Chain intact" with rows checked, or "Chain broken at row N"); a row opens a detail view with device, address and details; **Export CSV** downloads with the same filters. Code: `frontend/src/modules/audit/`. It shows data only where the viewer API is switched on (see Switch below).
 
 ## API group
 Modules write with `com.zettab.ahms.audit.AuditService.record(AuditEvent)` in Java. Viewers read through

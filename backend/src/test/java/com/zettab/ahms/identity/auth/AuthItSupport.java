@@ -98,6 +98,11 @@ abstract class AuthItSupport extends PostgresIntegrationTest {
         return jdbc.queryForObject("SELECT status FROM core.app_user WHERE id = ?", String.class, userId);
     }
 
+    String storedHash(long userId) {
+        return jdbc.queryForObject("SELECT password_hash FROM core.user_credential WHERE user_id = ?", String.class,
+            userId);
+    }
+
     int failedAttempts(long userId) {
         return jdbc.queryForObject("SELECT failed_attempts FROM core.user_credential WHERE user_id = ?",
             Integer.class, userId);

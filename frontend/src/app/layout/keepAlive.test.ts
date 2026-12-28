@@ -45,6 +45,47 @@ describe('session keep-alive', () => {
     expect(authApi.refresh).toHaveBeenCalledTimes(1)
   })
 
+  // The next tick would be at 90 s, when the server may already have ended the session.
+  it('renews at once on activity after a quiet time', async () => {
+    await advance(70)
+    expect(authApi.refresh).not.toHaveBeenCalled()
+    activity()
+    expect(authApi.refresh).toHaveBeenCalledTimes(1)
+    await flushPromises()
+    activity()
+    expect(authApi.refresh).toHaveBeenCalledTimes(1)
+  })
+
+  it('tries again soon, but not on every movement, while the server gives no answer', async () => {
+    vi.mocked(authApi.refresh).mockRejectedValue(
+      new ApiRequestError(0, {
+        code: 'NETWORK',
+        messageKey: 'error.network',
+        fieldErrors: [],
+        traceId: '',
+      }),
+    )
+    await advance(65)
+    for (let i = 0; i < 9; i++) {
+      activity()
+      await advance(1)
+    }
+    expect(authApi.refresh).toHaveBeenCalledTimes(1)
+    await advance(1)
+    activity()
+    expect(authApi.refresh).toHaveBeenCalledTimes(2)
+    expect(app.auth.isSignedIn).toBe(true)
+  })
+
+  it('counts the first idle time from the sign-in, not from when the screen appeared', async () => {
+    app.wrapper.unmount()
+    app = await mountApp('/', user, () => vi.setSystemTime(Date.now() + 5_000))
+    await advance(84)
+    expect(app.auth.locked).toBe(false)
+    await advance(1)
+    expect(app.auth.locked).toBe(true)
+  })
+
   it('does not renew without activity', async () => {
     await advance(89)
     expect(authApi.refresh).not.toHaveBeenCalled()

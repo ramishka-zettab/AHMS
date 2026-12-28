@@ -22,10 +22,11 @@ Reset field errors: `token` `validation.ResetLinkInvalid` (unknown, used, replac
 - **One answer for every refused sign-in** (unknown user, wrong password, locked, disabled), taking the same time.
 - **Session.** Each request checks the access token (JWT, HS256, user and session id only), that the session is live and the user `ACTIVE`,
   and reads the grants again. Sign-out, disabling a user and role changes therefore apply at the next request.
-- **Idle.** A session with no contact for longer than `security.idle_timeout` is refused. The browser renews it about every third of that time
-  while the user is active, so typing a long form keeps it alive.
+- **Idle.** A session with no contact for longer than `security.idle_timeout` is refused. While the user is active, the browser renews it
+  once a third of that time has passed, so typing a long form keeps it alive.
 - **Refresh tokens work once.** One that comes back after being replaced was copied, so the whole session ends. Side effect: a duplicated
-  browser tab copies the token and both tabs are signed out. Sign in separately in a second tab.
+  browser tab copies the token and both tabs are signed out. Sign in separately in a second tab. The same happens when the answer to a renewal is lost,
+  for example by reloading the page at that moment: sign in again.
 - **Lockout.** `security.lockout_attempts` wrong passwords in a row set the user to `LOCKED`. **While the setting is empty nobody is locked and
   guessing is not limited: set it before go-live.** Sign-in has no other rate limit; add one at the reverse proxy (AHMS-45).
 - **Two-step sign-in.** `security.mfa` is read at sign-in and reported as `mfaRequired`, but there is no second step yet, so it does not stop anyone.
@@ -45,9 +46,11 @@ If the **only** administrator is locked, nobody can create a link. Someone with 
 
 ```sql
 UPDATE core.app_user SET status = 'ACTIVE' WHERE lower(username) = lower('<username>') AND status = 'LOCKED';
+UPDATE core.user_credential SET failed_attempts = 0
+ WHERE user_id = (SELECT id FROM core.app_user WHERE lower(username) = lower('<username>'));
 ```
 
-This is not audited, so record it. Keep at least two administrators.
+Without the second statement the next wrong password locks the account again. This is not audited, so record it. Keep at least two administrators.
 
 ## Audit
 

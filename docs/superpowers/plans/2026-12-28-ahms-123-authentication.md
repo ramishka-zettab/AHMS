@@ -20,7 +20,7 @@ out, locked or disabled. Rules come from `SettingsService`. Every event is audit
    replaced means it was copied, so the whole session is revoked and audited.
 5. **Stale session:** a session with no contact for longer than `security.idle_timeout` is refused, for requests and refresh. There is no
    separate refresh lifetime. The browser counts activity (typing) the server cannot see, so while the user is active it renews
-   the session about every third of the timeout. A long form is therefore not lost.
+   the session once a third of the timeout has passed. A long form is therefore not lost.
 6. **Access token lifetime:** the issue wants it "from settings" but AHMS-144 has no such key. Added: `security.access_token_lifetime`,
    INTEGER, MINUTES, 1 to 60, proposed default 15, to be confirmed in AHMS-50. Because of decision 3 it is not what ends a session.
 7. **Lockout:** after `security.lockout_attempts` wrong passwords in a row the user becomes `LOCKED`. The setting has **no value yet**: until

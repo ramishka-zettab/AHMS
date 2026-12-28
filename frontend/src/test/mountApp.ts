@@ -17,14 +17,19 @@ export const testUser = (overrides: Partial<SessionUser> = {}): SessionUser => (
   ...overrides,
 })
 
-/** Mounts the whole app at `path`, signed in as `user` (or signed out when null). */
-export async function mountApp(path = '/', user: SessionUser | null = testUser()) {
+/** Mounts the whole app at `path`, signed in as `user` (or signed out when null). `beforeMount` runs after the sign-in. */
+export async function mountApp(
+  path = '/',
+  user: SessionUser | null = testUser(),
+  beforeMount?: () => void,
+) {
   const pinia = createPinia()
   const router = createAppRouter(createMemoryHistory())
   const auth = useAuthStore(pinia)
   if (user) auth.apply({ accessToken: 'test-access', refreshToken: 'test-refresh', user })
   await router.push(path)
   await router.isReady()
+  beforeMount?.()
   const wrapper = mount(App, {
     global: { plugins: [pinia, createAppVuetify(), createAppI18n('en'), router] },
     attachTo: document.body,

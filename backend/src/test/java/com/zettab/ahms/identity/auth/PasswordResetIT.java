@@ -111,6 +111,7 @@ class PasswordResetIT extends AuthItSupport {
 
         assertThat(complete(token, password).statusCode()).isEqualTo(204);
 
+        assertThat(storedHash(account.id())).startsWith("$argon2id$").doesNotContain(password.strip());
         assertThat(probe(one)).isEqualTo(401);
         assertThat(probe(two)).isEqualTo(401);
         assertThat(refresh(refreshToken(one)).statusCode()).isEqualTo(401);

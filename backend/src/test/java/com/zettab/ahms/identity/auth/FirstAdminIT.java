@@ -64,6 +64,7 @@ class FirstAdminIT extends AuthItSupport {
 
         assertThat(login(username, password).body()).contains("\"code\":\"ADMIN\"").contains("user.manage");
         long id = jdbc.queryForObject("SELECT id FROM core.app_user WHERE username = ?", Long.class, username);
+        assertThat(storedHash(id)).startsWith("$argon2id$").doesNotContain(password);
         assertThat(actions(id)).containsExactly("FIRST_ADMIN_CREATED", "LOGIN_SUCCEEDED");
         assertThat(auditRows(id).getFirst()).containsEntry("user_id", "system");
     }

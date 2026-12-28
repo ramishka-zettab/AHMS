@@ -11,19 +11,22 @@ export class IdleTimer {
     this.expireIfDue()
     this.lastActivityAt = Date.now()
     this.arm()
+    this.onActivity?.()
   }
 
   constructor(
     private timeoutMs: number,
     private readonly onIdle: () => void,
+    private readonly onActivity?: () => void,
   ) {}
 
-  start() {
+  /** The countdown starts from `from`, for example when the server last heard from the user. */
+  start(from = Date.now()) {
     // Capture phase: a lock is in place before the screen's own handlers see the event.
     for (const name of ACTIVITY_EVENTS) {
       window.addEventListener(name, this.reset, { passive: true, capture: true })
     }
-    this.arm()
+    this.arm(from)
   }
 
   stop() {
@@ -43,9 +46,9 @@ export class IdleTimer {
     if (this.handle !== null) this.schedule(this.countingFrom + timeoutMs - Date.now())
   }
 
-  private arm() {
-    this.countingFrom = Date.now()
-    this.schedule(this.timeoutMs)
+  private arm(from = Date.now()) {
+    this.countingFrom = from
+    this.schedule(from + this.timeoutMs - Date.now())
   }
 
   private schedule(delayMs: number) {

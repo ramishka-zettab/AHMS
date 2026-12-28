@@ -21,16 +21,28 @@ const SECONDS = 1000
 const idleTimeoutMs = computed(
   () => (auth.user?.idleTimeoutSeconds ?? DEFAULT_IDLE_TIMEOUT_SECONDS) * SECONDS,
 )
-const idle = new IdleTimer(idleTimeoutMs.value, () => auth.lock())
+const idle = new IdleTimer(idleTimeoutMs.value, () => auth.lock(), renewIfDue)
 
 // The server ends a session it has not heard from for the idle timeout, and it cannot see typing. So the
-// session is renewed after activity, often enough that an active user is never refused.
+// session is renewed after activity: at once when the last renewal is a third of the timeout ago, otherwise at
+// the next tick. Ticks alone are not enough: the third one after a renewal comes when the session is just over.
 const RENEWALS_PER_TIMEOUT = 3
+// While the server gives no answer, activity (every mouse movement) asks again only this often.
+const RETRY_MS = 10 * SECONDS
+let lastTryAt = 0
 let keepAlive: ReturnType<typeof setInterval> | undefined
 
 function renewIfActive() {
   idle.expireIfDue()
-  if (auth.isSignedIn && !auth.locked && idle.lastActivityAt > auth.renewedAt) void auth.refresh()
+  if (!auth.isSignedIn || auth.locked || idle.lastActivityAt <= auth.renewedAt) return
+  lastTryAt = Date.now()
+  void auth.refresh()
+}
+
+function renewIfDue() {
+  const now = Date.now()
+  if (now - auth.renewedAt < idleTimeoutMs.value / RENEWALS_PER_TIMEOUT) return
+  if (now - lastTryAt >= RETRY_MS) renewIfActive()
 }
 
 function startKeepAlive() {
@@ -52,7 +64,7 @@ watch(
   },
 )
 onMounted(() => {
-  idle.start()
+  idle.start(auth.renewedAt || undefined)
   startKeepAlive()
 })
 onBeforeUnmount(() => {
