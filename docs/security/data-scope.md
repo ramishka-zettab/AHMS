@@ -18,7 +18,9 @@ Review status: the team lead review of this table is pending.
 
 Hospital question Q15 (may the pharmacist see store stock) is answered "set by permissions: admin decides per role". So the Pharmacist default stays as above and admin can change it.
 
-Per-user store scope is stored in `core.user_store_scope` (user, location code, level NONE, VIEW or FULL).
+Per-user store scope is stored in `core.user_store_scope` (user, location code, level NONE, VIEW or FULL). A role can carry store access too
+(`core.role_store_scope`, AHMS-141); a user's level is the higher of the two. By default Admin has VIEW on both stores and each store keeper
+FULL on their own. The table above is copied into `core.role` (`can_see`, `cannot_see`) by `R__core_role_scope.sql` for the role screen.
 
 ## How it is enforced
 

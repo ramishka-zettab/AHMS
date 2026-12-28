@@ -170,7 +170,8 @@ class IdentitySchemaIT extends PostgresIntegrationTest {
             .containsEntry("mfa_enabled", "boolean:NO")
             .containsEntry("last_sign_in_at", "timestamp with time zone:YES")
             .containsEntry("created_at", "timestamp with time zone:NO");
-        assertThat(columns("role")).containsOnlyKeys("id", "code", "name", "description", "created_at");
+        assertThat(columns("role")).containsOnlyKeys(
+            "id", "code", "name", "description", "created_at", "can_see", "cannot_see", "lock_version");
         assertThat(columns("permission")).containsOnlyKeys("id", "key", "description", "area")
             .containsEntry("description", "text:NO").containsEntry("area", "character varying:NO");
         assertThat(columns("role_permission")).containsOnlyKeys("role_id", "permission_id", "limited")

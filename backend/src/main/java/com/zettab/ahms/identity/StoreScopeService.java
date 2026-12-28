@@ -1,0 +1,81 @@
+package com.zettab.ahms.identity;
+
+import com.zettab.ahms.audit.AuditEvent;
+import com.zettab.ahms.audit.AuditService;
+import com.zettab.ahms.security.ScopeLevel;
+import com.zettab.ahms.shared.paging.PageQuery;
+import com.zettab.ahms.shared.paging.PageResult;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+/** Store access set on a user (AHMS-141). It applies from the user's next request and is audited before and after. */
+@Service
+public class StoreScopeService {
+
+    private static final String SELECT_USER = "SELECT id, username, display_name FROM core.app_user";
+
+    private final JdbcTemplate jdbc;
+    private final AuditService audit;
+
+    StoreScopeService(JdbcTemplate jdbc, AuditService audit) {
+        this.jdbc = jdbc;
+        this.audit = audit;
+    }
+
+    @Transactional(readOnly = true)
+    public PageResult<UserScopeView> list(PageQuery query) {
+        long total = jdbc.queryForObject("SELECT count(*) FROM core.app_user", Long.class);
+        List<UserScopeView> users = jdbc.query(SELECT_USER + " ORDER BY display_name, id LIMIT ? OFFSET ?",
+            (rs, i) -> view(rs.getLong("id"), rs.getString("username"), rs.getString("display_name")),
+            query.size(), (long) query.page() * query.size());
+        return PageResult.of(users, query, total);
+    }
+
+    @Transactional
+    public UserScopeView save(long userId, StoreScopeRequest request, String actor, String ip) {
+        Stores.requireKnown(request.stores());
+        // The lock keeps two admins from recording the same "before".
+        if (jdbc.queryForList("SELECT id FROM core.app_user WHERE id = ? FOR UPDATE", Long.class, userId).isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+        String before = Stores.describe(own(userId));
+        jdbc.update("DELETE FROM core.user_store_scope WHERE user_id = ?", userId);
+        request.stores().forEach((code, level) -> {
+            if (level != ScopeLevel.NONE) {
+                jdbc.update("INSERT INTO core.user_store_scope (user_id, location_code, level) VALUES (?, ?, ?)",
+                    userId, code, level.name());
+            }
+        });
+        audit.record(new AuditEvent(actor, null, ip, "STORE_SCOPE_CHANGED", "user_store_scope", String.valueOf(userId),
+            null, null, Map.of("before", before, "after", Stores.describe(own(userId)))));
+        return jdbc.queryForObject(SELECT_USER + " WHERE id = ?",
+            (rs, i) -> view(userId, rs.getString("username"), rs.getString("display_name")), userId);
+    }
+
+    private UserScopeView view(long userId, String username, String displayName) {
+        List<String> roles = jdbc.queryForList("SELECT r.name FROM core.user_role ur "
+            + "JOIN core.role r ON r.id = ur.role_id WHERE ur.user_id = ? ORDER BY r.name", String.class, userId);
+        Map<String, ScopeLevel> fromRoles = new HashMap<>();
+        jdbc.query("SELECT s.location_code, s.level FROM core.user_role ur "
+            + "JOIN core.role_store_scope s ON s.role_id = ur.role_id WHERE ur.user_id = ?",
+            rs -> {
+                fromRoles.merge(rs.getString("location_code"), ScopeLevel.valueOf(rs.getString("level")),
+                    ScopeLevel::higher);
+            }, userId);
+        return new UserScopeView(userId, username, displayName, roles, Stores.complete(own(userId)),
+            Stores.complete(fromRoles));
+    }
+
+    private Map<String, ScopeLevel> own(long userId) {
+        Map<String, ScopeLevel> levels = new HashMap<>();
+        jdbc.query("SELECT location_code, level FROM core.user_store_scope WHERE user_id = ?",
+            rs -> { levels.put(rs.getString("location_code"), ScopeLevel.valueOf(rs.getString("level"))); }, userId);
+        return levels;
+    }
+}
