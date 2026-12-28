@@ -23,6 +23,12 @@ public final class MutableClock extends Clock {
         offset = Duration.ZERO;
     }
 
+    /** Stops time at a given instant. */
+    public void set(Instant instant) {
+        frozen = instant;
+        offset = Duration.ZERO;
+    }
+
     public void advance(Duration by) {
         offset = offset.plus(by);
     }
