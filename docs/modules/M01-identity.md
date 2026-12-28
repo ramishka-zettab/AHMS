@@ -78,11 +78,13 @@ and Tamil labels are draft wording for the hospital's language reviewer.
 | `limits.follow_up_window` | INTEGER | unset | 1 to 3650 | days |
 | `offline.upload_warning` | INTEGER | 4 | 1 to 168 | hours |
 | `offline.admin_alert` | INTEGER | 24 | 1 to 720 | hours |
+| `offline.history_months` | INTEGER | 12 | 1 to 120 | months |
 
 Payment methods are not here: they are a reference-data list ([reference-data](../reference-data.md)). The visit
-service reads the two consultation price items and the follow-up window ([M04](M04-opd.md)); changing any other
-setting has no effect until its own task connects it (for example AHMS-254 for
-the `offline.*` hours, AHMS-123 for `security.*`).
+service reads the two consultation price items and the follow-up window ([M04](M04-opd.md)). The
+[sync pull](../api/sync-pull.md) sends the values in force to computers (of `security.*` only the idle timeout) and
+reads `offline.history_months` to decide what else to send. Changing any other setting has no other effect until its
+own task connects it (for example AHMS-254 for the `offline.*` hours, AHMS-123 for `security.*`).
 
 ### Adding a setting
 1. Add the row to `R__core_setting.sql` with all three labels and sensible bounds. Do not invent a value: leave it

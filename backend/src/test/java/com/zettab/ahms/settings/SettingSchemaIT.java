@@ -55,7 +55,8 @@ class SettingSchemaIT extends PostgresIntegrationTest {
         "limits.late_arrival|INTEGER|LIMITS|15|-|0|240|MINUTES",
         "limits.follow_up_window|INTEGER|LIMITS|-|-|1|3650|DAYS",
         "offline.upload_warning|INTEGER|OFFLINE|4|-|1|168|HOURS",
-        "offline.admin_alert|INTEGER|OFFLINE|24|-|1|720|HOURS");
+        "offline.admin_alert|INTEGER|OFFLINE|24|-|1|720|HOURS",
+        "offline.history_months|INTEGER|OFFLINE|12|-|1|120|-");
 
     @Autowired
     JdbcTemplate jdbc;

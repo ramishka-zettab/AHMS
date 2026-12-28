@@ -40,6 +40,7 @@ public final class SettingKeys {
     public static final String LIMITS_FOLLOW_UP_WINDOW = "limits.follow_up_window";
     public static final String OFFLINE_UPLOAD_WARNING = "offline.upload_warning";
     public static final String OFFLINE_ADMIN_ALERT = "offline.admin_alert";
+    public static final String OFFLINE_HISTORY_MONTHS = "offline.history_months";
 
     private SettingKeys() {
     }
