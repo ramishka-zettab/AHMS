@@ -10,7 +10,7 @@ AHMS-241. Lets an admin say which wards a user belongs to. The nurse data scope 
 
 A ward code is 1 to 50 characters: upper-case letters, digits and `_`, starting with a letter or digit. The code is not checked against a ward list yet; the ward table arrives with the inpatient module, which adds the foreign key.
 
-A change applies from the user's **next sign-in**, because the principal (`PrincipalLoader`) is built then. A session that is already open keeps its old wards.
+A change applies from the user's **next request**: the principal (`PrincipalLoader`) is built for every request (AHMS-123).
 
 ## Audit
 

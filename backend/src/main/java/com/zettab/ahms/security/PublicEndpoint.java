@@ -9,7 +9,7 @@ import java.lang.annotation.Target;
 /**
  * Marks an endpoint (or a whole controller) that is meant to be reachable without a permission check, so the
  * architecture test accepts it. Opening a path to anonymous callers also needs an entry in {@link SecurityConfig};
- * this annotation only records the decision. Nothing uses it yet.
+ * this annotation only records the decision.
  */
 @Documented
 @Retention(RetentionPolicy.RUNTIME)

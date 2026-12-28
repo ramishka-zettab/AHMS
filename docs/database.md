@@ -196,8 +196,38 @@ erDiagram
     ROLE ||--o{ ROLE_PERMISSION : grants
     PERMISSION ||--o{ ROLE_PERMISSION : "granted by"
     APP_USER ||--o{ USER_STORE_SCOPE : "may use"
+    USER_CREDENTIAL {
+        bigint user_id PK "FK"
+        varchar password_hash "Argon2id"
+        timestamptz password_changed_at
+        integer failed_attempts "wrong passwords in a row"
+    }
+    AUTH_SESSION {
+        uuid id PK
+        bigint user_id FK
+        char refresh_hash UK "SHA-256"
+        timestamptz last_seen_at
+        timestamptz ended_at
+        varchar end_reason "LOGOUT, TOKEN_REUSE, PASSWORD_RESET"
+    }
+    AUTH_USED_REFRESH_TOKEN {
+        char token_hash PK "SHA-256"
+        uuid session_id FK
+    }
+    PASSWORD_RESET {
+        bigint id PK
+        bigint user_id FK "one open link per user"
+        char token_hash UK "SHA-256"
+        timestamptz expires_at
+        timestamptz used_at
+        timestamptz cancelled_at
+    }
+    APP_USER ||--o| USER_CREDENTIAL : "signs in with"
+    APP_USER ||--o{ AUTH_SESSION : "signed in as"
+    AUTH_SESSION ||--o{ AUTH_USED_REFRESH_TOKEN : "replaced"
+    APP_USER ||--o{ PASSWORD_RESET : "may use"
 ```
-Built: all of these. `SETTING` and `SETTING_HISTORY` are `core.setting` and `core.setting_history` (AHMS-144, `V016`, [M01 identity](modules/M01-identity.md): typed settings; the seed `R__core_setting.sql` only inserts missing keys). Reference data (`REF_LIST`, `REF_ITEM`, AHMS-152: item codes are permanent, a trigger blocks code change and delete) and the
+Built: all of these. The four sign-in tables are AHMS-123 (`V020`, [auth API](api/auth.md)). `SETTING` and `SETTING_HISTORY` are `core.setting` and `core.setting_history` (AHMS-144, `V016`, [M01 identity](modules/M01-identity.md): typed settings; the seed `R__core_setting.sql` only inserts missing keys). Reference data (`REF_LIST`, `REF_ITEM`, AHMS-152: item codes are permanent, a trigger blocks code change and delete) and the
 number sequence table `core.number_sequence` (AHMS-149, `V011`, [number-sequences](number-sequences.md): one row per document type, counters only go up) also live in `core` and are not in the plan's entity list.
 
 ### patient
@@ -523,6 +553,7 @@ not map rules to tasks, so keys were chosen from the task titles and each owner 
 | 30 | A clinical value is used only after a second person approves it | **Built.** Pending value kept apart from the value in force; service refuses the proposer | AHMS-144 |
 | 31 | A patient has one open visit per day; a visit is never deleted and a finished one is not edited | **Built** (`V017`). Partial unique index and trigger on `opd.visit` | AHMS-84 |
 | 32 | A doctor has one called patient at a time | **Built** (`V019`). Partial unique index on `opd.queue_token` | AHMS-89 |
+| 33 | A user has one open password reset link; tokens are stored only as unique SHA-256 hashes; an ended session has a reason; a user with sign-in rows cannot be deleted | **Built** (`V020`). Partial unique index, unique and CHECK constraints, foreign keys without cascade | AHMS-123 |
 
 Rule 14 and rule 15 meet an open point: offline, two computers may dispense the last units, and the plan flags the
 shortfall on upload. A strict "stock never below zero" constraint would reject that second upload. See section 5.

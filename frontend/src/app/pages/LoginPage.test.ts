@@ -59,6 +59,11 @@ describe('login page', () => {
     expect(router.currentRoute.value.name).toBe('login')
   })
 
+  it('says who to ask when the password is forgotten', async () => {
+    const { wrapper } = await mountApp('/login', null)
+    expect(wrapper.text()).toContain(messages.en.auth.forgotPassword)
+  })
+
   it('the sign-in page is open to everyone, even someone already signed in', async () => {
     const { router } = await mountApp('/login')
     expect(router.currentRoute.value.name).toBe('login')

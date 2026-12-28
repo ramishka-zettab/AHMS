@@ -18,7 +18,8 @@ import org.springframework.web.bind.annotation.RestController;
  * Admin API for the device registry: register, list and revoke computers.
  *
  * <p>Every endpoint needs {@code settings.edit} (AHMS-126). The controller exists only when
- * {@code ahms.sync.device.api.enabled=true} (local and test profiles) until sign-in is in place (AHMS-123).
+ * {@code ahms.sync.device.api.enabled=true} (local and test profiles). Turning it on in staging or production is a
+ * separate decision.
  */
 @RestController
 @RequestMapping("/api/v1/devices")

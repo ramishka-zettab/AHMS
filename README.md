@@ -23,14 +23,19 @@ These versions are proposed in ADR-0001 (AHMS-22), which is still a draft. They 
 #    (PostgreSQL 18.7, bound to 127.0.0.1 only). Safe to run again.
 scripts/setup
 
-# 2. Run the backend (migrates an empty database on start)
+# 2. First time only: set FIRST_ADMIN_USERNAME and FIRST_ADMIN_PASSWORD in .env (see "First administrator")
+
+# 3. Run the backend (migrates an empty database on start)
 cd backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=local
 
-# 3. Run the frontend (Vite prints the address; it reads API_BASE_URL from the root .env)
+# 4. Run the frontend (Vite prints the address; it reads API_BASE_URL from the root .env)
 cd frontend && npm ci && npm run dev
 ```
 
 `scripts/setup` copies `.env.example` to `.env` and generates `DB_PASSWORD` and `JWT_SECRET` locally. Never commit `.env`.
+
+### First administrator
+A new database has no users. When `FIRST_ADMIN_USERNAME` and `FIRST_ADMIN_PASSWORD` are set and no user has the ADMIN role, the backend creates that administrator at start. The password must meet the password rule (10 characters unless changed). Remove both values after the first sign-in; they are ignored once an administrator exists. Details and recovery: [docs/api/auth.md](docs/api/auth.md).
 
 To wipe the local database and start empty: `scripts/reset-db` (asks for confirmation; `--yes` skips it).
 To check the scripts without Docker: `bash scripts/tests/test-dev-scripts.sh`.

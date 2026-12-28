@@ -17,7 +17,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Lists, adds and removes the wards a user is assigned to ({@code core.user_ward}, AHMS-240). A change takes effect
- * at the user's next sign-in, because the principal is built then. Every change is audited with the hash of the
+ * at the user's next request, because the principal is built for each one. Every change is audited with the hash of the
  * user's ward set before and after it; the audit row holds the user id and ward code only.
  */
 @Service

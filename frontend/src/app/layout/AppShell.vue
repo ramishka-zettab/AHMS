@@ -18,8 +18,55 @@ const router = useRouter()
 const items = computed(() => MENU.filter((item) => !item.permission || auth.has(item.permission)))
 
 const SECONDS = 1000
-const idleSeconds = auth.user?.idleTimeoutSeconds ?? DEFAULT_IDLE_TIMEOUT_SECONDS
-const idle = new IdleTimer(idleSeconds * SECONDS, () => auth.lock())
+const idleTimeoutMs = computed(
+  () => (auth.user?.idleTimeoutSeconds ?? DEFAULT_IDLE_TIMEOUT_SECONDS) * SECONDS,
+)
+const idle = new IdleTimer(idleTimeoutMs.value, () => auth.lock(), renewIfDue)
+
+// The server ends a session it has not heard from for the idle timeout, and it cannot see typing. So the
+// session is renewed after activity: right away when the last renewal is a third of the timeout ago, otherwise at
+// the next tick. Ticks alone are not enough: the third one after a renewal comes when the session is just over.
+const RENEWALS_PER_TIMEOUT = 3
+// While the server gives no answer, activity (every mouse movement) asks again only this often.
+const RETRY_MS = 10 * SECONDS
+let lastTryAt = 0
+// The activity may be the key or click that reloads the page. Then the answer would be lost, and the reloaded
+// page would send a used refresh token, which ends the session. So wait a moment, and stop if the page leaves.
+const RENEW_DELAY_MS = 500
+let renewSoon: ReturnType<typeof setTimeout> | undefined
+
+function cancelRenewSoon() {
+  clearTimeout(renewSoon)
+  renewSoon = undefined
+}
+let keepAlive: ReturnType<typeof setInterval> | undefined
+
+function renewIfActive() {
+  cancelRenewSoon()
+  idle.expireIfDue()
+  if (!auth.isSignedIn || auth.locked || idle.lastActivityAt <= auth.renewedAt) return
+  lastTryAt = Date.now()
+  void auth.refresh()
+}
+
+function renewIfDue() {
+  const now = Date.now()
+  if (renewSoon !== undefined || auth.locked) return
+  if (now - auth.renewedAt < idleTimeoutMs.value / RENEWALS_PER_TIMEOUT) return
+  if (now - lastTryAt >= RETRY_MS) renewSoon = setTimeout(renewIfActive, RENEW_DELAY_MS)
+}
+
+function startKeepAlive() {
+  clearInterval(keepAlive)
+  keepAlive = setInterval(renewIfActive, idleTimeoutMs.value / RENEWALS_PER_TIMEOUT)
+}
+
+watch(idleTimeoutMs, (timeoutMs) => {
+  if (!auth.isSignedIn) return
+  idle.setTimeoutMs(timeoutMs)
+  renewIfActive()
+  startKeepAlive()
+})
 // Signing out, or a session that can no longer be renewed, leads back to the sign-in page.
 watch(
   () => auth.isSignedIn,
@@ -27,8 +74,17 @@ watch(
     if (!signedIn) void router.push({ name: 'login' })
   },
 )
-onMounted(() => idle.start())
-onBeforeUnmount(() => idle.stop())
+onMounted(() => {
+  idle.start(auth.renewedAt || undefined)
+  startKeepAlive()
+  window.addEventListener('beforeunload', cancelRenewSoon)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('beforeunload', cancelRenewSoon)
+  cancelRenewSoon()
+  idle.stop()
+  clearInterval(keepAlive)
+})
 </script>
 
 <template>

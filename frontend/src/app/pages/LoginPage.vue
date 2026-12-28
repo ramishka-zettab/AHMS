@@ -60,6 +60,7 @@ async function submit() {
       <v-btn type="submit" color="primary" block :loading="busy" :disabled="!username || !password">
         {{ t('auth.signIn') }}
       </v-btn>
+      <p class="text-body-2 text-medium-emphasis mt-3">{{ t('auth.forgotPassword') }}</p>
     </v-form>
   </v-container>
 </template>

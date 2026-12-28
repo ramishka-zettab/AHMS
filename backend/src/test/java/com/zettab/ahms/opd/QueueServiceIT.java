@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.zettab.ahms.numbering.NumberSequenceService;
+import com.zettab.ahms.support.MutableClock;
 import com.zettab.ahms.support.PostgresIntegrationTest;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -20,24 +21,10 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /** AHMS-89: tokens, the order patients are called in, call next, the ticket and the waiting-room display. */
-@Import(QueueServiceIT.Time.class)
 class QueueServiceIT extends PostgresIntegrationTest {
-
-    @TestConfiguration(proxyBeanMethods = false)
-    static class Time {
-        @Bean
-        @Primary
-        MutableClock testClock() {
-            return new MutableClock();
-        }
-    }
 
     @Autowired
     QueueService queue;
@@ -65,6 +52,7 @@ class QueueServiceIT extends PostgresIntegrationTest {
     /** Token numbers are unique per day, and the midnight test restarts the counter, so tokens do not stay. */
     @AfterEach
     void removeTokens() {
+        clock.reset();
         jdbc.update("DELETE FROM opd.queue_token WHERE doctor_id = ?", doctor);
     }
 

@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Admin API for the wards a user is assigned to, for the nurse data scope. Needs {@code user.manage}. A change
- * applies from the user's next sign-in.
+ * applies from the user's next request.
  */
 @RestController
 @RequestMapping("/api/v1/admin/users/{userId}/wards")

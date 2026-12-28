@@ -17,6 +17,7 @@ import LoginPage from './pages/LoginPage.vue'
 import NoAccessPage from './pages/NoAccessPage.vue'
 import NotFoundPage from './pages/NotFoundPage.vue'
 import PlaceholderPage from './pages/PlaceholderPage.vue'
+import ResetPasswordPage from './pages/ResetPasswordPage.vue'
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -41,6 +42,12 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
     routes: [
       { path: '/', name: 'home', component: HomePage },
       { path: '/login', name: 'login', component: LoginPage, meta: { public: true } },
+      {
+        path: '/reset-password',
+        name: 'reset-password',
+        component: ResetPasswordPage,
+        meta: { public: true },
+      },
       ...placeholderRoutes,
       {
         path: '/patients/register',

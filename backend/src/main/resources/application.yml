@@ -20,10 +20,15 @@ spring:
     enabled: true
 
 ahms:
+  security:
+    jwt-secret: ${JWT_SECRET}       # signs access tokens, 32 bytes or more; no default, so a missing value stops the start
+    first-admin:                    # creates an ADMIN at start while no user holds that role; blank means off
+      username: ${FIRST_ADMIN_USERNAME:}
+      password: ${FIRST_ADMIN_PASSWORD:}
   audit:
     verify-cron: "0 30 2 * * *"   # nightly at 02:30 server time; "-" turns the check off
     viewer-api:
-      enabled: false              # audit search/export/chain-status API; needs the audit.view permission; stays off in staging and prod until sign-in exists (AHMS-123), see docs/modules/audit.md
+      enabled: false              # audit search/export/chain-status API; needs the audit.view permission; off by default, turning it on in staging or prod is a separate decision, see docs/modules/audit.md
   sync:
     max-batch-size: 100           # most changes one upload may carry; a device sends bigger queues in parts
     pull-page-size: 100           # most records one pull returns; a device asks again while hasMore is true
@@ -36,7 +41,7 @@ ahms:
       warn-after: 4h              # a computer silent this long shows a warning in the admin device list
       alert-after: 24h            # ...and an alert after this long
       api:
-        enabled: false            # device registry API (/api/v1/devices); needs settings.edit, but stays off until sign-in exists (AHMS-123)
+        enabled: false            # device registry API (/api/v1/devices); needs settings.edit, off by default: turning it on in staging or prod is a separate decision
 
 logging:
   pattern:

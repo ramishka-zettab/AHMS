@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
+import { useAuthStore } from '../../core/auth/authStore'
 import { formatDateTime } from '../../core/i18n/formats'
 import type { QueueTicket } from './types'
 
@@ -7,13 +8,15 @@ import type { QueueTicket } from './types'
 defineProps<{ ticket: QueueTicket }>()
 defineEmits<{ close: [] }>()
 const { t } = useI18n()
+const auth = useAuthStore()
 const LOCALES = ['en', 'si', 'ta'] as const
 const printTicket = () => window.print()
 </script>
 
 <template>
   <Teleport to="body">
-    <div class="token-ticket">
+    <!-- Hidden while locked, or it would lie over the lock screen. -->
+    <div v-if="!auth.locked" class="token-ticket">
       <div class="token-ticket__slip">
         <p v-for="locale in LOCALES" :key="locale" :lang="locale">
           {{ t('queue.ticket.token', {}, { locale }) }}

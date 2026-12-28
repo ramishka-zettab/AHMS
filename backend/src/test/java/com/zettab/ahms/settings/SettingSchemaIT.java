@@ -38,6 +38,7 @@ class SettingSchemaIT extends PostgresIntegrationTest {
         "security.password_min_length|INTEGER|SECURITY|10|-|8|128|CHARACTERS",
         "security.reset_link_validity|INTEGER|SECURITY|30|-|5|1440|MINUTES",
         "security.lockout_attempts|INTEGER|SECURITY|-|-|3|20|TIMES",
+        "security.access_token_lifetime|INTEGER|SECURITY|15|-|1|60|MINUTES",
         "ward.round_times|TIME_LIST|WARD|-|06:00,10:00,14:00,18:00,22:00|1|24|-",
         "ward.vitals_interval|INTEGER|WARD|-|4|1|24|HOURS",
         "ward.meal_times|TIME_LIST|WARD|-|-|1|8|-",
