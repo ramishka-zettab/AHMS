@@ -1,5 +1,6 @@
 package com.zettab.ahms.opd;
 
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.zettab.ahms.support.PostgresIntegrationTest;
@@ -67,6 +68,14 @@ class OpdSchemaIT extends PostgresIntegrationTest {
         rejected(() -> set(visit("COMPLETED", "PAYING"), "visit_type = 'NON_PAYING'"), "visit is finished");
         rejected(() -> set(visit("COMPLETED", "PAYING"), "status = 'OPEN', completed_at = NULL, "
             + "consultation_amount = NULL"), "visit is finished");
+    }
+
+    @Test
+    void aCompletedVisitCanOnlyBecomeBilled() {
+        rolledBack(() -> assertThatCode(() -> set(visit("COMPLETED", "PAYING"), "status = 'BILLED'"))
+            .doesNotThrowAnyException());
+        rejected(() -> set(visit("COMPLETED", "PAYING"), "status = 'BILLED', consultation_amount = 1"),
+            "visit is finished");
     }
 
     @Test

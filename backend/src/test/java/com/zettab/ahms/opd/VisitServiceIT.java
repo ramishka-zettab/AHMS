@@ -258,8 +258,9 @@ class VisitServiceIT extends PostgresIntegrationTest {
         long old = patient("PAYING");
         earlierCompletedVisit(old, 31);
 
-        assertThat(visits.complete(visits.walkIn(recent, doctor, null, null, actor).id(), actor).consultationAmount())
-            .isEqualTo(Money.of("300.00"));
+        long otherDoctor = OpdFixtures.doctor(jdbc, true);   // a follow-up counts with any doctor
+        assertThat(visits.complete(visits.walkIn(recent, otherDoctor, null, null, actor).id(), actor)
+            .consultationAmount()).isEqualTo(Money.of("300.00"));
         assertThat(visits.complete(visits.walkIn(old, doctor, null, null, actor).id(), actor).consultationAmount())
             .isEqualTo(Money.of("500.00"));
     }
