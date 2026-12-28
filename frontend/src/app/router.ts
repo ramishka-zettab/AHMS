@@ -7,6 +7,8 @@ import ReferenceDataAdminPage from '../modules/reference-data/ReferenceDataAdmin
 import PatientListPage from '../modules/patients/PatientListPage.vue'
 import PatientProfilePage from '../modules/patients/PatientProfilePage.vue'
 import RegistrationPage from '../modules/registration/RegistrationPage.vue'
+import ClinicalSettingsPage from '../modules/settings/ClinicalSettingsPage.vue'
+import SettingsPage from '../modules/settings/SettingsPage.vue'
 import { MENU } from './menu'
 import HomePage from './pages/HomePage.vue'
 import LoginPage from './pages/LoginPage.vue'
@@ -66,6 +68,18 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         name: 'audit',
         component: AuditLogPage,
         meta: { permission: 'audit.view' },
+      },
+      {
+        path: '/admin/settings',
+        name: 'settings',
+        component: SettingsPage,
+        meta: { permission: 'settings.edit' },
+      },
+      {
+        path: '/clinical-settings',
+        name: 'clinicalSettings',
+        component: ClinicalSettingsPage,
+        meta: { permission: 'settings.clinical.approve' },
       },
       {
         path: '/admin/reference-data',
