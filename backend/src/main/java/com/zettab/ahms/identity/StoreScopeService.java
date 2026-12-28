@@ -45,8 +45,8 @@ public class StoreScopeService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
         String before = Stores.describe(own(userId));
-        jdbc.update("DELETE FROM core.user_store_scope WHERE user_id = ?", userId);
         request.stores().forEach((code, level) -> {
+            jdbc.update("DELETE FROM core.user_store_scope WHERE user_id = ? AND location_code = ?", userId, code);
             if (level != ScopeLevel.NONE) {
                 jdbc.update("INSERT INTO core.user_store_scope (user_id, location_code, level) VALUES (?, ?, ?)",
                     userId, code, level.name());

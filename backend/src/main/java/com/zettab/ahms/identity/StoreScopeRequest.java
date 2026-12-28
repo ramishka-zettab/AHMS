@@ -4,6 +4,9 @@ import com.zettab.ahms.security.ScopeLevel;
 import jakarta.validation.constraints.NotNull;
 import java.util.Map;
 
-/** A user's own store levels. A store that is left out, or NONE, removes the user's own access. */
+/**
+ * The user's own store levels to change. A store that is left out stays as it is, so a stale screen cannot bring
+ * back access to another store; NONE removes the user's own access.
+ */
 public record StoreScopeRequest(@NotNull Map<String, @NotNull ScopeLevel> stores) {
 }

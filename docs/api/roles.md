@@ -9,7 +9,7 @@ Code: `com.zettab.ahms.identity`, screen `/admin/roles`. Errors use the [standar
 | `POST /api/v1/admin/roles` | `role.manage` | creates a role; 201 |
 | `PUT /api/v1/admin/roles/{id}` | `role.manage` | replaces name, grants and stores |
 | `GET /api/v1/admin/store-scope?page&size` | `user.scope.assign` | users with their `own` and `fromRoles` store levels |
-| `PUT /api/v1/admin/store-scope/{userId}` | `user.scope.assign` | replaces the user's own levels, body `{"stores":{"S1":"VIEW"}}` |
+| `PATCH /api/v1/admin/store-scope/{userId}` | `user.scope.assign` | sets the user's own level for the stores named, body `{"stores":{"S1":"VIEW"}}`; others stay |
 
 Role body: `{"name":"...","grants":{"audit.view":"FULL"},"stores":{"S1":"VIEW"},"lockVersion":0}`.
 
@@ -19,4 +19,4 @@ Role body: `{"name":"...","grants":{"audit.view":"FULL"},"stores":{"S1":"VIEW"},
 - The `ADMIN` role must keep `role.manage`, `user.manage` and `user.scope.assign` in full (400, `validation.AdminMustKeep`).
 - Roles cannot be deleted. Changes apply at each user's next request.
 - `role.manage` can grant any permission, also to the holder's own role. Give it only to administrators.
-- Audit: `ROLE_CREATED`, `ROLE_CHANGED`, `STORE_SCOPE_CHANGED`, with `before` and `after` in the details.
+- Audit: `ROLE_CREATED`, `ROLE_CHANGED`, `STORE_SCOPE_CHANGED`, with `before` and `after` in the details. Role names are not logged; `renamed` says whether the name changed.

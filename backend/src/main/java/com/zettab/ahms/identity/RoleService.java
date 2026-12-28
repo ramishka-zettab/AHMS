@@ -16,6 +16,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -46,7 +47,8 @@ public class RoleService {
             (rs, i) -> new PermissionView(rs.getString("key"), rs.getString("description"), rs.getString("area")));
     }
 
-    @Transactional(readOnly = true)
+    // One snapshot for all the queries: old grants with a new lockVersion would pass the check on save.
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public List<RoleView> list() {
         return views(null);
     }
@@ -79,7 +81,7 @@ public class RoleService {
             && !ADMIN_MUST_KEEP.stream().allMatch(key -> request.grants().get(key) == GrantAccess.FULL)) {
             throw invalid("grants", "AdminMustKeep");
         }
-        String before = describe(find(id));
+        RoleView old = find(id);
         int rows;
         try {
             rows = jdbc.update("UPDATE core.role SET name = ?, lock_version = lock_version + 1 "
@@ -94,7 +96,7 @@ public class RoleService {
         jdbc.update("DELETE FROM core.role_store_scope WHERE role_id = ?", id);
         saveAccess(id, request);
         RoleView updated = find(id);
-        record("ROLE_CHANGED", updated, before, actor, ip);
+        record("ROLE_CHANGED", updated, old, actor, ip);
         return updated;
     }
 
@@ -161,13 +163,15 @@ public class RoleService {
         String grants = role.grants().entrySet().stream()
             .map(e -> e.getKey() + ":" + e.getValue())
             .collect(Collectors.joining(","));
-        return "name=" + role.name() + "; grants=" + grants + "; stores=" + Stores.describe(role.stores());
+        return "grants=" + grants + "; stores=" + Stores.describe(role.stores());
     }
 
-    private void record(String action, RoleView role, String before, String actor, String ip) {
+    /** The name is admin-typed text, so it stays out of the permanent log; the row says only that it changed. */
+    private void record(String action, RoleView role, RoleView old, String actor, String ip) {
         Map<String, String> details = new HashMap<>();
-        if (before != null) {
-            details.put("before", before);
+        if (old != null) {
+            details.put("before", describe(old));
+            details.put("renamed", String.valueOf(!old.name().equals(role.name())));
         }
         details.put("after", describe(role));
         audit.record(new AuditEvent(actor, null, ip, action, ENTITY, String.valueOf(role.id()), null, null, details));

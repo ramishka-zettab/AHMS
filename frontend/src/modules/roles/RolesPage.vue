@@ -39,6 +39,8 @@ const form = ref<{
   lockVersion: number
 } | null>(null)
 const busy = ref(false)
+/** Users whose store change is on its way. */
+const savingScopes = ref(new Set<number>())
 const saved = ref(false)
 const errors = ref<string[]>([])
 
@@ -112,12 +114,15 @@ async function save() {
 
 async function saveScope(user: UserScope, store: string, level: ScopeLevel) {
   errors.value = []
+  savingScopes.value.add(user.userId)
   try {
-    const updated = await api.saveUserScope(user.userId, { ...user.own, [store]: level })
+    const updated = await api.saveUserScope(user.userId, { [store]: level })
     users.value = users.value.map((u) => (u.userId === updated.userId ? updated : u))
   } catch (error) {
     fail(error)
     await loadUsers(userPage.value).catch(() => {})
+  } finally {
+    savingScopes.value.delete(user.userId)
   }
 }
 
@@ -142,10 +147,13 @@ onMounted(load)
       :variant="form?.id === role.id ? 'flat' : 'outlined'"
       color="primary"
       :data-test="`role-${role.id}`"
+      :disabled="busy"
       @click="edit(role)"
       >{{ role.name }}</v-btn
     >
-    <v-btn data-test="new-role" @click="edit(null)">{{ t('roles.newRole') }}</v-btn>
+    <v-btn data-test="new-role" :disabled="busy" @click="edit(null)">{{
+      t('roles.newRole')
+    }}</v-btn>
   </div>
 
   <v-card v-if="form" class="pa-4 mb-4">
@@ -236,7 +244,7 @@ onMounted(load)
             <select
               class="roles-select"
               :value="user.own[store]"
-              :disabled="!online"
+              :disabled="!online || savingScopes.has(user.userId)"
               :aria-label="`${user.displayName} ${t(`roles.stores.${store}`)}`"
               :data-test="`scope-${user.userId}-${store}`"
               @change="saveScope(user, store, valueOf($event) as ScopeLevel)"

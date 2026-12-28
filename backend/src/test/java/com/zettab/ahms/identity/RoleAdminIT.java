@@ -128,7 +128,7 @@ class RoleAdminIT extends PostgresIntegrationTest {
         long id = create(unique(), "\"audit.view\":\"FULL\"", "\"S1\":\"VIEW\",\"S2\":\"FULL\"").get("id").asLong();
         long user = newUser(id);
 
-        HttpResponse<String> saved = send("PUT", SCOPES + "/" + user, ADMIN,
+        HttpResponse<String> saved = send("PATCH", SCOPES + "/" + user, ADMIN,
             "{\"stores\":{\"S1\":\"FULL\",\"S2\":\"VIEW\"}}");
 
         assertThat(saved.statusCode()).as(saved.body()).isEqualTo(200);
@@ -139,6 +139,39 @@ class RoleAdminIT extends PostgresIntegrationTest {
         assertThat(view.get("fromRoles").get("S2").asString()).isEqualTo("FULL");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM audit.audit_event WHERE action = 'STORE_SCOPE_CHANGED' "
             + "AND entity_id = ? AND details ->> 'before' IS NOT NULL", Integer.class, String.valueOf(user))).isOne();
+    }
+
+    @Test
+    void aChangeToOneStoreLeavesTheOtherAsItIs() throws Exception {
+        long user = newUser();
+        send("PATCH", SCOPES + "/" + user, ADMIN, "{\"stores\":{\"S1\":\"FULL\",\"S2\":\"VIEW\"}}");
+        send("PATCH", SCOPES + "/" + user, ADMIN, "{\"stores\":{\"S1\":\"NONE\"}}");
+        // A page that still shows S1 as FULL changes S2 only, so it cannot give S1 back.
+        send("PATCH", SCOPES + "/" + user, ADMIN, "{\"stores\":{\"S2\":\"FULL\"}}");
+
+        assertThat(loader.load(user).orElseThrow().storeScope()).isEqualTo(Map.of("S2", ScopeLevel.FULL));
+    }
+
+    @Test
+    void refusesABadStoreChange() throws Exception {
+        long user = newUser();
+        for (String bad : List.of("{}", "{\"stores\":{\"S3\":\"VIEW\"}}", "{\"stores\":{\"S1\":null}}",
+            "{\"stores\":{\"S1\":\"ALL\"}}")) {
+            assertThat(send("PATCH", SCOPES + "/" + user, ADMIN, bad).statusCode()).as(bad).isEqualTo(400);
+        }
+    }
+
+    @Test
+    void theAuditRowHoldsNoRoleName() throws Exception {
+        String name = unique();
+        long id = create(name, "\"audit.view\":\"FULL\"", "").get("id").asLong();
+        send("PUT", ROLES + "/" + id, ADMIN, body(name + " x", "\"audit.view\":\"FULL\"", "", 0));
+
+        List<Map<String, Object>> rows = jdbc.queryForList("SELECT details::text AS details, "
+            + "details ->> 'renamed' AS renamed FROM audit.audit_event WHERE entity = 'role' AND entity_id = ? "
+            + "ORDER BY id", String.valueOf(id));
+        assertThat(rows).allSatisfy(r -> assertThat((String) r.get("details")).doesNotContain(name));
+        assertThat(rows.get(1).get("renamed")).isEqualTo("true");
     }
 
     @Test
@@ -208,7 +241,7 @@ class RoleAdminIT extends PostgresIntegrationTest {
             .isEqualTo(409);
         assertThat(send("PUT", ROLES + "/999999", ADMIN, body(unique(), "\"audit.view\":\"FULL\"", "", 0)).statusCode())
             .isEqualTo(404);
-        assertThat(send("PUT", SCOPES + "/999999", ADMIN, "{\"stores\":{}}").statusCode()).isEqualTo(404);
+        assertThat(send("PATCH", SCOPES + "/999999", ADMIN, "{\"stores\":{}}").statusCode()).isEqualTo(404);
     }
 
     @Test
@@ -232,6 +265,6 @@ class RoleAdminIT extends PostgresIntegrationTest {
         assertThat(send("POST", ROLES, "user.manage:F", body).statusCode()).isEqualTo(403);
         assertThat(send("PUT", ROLES + "/1", "user.manage:F", body).statusCode()).isEqualTo(403);
         assertThat(send("GET", SCOPES, "role.manage:F", null).statusCode()).isEqualTo(403);
-        assertThat(send("PUT", SCOPES + "/1", "role.manage:F", "{\"stores\":{}}").statusCode()).isEqualTo(403);
+        assertThat(send("PATCH", SCOPES + "/1", "role.manage:F", "{\"stores\":{}}").statusCode()).isEqualTo(403);
     }
 }

@@ -22,8 +22,9 @@ export function createRolesApi(client: AxiosInstance = createAppHttpClient()) {
     async userScopes(page: number): Promise<UserScopePage> {
       return (await client.get<UserScopePage>(SCOPES, { params: { page } })).data
     },
+    /** Changes only the stores named. */
     async saveUserScope(userId: number, stores: StoreLevels): Promise<UserScope> {
-      return (await client.put<UserScope>(`${SCOPES}/${userId}`, { stores })).data
+      return (await client.patch<UserScope>(`${SCOPES}/${userId}`, { stores })).data
     },
   }
 }

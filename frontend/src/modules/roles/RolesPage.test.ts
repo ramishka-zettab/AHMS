@@ -129,7 +129,24 @@ describe('roles page', () => {
     const wrapper = await mountPage(api)
     await set(wrapper, 'scope-7-S1', 'FULL')
     await flushPromises()
-    expect(api.saveUserScope).toHaveBeenCalledWith(7, { S1: 'FULL', S2: 'NONE' })
+    expect(api.saveUserScope).toHaveBeenCalledWith(7, { S1: 'FULL' })
+  })
+
+  it('takes no second store change for a user while one is being saved', async () => {
+    const api = fakeApi({ saveUserScope: vi.fn().mockReturnValue(new Promise(() => {})) })
+    const wrapper = await mountPage(api)
+    await set(wrapper, 'scope-7-S1', 'FULL')
+    for (const store of ['S1', 'S2'])
+      expect(wrapper.find(`[data-test="scope-7-${store}"]`).attributes('disabled')).toBeDefined()
+  })
+
+  it('keeps the form on the role being saved until the server answers', async () => {
+    const api = fakeApi({ update: vi.fn().mockReturnValue(new Promise(() => {})) })
+    const wrapper = await mountPage(api)
+    await wrapper.find('[data-test="role-1"]').trigger('click')
+    await save(wrapper)
+    for (const button of ['role-1', 'new-role'])
+      expect(wrapper.find(`[data-test="${button}"]`).attributes('disabled')).toBeDefined()
   })
 
   it('hides the store scope per user without the permission to assign it', async () => {
