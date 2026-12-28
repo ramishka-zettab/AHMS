@@ -214,6 +214,32 @@ class LoginIT extends AuthItSupport {
         return signIn(account).get("user").get("mfaRequired").asBoolean();
     }
 
+    @Test
+    void anOldPasswordStillBeingCheckedWhenItIsReplacedStartsNoSession() throws Exception {
+        Account account = newAccount();
+        String newHash = hasher.hash(newPassword());
+        assertRefusedBecauseOf(account, () -> jdbc.update("UPDATE core.user_credential SET password_hash = ? "
+            + "WHERE user_id = ?", newHash, account.id()));
+    }
+
+    @Test
+    void anAccountLockedWhileThePasswordIsCheckedStartsNoSession() throws Exception {
+        Account account = newAccount();
+        assertRefusedBecauseOf(account, () -> setStatus(account.id(), "LOCKED"));
+    }
+
+    private void assertRefusedBecauseOf(Account account, Runnable change) throws Exception {
+        HttpResponse<String> response = changedDuring(account.id(),
+            () -> login(account.username(), account.password()), change);
+        assertThat(response.statusCode()).isEqualTo(401);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM core.auth_session WHERE user_id = ?", Integer.class,
+            account.id())).isZero();
+        assertThat(auditRows(account.id())).singleElement().satisfies(row -> {
+            assertThat(row).containsEntry("action", "LOGIN_FAILED");
+            assertThat((String) row.get("details")).contains("CHANGED_DURING_SIGN_IN");
+        });
+    }
+
     interface Call {
         int run() throws Exception;
     }

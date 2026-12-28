@@ -157,6 +157,18 @@ class PasswordResetIT extends AuthItSupport {
     }
 
     @Test
+    void aUserDisabledWhileTheNewPasswordIsHashedKeepsTheOldOne() throws Exception {
+        Account account = newAccount();
+        String token = link(account);
+        String before = storedHash(account.id());
+        HttpResponse<String> response = changedDuring(account.id(), () -> complete(token, newPassword()),
+            () -> setStatus(account.id(), "DISABLED"));
+        assertRefused(response, "token", "validation.ResetLinkInvalid");
+        assertThat(storedHash(account.id())).isEqualTo(before);
+        assertThat(actions(account.id())).doesNotContain("PASSWORD_RESET");
+    }
+
+    @Test
     void aNewLinkCancelsTheEarlierOne() throws Exception {
         Account account = newAccount();
         String first = link(account);

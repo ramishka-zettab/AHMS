@@ -13,11 +13,17 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -48,6 +54,9 @@ abstract class AuthItSupport extends PostgresIntegrationTest {
 
     @Autowired
     PasswordHasher hasher;
+
+    @Autowired
+    TransactionTemplate transactions;
 
     SettingOverrides settings;
 
@@ -99,6 +108,37 @@ abstract class AuthItSupport extends PostgresIntegrationTest {
             jdbc.update("DELETE FROM core." + table + " WHERE user_id = " + user, username);
         }
         jdbc.update("DELETE FROM core.app_user WHERE lower(username) = lower(?)", username);
+    }
+
+    /**
+     * Runs the call and makes the change in the middle of it: after the call has read the user and hashed the
+     * password, before it takes the user's row lock.
+     */
+    <T> T changedDuring(long userId, Callable<T> call, Runnable change) throws Exception {
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            Future<T> result = transactions.execute(status -> {
+                jdbc.queryForList("SELECT id FROM core.app_user WHERE id = ? FOR UPDATE", userId);
+                Future<T> running = pool.submit(call);
+                awaitBlockedByThisTransaction(running);
+                change.run();
+                return running;
+            });
+            return result.get(10, TimeUnit.SECONDS);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    private void awaitBlockedByThisTransaction(Future<?> running) {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (!Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM pg_locks WHERE NOT granted "
+                + "AND pg_backend_pid() = ANY (pg_blocking_pids(pid)))", Boolean.class))) {
+            if (running.isDone() || System.nanoTime() > deadline) {
+                throw new AssertionError("the call never waited for the user's row");
+            }
+            Thread.onSpinWait();
+        }
     }
 
     void setStatus(long userId, String status) {
