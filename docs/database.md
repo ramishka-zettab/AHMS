@@ -168,14 +168,36 @@ erDiagram
         varchar location_code PK "no FK until AHMS-72"
         varchar level "NONE, VIEW, FULL"
     }
-    SETTING
+    SETTING {
+        bigint id PK
+        varchar setting_key UK "e.g. money.tax_rate"
+        varchar group_code
+        varchar value_type
+        varchar value "in force; null = unset"
+        boolean requires_clinical_approval
+        varchar pending_value
+        bigint pending_by FK
+        bigint updated_by FK
+        bigint lock_version
+    }
+    SETTING_HISTORY {
+        bigint id PK
+        bigint setting_id FK
+        varchar action "CHANGED, PROPOSED, APPROVED, REJECTED"
+        varchar old_value
+        varchar new_value
+        bigint changed_by FK
+        timestamptz changed_at
+    }
+    SETTING ||--o{ SETTING_HISTORY : "changed by"
+    APP_USER ||--o{ SETTING_HISTORY : makes
     APP_USER ||--o{ USER_ROLE : holds
     ROLE ||--o{ USER_ROLE : "granted to"
     ROLE ||--o{ ROLE_PERMISSION : grants
     PERMISSION ||--o{ ROLE_PERMISSION : "granted by"
     APP_USER ||--o{ USER_STORE_SCOPE : "may use"
 ```
-Built: everything except `SETTING` (AHMS-144; typed settings with history). Reference data (`REF_LIST`, `REF_ITEM`, AHMS-152: item codes are permanent, a trigger blocks code change and delete) and the
+Built: all of these. `SETTING` and `SETTING_HISTORY` are `core.setting` and `core.setting_history` (AHMS-144, `V016`, [M01 identity](modules/M01-identity.md): typed settings; the seed `R__core_setting.sql` only inserts missing keys). Reference data (`REF_LIST`, `REF_ITEM`, AHMS-152: item codes are permanent, a trigger blocks code change and delete) and the
 number sequence table `core.number_sequence` (AHMS-149, `V011`, [number-sequences](number-sequences.md): one row per document type, counters only go up) also live in `core` and are not in the plan's entity list.
 
 ### patient
@@ -270,7 +292,7 @@ Built (V010, AHMS-46), all six tables:
 - The required fields of decision Q9 are enforced by the registration API (AHMS-49, `PatientRegistrationValidator`), because quick registration may skip some. The database makes only `pid`, first name, sex, date of birth, language, patient type, allergy status and status mandatory.
 
 Built (V014, AHMS-49), registration rules:
-- `patient.registration_rule (rule_key PK, value > 0)` holds `PHONE_DIGITS` and `ADULT_AGE_YEARS` (below it a guardian signs the privacy notice). Seeded once by `R__patient_registration_rule.sql` (`ON CONFLICT DO NOTHING`), so an admin's change survives. There is no settings screen for it yet; it moves to the settings module (AHMS-144) later.
+- `patient.registration_rule (rule_key PK, value > 0)` holds `PHONE_DIGITS` and `ADULT_AGE_YEARS` (below it a guardian signs the privacy notice). Seeded once by `R__patient_registration_rule.sql` (`ON CONFLICT DO NOTHING`), so an admin's change survives. There is no settings screen for it yet; AHMS-144 built the settings module but did not move these rules into it.
 
 Built (V012, AHMS-56), duplicate detection:
 - `patient.duplicate_rule (rule_key PK, value)` holds the scoring weights, the flag threshold and `SIMILAR_NAME_MAX_EDITS`. Seeded once by `R__patient_duplicate_rule.sql` (`ON CONFLICT DO NOTHING`), so an admin's change survives; the settings screen is AHMS-247.
@@ -488,6 +510,9 @@ not map rules to tasks, so keys were chosen from the task titles and each owner 
 | 25 | A change uploaded twice is recorded once; two edits of one record both survive as a conflict; money and stock are never overwritten automatically | **Built for the idempotency key** (primary key `(device_id, idempotency_key)`, AHMS-157); conflict table still planned | AHMS-157, AHMS-28 |
 | 26 | Each device has a registered short name; receipt and temporary numbers carry it so they never clash | **Built** (`V009`). `UNIQUE` short name, kept even after a device is revoked; at most one active ward main computer per department; only a hash of the device credential is stored | AHMS-155 |
 | 27 | Retention periods are settings, and retention jobs act per record type | Settings rows; scheduled job | AHMS-144, AHMS-128 |
+| 28 | A setting is never deleted and its key, type and approval rule never change; only a clinical setting can have a pending value | **Built** (`V016`). Trigger and `CHECK`s on `core.setting` | AHMS-144 |
+| 29 | Setting history is append-only | **Built** (`V016`). Triggers block UPDATE, DELETE, TRUNCATE | AHMS-144 |
+| 30 | A clinical value is used only after a second person approves it | **Built.** Pending value kept apart from the value in force; service refuses the proposer | AHMS-144 |
 
 Rule 14 and rule 15 meet an open point: offline, two computers may dispense the last units, and the plan flags the
 shortfall on upload. A strict "stock never below zero" constraint would reject that second upload. See section 5.
