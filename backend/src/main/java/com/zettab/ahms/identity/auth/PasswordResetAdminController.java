@@ -29,7 +29,7 @@ public class PasswordResetAdminController {
     @ResponseStatus(HttpStatus.CREATED)
     public ResponseEntity<ResetLinkView> create(@PathVariable long userId,
             @AuthenticationPrincipal AhmsPrincipal principal, HttpServletRequest request) {
-        ResetLinkView link = resets.createLink(userId, principal.userId(), request.getRemoteAddr());
+        ResetLinkView link = resets.createLink(userId, principal, request.getRemoteAddr());
         return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore()).body(link);
     }
 }

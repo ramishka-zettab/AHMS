@@ -11,7 +11,7 @@ Code: `com.zettab.ahms.identity.auth`, tables in `V017`, screens `/login`, `/res
 | `POST /api/v1/auth/refresh` | anyone | `{ "refreshToken" }` | `200` session with a new refresh token; `401` |
 | `POST /api/v1/auth/logout` | anyone | `{ "refreshToken" }` | `204`, also for an unknown token |
 | `POST /api/v1/auth/password-reset` | anyone with a link | `{ "token", "newPassword" }` | `204`; `400` with a field error |
-| `POST /api/v1/admin/users/{userId}/password-reset` | `user.manage` | none | `201 { "token", "expiresAt" }`; `404` unknown; `409` disabled user |
+| `POST /api/v1/admin/users/{userId}/password-reset` | `user.manage` | none | `201 { "token", "expiresAt" }`; `404` unknown; `409` disabled user; `403` for a user who holds `role.manage` when the caller does not |
 
 Reset field errors: `token` `validation.ResetLinkInvalid` (unknown, used, replaced or expired); `newPassword` `validation.PasswordTooShort`,
 `validation.Size` (over 200) or `validation.NotBlank`. A refused password does not use up the link.
@@ -32,6 +32,9 @@ Reset field errors: `token` `validation.ResetLinkInvalid` (unknown, used, replac
 - **Reset link.** An admin with `user.manage` creates it and hands over `https://<site>/reset-password#token=<token>`. The part after `#` is not sent to a
   server. A new link cancels the earlier one. Using it sets the password, unlocks a locked account and ends all the user's sessions. The
   button for it and sending by email come with AHMS-137.
+- **Who can use a link.** Until links are emailed, the admin who makes one sees it and could use it to become that user, for example to approve
+  their own clinical setting. An admin can already give themselves any role, so this is not blocked; it is recorded. A `PASSWORD_RESET` row with a
+  `linkCreatedBy` that the user does not recognise is a reason to look. Sending the link only to the user removes this (AHMS-137).
 
 ## First administrator and recovery
 
@@ -58,7 +61,7 @@ Entity `user`, entity id the user, with the caller's address. Never a password, 
 | `LOGOUT` | the user | `session` |
 | `SESSION_REVOKED` | the user | `session` (a used refresh token came back) |
 | `PASSWORD_RESET_LINK_CREATED` | the admin | `resetId` |
-| `PASSWORD_RESET` | the user | `resetId`, `unlocked`, `sessionsEnded` |
+| `PASSWORD_RESET` | the user | `resetId`, `linkCreatedBy`, `unlocked`, `sessionsEnded` |
 | `FIRST_ADMIN_CREATED` | `system` | none |
 
 ## Not built yet

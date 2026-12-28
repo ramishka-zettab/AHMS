@@ -70,6 +70,28 @@ class PasswordResetIT extends AuthItSupport {
             account.id())).isZero();
     }
 
+    /** Otherwise a holder of user.manage alone could take over an administrator's account. */
+    @Test
+    void aLinkForSomeoneWhoManagesRolesNeedsRoleManageToo() throws Exception {
+        Account admin = newAccount("ADMIN");
+        assertThat(createLink(admin.id(), ADMIN).statusCode()).isEqualTo(403);
+        setStatus(admin.id(), "LOCKED");
+        assertThat(createLink(admin.id(), ADMIN).statusCode()).isEqualTo(403);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM core.password_reset WHERE user_id = ?", Integer.class,
+            admin.id())).isZero();
+        assertThat(createLink(admin.id(), ADMIN + ",role.manage:F").statusCode()).isEqualTo(201);
+    }
+
+    /** The admin sees the token, so the audit trail must show who could have used it. */
+    @Test
+    void theResetAuditRowNamesWhoMadeTheLink() throws Exception {
+        Account account = newAccount();
+        assertThat(complete(link(account), newPassword()).statusCode()).isEqualTo(204);
+        assertThat(auditRows(account.id())).filteredOn(row -> "PASSWORD_RESET".equals(row.get("action")))
+            .singleElement().satisfies(row -> assertThat(json((String) row.get("details")).get("linkCreatedBy")
+                .asString()).isEqualTo("admin-1"));
+    }
+
     @Test
     void unknownAndDisabledUsersGetNoLink() throws Exception {
         assertThat(createLink(999_999_999L, ADMIN).statusCode()).isEqualTo(404);

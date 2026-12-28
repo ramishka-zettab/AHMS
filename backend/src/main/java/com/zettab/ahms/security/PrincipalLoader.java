@@ -10,7 +10,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * Builds an {@link AhmsPrincipal} from the identity tables. It is read on every signed-in request (AHMS-123), so a role,
- * scope, ward or status change applies at once. The grants of all roles add up; for the same key a full grant beats a limited one.
+ * scope, ward or status change applies at once. The grants of all roles add up; for the same key a
+ * full grant beats a limited one.
  */
 @Component
 public class PrincipalLoader {

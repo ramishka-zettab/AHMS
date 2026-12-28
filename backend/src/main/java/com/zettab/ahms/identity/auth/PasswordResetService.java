@@ -2,6 +2,7 @@ package com.zettab.ahms.identity.auth;
 
 import com.zettab.ahms.audit.AuditEvent;
 import com.zettab.ahms.audit.AuditService;
+import com.zettab.ahms.security.AhmsPrincipal;
 import com.zettab.ahms.shared.error.FieldIssue;
 import com.zettab.ahms.shared.error.InvalidInputException;
 import java.time.Clock;
@@ -13,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -28,6 +30,7 @@ public class PasswordResetService {
     static final String LINK_CREATED = "PASSWORD_RESET_LINK_CREATED";
     static final String PASSWORD_RESET = "PASSWORD_RESET";
     private static final String DISABLED = "DISABLED";
+    private static final String ROLE_MANAGE = "role.manage";
 
     private final JdbcTemplate jdbc;
     private final AuditService audit;
@@ -46,13 +49,20 @@ public class PasswordResetService {
         this.tx = new TransactionTemplate(txManager);
     }
 
-    /** A new link, which cancels the user's earlier one. 404 for an unknown user, 409 for a disabled one. */
-    ResetLinkView createLink(long userId, String actor, String ip) {
+    /**
+     * A new link, which cancels the user's earlier one. 404 for an unknown user, 409 for a disabled one. Whoever holds
+     * the link can become that user, so a link for someone who manages roles needs {@code role.manage} as well (403).
+     */
+    ResetLinkView createLink(long userId, AhmsPrincipal creator, String ip) {
+        String actor = creator.userId();
         String token = SecretTokens.create();
         return tx.execute(status -> {
             String userStatus = lockUser(userId);
             if (userStatus == null) {
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+            }
+            if (!creator.holds(ROLE_MANAGE) && managesRoles(userId)) {
+                throw new AccessDeniedException("role.manage is needed for this user");
             }
             if (DISABLED.equals(userStatus)) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT);
@@ -104,16 +114,27 @@ public class PasswordResetService {
         int ended = jdbc.update("UPDATE core.auth_session SET ended_at = ?, end_reason = 'PASSWORD_RESET' "
             + "WHERE user_id = ? AND ended_at IS NULL", now, userId);
         record(String.valueOf(userId), ip, PASSWORD_RESET, userId, Map.of("resetId", String.valueOf(link.id()),
-            "unlocked", String.valueOf(unlocked == 1), "sessionsEnded", String.valueOf(ended)));
+            "linkCreatedBy", link.createdBy(), "unlocked", String.valueOf(unlocked == 1),
+            "sessionsEnded", String.valueOf(ended)));
     }
 
     /** The open, unexpired link of a user who is not disabled, or null. */
     private Link find(String tokenHash) {
-        return jdbc.query("SELECT r.id, r.user_id FROM core.password_reset r JOIN core.app_user u ON u.id = r.user_id "
+        return jdbc.query("SELECT r.id, r.user_id, r.created_by FROM core.password_reset r "
+                + "JOIN core.app_user u ON u.id = r.user_id "
                 + "WHERE r.token_hash = ? AND r.used_at IS NULL AND r.cancelled_at IS NULL AND r.expires_at > ? "
                 + "AND u.status <> 'DISABLED'",
-            (rs, i) -> new Link(rs.getLong("id"), rs.getLong("user_id")), tokenHash, at(clock.instant()))
+            (rs, i) -> new Link(rs.getLong("id"), rs.getLong("user_id"), rs.getString("created_by")),
+            tokenHash, at(clock.instant()))
             .stream().findFirst().orElse(null);
+    }
+
+    /** Asked of the roles, not of a principal, because a locked user has none. */
+    private boolean managesRoles(long userId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM core.user_role ur "
+            + "JOIN core.role_permission rp ON rp.role_id = ur.role_id "
+            + "JOIN core.permission p ON p.id = rp.permission_id "
+            + "WHERE ur.user_id = ? AND p.key = ?)", Boolean.class, userId, ROLE_MANAGE));
     }
 
     private String lockUser(long userId) {
@@ -134,6 +155,6 @@ public class PasswordResetService {
         return OffsetDateTime.ofInstant(instant, ZoneOffset.UTC);
     }
 
-    private record Link(long id, long userId) {
+    private record Link(long id, long userId, String createdBy) {
     }
 }
