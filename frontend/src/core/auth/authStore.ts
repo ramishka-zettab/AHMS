@@ -30,6 +30,8 @@ export const useAuthStore = defineStore('auth', {
     user: null as SessionUser | null,
     permissions: [] as string[],
     locked: false,
+    /** The server refused to renew the session while the screen was locked. */
+    refused: false,
     /** When the request that gave the current session was sent. */
     renewedAt: 0,
   }),
@@ -43,6 +45,7 @@ export const useAuthStore = defineStore('auth', {
 
     apply(session: SessionResponse, sentAt = Date.now()) {
       this.renewedAt = sentAt
+      this.refused = false
       this.accessToken = session.accessToken
       this.refreshToken = session.refreshToken
       this.user = session.user
@@ -57,6 +60,7 @@ export const useAuthStore = defineStore('auth', {
       this.user = null
       this.permissions = []
       this.locked = false
+      this.refused = false
       this.renewedAt = 0
       savedSession.clear()
     },
@@ -92,7 +96,10 @@ export const useAuthStore = defineStore('auth', {
         return this.accessToken
       } catch (error) {
         // A locked screen stays, with its unsaved work: unlocking signs in again.
-        if (isRefusal(error) && generation === sessionGeneration && !this.locked) this.clear()
+        if (isRefusal(error) && generation === sessionGeneration) {
+          if (this.locked) this.refused = true
+          else this.clear()
+        }
         return null
       }
     },

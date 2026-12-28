@@ -8,6 +8,7 @@ import { checkInErrorKey, queueErrorKey } from './formatError'
 import TokenTicket from './TokenTicket.vue'
 import type { QueueBoard, QueueRoom, QueueTicket } from './types'
 import { usePolling } from './usePolling'
+import { useAuthStore } from '../../core/auth/authStore'
 
 const props = defineProps<{ api?: QueueApi }>()
 const api = props.api ?? createQueueApi()
@@ -17,6 +18,7 @@ const board = ref<QueueBoard | null>(null)
 const ticket = ref<QueueTicket | null>(null)
 const loadError = ref<string | null>(null)
 const actionError = ref<string | null>(null)
+const auth = useAuthStore()
 const busy = ref(false)
 /** Counts every load; an answer for an older request is dropped. */
 let loadSeq = 0
@@ -63,7 +65,8 @@ const roomName = (room: { room: string | null; title: string | null; doctorId: n
 const time = (value: string) =>
   formatDateTime(value, isLocaleCode(locale.value) ? locale.value : 'en')
 
-usePolling(load)
+// A request counts as use of the session, so a locked board asks for nothing and the server can end it.
+usePolling(load, () => auth.locked)
 </script>
 
 <template>

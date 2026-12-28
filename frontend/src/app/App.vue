@@ -8,6 +8,14 @@ const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 
+// A full-screen page has no app shell to lead back to sign-in when the session ends.
+watch(
+  () => auth.isSignedIn,
+  (signedIn) => {
+    if (!signedIn && route.meta.fullScreen) void router.push({ name: 'login' })
+  },
+)
+
 // If an unlock brings back a different user, nothing of the previous one's screen may stay.
 const shell = ref(0)
 watch(

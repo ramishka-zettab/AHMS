@@ -11,7 +11,8 @@ import { usePolling } from './usePolling'
 const props = defineProps<{ api?: QueueApi }>()
 const api = props.api ?? createQueueApi()
 const { t } = useI18n()
-useAuthStore().lock()
+const auth = useAuthStore()
+auth.lock()
 
 const rooms = ref<DisplayRoom[]>([])
 const stale = ref(false)
@@ -22,6 +23,8 @@ usePolling(async () => {
     stale.value = false
   } catch {
     stale.value = true
+    // This screen has no lock overlay to sign in from again.
+    if (auth.refused) auth.clear()
   }
 })
 

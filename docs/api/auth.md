@@ -24,6 +24,10 @@ Reset field errors: `token` `validation.ResetLinkInvalid` (unknown, used, replac
   and reads the grants again. Sign-out, disabling a user and role changes therefore apply at the next request.
 - **Idle.** A session with no contact for longer than `security.idle_timeout` is refused. While the user is active, the browser renews it
   once a third of that time has passed, so typing a long form keeps it alive.
+- **Screens that poll.** Any request counts as contact, so a screen that reloads itself must stop while locked (the queue board does). The
+  lock is kept in the browser: if it is removed there, the session can still be used until the server's idle timeout has run from the last
+  request, at most one timeout after the lock. The waiting-room screen is the exception: it keeps reloading while locked, so its session
+  does not time out.
 - **Refresh tokens work once.** One that comes back after being replaced was copied, so the whole session ends. Side effect: a duplicated
   browser tab copies the token and both tabs are signed out. Sign in separately in a second tab. The same happens when the answer to a renewal is lost,
   for example by reloading the page at that moment: sign in again.

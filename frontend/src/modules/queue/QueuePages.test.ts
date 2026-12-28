@@ -161,6 +161,33 @@ describe('queue board', () => {
     wrapper.unmount()
   })
 
+  it('does not ask the server while the screen is locked, and reloads at unlock', async () => {
+    const api = fakeApi()
+    const pinia = createPinia()
+    const auth = useAuthStore(pinia)
+    const wrapper = mountWith(QueueBoardPage, api, pinia)
+    await flushPromises()
+
+    auth.locked = true
+    await vi.advanceTimersByTimeAsync(REFRESH_MS * 3)
+    expect(api.board).toHaveBeenCalledTimes(1)
+
+    auth.locked = false
+    await flushPromises()
+    expect(api.board).toHaveBeenCalledTimes(2)
+    wrapper.unmount()
+  })
+
+  it('asks nothing when it opens already locked', async () => {
+    const api = fakeApi()
+    const pinia = createPinia()
+    useAuthStore(pinia).locked = true
+    const wrapper = mountWith(QueueBoardPage, api, pinia)
+    await flushPromises()
+    expect(api.board).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
   it('refreshes on its own until it is closed', async () => {
     const api = fakeApi()
     const wrapper = mountWith(QueueBoardPage, api)
@@ -205,6 +232,22 @@ describe('waiting-room display', () => {
     expect(auth.locked).toBe(true)
   })
 
+  it('signs out when the server has refused the session', async () => {
+    const api = fakeApi()
+    const pinia = createPinia()
+    const auth = useAuthStore(pinia)
+    const wrapper = mountWith(QueueDisplayPage, api, pinia)
+    await flushPromises()
+    const clear = vi.spyOn(auth, 'clear')
+
+    auth.refused = true
+    vi.mocked(api.display).mockRejectedValue(new ApiRequestError(401, UNKNOWN_ERROR))
+    await vi.advanceTimersByTimeAsync(REFRESH_MS)
+
+    expect(clear).toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
   it('keeps the last tokens and says when it cannot refresh', async () => {
     const api = fakeApi()
     const wrapper = mountWith(QueueDisplayPage, api)
@@ -218,12 +261,30 @@ describe('waiting-room display', () => {
 })
 
 describe('token ticket', () => {
+  it('is not shown over the lock screen', async () => {
+    const pinia = createPinia()
+    const auth = useAuthStore(pinia)
+    const wrapper = mount(TokenTicket, {
+      props: { ticket },
+      global: { plugins: [pinia, createAppVuetify(), createAppI18n('en')] },
+      attachTo: document.body,
+    })
+    auth.locked = true
+    await flushPromises()
+    expect(document.querySelector('.token-ticket')).toBeNull()
+
+    auth.locked = false
+    await flushPromises()
+    expect(document.querySelector('.token-ticket')).not.toBeNull()
+    wrapper.unmount()
+  })
+
   it('is printed in all three languages and carries no patient name', async () => {
     const print = vi.fn()
     vi.stubGlobal('print', print)
     const wrapper = mount(TokenTicket, {
       props: { ticket },
-      global: { plugins: [createAppVuetify(), createAppI18n('en')] },
+      global: { plugins: [createPinia(), createAppVuetify(), createAppI18n('en')] },
       attachTo: document.body,
     })
     const text = document.querySelector('.token-ticket')!.textContent

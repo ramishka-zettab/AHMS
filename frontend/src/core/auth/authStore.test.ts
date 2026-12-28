@@ -202,6 +202,16 @@ describe('auth store', () => {
     expect(auth.user?.id).toBe('u1')
   })
 
+  it('records a refused renewal even on a locked screen', async () => {
+    const auth = await lockedStore()
+    vi.mocked(authApi.refresh).mockRejectedValue(refused(401))
+
+    await auth.refresh()
+
+    expect(auth.refused).toBe(true)
+    expect(auth.isSignedIn).toBe(true)
+  })
+
   it('signs out after a reload while locked when the saved token is refused', async () => {
     await lockedStore()
     setActivePinia(createPinia())
