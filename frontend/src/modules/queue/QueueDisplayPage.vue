@@ -6,13 +6,14 @@ import { createQueueApi, type QueueApi } from './api'
 import type { DisplayRoom } from './types'
 import { usePolling } from './usePolling'
 
-// The waiting-room TV. It stays on without idle locking, so the session is locked as it opens: the tokens keep
-// refreshing, and going back to any other screen asks for the password. Only token numbers are shown.
+// The waiting-room TV. It stays on without idle locking, so the session is locked as it opens: the server then lets
+// it read this screen and nothing else, and going back to any other screen asks for the password. Only token
+// numbers are shown.
 const props = defineProps<{ api?: QueueApi }>()
 const api = props.api ?? createQueueApi()
 const { t } = useI18n()
 const auth = useAuthStore()
-auth.lock()
+auth.lock(true)
 
 const rooms = ref<DisplayRoom[]>([])
 const stale = ref(false)
@@ -23,8 +24,10 @@ usePolling(async () => {
     stale.value = false
   } catch {
     stale.value = true
-    // This screen has no lock overlay to sign in from again.
+    // This screen has no lock overlay to sign in from again. A session the idle lock already holds cannot read
+    // the queue either.
     if (auth.refused) auth.clear()
+    else if (auth.lockState === 'LOCKED') void auth.logout()
   }
 })
 

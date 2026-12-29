@@ -17,10 +17,15 @@ export interface SessionUser {
   mfaRequired?: boolean
 }
 
+/** How the server holds a locked session: `DISPLAY` may still read the waiting-room screen. */
+export type LockState = 'LOCKED' | 'DISPLAY'
+
 export interface SessionResponse {
   accessToken: string
   refreshToken: string
   user: SessionUser
+  /** Null or absent while the session is unlocked. */
+  lock?: LockState | null
 }
 
 /** Idle lock default, from the hospital's answer to Q4 (15 minutes). The server setting wins when sent. */
@@ -49,9 +54,11 @@ function write(key: string, value: string | null) {
 
 export const savedSession = {
   refreshToken: () => read(REFRESH_TOKEN_KEY),
-  locked: () => read(LOCKED_KEY) === '1',
+  locked: () => read(LOCKED_KEY) !== null,
+  waitingRoom: () => read(LOCKED_KEY) === 'display',
   saveRefreshToken: (token: string | null) => write(REFRESH_TOKEN_KEY, token),
-  saveLocked: (locked: boolean) => write(LOCKED_KEY, locked ? '1' : null),
+  saveLocked: (locked: boolean, waitingRoom = false) =>
+    write(LOCKED_KEY, locked ? (waitingRoom ? 'display' : '1') : null),
   clear() {
     write(REFRESH_TOKEN_KEY, null)
     write(LOCKED_KEY, null)
