@@ -47,6 +47,18 @@ export const MENU: readonly MenuItem[] = [
     placeholder: true,
   },
   {
+    name: 'walk-in',
+    path: '/walk-in',
+    labelKey: 'menu.walkIn',
+    permission: 'appointment.manage',
+  },
+  {
+    name: 'visits',
+    path: '/visits',
+    labelKey: 'menu.visits',
+    permission: 'appointment.manage',
+  },
+  {
     name: 'queue',
     path: '/queue',
     labelKey: 'menu.queue',

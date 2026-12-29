@@ -6,6 +6,8 @@ import NumberSequencesPage from '../modules/number-sequences/NumberSequencesPage
 import ReferenceDataAdminPage from '../modules/reference-data/ReferenceDataAdminPage.vue'
 import PatientListPage from '../modules/patients/PatientListPage.vue'
 import PatientProfilePage from '../modules/patients/PatientProfilePage.vue'
+import VisitsPage from '../modules/opd/VisitsPage.vue'
+import WalkInPage from '../modules/opd/WalkInPage.vue'
 import QueueBoardPage from '../modules/queue/QueueBoardPage.vue'
 import QueueDisplayPage from '../modules/queue/QueueDisplayPage.vue'
 import RolesPage from '../modules/roles/RolesPage.vue'
@@ -146,6 +148,18 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         name: 'clashes',
         component: ClashReviewPage,
         meta: { permission: 'conflict.resolve' },
+      },
+      {
+        path: '/walk-in',
+        name: 'walk-in',
+        component: WalkInPage,
+        meta: { permission: 'appointment.manage' },
+      },
+      {
+        path: '/visits',
+        name: 'visits',
+        component: VisitsPage,
+        meta: { permission: 'appointment.manage' },
       },
       {
         path: '/queue',
