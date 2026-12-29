@@ -35,7 +35,7 @@ Errors use the shape in [conventions](conventions.md). Users are never deleted.
 - **Disable** ends the user's sessions and open links at once. **Enable** removes the old password and makes a new link.
 - **Guards** (`400` field errors): `CannotDisableSelf`; `LastAdmin` when no other administrator could sign in, that is,
   no other `ADMIN` user is `ACTIVE` with a password; `EmailTaken`, `Unchanged`, `UnknownCode`, `TooShort`.
-- **Counts.** `active` is `ACTIVE` with a password; `admins` are those with the `ADMIN` role; `twoStepPercent` is of the
+- **Counts.** `active` is `ACTIVE` with a password; `admins` are `ACTIVE` users with a password who hold the `ADMIN` role; `twoStepPercent` is of the
   active users, and stays 0 until the second sign-in step is built (M14).
 
 ## Audit

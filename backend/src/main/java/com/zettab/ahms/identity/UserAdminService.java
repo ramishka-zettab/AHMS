@@ -256,7 +256,8 @@ public class UserAdminService {
 
     /** Giving roles is assigning access, which has its own permission. */
     private void requireMayAssign(AhmsPrincipal actor, Set<Long> roleIds) {
-        if (!actor.holds(SCOPE_ASSIGN)) {
+        if (!actor.holds(SCOPE_ASSIGN)
+                || UserChanges.lostSinceRequestStarted(jdbc, actor.userId(), SCOPE_ASSIGN)) {
             throw new AccessDeniedException("user.scope.assign is needed to give roles");
         }
         requireMayGive(actor, roleIds);

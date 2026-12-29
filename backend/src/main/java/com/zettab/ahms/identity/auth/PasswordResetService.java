@@ -69,8 +69,8 @@ public class PasswordResetService {
             if (roleManagerTarget && !creator.holds(ROLE_MANAGE)) {
                 throw new AccessDeniedException("role.manage is needed for this user");
             }
-            if (lostSinceRequestStarted(actor, USER_MANAGE)
-                    || roleManagerTarget && lostSinceRequestStarted(actor, ROLE_MANAGE)) {
+            if (UserChanges.lostSinceRequestStarted(jdbc, actor, USER_MANAGE)
+                    || roleManagerTarget && UserChanges.lostSinceRequestStarted(jdbc, actor, ROLE_MANAGE)) {
                 throw new AccessDeniedException("the permission was taken away");
             }
             if (DISABLED.equals(userStatus)) {
@@ -153,18 +153,6 @@ public class PasswordResetService {
             + "JOIN core.role_permission rp ON rp.role_id = ur.role_id "
             + "JOIN core.permission p ON p.id = rp.permission_id "
             + "WHERE ur.user_id = ? AND p.key = ?)", Boolean.class, userId, ROLE_MANAGE));
-    }
-
-    /**
-     * The request's grants were read before the lock, so the maker's account is asked again. A caller without an account
-     * (test sign-in) has nothing to lose.
-     */
-    private boolean lostSinceRequestStarted(String creatorId, String permission) {
-        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM core.app_user u "
-            + "WHERE u.id::text = ? AND (u.status <> 'ACTIVE' OR NOT EXISTS (SELECT 1 FROM core.user_role ur "
-            + "JOIN core.role_permission rp ON rp.role_id = ur.role_id "
-            + "JOIN core.permission p ON p.id = rp.permission_id WHERE ur.user_id = u.id AND p.key = ?)))",
-            Boolean.class, creatorId, permission));
     }
 
     private String lockUser(long userId) {

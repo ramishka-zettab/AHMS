@@ -363,6 +363,22 @@ class UserAdminIT extends PostgresIntegrationTest {
     }
 
     @Test
+    void givingRolesIsRefusedWhenTheAssignPermissionWasSinceTakenAway() throws Exception {
+        long maker = add("NURSE");
+        Long usersOnly = jdbc.queryForObject("INSERT INTO core.role (code, name) VALUES (?, ?) RETURNING id",
+            Long.class, "CUSTOM_USERS_ONLY", "Users only " + UUID.randomUUID());
+        jdbc.update("INSERT INTO core.role_permission (role_id, permission_id) SELECT ?, id FROM core.permission "
+            + "WHERE key = 'user.manage'", usersOnly);
+        jdbc.update("INSERT INTO core.user_role (user_id, role_id) VALUES (?, ?)", maker, usersOnly);
+        try {
+            assertThat(send("POST", USERS, String.valueOf(maker), ADMIN,
+                newUser("Nimal Perera", email(), roleId("NURSE"))).statusCode()).isEqualTo(403);
+        } finally {
+            jdbc.update("DELETE FROM core.role WHERE id = ?", usersOnly);
+        }
+    }
+
+    @Test
     void makingALinkWaitsForAUserChangeInProgress() throws Exception {
         long target = add("CASHIER");
         ExecutorService pool = Executors.newSingleThreadExecutor();
