@@ -5,7 +5,7 @@ import { createMemoryHistory } from 'vue-router'
 import { createAppRouter } from '../../app/router'
 import { useAuthStore } from '../../core/auth/authStore'
 import { ApiRequestError } from '../../core/http/apiError'
-import { createAppI18n } from '../../core/i18n'
+import { createAppI18n, messages } from '../../core/i18n'
 import { saveDevice } from '../../core/offline/device'
 import { applyPulled } from '../../core/offline/localStore'
 import { addEntry, listEntries, readEntry } from '../../core/offline/outbox'
@@ -58,6 +58,11 @@ async function store() {
       },
       {
         entity: 'snapshot',
+        id: 'registrationRules',
+        value: { phoneDigits: 10, adultAgeYears: 18 },
+      },
+      {
+        entity: 'snapshot',
         id: 'opdDoctors',
         value: {
           date: today,
@@ -75,6 +80,8 @@ const api = {
 }
 const patientsApi = { search: vi.fn(), get: vi.fn() }
 
+const quickApi = { registerQuick: vi.fn() }
+
 async function open() {
   const pinia = createPinia()
   setActivePinia(pinia)
@@ -84,7 +91,7 @@ async function open() {
     user: testUser({ permissions: ['appointment.manage', 'patient.view', 'patient.create'] }),
   })
   const wrapper = mount(WalkInPage, {
-    props: { api, patientsApi, referenceApi: { getList: vi.fn() }, quickApi: {} } as never,
+    props: { api, patientsApi, referenceApi: { getList: vi.fn() }, quickApi } as never,
     global: {
       plugins: [
         pinia,
@@ -148,6 +155,7 @@ describe('walk-in without a connection', () => {
     api.walkIn.mockReset()
     api.doctors.mockReset().mockRejectedValue(new Error('no connection'))
     patientsApi.search.mockReset()
+    quickApi.registerQuick.mockReset()
     document.body.innerHTML = ''
   })
 
@@ -213,6 +221,105 @@ describe('walk-in without a connection', () => {
 
     expect(wrapper.find('[data-test="error"]').exists()).toBe(true)
     expect(await queued()).toHaveLength(1)
+  })
+
+  async function quickRegister(wrapper: Page, typed: Record<string, string>, signedBy: string) {
+    await wrapper.find('[data-test="quick"]').trigger('click')
+    await settle()
+    for (const [field, value] of Object.entries(typed)) {
+      await wrapper.find(`[data-test="${field}"] input`).setValue(value)
+    }
+    const select = (label: string) =>
+      wrapper.findAllComponents({ name: 'VSelect' }).find((s) => s.props('label') === label)!
+    const labels = messages.en.registration.field
+    select(labels.sexCode).vm.$emit('update:modelValue', 'FEMALE')
+    select(labels.language).vm.$emit('update:modelValue', 'EN')
+    select(labels.patientType).vm.$emit('update:modelValue', 'PAYING')
+    select(labels.signedBy).vm.$emit('update:modelValue', signedBy)
+    await wrapper.find('[data-test="signed"] input').setValue(true)
+    await wrapper.find('[data-test="quick-form"]').trigger('submit')
+    await settle()
+  }
+
+  const person = { firstName: 'New', lastName: 'Walker', age: '30', mobile: '0700000009' }
+
+  it('quick-registers with a temporary number and then gives the token', async () => {
+    const wrapper = await open()
+
+    await quickRegister(wrapper, person, 'PATIENT')
+    expect(wrapper.find('[data-test="chosen"]').text()).toContain('TMP-REC1-0001')
+    await wrapper.find('[data-test="doctor-5"] input').setValue(true)
+    await flushPromises()
+    await wrapper.find('[data-test="visit-form"]').trigger('submit')
+    await settle()
+
+    const [registration, walkIn] = await queued()
+    expect(registration).toMatchObject({
+      type: 'patient.register',
+      payload: {
+        tempNumber: 'TMP-REC1-0001',
+        quick: true,
+        registration: {
+          firstName: 'New',
+          ageYears: 30,
+          mobile: '0700000009',
+          privacyNotice: { signed: true, signedBy: 'PATIENT', guardianName: null },
+        },
+      },
+    })
+    expect(walkIn).toMatchObject({ type: 'opd.walk-in', payload: { pid: 'TMP-REC1-0001' } })
+  })
+
+  it('does not save a registration the server would refuse', async () => {
+    const wrapper = await open()
+
+    await quickRegister(wrapper, { ...person, age: '9', mobile: '07000' }, 'PATIENT')
+
+    const form = wrapper.find('[data-test="quick-form"]').text()
+    expect(form).toContain(messages.en.validation.PhoneDigits)
+    expect(form).toContain(messages.en.validation.GuardianRequired)
+    expect(await queued()).toHaveLength(0)
+  })
+
+  it('queues a quick registration the server does not answer', async () => {
+    setOnline(true)
+    quickApi.registerQuick.mockRejectedValue(new ApiRequestError(503, { code: 'X' } as never))
+    const wrapper = await open()
+
+    await quickRegister(wrapper, person, 'PATIENT')
+
+    expect((await queued()).map((e) => e.type)).toEqual(['patient.register'])
+  })
+
+  it('shows a server error on quick registration instead of queueing', async () => {
+    setOnline(true)
+    quickApi.registerQuick.mockRejectedValue(
+      new ApiRequestError(500, { code: 'X', fieldErrors: [] } as never),
+    )
+    const wrapper = await open()
+
+    await quickRegister(wrapper, person, 'PATIENT')
+
+    expect(wrapper.find('[data-test="quick-error"]').exists()).toBe(true)
+    expect(await queued()).toHaveLength(0)
+  })
+
+  it('does not queue under another user who signed in while the save was waiting', async () => {
+    setOnline(true)
+    let fail!: (error: unknown) => void
+    quickApi.registerQuick.mockReturnValue(new Promise((_, reject) => (fail = reject)))
+    const wrapper = await open()
+    await quickRegister(wrapper, person, 'PATIENT')
+
+    const next = testUser({ id: 'u-next', username: 'next.user' })
+    closeVault()
+    await openVault({ id: next.id, username: next.username }, 'pw')
+    useAuthStore().user = next
+    await settle()
+    fail(new ApiRequestError(0, { code: 'X', fieldErrors: [] } as never))
+    await settle()
+
+    expect(await listEntries()).toHaveLength(0)
   })
 
   describe('when the connection or the screen changes', () => {
@@ -300,6 +407,24 @@ describe('walk-in without a connection', () => {
 
       expect(wrapper.find('[data-test="error"]').exists()).toBe(true)
       expect(await queued()).toHaveLength(0)
+    })
+
+    it('does not queue a walk-in under another user who signed in while it was waiting', async () => {
+      let fail!: (error: unknown) => void
+      api.walkIn.mockReturnValue(new Promise((_, reject) => (fail = reject)))
+      const wrapper = await open()
+      await find(wrapper, 'three')
+      await issue(wrapper, '3')
+
+      const next = testUser({ id: 'u-next', username: 'next.user' })
+      closeVault()
+      await openVault({ id: next.id, username: next.username }, 'pw')
+      useAuthStore().user = next
+      await settle()
+      fail(new ApiRequestError(0, { code: 'X' } as never))
+      await settle()
+
+      expect(await listEntries()).toHaveLength(0)
     })
 
     it('drops a server search that answers after the connection is gone', async () => {

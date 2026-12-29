@@ -38,6 +38,7 @@ A module may keep a short list on every computer (`SyncSnapshot` bean). It is se
 | name | content | who |
 |---|---|---|
 | `opdDoctors` | `{ date, doctors: [{ doctorId, name, title, room, waiting, sessions: [{ weekday, from, to }], leave: [{ from, to }] }] }`: active doctors, weekly sessions, leave from today on (dates only), waiting count as of `date` | `appointment.manage` |
+| `registrationRules` | `{ phoneDigits, adultAgeYears }` from `patient.registration_rule` | `patient.create` |
 
 ## On the computer (AHMS-256)
 `frontend/src/core/offline/pull.ts`. A pull follows each upload run (sign-in, unlock, reconnect, after a save); there is no timer, so a computer hears of others' changes at its next such moment. It does not run while the signed-in user has entries waiting. Each page is stored with its cursor in one transaction, encrypted under that user's key; `changedAt` stays readable so old records can be dropped. `reset` and the window drop only pulled records. A failed pull keeps what it has and is tried again at the next of those moments.

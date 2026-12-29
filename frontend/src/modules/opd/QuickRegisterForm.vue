@@ -1,24 +1,37 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ApiRequestError } from '../../core/http/apiError'
+import { useAuthStore } from '../../core/auth/authStore'
+import { ApiRequestError, unanswered } from '../../core/http/apiError'
+import { device } from '../../core/offline/device'
+import { useOfflineAction } from '../../core/offline/useOfflineAction'
 import type { ReferenceDataApi } from '../reference-data/api'
 import { useReferenceList } from '../reference-data/useReferenceList'
 import { LANGUAGES, PATIENT_TYPES, SIGNERS } from '../registration/form'
 import { errorKey, fieldErrorKeys } from '../settings/formatError'
-import type { QuickRegisterApi } from './api'
+import type { QuickRegisterApi, QuickRegisterRequest } from './api'
+import { checkQuickRegistration, nextPatientTempNumber } from './offlineRegistration'
+import type { LocalPatient } from './offlineWalkIn'
 
 const props = defineProps<{
   api: QuickRegisterApi
   referenceApi?: ReferenceDataApi
   disabled: boolean
+  /** Save on this computer instead of asking the server. */
+  offline?: boolean
 }>()
 const emit = defineEmits<{
-  registered: [patient: { id: number; pid: string; name: string; patientType: string }]
+  registered: [patient: LocalPatient]
   cancel: []
 }>()
 const { t, te } = useI18n()
+const auth = useAuthStore()
 const sexes = useReferenceList('gender', props.referenceApi)
+const outbox = useOfflineAction<unknown>({
+  mode: 'OFFLINE_OK',
+  entity: 'patient',
+  type: 'patient.register',
+})
 
 const form = reactive({
   firstName: '',
@@ -47,6 +60,38 @@ const signers = computed(() =>
 )
 const fieldError = (field: string) => (fields.value[field] ? t(fields.value[field]) : '')
 
+/** Saves to the outbox under a temporary number; nothing is saved when the server would refuse it. */
+async function queueForUpload(
+  request: QuickRegisterRequest,
+  author: string | undefined,
+): Promise<string | null> {
+  if (!device.value || !outbox.allowed.value) return null
+  const problems = await checkQuickRegistration(request)
+  if (Object.keys(problems).length) {
+    fields.value = problems
+    return null
+  }
+  const tempNumber = await nextPatientTempNumber(device.value.shortName)
+  // Another user may have signed in while this waited; their store must not take this patient.
+  if (auth.user?.id !== author) return null
+  const done = await outbox.run({ tempNumber, quick: true, registration: request })
+  return done ? tempNumber : null
+}
+
+/** Null when the registration was not saved. Without an answer from the server it is saved here. */
+async function register(request: QuickRegisterRequest) {
+  const author = auth.user?.id
+  if (!props.offline) {
+    try {
+      return await props.api.registerQuick(request)
+    } catch (e) {
+      if (!unanswered(e) || auth.user?.id !== author || !outbox.allowed.value) throw e
+    }
+  }
+  const tempNumber = await queueForUpload(request, author)
+  return tempNumber === null ? null : { id: undefined, pid: tempNumber }
+}
+
 async function save() {
   if (busy.value || props.disabled) return
   busy.value = true
@@ -54,7 +99,7 @@ async function save() {
   fields.value = {}
   const lastName = form.lastName.trim() || null
   try {
-    const saved = await props.api.registerQuick({
+    const saved = await register({
       firstName: form.firstName.trim(),
       lastName,
       sexCode: form.sexCode,
@@ -69,12 +114,14 @@ async function save() {
         guardianName: form.signedBy === 'PATIENT' ? null : form.guardianName.trim() || null,
       },
     })
-    emit('registered', {
-      id: saved.id,
-      pid: saved.pid,
-      name: [form.firstName.trim(), lastName].filter(Boolean).join(' '),
-      patientType: form.patientType!,
-    })
+    if (saved) {
+      emit('registered', {
+        id: saved.id,
+        pid: saved.pid,
+        name: [form.firstName.trim(), lastName].filter(Boolean).join(' '),
+        patientType: form.patientType!,
+      })
+    }
   } catch (e) {
     fields.value = fieldErrorKeys(e, te)
     // The server names the age either way; the screen has only the age box.

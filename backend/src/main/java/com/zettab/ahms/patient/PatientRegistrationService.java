@@ -174,7 +174,7 @@ public class PatientRegistrationService {
             + "VALUES (?, ?, ?, ?, ?)", patientId, PDPA, notice.signedBy(), blankToNull(notice.guardianName()), when);
     }
 
-    private RegistrationRules loadRules() {
+    RegistrationRules loadRules() {
         Map<String, Integer> values = new HashMap<>();
         jdbc.query("SELECT rule_key, value FROM patient.registration_rule",
             rs -> {
