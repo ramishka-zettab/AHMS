@@ -4,6 +4,10 @@ All notable changes to this project are recorded here.
 
 ## [Unreleased]
 
+### Added
+
+- AHMS-93: doctor profiles (`/admin/doctors`, `user.manage`) and doctor schedules and leave (`/schedules`, `appointment.manage`), with the week view, bookings to move when leave is added, rooms today and free appointment slots for booking, so walk-in and appointments have doctors and hours to work with ([plan](docs/superpowers/plans/2026-12-30-ahms-93-doctor-schedules.md)).
+
 ### Changed
 
 - AHMS-272 (part): a patient with an appointment today is now kept for offline use even when it was booked longer ago than the window, through an hourly job.
