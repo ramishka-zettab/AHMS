@@ -17,6 +17,7 @@ const EXPECTED_MENU: Record<string, string[]> = {
     m.store2,
     m.reports,
     m.sync,
+    m.clashes,
     m.users,
     m.roles,
     m.audit,
@@ -28,10 +29,10 @@ const EXPECTED_MENU: Record<string, string[]> = {
   DOCTOR: [m.home, m.patients, m.consultations, m.beds, m.clinicalSettings],
   NURSE: [m.home, m.patients, m.consultations, m.beds],
   THERAPIST: [m.home, m.patients, m.consultations],
-  PHARMACIST: [m.home, m.patients, m.pharmacy, m.reports, m.sync],
-  CASHIER: [m.home, m.patients, m.billing, m.reports, m.sync],
-  STORE1_KEEPER: [m.home, m.store1, m.sync],
-  STORE2_KEEPER: [m.home, m.store2, m.sync],
+  PHARMACIST: [m.home, m.patients, m.pharmacy, m.reports, m.sync, m.clashes],
+  CASHIER: [m.home, m.patients, m.billing, m.reports, m.sync, m.clashes],
+  STORE1_KEEPER: [m.home, m.store1, m.sync, m.clashes],
+  STORE2_KEEPER: [m.home, m.store2, m.sync, m.clashes],
 }
 
 const grants = defaultRoleGrants()

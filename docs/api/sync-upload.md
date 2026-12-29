@@ -20,7 +20,7 @@
 | status | meaning | device action |
 |---|---|---|
 | `APPLIED` | applied (or applied earlier: `replayed: true`) | done |
-| `REJECTED` | refused, final; the same answer comes back if sent again. Codes: a module's own code, `FORBIDDEN`, `UNKNOWN_CHANGE_TYPE`, `INVALID_TIME`, `IDEMPOTENCY_KEY_REUSED`, `SEQUENCE_ALREADY_USED` | move it to the conflict queue |
+| `REJECTED` | refused, final; the same answer comes back if sent again. Codes: `VERSION_CONFLICT`, `STOCK_SHORTFALL`, `MONEY_CONFLICT` (both versions are kept for a person, [sync-conflicts](sync-conflicts.md)), a module's own code, `FORBIDDEN`, `UNKNOWN_CHANGE_TYPE`, `INVALID_TIME`, `IDEMPOTENCY_KEY_REUSED`, `SEQUENCE_ALREADY_USED` | move it to the conflict queue |
 | `NOT_PROCESSED` | not tried: `SEQUENCE_GAP` (a number is missing) or `EARLIER_CHANGE_STOPPED` | send again |
 | `ERROR` | the server failed on it (`SERVER_ERROR`); the batch stops here | send again |
 
@@ -41,5 +41,5 @@ Malformed batches (empty, too long, numbers not increasing, repeated keys, blank
 
 ## Not done here
 - **Device check (built in AHMS-155):** the device must be registered and active in `sync.device` ([modules/sync-device.md](../modules/sync-device.md)); the id is its short name, exactly as registered. An unknown or revoked device gets `403`. Each processed batch from an active device marks its upload time, which clears the silence warning. The device API is off by default outside local and test (sign-in now exists, so it can be switched on); while it is off, no device can be registered there and uploads are refused. Binding a device to the signed-in user is not built (not in AHMS-155's criteria).
-- **Handlers:** no module registers a handler yet. Each module issue adds its own.
+- **Handlers:** `patient.register` and `patient.update` exist; each module issue adds its own. `patient.update` takes `{ "pid", "details": { "version", "mobile", "email", "address", "cityCode", "patientType", "emergencyContact" } }`, where `version` is the one the computer edited. It needs `patient.create` and a full `patient.view`; an unknown PID is `NOT_FOUND`.
 - Migration `V007` was the next free number on `dev` when this was merged; whoever merges second renumbers on rebase, as `docs/database.md` says.
