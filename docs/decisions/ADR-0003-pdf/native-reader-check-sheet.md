@@ -1,6 +1,6 @@
 # AHMS-224: native-reader check sheet for the ADR-0003 PDF words
 
-For a native reader of Sinhala and of Tamil. **Nothing on this sheet has been filled in yet.** The 20 words per language were chosen by the spike author (AHMS-102) and judged by eye only, so no one who reads the language has confirmed them.
+For a native reader of Sinhala and of Tamil. **Result (2026-12-29):** the team lead reported that native readers confirmed all 20 words in both languages. The readers did not fill in this sheet: the per-word columns are blank, and only the sign-off block records that report. The words were chosen by the spike author (AHMS-102).
 
 The words come from `backend/src/test/resources/pdf-spike/words.tsv` (the code points below are copied from that file; `U+200D` is the Sinhala conjunct joiner, which is invisible).
 
@@ -74,14 +74,14 @@ Fill the Result column, save annotated screenshots of any wrong word under `docs
 | 20 | male | ஆண் | `U+0B86 U+0BA3 U+0BCD` |  |  |
 
 
-## Reader sign-off (fill in by hand)
+## Reader sign-off
 
 | | Sinhala | Tamil |
 |---|---|---|
-| Reader name and role | | |
-| Date | | |
-| All 20 words confirmed correct (yes / no) | | |
-| Wrong words and corrections | | |
-| Screenshots saved as | | |
+| Reader name and role | not recorded | not recorded |
+| Date | not recorded (reported 2026-12-29) | not recorded (reported 2026-12-29) |
+| All 20 words confirmed correct (yes / no) | yes | yes |
+| Wrong words and corrections | none reported | none reported |
+| Screenshots saved as | none | none |
 
-Team lead approval of ADR-0003 (name, date): ______________________
+Team lead approval of ADR-0003 (name, date): Ramishka Madhushan, 2026-12-29
