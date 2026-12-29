@@ -33,12 +33,22 @@ public class StockViewService {
     /** A stored user id that can name a user; at most 18 digits, so it fits a long. */
     private static final Pattern USER_ID = Pattern.compile("\\d{1,18}");
 
-    /** Items the location has a batch of, with their totals. Parameters: today, location. */
+    /**
+     * The items of a location: those it has a batch of, and active ones it has a reorder level for. The only place
+     * {@code low} is worked out, so the flag, the list and the count cannot differ. An item with no batch counts as 0.
+     * Parameters: today, location, today, location.
+     */
     private static final String ITEMS = "SELECT i.id, i.code, i.name_en, i.name_si, i.name_ta, i.base_unit_code, "
         + "coalesce(sum(b.on_hand), 0) AS on_hand, coalesce(sum(b.on_hand) FILTER "
-        + "(WHERE l.state = 'AVAILABLE' AND l.expiry_date >= ?), 0) AS usable "
-        + "FROM pharmacy.item i JOIN pharmacy.lot l ON l.item_id = i.id "
-        + "JOIN pharmacy.stock_balance b ON b.lot_id = l.id WHERE l.location_code = ?";
+        + "(WHERE l.state = 'AVAILABLE' AND l.expiry_date >= ?), 0) AS usable, r.reorder_level, "
+        + "(i.active AND r.reorder_level IS NOT NULL AND coalesce(sum(b.on_hand) FILTER "
+        + "(WHERE l.state = 'AVAILABLE' AND l.expiry_date >= ?), 0) <= r.reorder_level) AS low "
+        + "FROM pharmacy.item i "
+        + "LEFT JOIN pharmacy.lot l ON l.item_id = i.id AND l.location_code = ? "
+        + "LEFT JOIN pharmacy.stock_balance b ON b.lot_id = l.id "
+        + "LEFT JOIN pharmacy.item_reorder_level r ON r.item_id = i.id AND r.location_code = ? "
+        + "WHERE (l.id IS NOT NULL OR (i.active AND r.reorder_level IS NOT NULL))";
+    private static final String PER_ITEM = " GROUP BY i.id, r.reorder_level";
 
     private final JdbcTemplate jdbc;
     private final SettingsService settings;
@@ -52,25 +62,33 @@ public class StockViewService {
         this.clock = clock;
     }
 
-    /** @param q part of the code or of a name in any language; blank means every item */
+    /**
+     * @param q       part of the code or of a name in any language; blank means every item
+     * @param lowOnly only items at or below their reorder level
+     */
     @Transactional(readOnly = true)
-    public PageResult<StockItemView> items(String locationCode, String q, PageQuery page) {
-        String where = "";
-        List<Object> filter = new ArrayList<>();
-        filter.add(locationCode);
-        if (q != null && !q.isBlank()) {
-            where = " AND strpos(lower(concat_ws(' ', i.code, i.name_en, i.name_si, i.name_ta)), lower(?)) > 0";
-            filter.add(q.strip());
-        }
-        long total = jdbc.queryForObject("SELECT count(DISTINCT i.id) FROM pharmacy.item i "
-            + "JOIN pharmacy.lot l ON l.item_id = i.id WHERE l.location_code = ?" + where, Long.class,
-            filter.toArray());
-        List<Object> params = new ArrayList<>();
-        params.add(today());
-        params.addAll(filter);
+    public PageResult<StockItemView> items(String locationCode, String q, boolean lowOnly, PageQuery page) {
+        Filter items = itemFilter(locationCode, q, lowOnly);
+        long total = count(items);
+        List<Object> params = new ArrayList<>(items.params());
         addPage(params, page);
-        return PageResult.of(jdbc.query(ITEMS + where + " GROUP BY i.id ORDER BY lower(i.name_en), i.id "
-            + "LIMIT ? OFFSET ?", (rs, n) -> item(rs), params.toArray()), page, total);
+        return PageResult.of(jdbc.query("SELECT *" + items.sql() + " ORDER BY lower(name_en), id LIMIT ? OFFSET ?",
+            (rs, n) -> item(rs), params.toArray()), page, total);
+    }
+
+    private Filter itemFilter(String locationCode, String q, boolean lowOnly) {
+        String sql = ITEMS;
+        List<Object> params = itemParams(locationCode);
+        if (q != null && !q.isBlank()) {
+            sql += " AND strpos(lower(concat_ws(' ', i.code, i.name_en, i.name_si, i.name_ta)), lower(?)) > 0";
+            params.add(q.strip());
+        }
+        return new Filter(" FROM (" + sql + PER_ITEM + ") t" + (lowOnly ? " WHERE low" : ""), params);
+    }
+
+    private List<Object> itemParams(String locationCode) {
+        LocalDate today = today();
+        return new ArrayList<>(List.of(today, today, locationCode, locationCode));
     }
 
     /** Newest first. The balance is summed over every entry before the page is cut, so each page is right. */
@@ -142,11 +160,14 @@ public class StockViewService {
         LocalDate warnUpTo = warnUpTo(today, days);
         return new StockAlertsView(today, days.orElse(null),
             count(expiryFilter(locationCode, AlertStatus.EXPIRED, today, warnUpTo)),
-            count(expiryFilter(locationCode, AlertStatus.EXPIRING, today, warnUpTo)));
+            count(expiryFilter(locationCode, AlertStatus.EXPIRING, today, warnUpTo)),
+            count(itemFilter(locationCode, null, true)));
     }
 
     private StockItemView requireStockedItem(String locationCode, long itemId) {
-        return jdbc.query(ITEMS + " AND i.id = ? GROUP BY i.id", (rs, n) -> item(rs), today(), locationCode, itemId)
+        List<Object> params = itemParams(locationCode);
+        params.add(itemId);
+        return jdbc.query(ITEMS + " AND i.id = ?" + PER_ITEM, (rs, n) -> item(rs), params.toArray())
             .stream().findFirst().orElseThrow(StockItemNotFoundException::new);
     }
 
@@ -190,7 +211,8 @@ public class StockViewService {
     private static StockItemView item(ResultSet rs) throws SQLException {
         return new StockItemView(rs.getLong("id"), rs.getString("code"), rs.getString("name_en"),
             rs.getString("name_si"), rs.getString("name_ta"), rs.getString("base_unit_code"),
-            rs.getBigDecimal("on_hand"), rs.getBigDecimal("usable"));
+            rs.getBigDecimal("on_hand"), rs.getBigDecimal("usable"),
+            rs.getBigDecimal("reorder_level"), rs.getBoolean("low"));
     }
 
     private static LedgerEntryView entry(ResultSet rs) throws SQLException {

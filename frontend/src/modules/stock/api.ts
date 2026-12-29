@@ -31,6 +31,9 @@ export interface StockItem {
   baseUnit: string
   onHand: number
   usable: number
+  /** The counter's level from the catalogue; null when it has none. */
+  reorderLevel: number | null
+  low: boolean
 }
 
 export interface LedgerEntry {
@@ -82,6 +85,7 @@ export interface StockAlerts {
   warningDays: number | null
   expired: number
   expiring: number
+  lowStock: number
 }
 
 export interface Page<T> {
@@ -95,8 +99,9 @@ export interface Page<T> {
 /** The pharmacy counter's stock. Read only: stock changes through documents, never from these screens. */
 export function createStockApi(client: AxiosInstance = createAppHttpClient()) {
   return {
-    async items(q: string, page: number): Promise<Page<StockItem>> {
-      return (await client.get<Page<StockItem>>(`${BASE}/items`, { params: { q, page } })).data
+    async items(q: string, page: number, lowOnly?: boolean): Promise<Page<StockItem>> {
+      const params = { q, page, lowOnly }
+      return (await client.get<Page<StockItem>>(`${BASE}/items`, { params })).data
     },
     async ledger(itemId: number, page: number): Promise<Page<LedgerEntry>> {
       const url = `${BASE}/items/${itemId}/ledger`

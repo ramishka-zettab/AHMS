@@ -22,6 +22,8 @@ const item: StockItem = {
   baseUnit: 'ML',
   onHand: 70,
   usable: 50,
+  reorderLevel: null,
+  low: false,
 }
 
 const entry = (id: number, overrides: Partial<LedgerEntry> = {}): LedgerEntry => ({
@@ -104,9 +106,13 @@ function fakeApi(overrides: Partial<StockApi> = {}): StockApi {
           pageOf([alertLot(status === 'EXPIRED' ? 1 : 2, status === 'EXPIRED' ? 'OLD' : 'SOON')]),
         ),
       ),
-    alerts: vi
-      .fn()
-      .mockResolvedValue({ asOf: '2027-01-04', warningDays: 90, expired: 1, expiring: 1 }),
+    alerts: vi.fn().mockResolvedValue({
+      asOf: '2027-01-04',
+      warningDays: 90,
+      expired: 1,
+      expiring: 1,
+      lowStock: 1,
+    }),
     ...overrides,
   }
 }
@@ -201,6 +207,25 @@ describe('stock ledger page', () => {
     expect(wrapper.find('[data-test="write-off-note"]').exists()).toBe(false)
   })
 
+  it('says in words which item is at or below its reorder level', async () => {
+    const low = { ...item, reorderLevel: 60, low: true }
+    const api = fakeApi({
+      items: vi.fn().mockResolvedValue(pageOf([low])),
+      lots: vi.fn().mockResolvedValue({ item: low, lots: [] }),
+    })
+    const { wrapper } = await mountPage(StockLedgerPage, { api, itemId: 5 })
+    expect(wrapper.find('[data-test="item-5"]').text()).toContain(messages.en.stock.low)
+    const header = wrapper.find('[data-test="reorder"]').text()
+    expect(header).toContain('60')
+    expect(header).toContain(messages.en.stock.low)
+  })
+
+  it('shows no reorder line for an item without a level', async () => {
+    const { wrapper } = await mountPage(StockLedgerPage, { api: fakeApi(), itemId: 5 })
+    expect(wrapper.find('[data-test="reorder"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="item-5"]').text()).not.toContain(messages.en.stock.low)
+  })
+
   it('pages through the movements', async () => {
     const api = fakeApi({ ledger: vi.fn().mockResolvedValue(pageOf([entry(1)], 3)) })
     const { wrapper } = await mountPage(StockLedgerPage, { api, itemId: 5 })
@@ -267,11 +292,33 @@ describe('stock alerts page', () => {
     expect(wrapper.find('[data-test="EXPIRING"] [data-test="write-off"]').exists()).toBe(false)
   })
 
+  it('lists the low stock with its level and a link to the ledger', async () => {
+    const api = fakeApi({
+      items: vi
+        .fn()
+        .mockResolvedValue(pageOf([{ ...item, usable: 7, reorderLevel: 60, low: true }], 2)),
+    })
+    const { wrapper } = await mountPage(StockAlertsPage, { api })
+    expect(api.items).toHaveBeenCalledWith('', 0, true)
+    expect(wrapper.find('[data-test="count-low"]').text()).toContain('1')
+    const section = wrapper.find('[data-test="LOW"]')
+    expect(section.text()).toContain('Sample oil')
+    expect(section.text()).toContain('60 ml')
+    expect(section.text()).toContain('7 ml')
+    expect(section.find('a').attributes('href')).toBe('/pharmacy/stock/5')
+    await wrapper.find('[data-test="LOW-next"]').trigger('click')
+    expect(api.items).toHaveBeenLastCalledWith('', 1, true)
+  })
+
   it('says when no warning period is set', async () => {
     const api = fakeApi({
-      alerts: vi
-        .fn()
-        .mockResolvedValue({ asOf: '2027-01-04', warningDays: null, expired: 0, expiring: 0 }),
+      alerts: vi.fn().mockResolvedValue({
+        asOf: '2027-01-04',
+        warningDays: null,
+        expired: 0,
+        expiring: 0,
+        lowStock: 0,
+      }),
     })
     const { wrapper } = await mountPage(StockAlertsPage, { api })
     expect(wrapper.find('[data-test="warning"]').text()).toBe(messages.en.stock.alerts.noPeriod)

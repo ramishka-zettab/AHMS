@@ -10,8 +10,9 @@ The pharmacy counter (`PH`), Store 1 (`S1`) and Store 2 (`S2`) share one stock e
 ## Ledger view and alerts (AHMS-133)
 Read only, for the pharmacy counter (`PH`): the screens `/pharmacy/stock` and `/pharmacy/stock-alerts` over
 [`/api/v1/pharmacy/stock`](../api/stock.md), in `com.zettab.ahms.pharmacy.stock`. They need a full `inventory.view`
-grant and return no cost. Low-stock alerts are not built (they wait for reorder levels), and write off is disabled
-until approvals exist (AHMS-129).
+grant and return no cost. Low stock is usable stock at or below the counter's reorder level in the medicine
+catalogue. A retired batch holds nothing, so only its ledger entries show. Write off is disabled until approvals exist
+(AHMS-129).
 
 ## API group
 The service below is Java only and has no endpoint. **The caller checks the permission and the store scope**
@@ -80,7 +81,7 @@ cost. The finished batch of a production needs the consumed cost, so production 
 
 ## Not here
 Transfer documents (AHMS-105), counts and tolerance (AHMS-109), dispensing with its charge and allergy check
-(AHMS-121), returns and approvals (AHMS-129), changing a lot's state (AHMS-27), low-stock alerts (AHMS-133, second part).
+(AHMS-121), returns and approvals (AHMS-129), changing a lot's state (AHMS-27).
 
 ## Waiting for the hospital (Q12, AHMS-184)
 Built on the plan's defaults. Finance should confirm: average per location rather than hospital-wide, and the treatment

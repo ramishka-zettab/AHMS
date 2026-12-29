@@ -318,6 +318,125 @@ class StockViewIT extends PostgresIntegrationTest {
         }
     }
 
+    // --- retired lots (AHMS-268)
+
+    @Test
+    void aRetiredLotStaysInTheLedgerButCountsNowhere() throws Exception {
+        long item = item();
+        PostedMovement wrong = receive(item, "L1", TODAY.minusDays(1), "10");
+        stock.reverse(List.of(wrong.ledgerId()), "TEST", "2", "tester");
+        stock.retireLot(wrong.lotId(), "synthetic wrong expiry", "tester");
+        receive(item, "L1", FAR, "7");
+
+        assertThat(number(itemRow(item), "onHand")).isEqualByComparingTo("7");
+        assertThat(number(itemRow(item), "usable")).isEqualByComparingTo("7");
+        assertThat(rows(get("/items/" + item + "/lots").get("lots")))
+            .extracting(row -> row.get("expiryDate").asString()).containsExactly(FAR.toString());
+        assertThat(lotsWith("EXPIRED", item)).isEmpty();
+        List<JsonNode> ledger = rows(get("/items/" + item + "/ledger").get("items"));
+        assertThat(ledger).extracting(row -> number(row, "balance").intValue()).containsExactly(7, 0, 10);
+        assertThat(ledger).extracting(row -> row.get("expiryDate").asString())
+            .containsExactly(FAR.toString(), TODAY.minusDays(1).toString(), TODAY.minusDays(1).toString());
+    }
+
+    // --- low stock
+
+    private void level(long item, String location, String grams) {
+        jdbc.update("INSERT INTO pharmacy.item_reorder_level (item_id, location_code, reorder_level) "
+            + "VALUES (?, ?, ?)", item, location, new BigDecimal(grams));
+    }
+
+    /** The item as the list shows it, or null when the list does not have it. */
+    private JsonNode listed(String code, boolean lowOnly) throws Exception {
+        JsonNode items = get("/items?q=" + code + "&lowOnly=" + lowOnly).get("items");
+        return items.isEmpty() ? null : items.get(0);
+    }
+
+    /** An item with stock at the counter and, unless null, a counter reorder level. */
+    private String counterItem(String usableGrams, String reorderLevel) {
+        String code = code();
+        long item = item(code, "Low test " + code);
+        if (usableGrams != null) {
+            receive(item, "L1", FAR, usableGrams);
+        }
+        if (reorderLevel != null) {
+            level(item, "PH", reorderLevel);
+        }
+        return code;
+    }
+
+    @Test
+    void stockAtOrBelowTheCounterLevelIsLow() throws Exception {
+        for (var expected : List.of(new String[] {"11", "false"}, new String[] {"10", "true"},
+                new String[] {"9", "true"})) {
+            String code = counterItem(expected[0], "10");
+            JsonNode row = listed(code, false);
+            assertThat(number(row, "reorderLevel")).isEqualByComparingTo("10");
+            assertThat(row.get("low").asBoolean()).as(expected[0]).isEqualTo(Boolean.parseBoolean(expected[1]));
+            assertThat(listed(code, true) != null).as(expected[0]).isEqualTo(Boolean.parseBoolean(expected[1]));
+        }
+    }
+
+    @Test
+    void anItemWithALevelAndNoBatchIsLowAtZero() throws Exception {
+        String code = counterItem(null, "10");
+        JsonNode row = listed(code, true);
+        assertThat(number(row, "onHand")).isEqualByComparingTo("0");
+        assertThat(number(row, "usable")).isEqualByComparingTo("0");
+        long item = row.get("itemId").asLong();
+        assertThat(rows(get("/items/" + item + "/lots").get("lots"))).isEmpty();
+        assertThat(rows(get("/items/" + item + "/ledger").get("items"))).isEmpty();
+    }
+
+    @Test
+    void anItemWithNoCounterLevelIsNeverLow() throws Exception {
+        String code = counterItem("1", null);
+        long item = listed(code, false).get("itemId").asLong();
+        level(item, "S2", "100");
+        assertThat(listed(code, false).get("low").asBoolean()).isFalse();
+        assertThat(listed(code, false).get("reorderLevel").isNull()).isTrue();
+        assertThat(listed(code, true)).isNull();
+
+        String storeOnly = counterItem(null, null);
+        level(jdbc.queryForObject("SELECT id FROM pharmacy.item WHERE code = ?", Long.class, storeOnly), "S2", "100");
+        assertThat(listed(storeOnly, false)).isNull();
+    }
+
+    @Test
+    void anInactiveItemNeverAlerts() throws Exception {
+        String stocked = counterItem("1", "10");
+        String empty = counterItem(null, "10");
+        jdbc.update("UPDATE pharmacy.item SET active = false WHERE code IN (?, ?)", stocked, empty);
+        assertThat(listed(stocked, false).get("low").asBoolean()).isFalse();
+        assertThat(listed(stocked, true)).isNull();
+        assertThat(listed(empty, false)).isNull();
+    }
+
+    @Test
+    void expiredAndBlockedStockDoesNotCountTowardsTheLevel() throws Exception {
+        String code = counterItem("5", "10");
+        long item = listed(code, false).get("itemId").asLong();
+        receive(item, "OLD", TODAY.minusDays(1), "50");
+        long held = receive(item, "HELD", FAR, "50").lotId();
+        jdbc.update("UPDATE pharmacy.lot SET state = 'BLOCKED' WHERE id = ?", held);
+
+        JsonNode row = listed(code, true);
+        assertThat(number(row, "onHand")).isEqualByComparingTo("105");
+        assertThat(number(row, "usable")).isEqualByComparingTo("5");
+        assertThat(row.get("low").asBoolean()).isTrue();
+    }
+
+    @Test
+    void theLowStockCountIsTheItemsTheListFlags() throws Exception {
+        long before = get("/alerts").get("lowStock").asLong();
+        counterItem("1", "10");
+        counterItem(null, "10");
+        counterItem("11", "10");
+        long after = get("/alerts").get("lowStock").asLong();
+        assertThat(after - before).isEqualTo(2);
+        assertThat(get("/items?lowOnly=true&size=1").get("totalItems").asLong()).isEqualTo(after);
+    }
+
     // --- expiry
 
     @Test
@@ -407,7 +526,7 @@ class StockViewIT extends PostgresIntegrationTest {
     @Test
     void badInputIs400() throws Exception {
         for (String path : List.of("/lots", "/lots?status=LOW", "/lots?status=EXPIRED&page=-1",
-                "/items?size=0", "/items?q=" + "a".repeat(201), "/items/abc/ledger")) {
+                "/items?size=0", "/items?q=" + "a".repeat(201), "/items?lowOnly=maybe", "/items/abc/ledger")) {
             assertThat(status(path)).as(path).isEqualTo(400);
         }
     }

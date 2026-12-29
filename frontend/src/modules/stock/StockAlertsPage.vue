@@ -11,6 +11,7 @@ import {
   type Page,
   type StockAlerts,
   type StockApi,
+  type StockItem,
 } from './api'
 import PageButtons from './PageButtons.vue'
 import { useStockText } from './useStockText'
@@ -25,6 +26,7 @@ const text = useStockText(props.refApi)
 
 const summary = ref<StockAlerts | null>(null)
 const lists = ref<Record<AlertStatus, Page<AlertLot> | null>>({ EXPIRED: null, EXPIRING: null })
+const lowStock = ref<Page<StockItem> | null>(null)
 const failure = ref('')
 
 const mayAdjust = computed(() => auth.has('inventory.adjust'))
@@ -41,7 +43,17 @@ async function load(status: AlertStatus, page = 0) {
   }
 }
 
+async function loadLow(page = 0) {
+  failure.value = ''
+  try {
+    lowStock.value = await api.items('', page, true)
+  } catch (error) {
+    failure.value = errorKey(error)
+  }
+}
+
 onMounted(async () => {
+  void loadLow()
   STATUSES.forEach((status) => void load(status))
   try {
     summary.value = await api.alerts()
@@ -64,6 +76,43 @@ onMounted(async () => {
       }}
     </p>
   </template>
+
+  <v-card class="pa-4 mb-4" data-test="LOW">
+    <h2 class="text-h6" data-test="count-low">
+      {{ t('stock.alerts.list.LOW') }}
+      <template v-if="summary">({{ text.number(summary.lowStock) }})</template>
+    </h2>
+    <p v-if="lowStock && !lowStock.items.length">{{ t('stock.alerts.none') }}</p>
+    <v-table v-else-if="lowStock" density="compact">
+      <thead>
+        <tr>
+          <th scope="col">{{ t('stock.column.item') }}</th>
+          <th scope="col">{{ t('stock.column.usable') }}</th>
+          <th scope="col">{{ t('stock.column.onHand') }}</th>
+          <th scope="col">{{ t('stock.column.reorderLevel') }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="item in lowStock.items" :key="item.itemId">
+          <td>
+            <router-link :to="{ name: 'stock-ledger', params: { itemId: item.itemId } }"
+              >{{ text.name(item) }} ({{ item.code }})</router-link
+            >
+          </td>
+          <td>{{ text.number(item.usable) }} {{ text.unit(item.baseUnit) }}</td>
+          <td>{{ text.number(item.onHand) }} {{ text.unit(item.baseUnit) }}</td>
+          <td>{{ text.number(item.reorderLevel!) }} {{ text.unit(item.baseUnit) }}</td>
+        </tr>
+      </tbody>
+    </v-table>
+    <PageButtons
+      v-if="lowStock"
+      name="LOW"
+      :page="lowStock.page"
+      :total-pages="lowStock.totalPages"
+      @go="loadLow"
+    />
+  </v-card>
 
   <v-card v-for="status in STATUSES" :key="status" class="pa-4 mb-4" :data-test="status">
     <h2 class="text-h6" :data-test="`count-${status.toLowerCase()}`">

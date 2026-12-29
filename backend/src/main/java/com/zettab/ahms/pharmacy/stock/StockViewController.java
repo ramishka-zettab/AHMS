@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Stock ledger view and expiry alerts of the pharmacy counter (AHMS-133). Read only. The location is fixed here, so
+ * Stock ledger view, low-stock and expiry alerts of the pharmacy counter (AHMS-133). Read only. The location is fixed here, so
  * no request can reach a store's stock. Only a full {@code inventory.view} grant counts: the plan defines no
  * narrowing for a limited one.
  */
@@ -47,11 +47,11 @@ public class StockViewController {
 
     @GetMapping("/items")
     public PageResult<StockItemView> items(@RequestParam(required = false) String q,
-            @RequestParam(required = false) Integer page, @RequestParam(required = false) Integer size) {
+            @RequestParam(defaultValue = "false") boolean lowOnly, @RequestParam(required = false) Integer page, @RequestParam(required = false) Integer size) {
         if (q != null && q.length() > SEARCH_MAX) {
             throw invalid("q", "Size");
         }
-        return service.items(COUNTER, q, PageQuery.of(page, size));
+        return service.items(COUNTER, q, lowOnly, PageQuery.of(page, size));
     }
 
     @GetMapping("/items/{itemId}/ledger")

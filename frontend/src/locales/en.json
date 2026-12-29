@@ -844,7 +844,9 @@
       "balance": "Balance",
       "reference": "Document",
       "action": "Action",
-      "by": "By"
+      "by": "By",
+      "reorderLevel": "Reorder level",
+      "usable": "Usable"
     },
     "lotState": {
       "QUARANTINE": "In quarantine",
@@ -894,8 +896,10 @@
       "none": "Nothing to show.",
       "list": {
         "EXPIRED": "Expired",
-        "EXPIRING": "Expiring soon"
+        "EXPIRING": "Expiring soon",
+        "LOW": "Low stock"
       }
-    }
+    },
+    "low": "Low stock"
   }
 }

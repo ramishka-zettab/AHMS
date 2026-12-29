@@ -124,7 +124,9 @@ onMounted(() => {
         size="small"
         :data-test="`item-${row.itemId}`"
         @click="open(row.itemId)"
-        >{{ text.name(row) }} ({{ row.code }})</v-btn
+        >{{ text.name(row) }} ({{ row.code
+        }}<template v-if="row.low">, {{ t('stock.low') }}</template
+        >)</v-btn
       >
     </div>
     <PageButtons
@@ -147,6 +149,11 @@ onMounted(() => {
             unit: text.unit(detail.item.baseUnit),
           })
         }}
+      </p>
+      <p v-if="detail.item.reorderLevel !== null" data-test="reorder">
+        {{ t('stock.column.reorderLevel') }}: {{ text.number(detail.item.reorderLevel) }}
+        {{ text.unit(detail.item.baseUnit) }}
+        <strong v-if="detail.item.low">{{ t('stock.low') }}</strong>
       </p>
 
       <h3 class="text-h6 mt-3">{{ t('stock.ledger.batches') }}</h3>

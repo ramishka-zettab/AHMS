@@ -61,3 +61,15 @@ S2 levels never count.
 
 Renumber the permission migration above the head of `dev`. `./mvnw verify`, `/security-review` (permission change),
 browser check in three languages (needs the user to sign in), review loop.
+
+## What changed from the plan
+
+- Both phases are built on one branch: #96 merged before the PR was opened. The permission migration is `V034`.
+- Low stock: an active item with a counter reorder level and no batch there is one of the counter's items (in `/items`,
+  its ledger and batches empty), so it can be listed and opened.
+- Lots retired by AHMS-268 have every movement reversed, so they hold nothing: they are in no batch or expiry list and
+  add nothing to totals. Their entries stay in the ledger, which keeps its balance equal to `stock_balance`. The
+  queries need no extra condition.
+- The ledger shows who made each movement (`by`), which the plan did not list.
+- `/items/{itemId}/lots` returns the item with its batches. Inactive items stay in the expiry lists, because the stock
+  is on the shelf; "never alert" is applied to low stock.
