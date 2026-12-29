@@ -24,6 +24,7 @@ const EXPECTED_MENU: Record<string, string[]> = {
     m.settings,
     m.referenceData,
     m.numberSequences,
+    m.thisComputer,
   ],
   RECEPTION: [
     m.home,
