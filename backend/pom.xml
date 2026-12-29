@@ -112,24 +112,21 @@
       <artifactId>testcontainers-postgresql</artifactId>
       <scope>test</scope>
     </dependency>
-    <!-- AHMS-102 PDF spike (ADR-0003): test scope only until the report framework (AHMS-146) decides. -->
+    <!-- AHMS-146: the report framework prints PDF with JasperReports (ADR-0003). -->
     <dependency>
       <groupId>net.sf.jasperreports</groupId>
       <artifactId>jasperreports</artifactId>
       <version>${jasperreports.version}</version>
-      <scope>test</scope>
     </dependency>
     <dependency>
       <groupId>net.sf.jasperreports</groupId>
       <artifactId>jasperreports-pdf</artifactId>
       <version>${jasperreports.version}</version>
-      <scope>test</scope>
     </dependency>
     <dependency>
       <groupId>net.sf.jasperreports</groupId>
       <artifactId>jasperreports-jdt</artifactId>
       <version>${jasperreports.version}</version>
-      <scope>test</scope>
     </dependency>
     <dependency>
       <groupId>org.apache.pdfbox</groupId>

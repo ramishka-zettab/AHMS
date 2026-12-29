@@ -63,6 +63,8 @@ class IdentitySchemaIT extends PostgresIntegrationTest {
         {"refund.request", "......F.."},
         {"refund.approve", "F........"},
         {"report.financial", "F....LL.."},
+        // AHMS-146
+        {"report.view", "F....FFFF"},
         {"user.manage", "F........"},
         {"role.manage", "F........"},
         {"audit.view", "F........"},
@@ -272,7 +274,7 @@ class IdentitySchemaIT extends PostgresIntegrationTest {
     @Test
     void catalogueIsExactlyThePlanKeys() {
         List<String> keys = jdbc.queryForList("SELECT key FROM core.permission ORDER BY key", String.class);
-        assertThat(keys).hasSize(50).containsExactlyElementsOf(expectedKeys());
+        assertThat(keys).hasSize(51).containsExactlyElementsOf(expectedKeys());
     }
 
     @Test
@@ -354,12 +356,23 @@ class IdentitySchemaIT extends PostgresIntegrationTest {
     }
 
     @Test
+    void existingRolesGetTheReportViewKey() {
+        rolledBack(() -> {
+            jdbc.update("DELETE FROM core.role_permission WHERE permission_id = "
+                + "(SELECT id FROM core.permission WHERE key = 'report.view')");
+            runScript("V037__core_report_view_permission.sql");
+            runScript("V037__core_report_view_permission.sql");
+            assertThat(actualGrants()).isEqualTo(expectedGrants());
+        });
+    }
+
+    @Test
     void rerunningTheCatalogueIsIdempotentAndLeavesGrantsAlone() {
         rolledBack(() -> {
             jdbc.update("UPDATE core.permission SET description = 'changed' WHERE key = 'patient.view'");
             Map<String, Boolean> before = actualGrants();
             runScript("R__core_permission_catalogue.sql");
-            assertThat(jdbc.queryForObject("SELECT count(*) FROM core.permission", Integer.class)).isEqualTo(50);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM core.permission", Integer.class)).isEqualTo(51);
             assertThat(jdbc.queryForObject(
                 "SELECT description FROM core.permission WHERE key = 'patient.view'", String.class))
                 .isNotEqualTo("changed");

@@ -630,8 +630,20 @@ erDiagram
         char prev_hash
         char hash UK
     }
+    PRINT_LOG {
+        bigint id PK
+        bigint audit_event_id UK "the audit row of the same action; no FK, see V038"
+        timestamptz at
+        varchar user_id
+        varchar document_code
+        varchar output "PDF, CSV, PRINT"
+        varchar language "en, si, ta"
+        date from_date
+        date to_date
+        int row_count
+    }
 ```
-Built (`V002`). Hash rules are in [modules/audit.md](modules/audit.md).
+Built: `AUDIT_EVENT` (`V002`), `PRINT_LOG` (`V038`, AHMS-146). Hash rules are in [modules/audit.md](modules/audit.md).
 
 ## 3. Database-level integrity rules
 
@@ -660,6 +672,7 @@ not map rules to tasks, so keys were chosen from the task titles and each owner 
 | 17 | Count adjustments need approval before they change stock | Status on the count; approved adjustment posts a ledger entry | AHMS-109 |
 | 18 | A raw-material lot is unusable in production until approved; oldest approved lot first | Status `CHECK` on the lot; FEFO query | AHMS-27, AHMS-35 |
 | 19 | A production batch above the recipe's allowed loss needs a reason and a supervisor's review | `CHECK` on review fields | AHMS-32, AHMS-35 |
+| 20 | Every export and print of a report is logged, and the log cannot be changed | **Built (V038, AHMS-146):** append-only triggers and `CHECK`s on `audit.print_log`; written in one transaction with the audit row | AHMS-146 |
 | 20 | A charge is unique per source module, source record and idempotency key; a retry never bills twice | **Built** (`V005`). Unique on (source module, source id, key) and on the key alone, so a key reused for another source is a conflict; `ChargeService.emit` returns the existing row | AHMS-154 |
 | 21 | Finalised invoices and payments are never edited; corrections are refunds, reversals, credit notes | Status `CHECK`; no update path; separate tables | AHMS-115, AHMS-119, AHMS-135 |
 | 22 | A payment's allocations never exceed the payment; an advance stays a liability until allocated | Transaction; `CHECK` on the allocated total | AHMS-119, AHMS-122 |

@@ -57,6 +57,7 @@ Roles: ADM Admin, REC Receptionist, DOC Doctor, NUR Nurse, THE Therapist, PHA Ph
 | `refund.request` | Request a refund | billing | CSH F |
 | `refund.approve` | Approve a refund | billing | ADM F |
 | `report.financial` | View financial reports | reports | ADM F, PHA L, CSH L |
+| `report.view` | Open the reports area; each report also needs its own permission | reports | ADM F, PHA F, CSH F, ST1 F, ST2 F |
 | `dayprint.print` | Print the end-of-day sheet | reports | ADM F, REC F, NUR F, PHA F, CSH F, ST1 F, ST2 F |
 | `user.manage` | Create, edit, lock and disable users | admin | ADM F |
 | `role.manage` | Create roles and change which permissions a role has | admin | ADM F |
