@@ -110,7 +110,7 @@ onBeforeUnmount(() => {
     </v-navigation-drawer>
     <v-main>
       <v-container fluid>
-        <router-view v-slot="{ Component, route }">
+        <router-view v-if="!auth.pageHeld" v-slot="{ Component, route }">
           <NeedsConnection v-if="route.meta.needsConnection" :key="String(route.name)">
             <component :is="Component" />
           </NeedsConnection>

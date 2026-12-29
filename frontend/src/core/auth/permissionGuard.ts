@@ -20,7 +20,7 @@ export async function permissionGuard(
 ): Promise<true | RouteLocationRaw> {
   const auth = useAuthStore()
   if (to.meta.public) return true
-  if (!auth.isSignedIn && !(await auth.restore())) {
+  if (!auth.isSignedIn && !(await auth.restore(to.name === 'queue-display'))) {
     return { name: 'login', query: to.fullPath === '/' ? {} : { redirect: to.fullPath } }
   }
   const required = to.meta.permission

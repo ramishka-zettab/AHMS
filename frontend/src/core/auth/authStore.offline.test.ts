@@ -87,6 +87,24 @@ describe('auth store with the local store', () => {
     expect(sessionStorage.getItem('ahms.locked')).toBe('1')
   })
 
+  it('locks on the server too after a reload on a registered computer', async () => {
+    await register()
+    await signedIn()
+    const auth = reload()
+    await auth.restore()
+    expect(authApi.lock).toHaveBeenCalledWith('refresh-u1', false)
+  })
+
+  it('keeps the waiting-room screen readable when it is loaded on a registered computer', async () => {
+    await register()
+    await signedIn()
+    const auth = reload()
+    await auth.restore(true)
+    expect(auth.locked).toBe(true)
+    expect(authApi.lock).toHaveBeenCalledTimes(1)
+    expect(authApi.lock).toHaveBeenCalledWith('refresh-u1', true)
+  })
+
   it('asks for the previous password when it was changed elsewhere', async () => {
     await register()
     await openVault({ id: 'u1', username: 'user-u1' }, 'old')

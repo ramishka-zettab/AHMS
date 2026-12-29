@@ -185,6 +185,66 @@ describe('auth store', () => {
     expect(auth.locked).toBe(true)
   })
 
+  it('tells the server when it locks', async () => {
+    const auth = await lockedStore()
+    expect(authApi.lock).toHaveBeenCalledWith('refresh-1', false)
+    auth.lock()
+    expect(authApi.lock).toHaveBeenCalledTimes(2)
+  })
+
+  it('stays locked when the server says so, also when the browser forgot the lock', async () => {
+    await lockedStore()
+    sessionStorage.removeItem('ahms.locked')
+    setActivePinia(createPinia())
+    vi.mocked(authApi.refresh).mockResolvedValue(session({ lock: 'LOCKED' }))
+    const auth = useAuthStore()
+    await auth.restore()
+    expect(auth.locked).toBe(true)
+    expect(auth.lockState).toBe('LOCKED')
+  })
+
+  it('sends the lock again after a reload when the server did not get it', async () => {
+    vi.mocked(authApi.lock).mockRejectedValue(new ApiRequestError(0, NETWORK_ERROR))
+    await lockedStore()
+    vi.mocked(authApi.lock).mockReset()
+    setActivePinia(createPinia())
+    vi.mocked(authApi.refresh).mockResolvedValue(session({ refreshToken: 'refresh-2' }))
+    await useAuthStore().restore()
+    expect(authApi.lock).toHaveBeenCalledWith('refresh-2', false)
+  })
+
+  it('sends the lock again at a renewal when the server did not get it', async () => {
+    const auth = await lockedStore()
+    vi.mocked(authApi.lock).mockClear()
+    vi.mocked(authApi.refresh).mockResolvedValue(session({ refreshToken: 'refresh-2' }))
+    await auth.refresh()
+    expect(authApi.lock).toHaveBeenCalledWith('refresh-2', false)
+  })
+
+  it('keeps a waiting-room lock a waiting-room lock after a reload', async () => {
+    vi.mocked(authApi.login).mockResolvedValue(session())
+    const first = useAuthStore()
+    await first.login('dr.perera', 'pw')
+    first.lock(true)
+    expect(authApi.lock).toHaveBeenCalledWith('refresh-1', true)
+    vi.mocked(authApi.lock).mockClear()
+    setActivePinia(createPinia())
+    vi.mocked(authApi.refresh).mockResolvedValue(session())
+    const auth = useAuthStore()
+    await auth.restore()
+    expect(auth.locked).toBe(true)
+    expect(authApi.lock).toHaveBeenCalledWith('refresh-1', true)
+  })
+
+  it('does not lock the new session of an unlock', async () => {
+    const auth = await lockedStore()
+    vi.mocked(authApi.lock).mockClear()
+    await auth.unlock('pw')
+    expect(auth.locked).toBe(false)
+    expect(auth.lockState).toBeNull()
+    expect(authApi.lock).not.toHaveBeenCalled()
+  })
+
   async function lockedStore() {
     vi.mocked(authApi.login).mockResolvedValue(session())
     const auth = useAuthStore()

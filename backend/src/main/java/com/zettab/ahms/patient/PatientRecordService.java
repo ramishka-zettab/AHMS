@@ -42,6 +42,8 @@ public class PatientRecordService {
     private static final int MIN_SEARCH_DIGITS = 3;
     private static final Pattern DIGITS = Pattern.compile("[0-9]+");
     private static final String ENTITY = "patient";
+    /** The width of the code columns. */
+    private static final int CODE_MAX = 49;
 
     private final JdbcTemplate jdbc;
     private final ReferenceDataService refData;
@@ -156,18 +158,7 @@ public class PatientRecordService {
     @Transactional
     public PatientDetails update(long id, PatientUpdateRequest request, String userId, String ip) {
         PatientDetails before = get(id);
-        // A code already on the record stays acceptable after an admin deactivates it.
-        String city = before.cityCode();
-        String relationship = before.emergencyContact() == null ? null : before.emergencyContact().relationshipCode();
-        RefCodes codes = (list, code) -> isActive(list, code) || ("city".equals(list) && code.equals(city))
-            || ("relationship".equals(list) && code.equals(relationship));
-        List<FieldIssue> issues = PatientRegistrationValidator.validateUpdate(request, loadRules(), codes);
-        // A record that has an address or a city keeps at least one of them.
-        if (blank(request.address()) && blank(request.cityCode())
-                && !(blank(before.address()) && blank(before.cityCode()))) {
-            issues = new ArrayList<>(issues);
-            issues.add(FieldIssue.of("address", "NotBlank"));
-        }
+        List<FieldIssue> issues = check(before, request);
         if (!issues.isEmpty()) {
             throw new InvalidInputException(issues);
         }
@@ -194,6 +185,39 @@ public class PatientRecordService {
         audit.record(new AuditEvent(userId, null, ip, "PATIENT_UPDATED", ENTITY, String.valueOf(id),
             hash(before), hash(after), Map.of("pid", after.pid(), "fields", String.join(",", changed))));
         return after;
+    }
+
+    /** What is wrong with a change to this record; empty when nothing is. Writes nothing. */
+    List<FieldIssue> check(PatientDetails before, PatientUpdateRequest request) {
+        // A code already on the record stays acceptable after an admin deactivates it.
+        String city = before.cityCode();
+        String relationship = before.emergencyContact() == null ? null : before.emergencyContact().relationshipCode();
+        RefCodes codes = (list, code) -> isActive(list, code) || ("city".equals(list) && code.equals(city))
+            || ("relationship".equals(list) && code.equals(relationship));
+        List<FieldIssue> issues = PatientRegistrationValidator.validateUpdate(request, loadRules(), codes);
+        // A record that has an address or a city keeps at least one of them.
+        if (blank(request.address()) && blank(request.cityCode())
+                && !(blank(before.address()) && blank(before.cityCode()))) {
+            issues = new ArrayList<>(issues);
+            issues.add(FieldIssue.of("address", "NotBlank"));
+        }
+        return issues;
+    }
+
+    /**
+     * What is wrong with a change whatever the record holds now: shape, size and formats. A change that passes can be
+     * stored as a conflict. Codes and the address rule depend on the current record, so they are not judged here; the
+     * resolution applies the change through {@link #update}, which does.
+     */
+    List<FieldIssue> checkStorable(PatientUpdateRequest request) {
+        return PatientRegistrationValidator.validateUpdate(request, loadRules(),
+            (list, code) -> code.length() <= CODE_MAX && code.indexOf('\u0000') < 0);
+    }
+
+    /** The patient's id, with the row locked until the caller's transaction ends. */
+    Optional<Long> lockByPid(String pid) {
+        return jdbc.queryForList("SELECT id FROM patient.patient WHERE pid = ? FOR UPDATE", Long.class, pid)
+            .stream().findFirst();
     }
 
     @Transactional

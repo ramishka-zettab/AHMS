@@ -33,6 +33,7 @@
     "registerPatient": "Register patient",
     "clinicalSettings": "Clinical settings",
     "queue": "Queue",
+    "clashes": "Clashes to review",
     "thisComputer": "This computer"
   },
   "home": {
@@ -546,6 +547,59 @@
       "enable": "Their old password is removed. You get a new link for them to set one.",
       "reset": "You get a one-time link to give them. Their password stays until they use it."
     }
+  },
+  "clashes": {
+    "title": "Clashes to review",
+    "intro": "Changes made offline that could not be applied on their own. Both versions are kept until a person decides.",
+    "empty": "No clashes with this status.",
+    "record": "Record",
+    "kindLabel": "Type",
+    "computer": "Computer",
+    "when": "Made at",
+    "previous": "Previous",
+    "next": "Next",
+    "uploaded": "Uploaded from {device}",
+    "onServer": "On the server",
+    "blank": "(empty)",
+    "hidden": "You may not see this record, so its values are not shown. Ask someone who can.",
+    "mergeHint": "To merge, tick the fields to take from the uploading computer. The rest stay as on the server.",
+    "keepDevice": "Keep the uploaded version",
+    "keepServer": "Keep the server version",
+    "merge": "Merge ticked fields",
+    "correctionHint": "Money and stock are never merged. Record a correcting transaction, then enter its number here.",
+    "reference": "Correction number",
+    "correct": "Close with this correction",
+    "changed": "This record or clash changed meanwhile. It has been read again; check and decide again.",
+    "refused": "The decision was not accepted. Check the values and the correction number.",
+    "status": {
+      "OPEN": "Open",
+      "RESOLVED": "Resolved"
+    },
+    "kind": {
+      "RECORD": "Record",
+      "STOCK": "Stock",
+      "MONEY": "Money"
+    },
+    "resolution": {
+      "KEEP_SERVER": "The server version was kept.",
+      "KEEP_DEVICE": "The uploaded version was kept.",
+      "MERGE": "The two versions were merged.",
+      "CORRECTED": "Corrected by"
+    },
+    "entity": {
+      "patient": "Patient"
+    },
+    "field": {
+      "mobile": "Mobile",
+      "email": "Email",
+      "address": "Address",
+      "cityCode": "City",
+      "patientType": "Patient type",
+      "emergencyName": "Emergency contact",
+      "emergencyRelationship": "Relationship",
+      "emergencyPhone": "Emergency phone"
+    },
+    "atClash": "On the server at the clash"
   },
   "offline": {
     "blocked": {

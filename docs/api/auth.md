@@ -9,6 +9,7 @@ Code: `com.zettab.ahms.identity.auth`, tables in `V020`, screens `/login`, `/res
 |---|---|---|---|
 | `POST /api/v1/auth/login` | anyone | `{ "username", "password" }` | `200` session; `401` refused; `400` blank or too long |
 | `POST /api/v1/auth/refresh` | anyone | `{ "refreshToken" }` | `200` session with a new refresh token; `401` |
+| `POST /api/v1/auth/lock` | anyone | `{ "refreshToken", "waitingRoom"? }` | `204`, also for an unknown token |
 | `POST /api/v1/auth/logout` | anyone | `{ "refreshToken" }` | `204`, also for an unknown token |
 | `POST /api/v1/auth/password-reset` | anyone with a link | `{ "token", "newPassword" }` | `204`; `400` with a field error |
 | `POST /api/v1/admin/users/{userId}/password-reset` | `user.manage` | none | `201 { "token", "expiresAt" }`; `404` unknown; `409` disabled user; `403` for a user who holds `role.manage` when the caller does not |
@@ -24,11 +25,17 @@ Reset field errors: `token` `validation.ResetLinkInvalid` (unknown, used, replac
   and reads the grants again. Sign-out, disabling a user and role changes therefore apply at the next request.
 - **Idle.** A session with no contact for longer than `security.idle_timeout` is refused. While the user is active, the browser renews it
   once a third of that time has passed, so typing a long form keeps it alive.
-- **Screens that poll.** Any request counts as contact, so a screen that reloads its data must stop while locked (the queue board does).
-- **Limit of the lock.** The lock is kept in the browser and the server does not know about it. Reloading a locked page renews the session, so
-  someone who keeps reloading and then removes the lock in the browser gets in without the password, also long after the lock. The
-  waiting-room screen keeps reloading while locked, so its session does not time out at all.
-- **Registered computers (AHMS-156).** A page reload there comes back locked, because the key to the local data left memory with the page. An online
+- **Lock.** When the idle lock comes up the browser calls `lock`, and the server then refuses every request of that session. A lock is never
+  lifted or changed: unlocking is a normal sign-in, which makes a new session and ends the old one. A locked session can still be renewed, so a
+  reloaded page can show the lock screen (`lock` in the answer), but the renewal does not count as contact and the session times out.
+- **Waiting-room screen.** `/queue/display` locks with `waitingRoom: true`. That session may only `GET /api/v1/opd/queue/display`, which keeps it
+  alive for as long as the screen is on.
+- **Screens that poll.** Any accepted request counts as contact, so a screen that reloads its data must stop while locked (the queue board does).
+- **Limits of the lock.** The browser starts it. Before it does, reloading the page renews the session, like any other activity. If the server
+  cannot be reached when the screen locks, the browser sends the lock again at the next renewal or reload; until then the server does not know
+  about it, and removing the lock in the browser and reloading gets in while the session is still live.
+- **Registered computers (AHMS-156).** A page reload there comes back locked, on the server too, because the key to the local data left memory with the
+  page (the waiting-room screen gets its own kind of lock). An online
   sign-in or unlock also opens that user's local store; a password changed elsewhere then asks for the previous one once.
 - **Refresh tokens work once.** One that comes back after being replaced was copied, so the whole session ends. Side effect: a duplicated
   browser tab copies the token and both tabs are signed out. Sign in separately in a second tab. The same happens when the answer to a renewal is lost,
