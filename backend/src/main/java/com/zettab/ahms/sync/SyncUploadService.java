@@ -106,12 +106,17 @@ public class SyncUploadService {
      * Settles the batch in order and stops at the first change that cannot be settled now.
      *
      * @throws InvalidInputException when the batch itself is malformed
-     * @throws AccessDeniedException when the device is not an active registered device
+     * @throws AccessDeniedException when the credential is not that of the active device named, or a change was
+     *                               entered by someone other than the signed-in user; nothing is recorded
      */
-    public Response upload(AhmsPrincipal principal, String ipAddress, Request request) {
+    public Response upload(AhmsPrincipal principal, String ipAddress, String credential, Request request) {
         validate(request);
-        if (!devices.isActive(request.deviceId())) {
+        if (!devices.accepts(request.deviceId(), credential)) {
             throw new AccessDeniedException("Device is not registered");
+        }
+        // Permission and audit below name the signed-in user, so only the author may carry a change (AHMS-260).
+        if (!request.changes().stream().allMatch(c -> c.enteredBy().equals(principal.userId()))) {
+            throw new AccessDeniedException("A change was entered by another user");
         }
         List<Result> results = new ArrayList<>();
         boolean stopped = false;
@@ -355,6 +360,9 @@ public class SyncUploadService {
                 if (isBlank(c.idempotencyKey()) || c.idempotencyKey().length() > MAX_TEXT
                         || !keys.add(c.idempotencyKey())) {
                     issues.add(FieldIssue.of(at + "idempotencyKey", "NotBlank"));
+                }
+                if (isBlank(c.enteredBy())) {
+                    issues.add(FieldIssue.of(at + "enteredBy", "NotBlank"));
                 }
                 if (isBlank(c.type()) || c.type().length() > MAX_TEXT) {
                     issues.add(FieldIssue.of(at + "type", "NotBlank"));

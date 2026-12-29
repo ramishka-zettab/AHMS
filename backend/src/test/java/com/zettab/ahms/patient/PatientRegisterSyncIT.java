@@ -56,6 +56,7 @@ class PatientRegisterSyncIT extends PostgresIntegrationTest {
 
     String user;
     String device;
+    String credential;
 
     @BeforeEach
     void setUp() {
@@ -63,7 +64,7 @@ class PatientRegisterSyncIT extends PostgresIntegrationTest {
             "INSERT INTO core.app_user (username, display_name) VALUES (?, 'Sync registration test') RETURNING id",
             Long.class, "regsync-" + UUID.randomUUID()));
         device = "R" + UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase();
-        devices.register(device, "Reception", false, "reg-it");
+        credential = devices.register(device, "Reception", false, "reg-it").credential();
         if (city == null) {
             city = "Z" + UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase();
             refData.addItem("city", new NewRefItem(city, new RefLabels("Test item", null, null), null), "it", null);
@@ -143,10 +144,13 @@ class PatientRegisterSyncIT extends PostgresIntegrationTest {
     }
 
     private JsonNode upload(String grants, String... changes) throws Exception {
-        String body = "{\"deviceId\":\"" + device + "\",\"changes\":[" + String.join(",", changes) + "]}";
+        // The helper that builds a change is static, so the author is filled in here.
+        String authored = String.join(",", changes).replace("\"seq\":", "\"enteredBy\":\"" + user + "\",\"seq\":");
+        String body = "{\"deviceId\":\"" + device + "\",\"changes\":[" + authored + "]}";
         HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/sync/upload"))
             .header("Content-Type", "application/json")
             .header("X-Test-User", user).header("X-Test-Grants", grants)
+            .header("X-Device-Credential", credential)
             .POST(HttpRequest.BodyPublishers.ofString(body)).build();
         HttpResponse<String> response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
         assertThat(response.statusCode()).as(response.body()).isEqualTo(200);

@@ -35,7 +35,7 @@ import org.springframework.web.server.ResponseStatusException;
  * The device registry (AHMS-155): registers computers, hands out their credential once, revokes them, and tells
  * the sync API who is calling. Registration and revocation are audited.
  *
- * <p>For the sync upload API (AHMS-157): call {@link #authenticate} with the credential the client sent, and
+ * <p>For the sync upload API (AHMS-157): call {@link #accepts} with the credential the client sent, and
  * {@link #recordUpload} after a successful upload so the silence warnings reset.
  */
 @Service
@@ -132,7 +132,12 @@ public class DeviceService implements DeviceRegistry {
             DEVICE, hash(credential)).stream().findFirst();
     }
 
-    /** True when a device with this short name is registered and not revoked (the sync upload API's check). */
+    @Override
+    public boolean accepts(String deviceId, String credential) {
+        return authenticate(credential).filter(d -> d.shortName().equals(deviceId)).isPresent();
+    }
+
+    /** True when a device with this short name is registered and not revoked (the sync pull API's check). */
     @Override
     public boolean isActive(String deviceId) {
         return deviceId != null && SHORT_NAME.matcher(deviceId).matches() && Boolean.TRUE.equals(jdbc.queryForObject(
