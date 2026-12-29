@@ -74,3 +74,17 @@ lock. Rebase on `dev` before opening each PR. No migration is added here, so its
 
 - Backend: upload names who entered each change; permission and audit follow that person; the device credential is checked; key recovery
   is decided. Blocks AHMS-250.
+
+## What changed from the plan (PR 1)
+
+- Two small files the plan did not name: `core/offline/uploadService.ts` (the app's one uploader and its triggers) and `modules/sync/deviceApi.ts`.
+- **This computer** also has a menu entry (`settings.edit`), so it can be reached; the Admin menu expectation in `roles.test.ts` gained that item.
+- The vault keeps the username only. The cached display name, roles, permissions and idle time arrive with offline sign-in (step 11).
+- `outbox.add`: encryption must finish before the transaction, so the number is read, the entry encrypted, and the number checked again inside the
+  transaction (retried if another tab took it).
+- A computer that is already set up refuses a second registration, so its upload numbers never restart.
+- HTTP answers the spec's table does not name: other 4xx need attention; 408 and 429 are retried. The last upload time is that of the last batch the
+  server took whole.
+- Kill test: it also writes one unencrypted value and requires the file search to find it, so "no name on disk" cannot pass by searching wrongly. The
+  "no-op write" trial removed the outbox write; the test went red at the save step (before the kill), so it does not tell `strict` from `relaxed`.
+- Not run here: CI, `/security-review` and the review-fix loop (they need the PR).

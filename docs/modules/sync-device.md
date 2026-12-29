@@ -10,12 +10,29 @@ ward-main-computer rule depend on that identity ([PLAN] Q4, Q30). The registry a
 credential the sync upload API uses to know who is calling, and lets an admin revoke a lost or retired computer.
 
 ## Screens
-None yet. The admin device list (name, department, last upload, warning) needs the sync-status screen (AHMS-31); it will call the API below.
+**This computer** (`/admin/this-computer`, `settings.edit`, needs a connection) registers the computer it is opened on and keeps the
+result there (AHMS-156). It can be done once per browser profile. The admin device list (name, department, last upload, warning) needs
+the sync-status screen (AHMS-31); it will call the API below.
+
+## On the computer (`frontend/src/core/offline`)
+| What | How |
+|---|---|
+| Database `ahms-offline` | IndexedDB stores `device`, `vaults`, `outbox`, `records`, `counters`; writes are `strict` |
+| Keys | One AES-GCM data key per user, wrapped by a key from their password (PBKDF2-SHA-256, 600,000 rounds). Dropped at lock and sign-out |
+| Saving | `useOfflineAction()`: queues what may run offline, calls the server directly otherwise, or says why it is blocked |
+| Uploading | One uploader per computer, 25 entries at a time, with the author's own session only; it stops at another user's entry and waits for them |
+
+Know before relying on it:
+- Clearing the browser's data deletes waiting entries, and the computer must then be registered under a new name.
+- One user's waiting entry holds up that computer's queue until they sign in there (also a disabled user's). AHMS-260 changes this.
+- A password changed elsewhere needs the previous one once. If it is forgotten, that user's waiting entries stay unreadable.
+- Encryption protects a copied profile or disk only as far as the password is hard to guess. It does not protect an unlocked screen.
+- Offline sign-in and opening the app without a connection are not built yet (AHMS-156 part 2).
 
 ## API group
 `/api/v1/devices`, all endpoints need `settings.edit`:
 - `POST /` body `{ "shortName", "department", "wardMain" }` returns `201` with `{ "device": {...}, "credential": "..." }`.
-  **The credential is shown only in this response**; the client stores it (AHMS-156) and sends it with every upload.
+  **The credential is shown only in this response**; the client stores it encrypted (AHMS-156). The upload API does not take it yet (AHMS-260).
   `shortName` is 1 to 20 characters of `A-Z0-9` starting with a letter; `department` is 1 to 50 characters.
   `400 VALIDATION_FAILED` for bad input; `409 CONFLICT` when the name was ever used, or the department already has an
   active ward main computer.

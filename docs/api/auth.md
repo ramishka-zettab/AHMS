@@ -28,6 +28,8 @@ Reset field errors: `token` `validation.ResetLinkInvalid` (unknown, used, replac
 - **Limit of the lock.** The lock is kept in the browser and the server does not know about it. Reloading a locked page renews the session, so
   someone who keeps reloading and then removes the lock in the browser gets in without the password, also long after the lock. The
   waiting-room screen keeps reloading while locked, so its session does not time out at all.
+- **Registered computers (AHMS-156).** A page reload there comes back locked, because the key to the local data left memory with the page. An online
+  sign-in or unlock also opens that user's local store; a password changed elsewhere then asks for the previous one once.
 - **Refresh tokens work once.** One that comes back after being replaced was copied, so the whole session ends. Side effect: a duplicated
   browser tab copies the token and both tabs are signed out. Sign in separately in a second tab. The same happens when the answer to a renewal is lost,
   for example by reloading the page at that moment: sign in again.
@@ -73,4 +75,4 @@ Entity `user`, entity id the user, with the caller's address. Never a password, 
 
 ## Not built yet
 
-Offline unlock (AHMS-156), email (AHMS-259), changing your own password (AHMS-258), the second sign-in step (M14).
+Offline sign-in and unlock (AHMS-156 part 2), email (AHMS-259), changing your own password (AHMS-258), the second sign-in step (M14).
