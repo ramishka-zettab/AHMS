@@ -84,7 +84,8 @@ async function handle(req, res) {
   if (path === '/api/v1/devices') return json(201, { device: {}, credential: 'stub-credential' })
   if (path === '/api/v1/sync/upload') {
     const { deviceId, changes } = await body(req)
-    received.push(...changes.map((change) => ({ deviceId, ...change })))
+    const credential = req.headers['x-device-credential']
+    received.push(...changes.map((change) => ({ deviceId, credential, ...change })))
     return json(200, {
       deviceId,
       ackedSeq: changes.at(-1).seq,
@@ -392,6 +393,10 @@ test('three entries saved offline survive a hard kill and upload once, in order'
     NAMES.map((name, index) => ['REC1', index + 1, name]),
   )
   assert.equal(new Set(received.map((change) => change.idempotencyKey)).size, 3)
+  assert.deepEqual(
+    received.map((change) => [change.credential, change.enteredBy]),
+    NAMES.map(() => ['stub-credential', String(user.id)]),
+  )
 })
 
 test('after a restart with no server, a fourth entry is added and all four upload once', async () => {

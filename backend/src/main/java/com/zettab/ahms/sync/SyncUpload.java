@@ -23,9 +23,11 @@ public final class SyncUpload {
      *                       (INVALID_TIME). Kept as JSON so such a value never fails the whole request.
      * @param enteredAt      when the user entered it on the device, same rule as {@code eventAt}
      * @param payload        the change body
+     * @param enteredBy      the id of the user who entered it, who must be the one uploading
      */
     public record Change(
-        Long seq, String idempotencyKey, String type, JsonNode eventAt, JsonNode enteredAt, JsonNode payload) { }
+        Long seq, String idempotencyKey, String type, JsonNode eventAt, JsonNode enteredAt, JsonNode payload,
+        String enteredBy) { }
 
     public enum Status {
         /** Applied now. */

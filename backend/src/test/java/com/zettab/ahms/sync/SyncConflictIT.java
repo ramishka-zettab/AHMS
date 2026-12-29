@@ -403,9 +403,11 @@ class SyncConflictIT extends PostgresIntegrationTest {
         return update;
     }
 
+    private final Map<String, String> credentials = new java.util.HashMap<>();
+
     private String device() {
         String name = "C" + UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase();
-        devices.register(name, "Reception", false, "conflict-it");
+        credentials.put(name, devices.register(name, "Reception", false, "conflict-it").credential());
         return name;
     }
 
@@ -417,20 +419,24 @@ class SyncConflictIT extends PostgresIntegrationTest {
             throws Exception {
         String body = JSON.writeValueAsString(Map.of("deviceId", device, "changes", List.of(Map.of(
             "seq", seq, "idempotencyKey", key, "type", type, "eventAt", "2026-12-18T08:00:00Z",
-            "enteredAt", "2026-12-18T08:00:00Z", "payload", payload))));
-        HttpResponse<String> response = call("POST", "/api/v1/sync/upload", body, grants);
+            "enteredAt", "2026-12-18T08:00:00Z", "payload", payload, "enteredBy", user))));
+        HttpResponse<String> response = call("POST", "/api/v1/sync/upload", body, grants,
+            "X-Device-Credential", credentials.get(device));
         assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
         return JSON.readTree(response.body()).get("results").get(0);
     }
 
-    private HttpResponse<String> call(String method, String path, String body, String grants) throws Exception {
-        HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+    private HttpResponse<String> call(String method, String path, String body, String grants, String... headers)
+            throws Exception {
+        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
             .header("Content-Type", "application/json").header("X-Test-User", user)
             .header("X-Test-Grants", grants)
             .method(method, body == null ? HttpRequest.BodyPublishers.noBody()
-                : HttpRequest.BodyPublishers.ofString(body))
-            .build();
-        return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+                : HttpRequest.BodyPublishers.ofString(body));
+        if (headers.length > 0) {
+            builder.headers(headers);
+        }
+        return HttpClient.newHttpClient().send(builder.build(), HttpResponse.BodyHandlers.ofString());
     }
 
     private HttpResponse<String> resolve(long id, Map<String, Object> body, String grants) throws Exception {

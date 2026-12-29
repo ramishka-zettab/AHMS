@@ -8,6 +8,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -43,16 +44,18 @@ class TempNumbersIT extends PostgresIntegrationTest {
         TempNumberTestHandlers.CHECK_FAILS.set(false);
     }
 
+    private final Map<String, String> credentials = new java.util.HashMap<>();
+
     private String newDevice() {
         String name = "T" + UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase();
-        devices.register(name, "Reception", false, "temp-it");
+        credentials.put(name, devices.register(name, "Reception", false, "temp-it").credential());
         return name;
     }
 
     private static String change(long seq, String type, String payload) {
         return "{\"seq\":" + seq + ",\"idempotencyKey\":\"" + UUID.randomUUID() + "\",\"type\":\"" + type
             + "\",\"eventAt\":\"2026-12-18T08:00:00Z\",\"enteredAt\":\"2026-12-18T08:05:00Z\",\"payload\":"
-            + payload + "}";
+            + payload + ",\"enteredBy\":\"u-temp\"}";
     }
 
     private static String register(long seq, String temp, String permanent) {
@@ -65,10 +68,18 @@ class TempNumbersIT extends PostgresIntegrationTest {
 
     private HttpResponse<String> send(String method, String path, String body, String user, String grants)
             throws Exception {
+        return send(method, path, body, user, grants, null);
+    }
+
+    private HttpResponse<String> send(String method, String path, String body, String user, String grants,
+            String credential) throws Exception {
         HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
             .header("Content-Type", "application/json")
             .method(method, body == null ? HttpRequest.BodyPublishers.noBody()
                 : HttpRequest.BodyPublishers.ofString(body));
+        if (credential != null) {
+            request.header("X-Device-Credential", credential);
+        }
         if (user != null) {
             request.header("X-Test-User", user).header("X-Test-Grants", grants);
         }
@@ -77,7 +88,8 @@ class TempNumbersIT extends PostgresIntegrationTest {
 
     private JsonNode upload(String deviceId, String... changes) throws Exception {
         String body = "{\"deviceId\":\"" + deviceId + "\",\"changes\":[" + String.join(",", changes) + "]}";
-        HttpResponse<String> response = send("POST", "/api/v1/sync/upload", body, "u-temp", WRITER);
+        HttpResponse<String> response = send("POST", "/api/v1/sync/upload", body, "u-temp", WRITER,
+            credentials.get(deviceId));
         assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
         return JSON.readTree(response.body());
     }
