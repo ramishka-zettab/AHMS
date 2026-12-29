@@ -5,6 +5,7 @@ import { createAppI18n, messages } from '../../core/i18n'
 import { mountApp, testUser } from '../../test/mountApp'
 import { createAppVuetify } from '../vuetify'
 import NeedsConnection from './NeedsConnection.vue'
+import SettingsPage from '../../modules/settings/SettingsPage.vue'
 
 vi.mock('../../core/auth/authApi')
 
@@ -100,5 +101,17 @@ describe('needs connection block', () => {
     await router.push('/')
     await flushPromises()
     expect(wrapper.find(BLOCK).exists()).toBe(false)
+  })
+
+  it('does not open a second blocked screen offline after one was open online', async () => {
+    const { wrapper, router } = await mountApp(
+      '/admin/roles',
+      testUser({ permissions: ['role.manage', 'settings.edit'] }),
+    )
+    await setOnline(false)
+    await router.push('/admin/settings')
+    await flushPromises()
+    expect(wrapper.find(BLOCK).exists()).toBe(true)
+    expect(wrapper.findComponent(SettingsPage).exists()).toBe(false)
   })
 })
