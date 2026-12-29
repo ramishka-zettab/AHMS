@@ -43,7 +43,7 @@ final class StockMath {
     }
 
     /**
-     * The moving average after {@code qty} (signed, base unit) worth {@code value} joins {@code onHand} at
+     * The moving average after {@code qty} (incoming, base unit) worth {@code value} joins {@code onHand} at
      * {@code average}. A null value means the cost is not known, which never counts as zero.
      */
     static BigDecimal average(BigDecimal onHand, BigDecimal average, BigDecimal qty, BigDecimal value) {
@@ -51,22 +51,9 @@ final class StockMath {
             return average;
         }
         if (average == null) {
-            return qty.signum() > 0 ? value.divide(qty, COST_SCALE, RoundingMode.HALF_UP) : null;
+            return value.divide(qty, COST_SCALE, RoundingMode.HALF_UP);
         }
-        BigDecimal total = onHand.add(qty);
-        if (total.signum() <= 0) {
-            return average;
-        }
-        BigDecimal result = onHand.multiply(average).add(value).divide(total, COST_SCALE, RoundingMode.HALF_UP);
-        return result.signum() < 0 ? average : result;
-    }
-
-    /** Whether taking {@code qty} and its {@code value} back out leaves nothing to average, or less than nothing. */
-    static boolean cannotBeUndone(BigDecimal onHand, BigDecimal average, BigDecimal qty, BigDecimal value) {
-        if (value == null || average == null) {
-            return false;
-        }
-        return onHand.add(qty).signum() <= 0 || onHand.multiply(average).add(value).signum() < 0;
+        return onHand.multiply(average).add(value).divide(onHand.add(qty), COST_SCALE, RoundingMode.HALF_UP);
     }
 
     private static boolean bounded(BigDecimal value) {

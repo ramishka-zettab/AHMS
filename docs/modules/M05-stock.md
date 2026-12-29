@@ -38,11 +38,10 @@ Movement types are documented on `MovementType`. Refusals are `StockRefusedExcep
 
 ## Average cost
 Moving average per item and location, LKR per base unit, 4 decimals, over everything on hand there (held and expired
-stock included). Only receipts, transfers in and production output with a cost move it; every entry keeps the cost it
-was posted at. An unknown cost never counts as zero. When a reversed receipt can no longer be taken out of the average
-(nothing is left, or the result would be negative), the average becomes the cost of the latest receipt still standing,
-or unknown. The finished batch of a production needs the consumed cost, so
-production posts twice: consume, then produce.
+stock included). Receipts, transfers in and production output with a cost move it; every entry keeps the cost it was
+posted at. An unknown cost never counts as zero. A reversal recalculates the average from the ledger as if the reversed
+entries had never been posted, so reversing any type can move it, and it is unknown when no standing receipt has a
+cost. The finished batch of a production needs the consumed cost, so production posts twice: consume, then produce.
 
 ## Not here
 Transfer documents (AHMS-105), counts and tolerance (AHMS-109), dispensing with its charge and allergy check

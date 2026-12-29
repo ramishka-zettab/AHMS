@@ -390,6 +390,27 @@ class StockServiceIT extends PostgresIntegrationTest {
         undo("2", mistake.ledgerId());                       // 5 g left, the sum would go negative
         assertThat(average(partlyUsed, "PH")).isEqualByComparingTo("2");
 
+        long afterUncosted = item();
+        stocked(afterUncosted, "L1", FAR, "10");
+        PostedMovement costed = stock.post(posting(receipt(afterUncosted, "L2", FAR, "10", "200"))).get(0);
+        undo("2", costed.ledgerId());
+        assertThat(average(afterUncosted, "PH")).isNull();
+
+        long twice = item();
+        long good = stock.post(posting(receipt(twice, "A", FAR, "100", "2"))).get(0).lotId();
+        PostedMovement wrongB = stock.post(posting(receipt(twice, "B", FAR, "10", "200"))).get(0);
+        PostedMovement wrongC = stock.post(posting(receipt(twice, "C", FAR, "10", "200"))).get(0);
+        stock.post(posting(take(MovementType.DISPENSE, good, "-95")));
+        undo("2", wrongB.ledgerId(), wrongC.ledgerId());
+        assertThat(average(twice, "PH")).isEqualByComparingTo("2");
+
+        long reissued = item();
+        long only2 = stock.post(posting(receipt(reissued, "L1", FAR, "10", "2"))).get(0).lotId();
+        PostedMovement wrongIssue = stock.post(posting(take(MovementType.DISPENSE, only2, "-5"))).get(0);
+        stock.post(posting(receipt(reissued, "L1", FAR, "5", "4")));
+        undo("2", wrongIssue.ledgerId());                    // as if never issued: 10 at 2 and 5 at 4
+        assertThat(average(reissued, "PH")).isEqualByComparingTo("2.6667");
+
         long only = item();
         PostedMovement sole = stock.post(posting(receipt(only, "L1", FAR, "10", "200"))).get(0);
         undo("2", sole.ledgerId());

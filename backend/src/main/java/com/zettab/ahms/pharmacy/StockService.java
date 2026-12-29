@@ -16,17 +16,17 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
-import java.util.stream.Stream;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -54,6 +54,7 @@ public class StockService {
     private static final String REVERSAL_KEY_PREFIX = "reversal-of-";
     private static final String LEDGER_COLUMNS = "id, lot_id, movement_type, qty, unit_cost, ref_type, ref_id, "
         + "reverses_id";
+    private static final String LEDGER_COLUMNS_OF_S = "s." + LEDGER_COLUMNS.replace(", ", ", s.");
 
     private static final RowMapper<Entry> ENTRY = StockService::entry;
 
@@ -203,12 +204,12 @@ public class StockService {
         List<Entry> originals = ledgerIds.stream().map(this::reversible).toList();
         Map<Long, Place> places = new HashMap<>();
         originals.forEach(o -> places.put(o.lotId(), placeOfLot(o.lotId()).orElseThrow()));
-        Map<Place, BigDecimal> averages = new HashMap<>();
-        new TreeSet<>(places.values()).forEach(place -> averages.put(place, lockCost(place)));
+        new TreeSet<>(places.values()).forEach(this::lockCost);
         places.keySet().stream().sorted().forEach(this::lockLot);
 
         List<PostedMovement> reversals = new ArrayList<>();
         Map<Long, Long> written = new LinkedHashMap<>();
+        Set<Place> corrected = new LinkedHashSet<>();
         for (Entry original : originals) {
             Optional<Entry> already = jdbc.query("SELECT " + LEDGER_COLUMNS
                 + " FROM pharmacy.stock_ledger WHERE reverses_id = ?", ENTRY, original.id()).stream().findFirst();
@@ -216,10 +217,12 @@ public class StockService {
                 reversals.add(already.get().posted());
                 continue;
             }
-            Entry reversal = undo(original, places.get(original.lotId()), averages, refType, refId, userId);
+            Entry reversal = undo(original, refType, refId, userId);
             written.put(original.id(), reversal.id());
+            corrected.add(places.get(original.lotId()));
             reversals.add(reversal.posted());
         }
+        corrected.forEach(place -> storeAverage(place, averageWithoutReversed(place)));
         // Last, because the audit log takes a lock of its own that is held until the transaction ends.
         written.forEach((original, reversal) -> audit.record(new AuditEvent(userId, null, null,
             "STOCK_MOVEMENT_REVERSED", "stock_ledger", String.valueOf(original), null, null,
@@ -236,8 +239,7 @@ public class StockService {
         return entry;
     }
 
-    private Entry undo(Entry original, Place place, Map<Place, BigDecimal> averages, String refType, String refId,
-                       String userId) {
+    private Entry undo(Entry original, String refType, String refId, String userId) {
         BigDecimal qty = original.qty().negate();
         BigDecimal onHand = onHand(original.lotId()).add(qty);
         if (onHand.signum() < 0) {
@@ -246,16 +248,6 @@ public class StockService {
         if (StockMath.toBase(onHand, BigDecimal.ONE).isEmpty()) {
             throw invalid("ledgerId", "Digits");
         }
-        BigDecimal value = original.unitCost() == null ? null : qty.multiply(original.unitCost());
-        BigDecimal total = onHandAt(place);
-        BigDecimal average = averages.get(place);
-        // A receipt whose share can no longer be taken out of the average must not leave its cost behind.
-        BigDecimal corrected = original.type().takesCost() && StockMath.cannotBeUndone(total, average, qty, value)
-            ? lastReceiptCost(place, original.id())
-            : StockMath.average(total, average, qty, value);
-        averages.put(place, corrected);
-        storeAverage(place, corrected);
-
         return jdbc.queryForObject("INSERT INTO pharmacy.stock_ledger (lot_id, movement_type, qty, unit_cost, "
             + "ref_type, ref_id, reverses_id, user_id, event_at, posting_key, line_no) "
             + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1) RETURNING " + LEDGER_COLUMNS, ENTRY,
@@ -263,17 +255,25 @@ public class StockService {
             Timestamp.from(clock.instant()), REVERSAL_KEY_PREFIX + original.id());
     }
 
-    /** The cost of the latest receipt there that still stands, or null when none has a cost. */
-    private BigDecimal lastReceiptCost(Place place, long excluded) {
-        List<String> costed = Stream.of(MovementType.values()).filter(MovementType::takesCost).map(Enum::name).toList();
-        String marks = String.join(", ", Collections.nCopies(costed.size(), "?"));
-        List<Object> args = new ArrayList<>(List.of(place.itemId(), place.locationCode(), excluded));
-        args.addAll(costed);
-        return jdbc.queryForList("SELECT s.unit_cost FROM pharmacy.stock_ledger s "
-            + "JOIN pharmacy.lot l ON l.id = s.lot_id WHERE l.item_id = ? AND l.location_code = ? AND s.id <> ? "
-            + "AND s.movement_type IN (" + marks + ") AND s.reverses_id IS NULL AND s.unit_cost IS NOT NULL "
-            + "AND NOT EXISTS (SELECT 1 FROM pharmacy.stock_ledger r WHERE r.reverses_id = s.id) "
-            + "ORDER BY s.id DESC LIMIT 1", BigDecimal.class, args.toArray()).stream().findFirst().orElse(null);
+    /**
+     * The average as it would be had the reversed entries never been posted: the standing entries of the item at the
+     * location, replayed in the order they were written. Null when no standing receipt has a cost.
+     */
+    private BigDecimal averageWithoutReversed(Place place) {
+        BigDecimal onHand = BigDecimal.ZERO;
+        BigDecimal average = null;
+        for (Entry entry : jdbc.query("SELECT " + LEDGER_COLUMNS_OF_S + " FROM pharmacy.stock_ledger s "
+                + "JOIN pharmacy.lot l ON l.id = s.lot_id WHERE l.item_id = ? AND l.location_code = ? "
+                + "AND s.reverses_id IS NULL "
+                + "AND NOT EXISTS (SELECT 1 FROM pharmacy.stock_ledger r WHERE r.reverses_id = s.id) ORDER BY s.id",
+                ENTRY, place.itemId(), place.locationCode())) {
+            if (entry.type().takesCost() && entry.unitCost() != null) {
+                average = StockMath.average(onHand, average, entry.qty(), entry.qty().multiply(entry.unitCost()));
+            }
+            // Without a reversed receipt, what was taken from it can exceed what is left.
+            onHand = onHand.add(entry.qty()).max(BigDecimal.ZERO);
+        }
+        return average;
     }
 
     // --- locking and reading

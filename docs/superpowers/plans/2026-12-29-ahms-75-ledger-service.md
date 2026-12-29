@@ -15,3 +15,8 @@ Goal: one service for every stock change (atomic, FEFO, expiry block, average co
   `stock_cost` row of each item and location, then the lots by id.
 - Stock never goes below zero; an offline shortfall becomes a sync conflict in the uploading module.
 - Reversal is included although the issue does not list it, so corrections also go through the service.
+
+## What changed from the plan
+Review showed that adjusting the moving average backwards on reversal leaves wrong costs behind in several cases. A
+reversal now recalculates the average from the standing ledger entries of the item at that location.
+`reverse` takes all the entries of a document in one call, to keep one lock order.

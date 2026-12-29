@@ -48,11 +48,8 @@ class StockMathTest {
             new String[] {"10", null, "10", "30", "3.0000"},      // first known cost
             new String[] {"0", null, "10", null, null},
             new String[] {"2", "1", "1", "2", "1.3333"},
-            new String[] {"1", "0", "1", "0.0001", "0.0001"},     // half up
-            new String[] {"10", "2", "-10", "-30", "2"},          // reversal to nothing keeps the average
-            new String[] {"10", "2", "-5", "-30", "2"},           // would be negative: keep
-            new String[] {"20", "3", "-10", "-40", "2.0000"},
-            new String[] {"10", null, "-5", "-10", null})) {
+            new String[] {"1", "0", "1", "0.0001", "0.0001"}     // half up
+        )) {
             BigDecimal result = StockMath.average(n(row[0]), n(row[1]), n(row[2]), n(row[3]));
             if (row[4] == null) {
                 assertThat(result).as(Arrays.toString(row)).isNull();
