@@ -1,8 +1,13 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '../../core/auth/authStore'
 import { ApiRequestError } from '../../core/http/apiError'
+import { createIdbCounterStore } from '../../core/offline/counterStore'
+import { device } from '../../core/offline/device'
+import { createTempNumberGenerator, PATIENT_TEMP_SPEC } from '../../core/offline/tempNumber'
+import { useOfflineAction } from '../../core/offline/useOfflineAction'
+import { useOnline } from '../../core/useOnline'
 import { createReferenceDataApi, type ReferenceDataApi } from '../reference-data/api'
 import { useReferenceList } from '../reference-data/useReferenceList'
 import {
@@ -65,6 +70,21 @@ const problems = ref<Problem[]>([])
 const error = ref<string | null>(null)
 const busy = ref(false)
 const saved = ref<Registration | null>(null)
+/** The temporary number of a registration waiting to upload (AHMS-250). */
+const queued = ref<string | null>(null)
+
+const online = useOnline()
+const outbox = useOfflineAction<unknown>({
+  mode: 'OFFLINE_OK',
+  entity: 'patient',
+  type: 'patient.register',
+})
+/** An offline session has no server token, whatever the browser says about the network. */
+const offline = computed(() => !online.value || auth.offline)
+/** No answer at all, or a proxy saying the server cannot be reached. A server error is shown, never queued. */
+const NO_ANSWER = [0, 502, 503, 504]
+const unanswered = (e: unknown) => e instanceof ApiRequestError && NO_ANSWER.includes(e.status)
+const cannotSave = computed(() => offline.value && !outbox.allowed.value)
 const today = new Date().toLocaleDateString('en-CA') // yyyy-MM-dd in local time
 
 const fieldLabel = (field: string) => t(`registration.field.${labelKeyOf(field)}`)
@@ -90,14 +110,41 @@ function back() {
   step.value--
 }
 
+/** Saves to the outbox, to be uploaded when the server can be reached. */
+async function queueForUpload() {
+  if (!device.value) return
+  const numbers = createTempNumberGenerator(device.value.shortName, createIdbCounterStore())
+  const tempNumber = await numbers.next('PATIENT', PATIENT_TEMP_SPEC)
+  const done = await outbox.run({ tempNumber, quick: false, registration: toRequest(form.value) })
+  if (!done) return
+  queued.value = tempNumber
+  matches.value = []
+}
+
+/**
+ * Directly while the server answers, so its field errors can still be corrected; otherwise through the outbox. A
+ * reply lost after the server saved makes a second record, which the duplicate check on upload flags.
+ */
+async function register() {
+  if (!offline.value) {
+    try {
+      saved.value = await api.register(toRequest(form.value))
+      matches.value = []
+      return
+    } catch (e) {
+      if (!unanswered(e) || !outbox.allowed.value) throw e
+    }
+  }
+  await queueForUpload()
+}
+
 async function save() {
-  if (busy.value || !online.value) return
+  if (busy.value || cannotSave.value) return
   error.value = null
   if (!STEPS.every((_, i) => check(i))) return
   busy.value = true
   try {
-    saved.value = await api.register(toRequest(form.value))
-    matches.value = []
+    await register()
   } catch (e) {
     const fields = e instanceof ApiRequestError ? e.apiError.fieldErrors : []
     if (fields.length) {
@@ -116,10 +163,8 @@ function registerAnother() {
   step.value = 0
   problems.value = []
   saved.value = null
+  queued.value = null
 }
-
-const online = ref(navigator.onLine)
-const updateOnline = () => (online.value = navigator.onLine)
 
 const matches = ref<DuplicateMatch[]>([])
 const previewFailed = ref(false)
@@ -136,7 +181,7 @@ watch(
     previewFailed.value = false
     // Matches for older input must not stay when no new lookup can replace them.
     if (!body || !online.value) matches.value = []
-    if (!body || !online.value || saved.value) return
+    if (!body || !online.value || saved.value || queued.value) return
     timer = setTimeout(async () => {
       try {
         const found = await api.previewDuplicates(body)
@@ -205,22 +250,16 @@ const setAge = (value: string) => {
   form.value.dateOfBirth = ''
 }
 
-onMounted(() => {
-  window.addEventListener('online', updateOnline)
-  window.addEventListener('offline', updateOnline)
-})
 onBeforeUnmount(() => {
   clearTimeout(timer)
   previewSeq++
-  window.removeEventListener('online', updateOnline)
-  window.removeEventListener('offline', updateOnline)
 })
 </script>
 
 <template>
   <h1 class="text-h4 mb-2">{{ t('registration.title') }}</h1>
-  <v-alert v-if="!online" type="warning" class="mb-4" data-test="offline">{{
-    t('registration.offline')
+  <v-alert v-if="offline" type="warning" class="mb-4" data-test="offline">{{
+    t(cannotSave ? 'registration.offline' : 'registration.offlineQueue')
   }}</v-alert>
 
   <v-card v-if="saved" class="pa-4">
@@ -244,6 +283,16 @@ onBeforeUnmount(() => {
         t('registration.another')
       }}</v-btn>
     </div>
+  </v-card>
+
+  <v-card v-else-if="queued" class="pa-4">
+    <p class="text-h6 mb-2" data-test="queued">
+      {{ t('registration.queued', { number: queued }) }}
+    </p>
+    <p class="mb-4">{{ t('registration.queuedNote') }}</p>
+    <v-btn color="primary" data-test="another" @click="registerAnother">{{
+      t('registration.another')
+    }}</v-btn>
   </v-card>
 
   <template v-else>
@@ -429,7 +478,7 @@ onBeforeUnmount(() => {
         v-else
         color="primary"
         :loading="busy"
-        :disabled="busy || !online"
+        :disabled="busy || cannotSave"
         data-test="save"
         @click="save"
         >{{ t('registration.save') }}</v-btn
