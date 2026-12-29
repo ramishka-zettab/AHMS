@@ -4,13 +4,11 @@ import { useI18n } from 'vue-i18n'
 import { ApiRequestError } from '../../core/http/apiError'
 import { openDb } from '../../core/offline/db'
 import { device, loadDevice, saveDevice } from '../../core/offline/device'
-import { useOnline } from '../../core/offline/useOnline'
 import { createDeviceApi, type DeviceApi } from './deviceApi'
 
 const props = defineProps<{ api?: DeviceApi }>()
 const api = props.api ?? createDeviceApi()
 const { t, te } = useI18n()
-const online = useOnline()
 
 const shortName = ref('')
 const department = ref('')
@@ -46,7 +44,7 @@ async function askToPersist() {
 }
 
 async function submit() {
-  if (busy.value || !online.value) return
+  if (busy.value) return
   busy.value = true
   errorKey.value = null
   const info = {
@@ -88,9 +86,6 @@ async function submit() {
       </v-alert>
     </template>
     <v-form v-else-if="loaded" @submit.prevent="submit">
-      <v-alert v-if="!online" type="info" variant="tonal" class="mb-4">
-        {{ t('offline.device.needsConnection') }}
-      </v-alert>
       <v-text-field
         v-model="shortName"
         :label="t('offline.device.shortName')"
@@ -110,7 +105,7 @@ async function submit() {
         type="submit"
         color="primary"
         :loading="busy"
-        :disabled="!online || !shortName.trim() || !department.trim()"
+        :disabled="!shortName.trim() || !department.trim()"
       >
         {{ t('offline.device.submit') }}
       </v-btn>

@@ -94,11 +94,14 @@ describe('set up this computer', () => {
     expect(await loadDevice()).toBeNull()
   })
 
-  it('cannot be used offline', async () => {
+  it('is blocked while offline, like the other screens that need the server', async () => {
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
-    const page = await mountPage()
-    expect(page.text()).toContain(text.needsConnection)
-    expect(page.get('button[type="submit"]').attributes('disabled')).toBeDefined()
+    const { wrapper } = await mountApp(
+      '/admin/this-computer',
+      testUser({ permissions: ['settings.edit'] }),
+    )
+    expect(wrapper.find('[data-test="needs-connection"]').exists()).toBe(true)
+    expect(wrapper.find('input[name="shortName"]').exists()).toBe(false)
   })
 
   it('does not use up a name when this browser cannot store anything', async () => {

@@ -88,3 +88,5 @@ lock. Rebase on `dev` before opening each PR. No migration is added here, so its
 - Kill test: it also writes one unencrypted value and requires the file search to find it, so "no name on disk" cannot pass by searching wrongly. The
   "no-op write" trial removed the outbox write; the test went red at the save step (before the kill), so it does not tell `strict` from `relaxed`.
 - Not run here: CI, `/security-review` and the review-fix loop (they need the PR).
+- Rebased on `dev` after AHMS-31's first part landed: `useOnline` had already moved to `core/useOnline.ts`, so it was not moved to `core/offline/`, and
+  **This computer** uses the shared `NeedsConnection` block (added to the router's list) instead of its own offline message.

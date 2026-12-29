@@ -572,7 +572,6 @@
       "submit": "Set up",
       "current": "This computer is set up as {name}, {department}.",
       "signInAgain": "Sign out and sign in again to start saving offline.",
-      "needsConnection": "Setting up a computer needs a connection.",
       "nameTaken": "That name has been used before, or the department already has a ward main computer.",
       "apiOff": "The server does not allow setting up computers yet.",
       "storageFailed": "This browser cannot save on this computer. If the name was accepted by the server, ask an administrator to revoke it.",

@@ -42,6 +42,7 @@ const NEEDS_CONNECTION = [
   'number-sequences-admin',
   'roles',
   'users',
+  'this-computer',
 ]
 
 // Screens whose module is not built yet. Same permission as their menu entry.
