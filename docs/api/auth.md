@@ -36,10 +36,10 @@ Reset field errors: `token` `validation.ResetLinkInvalid` (unknown, used, replac
 - **Two-step sign-in.** `security.mfa` is read at sign-in and reported as `mfaRequired`, but there is no second step yet, so it does not stop anyone.
 - **Reset link.** An admin with `user.manage` creates it and hands over `https://<site>/reset-password#token=<token>`. The part after `#` is not sent to a
   server. A new link cancels the earlier one. Using it sets the password, unlocks a locked account and ends all the user's sessions. The
-  button for it and sending by email come with AHMS-137.
+  button is on the [users screen](users.md); sending by email is AHMS-259.
 - **Who can use a link.** Until links are emailed, the admin who makes one sees it and could use it to become that user, for example to approve
   their own clinical setting. An admin can already give themselves any role, so this is not blocked; it is recorded. A `PASSWORD_RESET` row with a
-  `linkCreatedBy` that the user does not recognise is a reason to look. Sending the link only to the user removes this (AHMS-137).
+  `linkCreatedBy` that the user does not recognise is a reason to look. Sending the link only to the user removes this (AHMS-259).
 
 ## First administrator and recovery
 
@@ -73,4 +73,4 @@ Entity `user`, entity id the user, with the caller's address. Never a password, 
 
 ## Not built yet
 
-Offline unlock (AHMS-156), user screens, email and changing your own password (AHMS-137), the second sign-in step (M14).
+Offline unlock (AHMS-156), email (AHMS-259), changing your own password (AHMS-258), the second sign-in step (M14).

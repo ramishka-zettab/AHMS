@@ -1,0 +1,39 @@
+# User administration API (AHMS-137)
+
+Code: `com.zettab.ahms.identity.UserAdminService`, screen `/admin/users`, tables in `V022`. All calls need `user.manage`.
+Errors use the shape in [conventions](conventions.md). Users are never deleted.
+
+| Call | Body | Answer |
+|---|---|---|
+| `GET /api/v1/admin/users?role=<id>&status=<status>&page&size` | none | page of users |
+| `GET /api/v1/admin/users/summary` | none | `{ active, total, disabled, admins, twoStepPercent }` |
+| `GET /api/v1/admin/users/roles` | none | roles to choose from; `restricted` ones need `role.manage` |
+| `POST /api/v1/admin/users` | `{ name, email, roleIds }` | `201 { user, link: { token, expiresAt } }` |
+| `PUT /api/v1/admin/users/{id}/roles` | `{ roleIds, reason }` | user; `409` if disabled |
+| `POST /api/v1/admin/users/{id}/disable` | `{ reason }` (code of `user_disable_reason`) | user; `409` if already disabled |
+| `POST /api/v1/admin/users/{id}/enable` | none | `{ user, link }`; `409` if not disabled |
+| `POST /api/v1/admin/users/{id}/password-reset` | none | see [auth.md](auth.md) |
+
+`status` is `ACTIVE`, `INVITED` (no password yet), `LOCKED` or `DISABLED`. A user is
+`{ id, displayName, username, email, status, mfaEnabled, lastSignInAt, disabledReason, roles: [{ id, code, name }] }`.
+
+## Rules
+
+- **Sign-in name.** A new user signs in with the work email (stored in lower case). Older accounts keep their username.
+- **Name** 4 to 200 characters; **email** unique, at most 100; at least one role; a role-change **reason** of 4 to 200.
+- **Link.** No email is sent yet (AHMS-259): the admin copies the one-time link and gives it to the user. It lasts
+  `security.reset_link_validity` (30 minutes by default); "Reset password" makes a new one. Whoever holds it can set the
+  password.
+- **Who manages roles.** Giving a role that holds `role.manage`, or changing, disabling, enabling or resetting a user who
+  has one, needs `role.manage` (`403`). `user.manage` alone can give any other role.
+- **Disable** ends the user's sessions and open links at once. **Enable** removes the old password and makes a new link.
+- **Guards** (`400` field errors): `CannotDisableSelf`; `LastAdmin` when no other administrator could sign in, that is,
+  no other `ADMIN` user is `ACTIVE` with a password; `EmailTaken`, `Unchanged`, `UnknownCode`, `TooShort`.
+- **Counts.** `active` is `ACTIVE` with a password; `admins` are those with the `ADMIN` role; `twoStepPercent` is of the
+  active users, and stays 0 until the second sign-in step is built (M14).
+
+## Audit
+
+Entity `user`: `USER_ADDED` (`roles`), `USER_ROLES_CHANGED` (`before`, `after`, `changeId`), `USER_DISABLED` (`reason`,
+`sessionsEnded`), `USER_ENABLED`, and `PASSWORD_RESET_LINK_CREATED`. Role ids and codes only: the typed role-change
+reason is in `core.user_role_change`, which cannot be changed or deleted.

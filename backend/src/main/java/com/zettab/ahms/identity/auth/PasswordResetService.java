@@ -53,7 +53,7 @@ public class PasswordResetService {
      * A new link, which cancels the user's earlier one. 404 for an unknown user, 409 for a disabled one. Whoever holds
      * the link can become that user, so a link for someone who manages roles needs {@code role.manage} as well (403).
      */
-    ResetLinkView createLink(long userId, AhmsPrincipal creator, String ip) {
+    public ResetLinkView createLink(long userId, AhmsPrincipal creator, String ip) {
         String actor = creator.userId();
         String token = SecretTokens.create();
         return tx.execute(status -> {
