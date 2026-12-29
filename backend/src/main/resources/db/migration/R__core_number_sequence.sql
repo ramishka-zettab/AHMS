@@ -14,5 +14,7 @@ VALUES
     ('APPOINTMENT_TOKEN', 'Appointment queue token',   'A-{NNN}',             'DAILY',  'Q11 standard default'),
     ('WALKIN_TOKEN',      'Walk-in queue token',       'W-{NNN}',             'DAILY',  'Q11 standard default'),
     ('PRESCRIPTION',      'Prescription pad number',   'P-{NNNNNN}',          'NEVER',  'Q14 standard default'),
-    ('VISIT',             'Visit number',              'V-{YYYY}-{NNNNNN}',   'YEARLY', 'AHMS-84 project owner')
+    ('VISIT',             'Visit number',              'V-{YYYY}-{NNNNNN}',   'YEARLY', 'AHMS-84 project owner'),
+    ('MEDICINE_CODE',     'Medicine item code',        'MED-{NNN}',           'NEVER',  'Prototype v10 format (AHMS-80)'),
+    ('TRANSFER',          'Stock transfer number',     'TR-{YYYY}-{NNNNNN}',  'YEARLY', 'AHMS-105 proposed')
 ON CONFLICT (doc_type) DO NOTHING;

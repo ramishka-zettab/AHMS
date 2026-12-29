@@ -266,6 +266,30 @@ describe('waiting-room display', () => {
     wrapper.unmount()
   })
 
+  // AHMS-156: an offline session has no tokens. Once the server answers, only a sign-in can show the queue again.
+  it('signs out of an offline session when the server answers again', async () => {
+    const api = fakeApi()
+    const pinia = createPinia()
+    const auth = useAuthStore(pinia)
+    auth.applyOffline({
+      id: 'u1',
+      username: 'test.user',
+      displayName: 'Test User',
+      roles: [],
+      permissions: [],
+    })
+    vi.mocked(api.display).mockRejectedValue(new ApiRequestError(0, UNKNOWN_ERROR))
+    const wrapper = mountWith(QueueDisplayPage, api, pinia)
+    await flushPromises()
+    expect(auth.isSignedIn).toBe(true)
+
+    vi.mocked(api.display).mockRejectedValue(new ApiRequestError(401, UNKNOWN_ERROR))
+    await vi.advanceTimersByTimeAsync(REFRESH_MS)
+
+    expect(auth.isSignedIn).toBe(false)
+    wrapper.unmount()
+  })
+
   it('keeps the last tokens and says when it cannot refresh', async () => {
     const api = fakeApi()
     const wrapper = mountWith(QueueDisplayPage, api)

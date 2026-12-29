@@ -92,6 +92,24 @@ export const MENU: readonly MenuItem[] = [
     placeholder: true,
   },
   {
+    name: 'stock-ledger',
+    path: '/pharmacy/stock',
+    labelKey: 'menu.stockLedger',
+    permission: 'inventory.view',
+  },
+  {
+    name: 'stock-alerts',
+    path: '/pharmacy/stock-alerts',
+    labelKey: 'menu.stockAlerts',
+    permission: 'inventory.view',
+  },
+  {
+    name: 'medicines',
+    path: '/pharmacy/medicines',
+    labelKey: 'menu.medicines',
+    permission: 'catalogue.manage',
+  },
+  {
     name: 'billing',
     path: '/billing',
     labelKey: 'menu.billing',

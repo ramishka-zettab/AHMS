@@ -80,6 +80,8 @@ JOIN (VALUES
     ('PHARMACIST', 'prescription.enter', false),
     ('PHARMACIST', 'prescription.verify', false),
     ('PHARMACIST', 'pharmacy.dispense', false),
+    ('PHARMACIST', 'inventory.view', false),
+    ('PHARMACIST', 'catalogue.manage', false),
     ('PHARMACIST', 'inventory.receive', false),
     ('PHARMACIST', 'inventory.adjust', false),
     ('PHARMACIST', 'report.financial', true),

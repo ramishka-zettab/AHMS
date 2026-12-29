@@ -2,9 +2,10 @@ import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as authApi from '../../core/auth/authApi'
 import { messages } from '../../core/i18n'
+import { request, transaction } from '../../core/offline/db'
 import { saveDevice } from '../../core/offline/device'
 import { addEntry, listEntries } from '../../core/offline/outbox'
-import { closeVault, openUserId, openVault } from '../../core/offline/vault'
+import { closeVault, openUserId, openVault, openVaultOffline } from '../../core/offline/vault'
 import { mountApp, testUser } from '../../test/mountApp'
 import { resetOfflineStore } from '../../test/offline'
 
@@ -24,6 +25,9 @@ async function enterPrevious(password: string) {
     .querySelector('form')!
     .dispatchEvent(new Event('submit', { cancelable: true }))
 }
+
+const vaultRow = () =>
+  transaction(['vaults'], 'readonly', (tx) => request(tx.objectStore('vaults').get('u1')))
 
 /** A store made with "old", then a sign-in with the new password. */
 async function changedPassword(waitingEntry: boolean) {
@@ -86,6 +90,23 @@ describe('previous password prompt', () => {
     await enterPrevious('old')
     await vi.waitFor(() => expect(openUserId.value).toBe('u1'), { timeout: 10_000 })
   }, 20_000)
+
+  // AHMS-156: without this, a re-wrapped or new store could not be opened offline until the next sign-in.
+  it.each([
+    ['re-wrapped', () => enterPrevious('old')],
+    ['new', () => click('.forgot')],
+  ])(
+    'keeps the profile with a %s store, for signing in offline',
+    async (_kind, answer) => {
+      await changedPassword(false)
+      await answer()
+      await vi.waitFor(async () => expect(await vaultRow()).toHaveProperty('profile'), 10_000)
+      closeVault()
+      const opened = await openVaultOffline({ username: 'test.user' }, 'new')
+      expect(opened).toMatchObject({ displayName: 'Test User' })
+    },
+    20_000,
+  )
 
   it('keeps waiting entries when the previous password is forgotten', async () => {
     await changedPassword(true)

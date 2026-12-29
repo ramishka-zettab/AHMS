@@ -14,7 +14,14 @@ credential the sync upload API uses to know who is calling, and lets an admin re
 result there (AHMS-156). It can be done once per browser profile. Offline work needs the app to be served over **HTTPS or from
 `localhost`**: on plain HTTP, for example a LAN address, the browser offers no encryption or Web Locks and the screen refuses to set up.
 
-The Sync screen (`/sync`, AHMS-31) lists every computer with its last upload and warning for a user with `settings.edit`. Registering and revoking have no screen there.
+The Sync screen (`/sync`, `sync.status.view`, AHMS-31) shows this computer's waiting and refused changes (the type of the
+signed-in user's own only), its last upload and what the uploader is waiting for. It lists every computer with its last
+upload and warning for a user with `settings.edit`. Registering and revoking have no screen there.
+
+For every signed-in user the header shows `Online`, `Offline`, either with the number waiting, `Uploading`, or that upload
+needs attention. A warning appears on every screen with that header (not sign-in or the full-screen queue display) once the oldest waiting change was saved `offline.upload_warning` hours
+ago. The computer gets that number from `GET /api/v1/sync/upload-policy` (any signed-in user) and keeps it for offline use;
+until it has been fetched once there is no warning.
 
 ## On the computer (`frontend/src/core/offline`)
 | What | How |
@@ -28,11 +35,22 @@ Know before relying on it:
 - Clearing the browser's data deletes waiting entries, and the computer must then be registered under a new name.
 - One user's waiting entry holds up that computer's queue until they sign in there (also a disabled user's). AHMS-260 changes this.
 - A password changed elsewhere (an administrator's reset link) needs the previous one once.
+- After a password change, offline sign-in needs the **previous** password until the previous-password prompt has been completed online. If it
+  was forgotten while entries are waiting, that user cannot sign in offline on that computer at all.
 - **A forgotten previous password with entries waiting stops uploading from that computer for good.** Those entries stay `PENDING` and
   unreadable, and because upload is in order, nothing queued after them there, by anyone, is ever uploaded. The only way out today is to clear
   the browser's data, which deletes **everyone's** waiting entries on it, and to register it again under a new name. Recovery belongs to AHMS-260.
 - Encryption protects a copied profile or disk only as far as the password is hard to guess. It does not protect an unlocked screen.
-- Offline sign-in and opening the app without a connection are not built yet (AHMS-156 part 2).
+- A user must have signed in online once on a computer before they can sign in there without the server
+  ([sign-in API](../api/auth.md#signing-in-without-the-server)).
+
+**Opening the app without a connection (AHMS-156).** Production builds register a Service Worker (`frontend/src/sw`). The build writes `sw.js`
+with the list of its files (not the `.eot`, `.ttf` and `.woff` fonts); it answers page loads and those files from its cache and never touches
+`/api`. A web manifest makes the app installable; the icon is a plain placeholder until the hospital's logo is supplied.
+- A new version takes over only when **every** AHMS tab and window is closed. Until then the computer runs the old one.
+- The web server must answer `index.html` and `sw.js` with `Cache-Control: no-cache`, and serve `index.html` for unknown paths. There is no web
+  server configuration in the repository yet (`infra/nginx/` is empty).
+- It needs HTTPS or `localhost`, and one online visit first. The dev server does not register it.
 
 ## API group
 `/api/v1/devices`, all endpoints need `settings.edit`:

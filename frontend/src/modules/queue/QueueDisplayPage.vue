@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '../../core/auth/authStore'
+import { ApiRequestError } from '../../core/http/apiError'
 import { createQueueApi, type QueueApi } from './api'
 import type { DisplayRoom } from './types'
 import { usePolling } from './usePolling'
@@ -22,12 +23,16 @@ usePolling(async () => {
   try {
     rooms.value = await api.display()
     stale.value = false
-  } catch {
+  } catch (error) {
     stale.value = true
     // This screen has no lock overlay to sign in from again. A session the idle lock already holds cannot read
     // the queue either.
     if (auth.refused) auth.clear()
     else if (auth.lockState === 'LOCKED') void auth.logout()
+    // An offline session holds no token: a server that answers again can only be read after a new sign-in.
+    else if (auth.offline && error instanceof ApiRequestError && error.status === 401) {
+      void auth.logout()
+    }
   }
 })
 

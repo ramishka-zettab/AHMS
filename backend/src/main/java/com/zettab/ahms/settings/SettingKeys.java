@@ -46,6 +46,19 @@ public final class SettingKeys {
     public static final String LIMITS_DUPLICATE_SAME_NIC = "limits.duplicate_same_nic";
     public static final String LIMITS_DUPLICATE_FLAG_THRESHOLD = "limits.duplicate_flag_threshold";
     public static final String LIMITS_DUPLICATE_NAME_MAX_EDITS = "limits.duplicate_name_max_edits";
+    /** Read through the raw material kind code (AHMS-21): limits.shelf_life_ and the code in lower case. */
+    public static final String LIMITS_SHELF_LIFE_BARK = "limits.shelf_life_bark";
+    public static final String LIMITS_SHELF_LIFE_ROOTS = "limits.shelf_life_roots";
+    public static final String LIMITS_SHELF_LIFE_SEEDS = "limits.shelf_life_seeds";
+    public static final String LIMITS_SHELF_LIFE_POWDER = "limits.shelf_life_powder";
+    public static final String LIMITS_SHELF_LIFE_OIL = "limits.shelf_life_oil";
+    public static final String LIMITS_SHELF_LIFE_MILK = "limits.shelf_life_milk";
+    public static final String LIMITS_SHELF_LIFE_GHEE = "limits.shelf_life_ghee";
+    public static final String LIMITS_SHELF_LIFE_RESIN = "limits.shelf_life_resin";
+    public static final String LIMITS_SHELF_LIFE_BINDER = "limits.shelf_life_binder";
+    public static final String LIMITS_SHELF_LIFE_FRESH_LEAVES = "limits.shelf_life_fresh_leaves";
+    public static final String LIMITS_MEDICINE_CONVERSION_MAX = "limits.medicine_conversion_max";
+    public static final String LIMITS_HOUSEHOLD_MEASURES_IN_ORDERS = "limits.household_measures_in_orders";
     public static final String OFFLINE_UPLOAD_WARNING = "offline.upload_warning";
     public static final String OFFLINE_ADMIN_ALERT = "offline.admin_alert";
     public static final String OFFLINE_HISTORY_MONTHS = "offline.history_months";
