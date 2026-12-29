@@ -7,8 +7,12 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -127,6 +131,44 @@ class PatientRecordIT extends PostgresIntegrationTest {
         assertThat(profile.get("mobile").asString()).isEqualTo(mobile);
         assertThat(profile.get("age").asInt()).isPositive();
         assertThat(send("GET", "/999999999", RECEPTION, null).statusCode()).isEqualTo(404);
+    }
+
+    @Test
+    void viewingAProfileIsAudited() throws Exception {
+        ok(send("GET", "/" + id, RECEPTION, null));
+
+        assertThat(audit("PATIENT_RECORD_VIEWED")).singleElement().asString()
+            .contains("profile", pid)
+            .doesNotContain(first, mobile, nic);
+    }
+
+    @Test
+    void viewsAtTheSameMomentKeepTheAuditChainLinear() throws Exception {
+        Long before = jdbc.queryForObject("SELECT coalesce(max(id), 0) FROM audit.audit_event", Long.class);
+        try (ExecutorService pool = Executors.newFixedThreadPool(8)) {
+            List<Future<HttpResponse<String>>> views = new ArrayList<>();
+            for (int i = 0; i < 40; i++) {
+                views.add(pool.submit(() -> send("GET", "/" + id, RECEPTION, null)));
+            }
+            for (Future<HttpResponse<String>> view : views) {
+                ok(view.get());
+            }
+        }
+
+        assertThat(audit("PATIENT_RECORD_VIEWED")).hasSize(40);
+        assertThat(jdbc.queryForList("SELECT prev_hash FROM audit.audit_event WHERE id > ? GROUP BY prev_hash "
+            + "HAVING count(*) > 1", String.class, before)).isEmpty();
+    }
+
+    @Test
+    void refusedUnknownAndEditRequestsRecordNoView() throws Exception {
+        assertThat(send("GET", "/" + id, "patient.view:L", null).statusCode()).isEqualTo(403);
+        assertThat(send("GET", "/999999999", RECEPTION, null).statusCode()).isEqualTo(404);
+        ok(send("PUT", "/" + id, RECEPTION, edit(0, mobile, "PAYING")));
+
+        assertThat(audit("PATIENT_RECORD_VIEWED")).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit.audit_event "
+            + "WHERE action = 'PATIENT_RECORD_VIEWED' AND entity_id = '999999999'", Integer.class)).isZero();
     }
 
     @Test
