@@ -162,12 +162,15 @@ function change() {
 
 /** Saves the walk-in on this computer with its own token, to be uploaded later. */
 async function queueForUpload(
+  author: string | undefined,
   doctor: OfflineDoctor,
   visit: { visitType: VisitType; reason: string | null; complaint: string | null },
 ) {
   const { pid } = patient.value!
   if (!device.value || !outbox.allowed.value) return
   const tokenNo = await nextOfflineToken(device.value.shortName)
+  // Another user may have signed in while this waited; their store must not take this walk-in.
+  if (auth.user?.id !== author) return
   const saved = await outbox.run({ pid, doctorId: doctor.doctorId, ...visit, tokenNo })
   if (!saved) return
   result.value = {
@@ -187,7 +190,8 @@ async function issue() {
   if (busy.value || !ready.value || cannotSave.value) return
   busy.value = true
   error.value = null
-  // Taken before the first wait: a change of connection clears the choice on screen.
+  // Taken before the first wait: a change of connection or user changes what is on screen.
+  const author = auth.user?.id
   const doctor = doctors.value.find((d) => d.doctorId === doctorId.value)!
   const visit = {
     visitType: visitType.value!,
@@ -199,14 +203,14 @@ async function issue() {
     const { id, pid } = patient.value!
     // A walk-in still waiting to upload has already given this patient a token.
     if (outbox.allowed.value && (await hasWaitingWalkIn(pid))) error.value = t('walkIn.openVisit')
-    else if (offline.value || id === undefined) await queueForUpload(doctor, visit)
+    else if (offline.value || id === undefined) await queueForUpload(author, doctor, visit)
     else {
       try {
         result.value = await api.walkIn({ patientId: id, doctorId: doctor.doctorId, ...visit })
       } catch (e) {
         // A reply lost after the server saved leaves a second entry, which the server refuses on upload.
-        if (!canFallBack(e)) throw e
-        await queueForUpload(doctor, visit)
+        if (auth.user?.id !== author || !canFallBack(e)) throw e
+        await queueForUpload(author, doctor, visit)
       }
     }
   } catch (e) {

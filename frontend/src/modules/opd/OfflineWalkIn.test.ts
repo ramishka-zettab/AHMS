@@ -409,6 +409,24 @@ describe('walk-in without a connection', () => {
       expect(await queued()).toHaveLength(0)
     })
 
+    it('does not queue a walk-in under another user who signed in while it was waiting', async () => {
+      let fail!: (error: unknown) => void
+      api.walkIn.mockReturnValue(new Promise((_, reject) => (fail = reject)))
+      const wrapper = await open()
+      await find(wrapper, 'three')
+      await issue(wrapper, '3')
+
+      const next = testUser({ id: 'u-next', username: 'next.user' })
+      closeVault()
+      await openVault({ id: next.id, username: next.username }, 'pw')
+      useAuthStore().user = next
+      await settle()
+      fail(new ApiRequestError(0, { code: 'X' } as never))
+      await settle()
+
+      expect(await listEntries()).toHaveLength(0)
+    })
+
     it('drops a server search that answers after the connection is gone', async () => {
       let answer!: (page: unknown) => void
       patientsApi.search.mockReturnValue(new Promise((resolve) => (answer = resolve)))
