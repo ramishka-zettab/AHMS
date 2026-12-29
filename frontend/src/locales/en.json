@@ -88,6 +88,8 @@
     }
   },
   "validation": {
+    "DateOrder": "The end date cannot be before the start date.",
+    "TooManyRows": "Too many rows for one file. Choose a shorter period.",
     "invalid": "Invalid value",
     "NumberFormatLength": "The format must be 1 to 60 characters long.",
     "NumberFormatCounter": "The format needs exactly one counter, written as {'{NNN}'} with 3 to 12 N letters.",
@@ -959,6 +961,25 @@
       }
     },
     "low": "Low stock"
+  },
+  "reports": {
+    "title": "Reports",
+    "report": "Report",
+    "from": "From",
+    "to": "To",
+    "show": "Show",
+    "downloadPdf": "Download PDF",
+    "downloadCsv": "Download CSV",
+    "print": "Print",
+    "empty": "Nothing was recorded in this period.",
+    "none": "There are no reports for you yet.",
+    "period": "Period",
+    "range": {
+      "LAST_7_DAYS": "Last 7 days",
+      "LAST_30_DAYS": "Last 30 days",
+      "LAST_90_DAYS": "Last 90 days",
+      "CUSTOM": "Choose dates"
+    }
   },
   "doctors": {
     "title": "Doctors",

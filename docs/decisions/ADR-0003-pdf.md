@@ -59,6 +59,8 @@ Use **option A**: JasperReports 7.0.8 with Noto Sans, Noto Sans Sinhala and Noto
 
 On 2026-12-29 the team lead reported that native readers of Sinhala and Tamil had checked the words and found all of them correct (AHMS-224). The readers' names, the date of their check, per-word results and annotated screenshots were not recorded, so this repository holds the team lead's report and not the readers' own record.
 
+Since AHMS-146 the jars are in the application and the fonts and the one AHMS `jasperreports_extension.properties` are in `backend/src/main/resources`; see [M13](../modules/M13-reports.md).
+
 ## Not verified (open)
 
 1. **Hospital sign-off (Q7).** The hospital's approval of the translations is still open.

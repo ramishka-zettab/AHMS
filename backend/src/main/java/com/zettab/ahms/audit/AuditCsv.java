@@ -1,5 +1,6 @@
 package com.zettab.ahms.audit;
 
+import com.zettab.ahms.shared.csv.CsvWriter;
 import java.io.IOException;
 import java.io.Writer;
 
@@ -10,10 +11,6 @@ final class AuditCsv {
         "id,at,user_id,device_id,ip_address,action,entity,entity_id,before_hash,after_hash,details";
     private static final String LINE_END = "\r\n";
     private static final char SEPARATOR = ',';
-    private static final char QUOTE = '"';
-    private static final char FORMULA_GUARD = '\'';
-    private static final String FORMULA_STARTS = "=+-@\t\r";
-    private static final String QUOTE_TRIGGERS = ",\"\r\n";
 
     private AuditCsv() {
     }
@@ -36,19 +33,8 @@ final class AuditCsv {
         out.write(LINE_END);
     }
 
-    /** One cell: null is empty, formula-like starts get a {@code '} prefix, special characters force quoting. */
+    /** One cell, by the rules of {@link CsvWriter}. */
     static String cell(String value) {
-        if (value == null || value.isEmpty()) {
-            return "";
-        }
-        String text = FORMULA_STARTS.indexOf(value.charAt(0)) >= 0 ? FORMULA_GUARD + value : value;
-        boolean quote = false;
-        for (int i = 0; i < text.length() && !quote; i++) {
-            quote = QUOTE_TRIGGERS.indexOf(text.charAt(i)) >= 0;
-        }
-        if (!quote) {
-            return text;
-        }
-        return QUOTE + text.replace("\"", "\"\"") + QUOTE;
+        return CsvWriter.cell(value);
     }
 }

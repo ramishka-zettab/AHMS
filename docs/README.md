@@ -33,6 +33,7 @@ The rules are in [CLAUDE.md](../CLAUDE.md#documentation) and are not repeated he
 | [i18n/](i18n/) | English, Sinhala and Tamil glossary and the translation workflow |
 | [modules/](modules/) | One page per module |
 | [modules/M01-identity.md](modules/M01-identity.md) | Settings: keys, defaults, clinical approval, how to read one |
+| [modules/M13-reports.md](modules/M13-reports.md) | Reports: the framework, scope, print log, and how to add a report |
 | [modules/audit.md](modules/audit.md) | Audit log: append-only table, hash chain, nightly verification |
 | [modules/sync-device.md](modules/sync-device.md) | Device registry: registered computers, credentials, silence warnings |
 | [runbooks/](runbooks/) | Deploy, backup and restore, offline incident, day-end print, downtime forms |

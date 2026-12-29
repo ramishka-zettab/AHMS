@@ -83,6 +83,24 @@ describe('http client', () => {
     expect(error.apiError.messageKey).toBe('error.unknown')
   })
 
+  it('reads the error body of a file request, which arrives as a Blob', async () => {
+    const body = {
+      code: 'VALIDATION_FAILED',
+      messageKey: 'error.validation',
+      fieldErrors: [{ field: 'range', messageKey: 'validation.TooManyRows' }],
+      traceId: 't1',
+    }
+    const error = (await failingWith(400, new Blob([JSON.stringify(body)]))
+      .get('/x', { responseType: 'blob' })
+      .catch((e: unknown) => e)) as ApiRequestError
+    expect(error.apiError).toEqual(body)
+
+    const other = (await failingWith(502, new Blob(['<html>']))
+      .get('/x')
+      .catch((e: unknown) => e)) as ApiRequestError
+    expect(other.apiError.messageKey).toBe('error.unknown')
+  })
+
   it('maps no response at all to a network error', async () => {
     const client = clientAnswering((config) => {
       throw new AxiosError('Network Error', 'ERR_NETWORK', config)

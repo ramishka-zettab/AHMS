@@ -140,8 +140,7 @@ export const MENU: readonly MenuItem[] = [
     name: 'reports',
     path: '/reports',
     labelKey: 'menu.reports',
-    permission: 'report.financial',
-    placeholder: true,
+    permission: 'report.view',
   },
   {
     name: 'sync',

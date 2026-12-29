@@ -58,7 +58,7 @@ class ChromiumPdfSpikeTest {
 
         Path out = PdfSpikeTest.OUT;
         Files.createDirectories(out);
-        Path fonts = Path.of(getClass().getResource("/pdf-spike/fonts/NotoSans-Regular.ttf").toURI()).getParent();
+        Path fonts = Path.of(getClass().getResource("/reports/fonts/NotoSans-Regular.ttf").toURI()).getParent();
         StringBuilder rows = new StringBuilder();
         int n = 0;
         for (String[] w : PdfSpikeTest.words()) {

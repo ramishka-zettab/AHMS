@@ -46,6 +46,7 @@ VALUES
     ('refund.request',          'Request a refund', 'billing'),
     ('refund.approve',          'Approve a refund', 'billing'),
     ('report.financial',        'View financial reports', 'reports'),
+    ('report.view',             'Open the reports area; each report also needs its own permission', 'reports'),
     ('dayprint.print',          'Print the end-of-day sheet', 'reports'),
     ('user.manage',             'Create, edit, lock and disable users', 'admin'),
     ('role.manage',             'Create roles and change which permissions a role has', 'admin'),

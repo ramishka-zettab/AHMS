@@ -1,20 +1,20 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <fontFamilies>
   <fontFamily name="Noto Sans">
-    <normal><![CDATA[pdf-spike/fonts/NotoSans-Regular.ttf]]></normal>
-    <bold><![CDATA[pdf-spike/fonts/NotoSans-Bold.ttf]]></bold>
+    <normal><![CDATA[reports/fonts/NotoSans-Regular.ttf]]></normal>
+    <bold><![CDATA[reports/fonts/NotoSans-Bold.ttf]]></bold>
     <pdfEncoding><![CDATA[Identity-H]]></pdfEncoding>
     <pdfEmbedded><![CDATA[true]]></pdfEmbedded>
   </fontFamily>
   <fontFamily name="Noto Sans Sinhala">
-    <normal><![CDATA[pdf-spike/fonts/NotoSansSinhala-Regular.ttf]]></normal>
-    <bold><![CDATA[pdf-spike/fonts/NotoSansSinhala-Bold.ttf]]></bold>
+    <normal><![CDATA[reports/fonts/NotoSansSinhala-Regular.ttf]]></normal>
+    <bold><![CDATA[reports/fonts/NotoSansSinhala-Bold.ttf]]></bold>
     <pdfEncoding><![CDATA[Identity-H]]></pdfEncoding>
     <pdfEmbedded><![CDATA[true]]></pdfEmbedded>
   </fontFamily>
   <fontFamily name="Noto Sans Tamil">
-    <normal><![CDATA[pdf-spike/fonts/NotoSansTamil-Regular.ttf]]></normal>
-    <bold><![CDATA[pdf-spike/fonts/NotoSansTamil-Bold.ttf]]></bold>
+    <normal><![CDATA[reports/fonts/NotoSansTamil-Regular.ttf]]></normal>
+    <bold><![CDATA[reports/fonts/NotoSansTamil-Bold.ttf]]></bold>
     <pdfEncoding><![CDATA[Identity-H]]></pdfEncoding>
     <pdfEmbedded><![CDATA[true]]></pdfEmbedded>
   </fontFamily>

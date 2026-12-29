@@ -53,8 +53,8 @@ const EXPECTED_MENU: Record<string, string[]> = {
     m.clashes,
   ],
   CASHIER: [m.home, m.patients, m.billing, m.reports, m.sync, m.clashes],
-  STORE1_KEEPER: [m.home, m.store1, m.sync, m.clashes],
-  STORE2_KEEPER: [m.home, m.store2, m.sync, m.clashes],
+  STORE1_KEEPER: [m.home, m.store1, m.reports, m.sync, m.clashes],
+  STORE2_KEEPER: [m.home, m.store2, m.reports, m.sync, m.clashes],
 }
 
 const grants = defaultRoleGrants()
