@@ -12,6 +12,8 @@ export default defineConfig(({ mode, command }) => {
     plugins: [vue()],
     define: {
       __API_BASE_URL__: JSON.stringify(devProxy ? '' : (env.API_BASE_URL ?? '')),
+      // The dev server, the tests and the kill test's build only: no deployable build of any mode has it.
+      __OFFLINE_SAMPLE__: JSON.stringify(command === 'serve' || mode === 'offline-test'),
     },
     server: { proxy: devProxy ? { '/api': env.API_BASE_URL! } : undefined },
     test: {

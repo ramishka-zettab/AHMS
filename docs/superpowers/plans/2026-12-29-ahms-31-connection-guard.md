@@ -24,3 +24,16 @@ the upload-overdue warning from `offline.upload_warning`, and the end-to-end tes
 
 - The browser's online flag is the only signal: a reachable network with an unreachable server still counts as online.
 - A dialog that is already open when the connection drops stays open above the block; its request then fails.
+
+## Part 2: sync status page, server side
+
+Added after part 1, because these parts of the page do not need the outbox.
+
+| Step | Check |
+|---|---|
+| `/sync` replaces the placeholder: online state, open clashes, computer list with the server's upload warning | `SyncStatusPage.test.ts` |
+| Each section is asked for only with its permission, and not while offline | same |
+
+The upload warning in the list comes from the server (`offline.upload_warning`, AHMS-254), whose own tests cover the time
+shift. Left for after AHMS-156: this computer's queue list and last upload, the header pill states, its own overdue
+warning and the end-to-end test.
