@@ -601,7 +601,7 @@
     "atClash": "On the server at the clash"
   },
   "syncStatus": {
-    "offline": "You are offline. The list below may be out of date.",
+    "offline": "You are offline. Nothing from the server is updated until the connection is back.",
     "thisComputer": "This computer",
     "review": "Review clashes",
     "computers": "Computers",
