@@ -251,7 +251,8 @@
     "lock": {
       "title": "Session locked",
       "body": "Locked after a period of inactivity, {name}. Enter your password to continue.",
-      "unlock": "Unlock"
+      "unlock": "Unlock",
+      "reload": "{name}, the page was reloaded, so what is saved on this computer is closed. Enter your password to continue."
     }
   },
   "placeholder": {

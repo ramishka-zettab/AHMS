@@ -3,7 +3,13 @@ import { ApiRequestError } from '../http/apiError'
 import { isRegistered } from '../offline/device'
 import { closeVault, openVault, openVaultOffline, saveProfile } from '../offline/vault'
 import * as authApi from './authApi'
-import { savedSession, type LockState, type SessionResponse, type SessionUser } from './session'
+import {
+  savedSession,
+  type LockReason,
+  type LockState,
+  type SessionResponse,
+  type SessionUser,
+} from './session'
 
 /** No answer (0) or a server failure: the session is kept, since it was not refused. */
 const isRefusal = (error: unknown) =>
@@ -53,6 +59,8 @@ export const useAuthStore = defineStore('auth', {
     /** Signed in from the local store while the server gave no answer: no tokens, so nothing is uploaded. */
     offline: false,
     locked: false,
+    /** Why it is locked, for the lock screen to say. */
+    lockReason: 'idle' as LockReason,
     /** The lock the server holds on this session, as last reported by it. */
     lockState: null as LockState | null,
     /** A page opened while locked cannot load its data, so it is not shown before the unlock. */
@@ -99,6 +107,7 @@ export const useAuthStore = defineStore('auth', {
       this.offline = true
       this.lockState = null
       this.locked = false
+      this.lockReason = 'idle'
       this.pageHeld = false
       savedSession.clear()
       if (stale) void dropServerSession(stale)
@@ -119,6 +128,7 @@ export const useAuthStore = defineStore('auth', {
       this.permissions = []
       this.offline = false
       this.locked = false
+      this.lockReason = 'idle'
       this.lockState = null
       this.pageHeld = false
       this.refused = false
@@ -149,6 +159,7 @@ export const useAuthStore = defineStore('auth', {
       closeVault()
       this.apply(session, sentAt)
       this.locked = false
+      this.lockReason = 'idle'
       this.pageHeld = false
       savedSession.saveLocked(false)
       await this.openStore(password)
@@ -208,13 +219,17 @@ export const useAuthStore = defineStore('auth', {
       if (this.isSignedIn) return true
       const wasLocked = savedSession.locked()
       const waitingRoom = savedSession.waitingRoom()
+      const reason = savedSession.lockReason()
       if ((await this.refresh()) === null) return false
-      if (wasLocked) this.lock(waitingRoom)
+      if (wasLocked) {
+        this.lockReason = reason // the server may have locked it already, without knowing why
+        this.lock(waitingRoom, reason)
+      }
       // The data key left memory with the page, and only the password brings it back.
       const generation = sessionGeneration
       if (!this.locked && (await onRegisteredComputer()) && generation === sessionGeneration) {
         // The server never changes a lock, so the waiting-room screen has to get its own kind at once.
-        this.lock(waitingRoomScreen)
+        this.lock(waitingRoomScreen, 'reload')
       }
       this.pageHeld = this.locked
       return true
@@ -228,11 +243,13 @@ export const useAuthStore = defineStore('auth', {
     },
 
     /** `waitingRoom`: the lock of the waiting-room screen, which goes on reading the queue. */
-    lock(waitingRoom = false) {
+    /** A screen that is already locked keeps the reason it was first locked for. */
+    lock(waitingRoom = false, reason: LockReason = 'idle') {
       if (!this.isSignedIn) return
+      if (!this.locked) this.lockReason = reason
       this.locked = true
       closeVault()
-      savedSession.saveLocked(true, waitingRoom)
+      savedSession.saveLocked(true, waitingRoom, this.lockReason)
       this.sendLock()
     },
 
