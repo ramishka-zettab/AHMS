@@ -11,8 +11,9 @@ public enum UploadWarning {
 
     /**
      * @param lastActivity the last upload, or the registration time when it never uploaded
-     * @param warnAfter    silence that starts a warning (4 hours by default)
-     * @param alertAfter   silence that starts an alert (24 hours by default)
+     * @param warnAfter    silence that starts a warning (setting {@code offline.upload_warning})
+     * @param alertAfter   silence that starts an alert (setting {@code offline.admin_alert}); checked first, so a warning
+     *                     time at or above it never shows
      */
     public static UploadWarning of(Instant lastActivity, Instant now, Duration warnAfter, Duration alertAfter) {
         Duration silent = Duration.between(lastActivity, now);
