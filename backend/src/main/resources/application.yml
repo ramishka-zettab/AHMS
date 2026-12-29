@@ -38,8 +38,6 @@ ahms:
     # what PostgreSQL stores. How long a computer may stay offline is Q3 (AHMS-161), which may tighten this later.
     earliest-time: 2000-01-01T00:00:00Z
     device:
-      warn-after: 4h              # a computer silent this long shows a warning in the admin device list
-      alert-after: 24h            # ...and an alert after this long
       api:
         enabled: false            # device registry API (/api/v1/devices); needs settings.edit, off by default: turning it on in staging or prod is a separate decision
 

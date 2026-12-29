@@ -98,7 +98,10 @@ values (AHMS-247): a pair is flagged when its points reach the threshold, and a 
 to flags already raised. A save that would put the threshold above the highest reachable score, max(same name, similar
 name) + date of birth + mobile + NIC points (similar name counts only when the name edit limit is above 0), is refused.
 A value carried over from the old table is not checked until one of those seven settings is changed. Changing any other
-setting has no other effect until its own task connects it (for example AHMS-254 for the `offline.*` hours).
+setting has no other effect until its own task connects it.
+
+The [device list](sync-device.md) reads `offline.upload_warning` and `offline.admin_alert` (AHMS-254) each time it is
+requested. A warning time not below the alert time is accepted; only the alert then shows.
 
 ### Adding a setting
 1. Add the row to `R__core_setting.sql` with all three labels and sensible bounds. Do not invent a value: leave it

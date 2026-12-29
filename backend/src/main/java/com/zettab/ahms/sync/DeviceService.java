@@ -2,6 +2,8 @@ package com.zettab.ahms.sync;
 
 import com.zettab.ahms.audit.AuditEvent;
 import com.zettab.ahms.audit.AuditService;
+import com.zettab.ahms.settings.SettingKeys;
+import com.zettab.ahms.settings.SettingsService;
 import com.zettab.ahms.shared.error.FieldIssue;
 import com.zettab.ahms.shared.error.InvalidInputException;
 import java.nio.charset.StandardCharsets;
@@ -20,7 +22,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Pattern;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -58,18 +59,15 @@ public class DeviceService implements DeviceRegistry {
     private final AuditService audit;
     private final TransactionTemplate tx;
     private final Clock clock;
-    private final Duration warnAfter;
-    private final Duration alertAfter;
+    private final SettingsService settings;
 
     DeviceService(JdbcTemplate jdbc, AuditService audit, PlatformTransactionManager txManager, Clock clock,
-                  @Value("${ahms.sync.device.warn-after}") Duration warnAfter,
-                  @Value("${ahms.sync.device.alert-after}") Duration alertAfter) {
+                  SettingsService settings) {
         this.jdbc = jdbc;
         this.audit = audit;
         this.tx = new TransactionTemplate(txManager);
         this.clock = clock;
-        this.warnAfter = warnAfter;
-        this.alertAfter = alertAfter;
+        this.settings = settings;
     }
 
     /**
@@ -103,8 +101,10 @@ public class DeviceService implements DeviceRegistry {
     /** Every device, revoked ones included, by short name, each with its silence warning as of now. */
     public List<DeviceView> list() {
         Instant now = clock.instant();
+        Duration warnAfter = hours(SettingKeys.OFFLINE_UPLOAD_WARNING);
+        Duration alertAfter = hours(SettingKeys.OFFLINE_ADMIN_ALERT);
         return jdbc.query("SELECT " + COLUMNS + " FROM sync.device ORDER BY short_name", DEVICE).stream()
-            .map(d -> DeviceView.of(d, warningFor(d, now)))
+            .map(d -> DeviceView.of(d, warningFor(d, now, warnAfter, alertAfter)))
             .toList();
     }
 
@@ -153,7 +153,13 @@ public class DeviceService implements DeviceRegistry {
             Timestamp.from(clock.instant()), deviceId);
     }
 
-    private UploadWarning warningFor(Device d, Instant now) {
+    /** Seeded, and the settings screen cannot blank it, so a missing value is a broken database. */
+    private Duration hours(String key) {
+        return Duration.ofHours(
+            settings.integer(key).orElseThrow(() -> new IllegalStateException("Setting is not set: " + key)));
+    }
+
+    private static UploadWarning warningFor(Device d, Instant now, Duration warnAfter, Duration alertAfter) {
         if (d.status() == DeviceStatus.REVOKED) {
             return UploadWarning.NONE;
         }
