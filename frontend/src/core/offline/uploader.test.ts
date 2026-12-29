@@ -152,13 +152,26 @@ describe('uploader', () => {
     expect(await statuses()).toEqual(['PENDING'])
   })
 
-  it('stops on HTTP 401 without retrying', async () => {
+  it('stops on HTTP 401 without retrying once the session is refused', async () => {
     await register()
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    send.mockRejectedValue(http(401))
+    send.mockImplementation(async () => {
+      signedIn = null // a refused renewal signs out, or marks the locked session refused
+      throw http(401)
+    })
     await uploader.run()
     expect(vi.getTimerCount()).toBe(0)
     expect(await statuses()).toEqual(['PENDING'])
+  })
+
+  it('retries after HTTP 401 while the author is still signed in', async () => {
+    await register()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    send.mockRejectedValueOnce(http(401))
+    await uploader.run()
+    await vi.advanceTimersByTimeAsync(RETRY_FIRST_MS)
+    await uploader.settled()
+    expect(await statuses()).toEqual(['UPLOADED'])
   })
 
   it('sends in batches of 25, in order', async () => {

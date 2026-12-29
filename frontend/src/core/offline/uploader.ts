@@ -125,7 +125,9 @@ export function createUploader({ send, session, online }: UploaderOptions) {
     try {
       response = await send(userId, device.shortName, changes)
     } catch (error) {
-      return failureOutcome(error)
+      const outcome = failureOutcome(error)
+      // Still signed in after a 401: the renewal got no answer, it was not refused.
+      return outcome === 'signin' && session() === userId ? 'retry' : outcome
     }
     // Locked or signed out meanwhile: the key is gone. The server answers the same when sent again.
     if (openUserId.value !== userId) return 'done'

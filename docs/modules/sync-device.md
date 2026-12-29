@@ -11,7 +11,8 @@ credential the sync upload API uses to know who is calling, and lets an admin re
 
 ## Screens
 **This computer** (`/admin/this-computer`, `settings.edit`, needs a connection) registers the computer it is opened on and keeps the
-result there (AHMS-156). It can be done once per browser profile. The admin device list (name, department, last upload, warning) needs
+result there (AHMS-156). It can be done once per browser profile. Offline work needs the app to be served over **HTTPS or from
+`localhost`**: on plain HTTP, for example a LAN address, the browser offers no encryption or Web Locks and the screen refuses to set up. The admin device list (name, department, last upload, warning) needs
 the sync-status screen (AHMS-31); it will call the API below.
 
 ## On the computer (`frontend/src/core/offline`)

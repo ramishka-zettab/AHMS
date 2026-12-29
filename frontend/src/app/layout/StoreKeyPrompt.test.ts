@@ -59,7 +59,7 @@ describe('previous password prompt', () => {
     await vi.waitFor(() => expect(openUserId.value).toBe('u1'))
     closeVault()
     expect(await openVault(testUser(), 'new')).toBe('open')
-  })
+  }, 20_000) // slow by design: six password key derivations of 600,000 rounds each
 
   it('keeps waiting entries when the previous password is forgotten', async () => {
     await changedPassword(true)

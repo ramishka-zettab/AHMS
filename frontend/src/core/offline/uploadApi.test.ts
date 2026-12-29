@@ -8,7 +8,7 @@ import { ApiRequestError, UNKNOWN_ERROR } from '../http/apiError'
 import { saveDevice } from './device'
 import { addEntry, listEntries } from './outbox'
 import { sendChanges, sessionUserId } from './uploadApi'
-import { createUploader } from './uploader'
+import { createUploader, RETRY_FIRST_MS } from './uploader'
 import { closeVault, openVault } from './vault'
 
 vi.mock('../auth/authApi')
@@ -71,6 +71,33 @@ describe('upload API', () => {
     await expect(sendChanges('u1', 'REC1', [])).rejects.toMatchObject({ status: 401 })
     expect(seen).toHaveLength(1)
   })
+
+  it.each([0, 503])(
+    'tries again when the renewal after a 401 is answered %s, keeping the session',
+    async (renewal) => {
+      closeVault()
+      await resetOfflineStore()
+      await saveDevice({ shortName: 'REC1', department: 'Reception', wardMain: false }, 'c')
+      signIn('u1')
+      await openVault({ id: 'u1', username: 'user-u1' }, 'pw')
+      await addEntry({ entity: 'patient', type: 'patient.register', payload: {} })
+      status = 401
+      vi.mocked(authApi.refresh).mockRejectedValue(new ApiRequestError(renewal, UNKNOWN_ERROR))
+      const timers = vi.spyOn(globalThis, 'setTimeout')
+
+      const uploader = createUploader({
+        send: sendChanges,
+        session: sessionUserId,
+        online: () => true,
+      })
+      await uploader.run()
+      uploader.stop()
+
+      expect(useAuthStore().isSignedIn).toBe(true)
+      expect(timers).toHaveBeenCalledWith(expect.any(Function), RETRY_FIRST_MS)
+      expect((await listEntries()).map((e) => e.status)).toEqual(['PENDING'])
+    },
+  )
 
   it('leaves every entry PENDING when a disabled user is answered 401', async () => {
     closeVault()

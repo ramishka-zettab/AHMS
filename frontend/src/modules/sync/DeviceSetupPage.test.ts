@@ -114,6 +114,21 @@ describe('set up this computer', () => {
     expect(register).not.toHaveBeenCalled()
   })
 
+  // Plain HTTP on a LAN address: the browser has a database there, but no encryption and no Web Locks.
+  it.each([
+    ['encryption', () => vi.spyOn(crypto, 'subtle', 'get').mockReturnValue(undefined as never)],
+    [
+      'Web Locks',
+      () => Object.defineProperty(navigator, 'locks', { configurable: true, value: undefined }),
+    ],
+  ])('does not use up a name on an origin without %s', async (_name, remove) => {
+    const page = await mountPage()
+    remove()
+    await submit(page)
+    await shows(page, text.storageFailed)
+    expect(register).not.toHaveBeenCalled()
+  })
+
   it('shows what is set up instead of the form', async () => {
     await saveDevice({ shortName: 'PH1', department: 'Pharmacy', wardMain: true }, CREDENTIAL)
     const page = await mountPage()

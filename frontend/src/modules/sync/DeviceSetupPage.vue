@@ -43,8 +43,16 @@ async function askToPersist() {
   }
 }
 
+/** Browsers offer encryption and Web Locks only on HTTPS or localhost; without them nothing can be saved. */
+const canSaveHere = () => Boolean(crypto.subtle && navigator.locks)
+
 async function submit() {
   if (busy.value) return
+  // Checked before the server gives away the name, which it never gives out again.
+  if (!canSaveHere()) {
+    errorKey.value = 'offline.device.storageFailed'
+    return
+  }
   busy.value = true
   errorKey.value = null
   const info = {
