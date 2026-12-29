@@ -7,13 +7,19 @@ import { createAppVuetify } from '../vuetify'
 import ConnectionPill from './ConnectionPill.vue'
 
 const en = messages.en.shell
-const shown = (online: boolean, pending: number, status: typeof uploadState.status) => {
+const pill = (
+  online: boolean,
+  pending: number,
+  status: typeof uploadState.status,
+  width = 1280,
+) => {
+  window.innerWidth = width
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(online)
   localStatus.pending = pending
   uploadState.status = status
   return mount(ConnectionPill, {
     global: { plugins: [createAppVuetify(), createAppI18n('en')] },
-  }).text()
+  }).get('.connection-pill')
 }
 
 describe('connection pill', () => {
@@ -32,6 +38,16 @@ describe('connection pill', () => {
     [false, 0, 'idle', en.offline],
     [false, 2, 'attention', en.offlineWaiting.replace('{count}', '2')],
   ] as const)('online %s, %i waiting, %s: %s', (online, pending, status, text) => {
-    expect(shown(online, pending, status)).toBe(text)
+    expect(pill(online, pending, status).text()).toBe(text)
+  })
+
+  it.each([
+    [false, en.offline, en.offlineWaiting],
+    [true, en.online, en.onlineWaiting],
+  ])('on a narrow screen shows only the number beside online %s', (online, word, full) => {
+    const chip = pill(online, 2, 'idle', 768)
+    expect(chip.text()).toBe(`${word} · 2`)
+    expect(chip.attributes('aria-label')).toBe(full.replace('{count}', '2'))
+    expect(chip.attributes('title')).toBe(full.replace('{count}', '2'))
   })
 })
