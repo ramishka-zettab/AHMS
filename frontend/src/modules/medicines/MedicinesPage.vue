@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, reactive, ref, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useAuthStore } from '../../core/auth/authStore'
 import { isLocaleCode } from '../../core/i18n'
 import { formatLkr } from '../../core/i18n/formats'
 import { useOnline } from '../../core/useOnline'
@@ -29,6 +30,9 @@ const api = props.api ?? createMedicinesApi()
 const refApi = props.refApi ?? createReferenceDataApi()
 const { t, te, locale } = useI18n()
 const online = useOnline()
+const auth = useAuthStore()
+// The counter has no store-scope level: this key is what acting for it needs.
+const canReceive = computed(() => auth.has('inventory.receive'))
 const forms = useReferenceList('medicine_form', refApi)
 const units = useReferenceList('stock_unit', refApi)
 
@@ -38,7 +42,8 @@ const pages = ref(1)
 const filter = ref('')
 /** The medicine being filled in; `item` is null for a new one. */
 const open = ref<{ item: Medicine | null } | null>(null)
-const importing = ref(false)
+/** Which of the two files is being imported, if any. */
+const importing = ref<'medicines' | 'stock' | null>(null)
 const busy = ref(false)
 const errors = ref<string[]>([])
 const fieldErrors = ref<Record<string, string>>({})
@@ -105,7 +110,7 @@ const show = (toPage: number) => load(toPage).catch(fail)
 function start(item: Medicine | null) {
   errors.value = []
   fieldErrors.value = {}
-  importing.value = false
+  importing.value = null
   const next = emptyForm()
   if (item) {
     for (const key of NAMES) next[key] = item[key] ?? ''
@@ -186,10 +191,10 @@ function cancel() {
   fieldErrors.value = {}
 }
 
-function startImport() {
+function startImport(kind: 'medicines' | 'stock') {
   open.value = null
   errors.value = []
-  importing.value = true
+  importing.value = kind
 }
 
 onMounted(() => show(0))
@@ -210,10 +215,12 @@ onMounted(() => show(0))
 
   <MedicineImport
     v-if="importing"
+    :key="importing"
+    :stock="importing === 'stock'"
     :api="api"
     :online="online"
     @imported="show(0)"
-    @close="importing = false"
+    @close="importing = null"
   />
 
   <v-card v-if="open" class="pa-4 mb-4">
@@ -316,9 +323,21 @@ onMounted(() => show(0))
         </select>
       </label>
       <v-spacer />
-      <v-btn variant="outlined" :disabled="!online" data-test="start-import" @click="startImport">{{
-        t('medicines.import.title')
-      }}</v-btn>
+      <v-btn
+        variant="outlined"
+        :disabled="!online"
+        data-test="start-import"
+        @click="startImport('medicines')"
+        >{{ t('medicines.import.title') }}</v-btn
+      >
+      <v-btn
+        v-if="canReceive"
+        variant="outlined"
+        :disabled="!online"
+        data-test="start-stock"
+        @click="startImport('stock')"
+        >{{ t('medicines.openingStock.title') }}</v-btn
+      >
       <v-btn color="primary" :disabled="!online" data-test="add" @click="start(null)">{{
         t('medicines.add')
       }}</v-btn>

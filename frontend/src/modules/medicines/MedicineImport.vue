@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiRequestError } from '../../core/http/apiError'
 import { errorKey, fieldErrorKeys } from '../settings/formatError'
@@ -7,10 +7,19 @@ import type { MedicinesApi } from './api'
 import type { ImportReport } from './types'
 
 const TOO_LARGE = 413
+const MEDICINE_COLUMNS = {
+  required:
+    'name_en, form, rx_only, contains_metal, visha, external_only, bought_unit, bought_factor, base_unit, dispensed_unit, cost_price, sale_price, reorder_level',
+  optional: 'name_si, name_ta, name_sanskrit, dispensed_factor',
+}
+const STOCK_COLUMNS = { required: 'name_en, batch_no, expiry_date, quantity, unit', optional: '' }
 
-const props = defineProps<{ api: MedicinesApi; online: boolean }>()
+/** `stock`: the file brings opening stock for medicines already listed, instead of new medicines. */
+const props = defineProps<{ api: MedicinesApi; online: boolean; stock?: boolean }>()
 const emit = defineEmits<{ imported: []; close: [] }>()
 const { t, te } = useI18n()
+const columns = computed(() => (props.stock ? STOCK_COLUMNS : MEDICINE_COLUMNS))
+const texts = computed(() => (props.stock ? 'medicines.openingStock' : 'medicines.import'))
 
 const file = ref<File | null>(null)
 const report = ref<ImportReport | null>(null)
@@ -36,7 +45,9 @@ async function send(save: boolean) {
   busy.value = true
   errors.value = []
   try {
-    const result = await (save ? props.api.importFile(chosen) : props.api.checkImport(chosen))
+    const check = props.stock ? props.api.checkStock : props.api.checkImport
+    const add = props.stock ? props.api.importStock : props.api.importFile
+    const result = await (save ? add(chosen) : check(chosen))
     // The user may have chosen another file meanwhile.
     if (file.value !== chosen) return
     report.value = result
@@ -58,17 +69,14 @@ async function send(save: boolean) {
 
 <template>
   <v-card class="pa-4 mb-4" data-test="import">
-    <h2 class="text-h6">{{ t('medicines.import.title') }}</h2>
-    <p class="mb-2">{{ t('medicines.import.hint') }}</p>
+    <h2 class="text-h6">{{ t(`${texts}.title`) }}</h2>
+    <p class="mb-2">{{ t(`${texts}.hint`) }}</p>
     <p class="mb-2">
-      <code class="medicines-columns"
-        >name_en, form, rx_only, contains_metal, visha, external_only, bought_unit, bought_factor,
-        base_unit, dispensed_unit, cost_price, sale_price, reorder_level</code
-      >
+      <code class="medicines-columns">{{ columns.required }}</code>
     </p>
-    <p class="mb-2">
+    <p v-if="columns.optional" class="mb-2">
       {{ t('medicines.import.optional') }}
-      <code class="medicines-columns">name_si, name_ta, name_sanskrit, dispensed_factor</code>
+      <code class="medicines-columns">{{ columns.optional }}</code>
     </p>
     <v-alert v-if="errors.length" type="error" class="mb-2" data-test="import-error">
       <p v-for="key in errors" :key="key">{{ t(key) }}</p>
@@ -100,7 +108,7 @@ async function send(save: boolean) {
     </div>
     <div v-if="report" class="mt-3" data-test="report">
       <p v-if="done" class="font-weight-bold">
-        {{ t('medicines.import.imported', { count: report.imported }) }}
+        {{ t(`${texts}.imported`, { count: report.imported }) }}
       </p>
       <p>
         {{ t('medicines.import.summary', { read: report.rowsRead, ok: report.rowsOk }) }}

@@ -99,7 +99,8 @@ final class ItemValidator {
         if (value == null) {
             return null;
         }
-        String tidy = value.strip().replaceAll("[\\s\\p{Z}]+", " ");
+        // Stripped after: strip() alone leaves a non-breaking space, which would then become an end space.
+        String tidy = value.replaceAll("[\\s\\p{Z}]+", " ").strip();
         return tidy.isEmpty() ? null : tidy;
     }
 

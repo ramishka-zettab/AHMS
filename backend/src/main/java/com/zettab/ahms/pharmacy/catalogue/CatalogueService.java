@@ -44,8 +44,6 @@ public class CatalogueService {
     private static final String CODE_SEQUENCE = "MEDICINE_CODE";
     /** The reorder level shown and changed here is the pharmacy counter's. */
     private static final String REORDER_LOCATION = "PH";
-    private static final int MAX_NAMED_COLUMNS = 10;
-    private static final int MAX_COLUMN_NAME = 40;
 
     private static final List<String> REQUIRED_COLUMNS = List.of("name_en", "form", "rx_only", "contains_metal",
         "visha", "external_only", "bought_unit", "bought_factor", "base_unit", "dispensed_unit", "cost_price",
@@ -226,22 +224,11 @@ public class CatalogueService {
     }
 
     private Plan plan(byte[] file) {
-        List<SpreadsheetReader.Row> rows = reader.read(file);
-        SpreadsheetReader.Row header = rows.get(0);
-        Map<String, Integer> columns = new HashMap<>();
-        List<String> unknown = new ArrayList<>();
-        for (int c = 0; c < header.cells().size(); c++) {
-            String name = header.cell(c).text().strip().toLowerCase(Locale.ROOT);
-            boolean known = REQUIRED_COLUMNS.contains(name) || OPTIONAL_COLUMNS.contains(name);
-            boolean empty = name.isEmpty() && columnIsEmpty(rows, c);
-            // A repeated column is refused too: one of the two would be silently ignored.
-            if (!empty && (!known || columns.putIfAbsent(name, c) != null) && unknown.size() < MAX_NAMED_COLUMNS) {
-                unknown.add(name.length() > MAX_COLUMN_NAME ? name.substring(0, MAX_COLUMN_NAME) : name);
-            }
-        }
-        List<String> missing = REQUIRED_COLUMNS.stream().filter(n -> !columns.containsKey(n)).toList();
-        List<SpreadsheetReader.Row> data = rows.subList(1, rows.size());
-        if (!unknown.isEmpty() || !missing.isEmpty()) {
+        ImportSheet sheet = ImportSheet.of(reader.read(file), REQUIRED_COLUMNS, OPTIONAL_COLUMNS);
+        List<SpreadsheetReader.Row> data = sheet.data();
+        List<String> unknown = sheet.unknown();
+        List<String> missing = sheet.missing();
+        if (!sheet.readable()) {
             return new Plan(data.size(), List.of(), unknown, missing, List.of());
         }
 
@@ -251,11 +238,7 @@ public class CatalogueService {
         Map<String, Integer> namesInFile = new HashMap<>();
         for (SpreadsheetReader.Row row : data) {
             List<FieldIssue> issues = new ArrayList<>();
-            ItemData item = parse(row, columns, validator, issues);
-            // Cells past the last heading would be dropped in silence: an unquoted "1,000" reads as 1.
-            if (row.cells().stream().skip(header.cells().size()).anyMatch(c -> !c.text().isBlank() || c.formula())) {
-                issues.add(FieldIssue.of("row", "extraCells"));
-            }
+            ItemData item = parse(sheet, row, validator, issues);
             parsed.add(item);
             problems.add(issues);
             if (item.nameEn() != null) {
@@ -283,26 +266,9 @@ public class CatalogueService {
         return new Plan(data.size(), good, unknown, missing, rejected);
     }
 
-    private static boolean columnIsEmpty(List<SpreadsheetReader.Row> rows, int column) {
-        return rows.stream().allMatch(r -> r.cell(column).text().isBlank() && !r.cell(column).formula());
-    }
-
-    private static ItemData parse(SpreadsheetReader.Row row, Map<String, Integer> columns, ItemValidator validator,
+    private static ItemData parse(ImportSheet sheet, SpreadsheetReader.Row row, ItemValidator validator,
             List<FieldIssue> issues) {
-        Map<String, String> values = new HashMap<>();
-        columns.forEach((name, column) -> {
-            SpreadsheetReader.Cell cell = row.cell(column);
-            String text = cell.text().strip();
-            // A text starting like a formula could run when the list is later exported to a spreadsheet.
-            boolean looksLikeFormula = TEXT_COLUMNS.contains(name) && !text.isEmpty() && "=+-@".indexOf(text.charAt(0)) >= 0;
-            if (cell.formula() || looksLikeFormula) {
-                issues.add(FieldIssue.of(field(name), "formulaNotAllowed"));
-            } else if (cell.error()) {
-                issues.add(FieldIssue.of(field(name), "cellError"));
-            } else if (!text.isEmpty()) {
-                values.put(name, text);
-            }
-        });
+        Map<String, String> values = sheet.values(row, TEXT_COLUMNS, issues);
         ItemData raw = new ItemData(values.get("name_en"), values.get("name_si"), values.get("name_ta"),
             values.get("name_sanskrit"), upper(values.get("form")), flag(values, "rx_only", issues),
             flag(values, "contains_metal", issues), flag(values, "visha", issues),
@@ -318,24 +284,6 @@ public class CatalogueService {
         return result.item();
     }
 
-    /** The API field name of a column: {@code name_en} is {@code nameEn}, {@code form} is {@code formCode}. */
-    private static String field(String column) {
-        if (column.equals("form")) {
-            return "formCode";
-        }
-        StringBuilder name = new StringBuilder();
-        boolean upper = false;
-        for (char c : column.toCharArray()) {
-            if (c == '_') {
-                upper = true;
-            } else {
-                name.append(upper ? Character.toUpperCase(c) : c);
-                upper = false;
-            }
-        }
-        return name.toString();
-    }
-
     private static String upper(String value) {
         return value == null ? null : value.toUpperCase(Locale.ROOT);
     }
@@ -348,7 +296,7 @@ public class CatalogueService {
         if (value.equals("YES") || value.equals("NO")) {
             return value.equals("YES");
         }
-        issues.add(FieldIssue.of(field(column), "yesOrNo"));
+        issues.add(FieldIssue.of(ImportSheet.field(column), "yesOrNo"));
         return null;
     }
 
@@ -359,7 +307,7 @@ public class CatalogueService {
             return null;
         }
         if (!value.matches("-?\\d{1,15}(\\.\\d{1,15})?")) {
-            issues.add(FieldIssue.of(field(column), "Digits"));
+            issues.add(FieldIssue.of(ImportSheet.field(column), "Digits"));
             return null;
         }
         return new BigDecimal(value);

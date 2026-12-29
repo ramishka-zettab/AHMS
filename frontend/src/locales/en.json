@@ -154,7 +154,17 @@
     "fileFormat": "The file cannot be read.",
     "fileSheets": "The workbook must have one visible sheet.",
     "extraCells": "The row has more cells than the header. Quote a value that contains a comma.",
-    "cellError": "The cell holds a spreadsheet error such as #N/A."
+    "cellError": "The cell holds a spreadsheet error such as #N/A.",
+    "unknownMedicine": "No medicine has this name.",
+    "inactiveMedicine": "This medicine is inactive.",
+    "dateFormat": "Write the date as yyyy-mm-dd.",
+    "expired": "The expiry date has passed.",
+    "unitNotOfItem": "This medicine does not use this unit.",
+    "lotExists": "This batch is already in stock.",
+    "duplicateBatch": "The file has this batch more than once. Add the rows up into one.",
+    "dateNotText": "The spreadsheet turned this into a date or time. Format the cell as text or number and type it again.",
+    "numberNotText": "The spreadsheet may show this number differently from what it holds. Format the cell as text and type it again.",
+    "hiddenRow": "This row is hidden or filtered out. Show it, or delete it from the file."
   },
   "audit": {
     "title": "Audit log",
@@ -837,7 +847,11 @@
       "costPrice": "Cost (LKR)",
       "salePrice": "Selling price (LKR)",
       "reorderLevel": "Reorder level (stored units)",
-      "row": "Row"
+      "row": "Row",
+      "batchNo": "Batch number",
+      "expiryDate": "Expiry date",
+      "quantity": "Quantity",
+      "unit": "Unit"
     },
     "import": {
       "title": "Import list",
@@ -853,6 +867,11 @@
       "problems": "Problems",
       "tooLarge": "The file is too large.",
       "optional": "Optional columns:"
+    },
+    "openingStock": {
+      "title": "Opening stock",
+      "hint": "Stock already at the pharmacy counter, for medicines already listed: a CSV or XLSX file with these column headings. Check it first; only good rows are added, at the medicine’s cost price. Dates are yyyy-mm-dd. unit is one of the medicine’s own units, for example BOTTLE or ML.",
+      "imported": "Stock batches added: {count}"
     }
   },
   "stock": {

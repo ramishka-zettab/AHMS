@@ -4,7 +4,12 @@ All notable changes to this project are recorded here.
 
 ## [Unreleased]
 
+### Changed
+
+- AHMS-265: the medicine list import now rejects hidden or filtered-out rows, cells the spreadsheet turned into a date or time, and names held as a number that may show differently, so nothing is saved that was not seen.
+
 ### Fixed
+- AHMS-265: a medicine name pasted with non-breaking spaces at its ends is no longer saved with stray spaces.
 - AHMS-156: after a page reload on a registered computer the lock screen said it was locked for inactivity. It now says the page was reloaded.
 - AHMS-100: the walk-in doctor list shows the title as part of the name, and Today's visits shows patient names as registered instead of in capitals.
 - AHMS-270: a settings API test no longer fails at random when the request's trace id happens to contain the rejected value, so CI does not go red for nothing.
@@ -14,6 +19,7 @@ All notable changes to this project are recorded here.
 - AHMS-257: the idle lock now holds on the server, so reloading a locked screen and removing the lock in the browser no longer gets in without the password. A locked session is refused everywhere; unlocking signs in again. The waiting-room screen keeps a session that can only read the queue display. Adds `POST /api/v1/auth/lock` and `V025`. [API](docs/api/auth.md), [plan](docs/superpowers/plans/2026-12-29-ahms-257-server-idle-lock.md)
 
 ### Added
+- AHMS-265: opening stock for the pharmacy counter can be imported from a CSV or XLSX list (medicine name, batch, expiry, quantity, unit), with a check step, so the system starts with what is on the shelves. Every batch is posted through the stock ledger; Excel date cells are now read as dates. [Plan](docs/superpowers/plans/2026-12-29-ahms-265-opening-stock.md)
 - AHMS-133: stock ledger (`/pharmacy/stock`) and stock alerts (`/pharmacy/stock-alerts`) for the pharmacy counter, so the pharmacist sees every movement with its running balance and who made it, the batches, what has expired or expires soon, and what is low (usable stock at or below the catalogue's reorder level). View only, online only, no cost shown. Needs the new permission `inventory.view` (by default the Pharmacist, `V035`). Built on the plan's unconfirmed default for hospital question Q12 (AHMS-184): warn `limits.expiry_warning` (default 90) days before expiry, expired stock blocked, earliest expiry first. Write off is shown disabled until approvals exist (AHMS-129). Retired batches show only in the ledger. The Sinhala and Tamil texts are drafts. [API](docs/api/stock.md), [plan](docs/superpowers/plans/2026-12-29-ahms-133-stock-ledger-alerts.md)
 - AHMS-156 (part 2 of 2): a registered computer now works after a restart with no connection. The app opens from the browser's copy and can be installed, and a user who has signed in there before can sign in or unlock with their password when the server gives no answer (never after it refuses). Such a session uploads nothing; when the server is reachable again the screen locks and the password starts a normal session. A user disabled since their last contact can still open their own cached data offline. A new version of the app now takes over only after all AHMS tabs are closed. The Sinhala and Tamil texts are drafts. [Design](docs/superpowers/specs/2026-12-29-ahms-156-local-store-outbox-design.md), [plan](docs/superpowers/plans/2026-12-29-ahms-156-local-store-outbox.md)
 - AHMS-31 (third part): the header shows how many changes wait to upload (in a short form on narrow screens) and when they are uploading, every screen with the header warns once a change has waited as long as `offline.upload_warning` says, and the Sync screen lists this computer's waiting and refused changes with its last upload. A new read-only endpoint gives signed-in users that number of hours. The Sinhala and Tamil texts are drafts. [Plan](docs/superpowers/plans/2026-12-29-ahms-31-queue-status.md)
