@@ -29,28 +29,53 @@ const lists = ref<Record<AlertStatus, Page<AlertLot> | null>>({ EXPIRED: null, E
 const lowStock = ref<Page<StockItem> | null>(null)
 const failure = ref('')
 
+type ListName = AlertStatus | 'LOW'
+const listFailures = ref<Record<ListName, string>>({ EXPIRED: '', EXPIRING: '', LOW: '' })
+/** Counts the requests of each list; an answer that a later request has overtaken is dropped. */
+const requests: Record<ListName, number> = { EXPIRED: 0, EXPIRING: 0, LOW: 0 }
+
 const mayAdjust = computed(() => auth.has('inventory.adjust'))
 const counts = computed(() => ({
   EXPIRED: summary.value?.expired,
   EXPIRING: summary.value?.expiring,
 }))
 
-async function load(status: AlertStatus, page = 0) {
+async function loadList<T>(
+  list: ListName,
+  page: number,
+  fetch: (page: number) => Promise<Page<T>>,
+  show: (result: Page<T>) => void,
+): Promise<void> {
+  const mine = ++requests[list]
   try {
-    lists.value[status] = await api.alertLots(status, page)
+    const result = await fetch(page)
+    if (mine !== requests[list]) return
+    // The list can shrink between two pages; show its new last page rather than an empty one.
+    if (!result.items.length && page > 0 && result.totalPages > 0) {
+      return loadList(list, Math.min(page, result.totalPages) - 1, fetch, show)
+    }
+    show(result)
+    listFailures.value[list] = ''
   } catch (error) {
-    failure.value = errorKey(error)
+    if (mine === requests[list]) listFailures.value[list] = errorKey(error)
   }
 }
 
-async function loadLow(page = 0) {
-  failure.value = ''
-  try {
-    lowStock.value = await api.items('', page, true)
-  } catch (error) {
-    failure.value = errorKey(error)
-  }
-}
+const load = (status: AlertStatus, page = 0) =>
+  loadList(
+    status,
+    page,
+    (p) => api.alertLots(status, p),
+    (result) => (lists.value[status] = result),
+  )
+
+const loadLow = (page = 0) =>
+  loadList(
+    'LOW',
+    page,
+    (p) => api.items('', p, true),
+    (result) => (lowStock.value = result),
+  )
 
 onMounted(async () => {
   void loadLow()
@@ -82,6 +107,9 @@ onMounted(async () => {
       {{ t('stock.alerts.list.LOW') }}
       <template v-if="summary">({{ text.number(summary.lowStock) }})</template>
     </h2>
+    <v-alert v-if="listFailures.LOW" type="error" class="my-2" data-test="list-error">{{
+      t(listFailures.LOW)
+    }}</v-alert>
     <p v-if="lowStock && !lowStock.items.length">{{ t('stock.alerts.none') }}</p>
     <v-table v-else-if="lowStock" density="compact">
       <thead>
@@ -119,6 +147,9 @@ onMounted(async () => {
       {{ t(`stock.alerts.list.${status}`) }}
       <template v-if="counts[status] !== undefined">({{ text.number(counts[status]!) }})</template>
     </h2>
+    <v-alert v-if="listFailures[status]" type="error" class="my-2" data-test="list-error">{{
+      t(listFailures[status])
+    }}</v-alert>
     <p v-if="lists[status] && !lists[status]!.items.length">{{ t('stock.alerts.none') }}</p>
     <v-table v-else-if="lists[status]" density="compact">
       <thead>

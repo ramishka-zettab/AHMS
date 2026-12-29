@@ -27,6 +27,8 @@ const auth = useAuthStore()
 const text = useStockText(props.refApi)
 
 const query = ref('')
+/** The term the picker's pages belong to; the box may hold a new one not yet searched. */
+let submitted = ''
 const items = ref<Page<StockItem> | null>(null)
 const detail = ref<ItemLots | null>(null)
 const ledger = ref<Page<LedgerEntry> | null>(null)
@@ -49,7 +51,7 @@ const failureKey = (error: unknown) =>
 async function search(page = 0) {
   const mine = ++searchSeq
   try {
-    const result = await api.items(query.value.trim(), page)
+    const result = await api.items(submitted, page)
     if (mine !== searchSeq) return
     items.value = result
     searchFailure.value = ''
@@ -58,11 +60,16 @@ async function search(page = 0) {
   }
 }
 
+function find() {
+  submitted = query.value.trim()
+  void search()
+}
+
 async function loadItem(page = 0) {
   const mine = ++seq
   const id = props.itemId
-  if (id === undefined) return
   failure.value = ''
+  if (id === undefined) return
   try {
     const [lots, entries] = await Promise.all([api.lots(id), api.ledger(id, page)])
     if (mine !== seq) return
@@ -103,7 +110,7 @@ onMounted(() => {
   }}</v-alert>
 
   <v-card class="pa-4 mb-4">
-    <form class="d-flex flex-wrap ga-2" data-test="search-form" @submit.prevent="search()">
+    <form class="d-flex flex-wrap ga-2" data-test="search-form" @submit.prevent="find">
       <v-text-field
         v-model="query"
         :label="t('stock.ledger.search')"

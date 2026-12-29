@@ -254,6 +254,29 @@ describe('stock ledger page', () => {
     expect(wrapper.find('[data-test="search-error"]').exists()).toBe(false)
   })
 
+  it('drops the error of an item once the picker is shown again', async () => {
+    const missing = vi.fn().mockRejectedValue(new ApiRequestError(404, UNKNOWN_ERROR))
+    const { wrapper } = await mountPage(StockLedgerPage, {
+      api: fakeApi({ lots: missing, ledger: missing }),
+      itemId: 99,
+    })
+    expect(wrapper.find('[data-test="error"]').exists()).toBe(true)
+    await wrapper.setProps({ itemId: undefined })
+    await flushPromises()
+    expect(wrapper.find('[data-test="error"]').exists()).toBe(false)
+  })
+
+  it('pages the picker with the term last searched, not what is being typed', async () => {
+    const api = fakeApi({ items: vi.fn().mockResolvedValue(pageOf([item], 2)) })
+    const { wrapper } = await mountPage(StockLedgerPage, { api })
+    await wrapper.find('[data-test="query"] input').setValue('oil')
+    await wrapper.find('[data-test="search-form"]').trigger('submit')
+    await flushPromises()
+    await wrapper.find('[data-test="query"] input').setValue('powder')
+    await wrapper.find('[data-test="items-next"]').trigger('click')
+    expect(api.items).toHaveBeenLastCalledWith('oil', 1)
+  })
+
   it('drops a late answer for an item no longer shown', async () => {
     let release: (value: ItemLots) => void = () => {}
     const lots = vi
@@ -340,6 +363,79 @@ describe('stock alerts page', () => {
     const { wrapper } = await mountPage(StockAlertsPage, { api })
     expect(wrapper.find('[data-test="error"]').text()).toBe(messages.en.error.http['403'])
   })
+})
+
+describe('stock alerts page, one list at a time', () => {
+  const forbidden = () => new ApiRequestError(403, UNKNOWN_ERROR)
+  const listError = (list: string) => `[data-test="${list}"] [data-test="list-error"]`
+  const click = async (wrapper: Awaited<ReturnType<typeof mountPage>>['wrapper'], name: string) => {
+    await wrapper.find(`[data-test="${name}"]`).trigger('click')
+    await flushPromises()
+  }
+
+  it('clears the error of a list once it loads', async () => {
+    let fail = false
+    const alertLots = vi.fn().mockImplementation(() => {
+      if (fail) return Promise.reject(forbidden())
+      return Promise.resolve(pageOf([alertLot(1, 'A')], 2))
+    })
+    const { wrapper } = await mountPage(StockAlertsPage, { api: fakeApi({ alertLots }) })
+    fail = true
+    await click(wrapper, 'EXPIRED-next')
+    expect(wrapper.find(listError('EXPIRED')).text()).toBe(messages.en.error.http['403'])
+    expect(wrapper.find(listError('EXPIRING')).exists()).toBe(false)
+    fail = false
+    await click(wrapper, 'EXPIRED-next')
+    expect(wrapper.find(listError('EXPIRED')).exists()).toBe(false)
+  })
+
+  it('keeps the error of one list when another is paged', async () => {
+    const alertLots = vi.fn().mockRejectedValue(forbidden())
+    const items = vi.fn().mockResolvedValue(pageOf([{ ...item, reorderLevel: 60, low: true }], 2))
+    const { wrapper } = await mountPage(StockAlertsPage, { api: fakeApi({ alertLots, items }) })
+    await click(wrapper, 'LOW-next')
+    expect(wrapper.find(listError('EXPIRED')).exists()).toBe(true)
+  })
+
+  it('drops an answer that a later request has overtaken', async () => {
+    let release: (value: unknown) => void = () => {}
+    const answer = (lotNo: string) => Promise.resolve(pageOf([alertLot(2, lotNo)], 3))
+    let expiring = 0
+    const alertLots = vi.fn().mockImplementation((status: string) => {
+      if (status !== 'EXPIRING') return answer('OTHER')
+      expiring += 1
+      if (expiring === 2) return new Promise((resolve) => (release = resolve))
+      return answer(expiring === 1 ? 'FIRST' : 'NEWEST')
+    })
+    const { wrapper } = await mountPage(StockAlertsPage, { api: fakeApi({ alertLots }) })
+    await click(wrapper, 'EXPIRING-next')
+    await click(wrapper, 'EXPIRING-next')
+    release(pageOf([alertLot(2, 'OVERTAKEN')], 3))
+    await flushPromises()
+    expect(wrapper.find('[data-test="EXPIRING"]').text()).toContain('NEWEST')
+    expect(wrapper.find('[data-test="EXPIRING"]').text()).not.toContain('OVERTAKEN')
+  })
+
+  it.each(['EXPIRING', 'LOW'])(
+    'goes back to the last page when the %s list has shrunk past the one asked for',
+    async (list) => {
+      let shrunk = false
+      const answer = (_: unknown, page: number) => {
+        const result = shrunk
+          ? pageOf(page === 0 ? [{ ...alertLot(2, 'LEFT'), reorderLevel: 1, low: true }] : [], 1)
+          : pageOf([{ ...alertLot(2, 'BEFORE'), reorderLevel: 1, low: true }], 2)
+        return Promise.resolve({ ...result, page })
+      }
+      const alertLots = vi.fn().mockImplementation(answer)
+      const items = vi.fn().mockImplementation((q: string, page: number) => answer(q, page))
+      const { wrapper } = await mountPage(StockAlertsPage, { api: fakeApi({ alertLots, items }) })
+      shrunk = true
+      await click(wrapper, `${list}-next`)
+      const section = wrapper.find(`[data-test="${list}"]`)
+      expect(section.findAll('tbody tr')).toHaveLength(1)
+      expect(section.text()).not.toContain(messages.en.stock.alerts.none)
+    },
+  )
 })
 
 describe('stock screens access', () => {
