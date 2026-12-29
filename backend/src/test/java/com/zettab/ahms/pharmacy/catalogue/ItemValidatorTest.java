@@ -96,4 +96,9 @@ class ItemValidatorTest {
         })).containsExactly("boughtFactor");
         assertThat(with(d -> d.dispensed = "ML")).containsExactly("dispensedFactor");
     }
+
+    @Test
+    void nonBreakingSpacesAtTheEndsOfANameAreRemoved() {
+        assertThat(ItemValidator.tidy("\u00a0Sample\u00a0 syrup\u00a0")).isEqualTo("Sample syrup");
+    }
 }

@@ -16,7 +16,7 @@ record ImportSheet(SpreadsheetReader.Row header, List<SpreadsheetReader.Row> dat
         List<String> unknown, List<String> missing) {
 
     private static final int MAX_NAMED_COLUMNS = 10;
-    private static final int MAX_COLUMN_NAME = 100;
+    private static final int MAX_COLUMN_NAME = 40;
 
     static ImportSheet of(List<SpreadsheetReader.Row> rows, List<String> required, List<String> optional) {
         SpreadsheetReader.Row header = rows.get(0);

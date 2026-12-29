@@ -1,8 +1,7 @@
 package com.zettab.ahms.pharmacy.catalogue;
 
 import com.zettab.ahms.security.AhmsPrincipal;
-import com.zettab.ahms.security.DataScope;
-import com.zettab.ahms.security.StoreAccess;
+import com.zettab.ahms.security.ScopeViolationException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import org.springframework.http.MediaType;
@@ -14,7 +13,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
-/** Opening stock of the pharmacy counter (AHMS-265): it receives stock, so it needs that key and store. */
+/**
+ * Opening stock of the pharmacy counter (AHMS-265). The counter has no store-scope level: acting for it means holding
+ * {@code inventory.receive} (docs/modules/M05-stock.md). A limited grant is not defined for this, so it is refused.
+ */
 @RestController
 @RequestMapping("/api/v1/pharmacy/opening-stock")
 @PreAuthorize("hasPermission(null, 'inventory.receive')")
@@ -41,6 +43,8 @@ public class OpeningStockController {
     }
 
     private static void requireCounter(AhmsPrincipal principal) {
-        DataScope.of(principal).requireStore(OpeningStockService.LOCATION, StoreAccess.WRITE, "inventory.receive");
+        if (principal.isLimited("inventory.receive")) {
+            throw new ScopeViolationException("opening stock needs a full inventory.receive grant");
+        }
     }
 }

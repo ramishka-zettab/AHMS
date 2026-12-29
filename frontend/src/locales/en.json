@@ -158,7 +158,8 @@
     "dateFormat": "Write the date as yyyy-mm-dd.",
     "expired": "The expiry date has passed.",
     "unitNotOfItem": "This medicine does not use this unit.",
-    "lotExists": "This batch is already in stock."
+    "lotExists": "This batch is already in stock.",
+    "duplicateBatch": "The file has this batch more than once. Add the rows up into one."
   },
   "audit": {
     "title": "Audit log",

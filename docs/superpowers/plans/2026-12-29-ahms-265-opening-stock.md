@@ -14,7 +14,7 @@
 | Choice | Why |
 |---|---|
 | Its own file and endpoint, not extra columns on the medicine list | Stock is added to medicines that already exist, several batches each |
-| `inventory.receive` and write access to `PH` | It receives stock; `catalogue.manage` only maintains the list |
+| Full `inventory.receive`, no store scope (the counter has none) | It receives stock; `catalogue.manage` only maintains the list |
 | An expired batch is rejected | It can never be dispensed; it comes off the shelf |
 | A batch the counter already has is rejected | Importing twice must not double the stock |
 

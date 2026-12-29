@@ -47,8 +47,8 @@ A reverse proxy in front of the app must allow a 3 MB request body (nginx defaul
 
 ## Opening stock (AHMS-265)
 
-For the stock already on the pharmacy counter's shelves. It needs `inventory.receive` (full) and write access to the
-counter store (`PH`).
+For the stock already on the pharmacy counter's shelves. It needs a full `inventory.receive` grant; the counter has
+no store-scope level ([stock](../modules/M05-stock.md)).
 
 | Call | What it does |
 |---|---|

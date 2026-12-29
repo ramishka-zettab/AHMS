@@ -5,6 +5,7 @@ All notable changes to this project are recorded here.
 ## [Unreleased]
 
 ### Fixed
+- AHMS-265: a medicine name pasted with non-breaking spaces at its ends is no longer saved with stray spaces.
 - AHMS-100: the walk-in doctor list shows the title as part of the name, and Today's visits shows patient names as registered instead of in capitals.
 - AHMS-270: a settings API test no longer fails at random when the request's trace id happens to contain the rejected value, so CI does not go red for nothing.
 - AHMS-267: opening a patient profile is now recorded in the audit log, as viewing clinical history already was, so access to a patient record can be traced.

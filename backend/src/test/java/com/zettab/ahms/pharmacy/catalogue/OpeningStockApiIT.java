@@ -26,7 +26,6 @@ class OpeningStockApiIT extends PostgresIntegrationTest {
 
     private static final String PATH = "/api/v1/pharmacy/opening-stock";
     private static final String GRANT = "inventory.receive:F";
-    private static final String STORE = "PH:FULL";
     private static final String HEADER = "name_en,batch_no,expiry_date,quantity,unit";
 
     @Value("${local.server.port}")
@@ -87,7 +86,8 @@ class OpeningStockApiIT extends PostgresIntegrationTest {
     }
 
     private HttpResponse<String> upload(String path, String... lines) throws Exception {
-        return uploadAs(path, GRANT, STORE, lines);
+        // No store scope: the counter has none, so no real user has one (M05-stock).
+        return uploadAs(path, GRANT, null, lines);
     }
 
     private long lots(String name) {
@@ -96,14 +96,12 @@ class OpeningStockApiIT extends PostgresIntegrationTest {
     }
 
     @Test
-    void needsTheReceiveKeyAndWriteAccessToTheCounter() throws Exception {
+    void needsAFullGrantOfTheReceiveKeyAndNoStoreScope() throws Exception {
         for (String path : new String[] {PATH + "/check", PATH + "/import"}) {
             assertThat(uploadAs(path, null, null, HEADER).statusCode()).isEqualTo(401);
-            assertThat(uploadAs(path, "catalogue.manage:F", STORE, HEADER).statusCode()).isEqualTo(403);
-            assertThat(uploadAs(path, "inventory.receive:L", STORE, HEADER).statusCode()).isEqualTo(403);
-            assertThat(uploadAs(path, GRANT, null, HEADER).statusCode()).isEqualTo(403);
-            assertThat(uploadAs(path, GRANT, "PH:VIEW", HEADER).statusCode()).isEqualTo(403);
-            assertThat(uploadAs(path, GRANT, "S1:FULL", HEADER).statusCode()).isEqualTo(403);
+            assertThat(uploadAs(path, "catalogue.manage:F", null, HEADER).statusCode()).isEqualTo(403);
+            assertThat(uploadAs(path, "inventory.receive:L", null, HEADER).statusCode()).isEqualTo(403);
+            assertThat(uploadAs(path, GRANT, null, HEADER).statusCode()).isEqualTo(200);
         }
     }
 
@@ -164,10 +162,20 @@ class OpeningStockApiIT extends PostgresIntegrationTest {
         assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
         assertThat(response.body()).contains("\"rowsRead\":13", "\"imported\":1", "validation.unknownMedicine",
             "validation.inactiveMedicine", "validation.NotBlank", "validation.dateFormat", "validation.expired",
-            "validation.Positive", "validation.Digits", "validation.unitNotOfItem", "validation.duplicateInFile",
+            "validation.Positive", "validation.Digits", "validation.unitNotOfItem", "validation.duplicateBatch",
             "validation.formulaNotAllowed");
         assertThat(lots(name)).isEqualTo(1);
         assertThat(lots(inactive)).isZero();
+    }
+
+    @Test
+    void aNameIsTidiedAsTheCatalogueStoresItAndAFarFutureYearIsNotADate() throws Exception {
+        String name = medicine();
+        String pasted = "\u00a0" + name.replace(" ", "   ") + "\u00a0";
+        HttpResponse<String> response = upload(PATH + "/check", HEADER, pasted + ",B-1,2031-05-31,3,BOTTLE",
+            name + ",B-2,+999999999-12-31,3,BOTTLE");
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        assertThat(response.body()).contains("\"rowsOk\":1", "validation.dateFormat");
     }
 
     @Test

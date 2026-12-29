@@ -26,6 +26,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,11 +40,13 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Service
 class OpeningStockService {
 
-    static final String LOCATION = "PH";
+    private static final String LOCATION = "PH";
     private static final String REF_TYPE = "OPENING_STOCK";
     private static final List<String> COLUMNS = List.of("name_en", "batch_no", "expiry_date", "quantity", "unit");
     private static final Set<String> TEXT_COLUMNS = Set.of("name_en", "batch_no");
     private static final int BATCH_MAX = 60;
+    /** yyyy-mm-dd only: the date parser also takes signed years the database cannot hold. */
+    private static final Pattern DATE = Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
     /** The scales and sizes of the stock columns: quantities numeric(12,3), costs numeric(14,4). */
     private static final int QTY_SCALE = 3;
     private static final int QTY_INTEGER_DIGITS = 9;
@@ -120,7 +123,7 @@ class OpeningStockService {
         List<ImportReport.RejectedRow> rejected = new ArrayList<>();
         for (Parsed one : parsed) {
             if (one.batchKey() != null && batchesInFile.get(one.batchKey()) > 1) {
-                one.issues().add(FieldIssue.of("batchNo", "duplicateInFile"));
+                one.issues().add(FieldIssue.of("batchNo", "duplicateBatch"));
             }
             if (one.issues().isEmpty()) {
                 good.add(one.line());
@@ -145,7 +148,8 @@ class OpeningStockService {
 
         Medicine medicine = null;
         if (values.containsKey("name_en")) {
-            medicine = find(values.get("name_en"));
+            // Spaces are tidied as the catalogue tidied them when it saved the name.
+            medicine = find(ItemValidator.tidy(values.get("name_en")));
             if (medicine == null) {
                 issues.add(FieldIssue.of("nameEn", "unknownMedicine"));
             } else if (!medicine.active()) {
@@ -195,6 +199,10 @@ class OpeningStockService {
         }
         LocalDate expiry;
         try {
+            if (!DATE.matcher(value).matches()) {
+                issues.add(FieldIssue.of("expiryDate", "dateFormat"));
+                return null;
+            }
             expiry = LocalDate.parse(value);
         } catch (DateTimeParseException e) {
             issues.add(FieldIssue.of("expiryDate", "dateFormat"));

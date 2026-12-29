@@ -31,7 +31,7 @@ const refApi = props.refApi ?? createReferenceDataApi()
 const { t, te, locale } = useI18n()
 const online = useOnline()
 const auth = useAuthStore()
-// The server also asks for write access to the counter store.
+// The counter has no store-scope level: this key is what acting for it needs.
 const canReceive = computed(() => auth.has('inventory.receive'))
 const forms = useReferenceList('medicine_form', refApi)
 const units = useReferenceList('stock_unit', refApi)
