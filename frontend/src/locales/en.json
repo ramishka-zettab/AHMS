@@ -43,7 +43,9 @@
     "walkIn": "Walk-in check-in",
     "visits": "Today's visits",
     "thisComputer": "This computer",
-    "medicines": "Medicine catalogue"
+    "medicines": "Medicine catalogue",
+    "stockLedger": "Stock ledger",
+    "stockAlerts": "Stock alerts"
   },
   "home": {
     "subtitle": "Hospital management system",
@@ -871,5 +873,81 @@
       "hint": "Stock already at the pharmacy counter, for medicines already listed: a CSV or XLSX file with these column headings. Check it first; only good rows are added, at the medicine’s cost price. Dates are yyyy-mm-dd. unit is one of the medicine’s own units, for example BOTTLE or ML.",
       "imported": "Stock batches added: {count}"
     }
+  },
+  "stock": {
+    "previous": "Previous",
+    "next": "Next",
+    "expired": "Expired",
+    "expiring": "Expires soon",
+    "column": {
+      "item": "Item",
+      "batch": "Batch",
+      "expiry": "Expiry date",
+      "onHand": "On hand",
+      "state": "Batch state",
+      "note": "Note",
+      "when": "When",
+      "movement": "Movement",
+      "quantity": "Quantity",
+      "balance": "Balance",
+      "reference": "Document",
+      "action": "Action",
+      "by": "By",
+      "reorderLevel": "Reorder level",
+      "usable": "Usable"
+    },
+    "lotState": {
+      "QUARANTINE": "In quarantine",
+      "AVAILABLE": "Available",
+      "BLOCKED": "Blocked",
+      "REJECTED": "Rejected"
+    },
+    "movement": {
+      "RECEIPT": "Receipt",
+      "TRANSFER_OUT": "Transfer out",
+      "TRANSFER_IN": "Transfer in",
+      "DISPENSE": "Dispensed",
+      "SALE": "Sale",
+      "PATIENT_RETURN": "Returned by patient",
+      "SUPPLIER_RETURN": "Returned to supplier",
+      "WRITE_OFF": "Written off",
+      "COUNT_ADJUSTMENT": "Count adjustment",
+      "PRODUCTION_CONSUME": "Used in production",
+      "PRODUCTION_PRODUCE": "Produced",
+      "MAR_USE": "Given on ward chart",
+      "WARD_ISSUE": "Issued to ward",
+      "WARD_RETURN": "Returned by ward"
+    },
+    "writeOff": {
+      "action": "Write off",
+      "unavailable": "Writing off needs approval and is not available yet."
+    },
+    "ledger": {
+      "title": "Stock ledger",
+      "typedNote": "Stock is never typed in: every change comes from a document.",
+      "search": "Item name or code",
+      "find": "Find",
+      "noItems": "No items with stock records at the counter.",
+      "notFound": "The pharmacy counter has no stock records for this item.",
+      "totals": "On hand {onHand} {unit}, usable {usable} {unit}",
+      "batches": "Batches",
+      "noBatches": "No batch has stock.",
+      "movements": "Movements",
+      "entered": "Entered {time}",
+      "correction": "Correction of an earlier entry"
+    },
+    "alerts": {
+      "title": "Stock alerts",
+      "asOf": "As of {date}",
+      "period": "Batches are listed as expiring {days} days before expiry.",
+      "noPeriod": "No warning period is set, so every batch that has not expired is listed.",
+      "none": "Nothing to show.",
+      "list": {
+        "EXPIRED": "Expired",
+        "EXPIRING": "Expiring soon",
+        "LOW": "Low stock"
+      }
+    },
+    "low": "Low stock"
   }
 }

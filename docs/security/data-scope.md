@@ -43,6 +43,10 @@ Owner decision 2026-12-22: search, profile, edits and the registration duplicate
 
 `GET /api/v1/patients/{id}/history` needs a full `consultation.view` grant and a full `patient.view` grant, so by default only the Doctor reads it. Admin holds no `consultation.view` by default and is refused, although the table above says Admin sees everything; an admin can grant it. Every view is audited. See [patient-history](../api/patient-history.md).
 
+### Pharmacy counter stock (AHMS-133)
+
+`/api/v1/pharmacy/stock` needs a full `inventory.view` grant (by default only the Pharmacist); a limited grant is refused. The location is fixed on the server to the pharmacy counter (`PH`), so no request can reach Store 1 or Store 2 stock. The counter has no per-user store scope: the permission is what opens it. No cost is returned. See [stock](../api/stock.md).
+
 ### Reports, exports and prints
 
 Every list, search, report, export and print that reads scoped data must filter with `ScopeSql` (`storeIn` for store locations, `ownedBy` for own records). It adds bound parameters only and returns `1 = 0` when the user may see nothing, never all rows. Checking scope only in the screen is not enough.

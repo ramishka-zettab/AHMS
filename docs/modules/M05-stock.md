@@ -1,14 +1,21 @@
 # M05 · Stock (ledger service)
 
-- **Jira:** AHMS-72 (schema), AHMS-75 (service), AHMS-268 (retiring a lot)
+- **Jira:** AHMS-72 (schema), AHMS-75 (service), AHMS-133 (ledger view and alerts), AHMS-268 (retiring a lot)
 - **Owner:** M1
 
 ## Purpose
 The pharmacy counter (`PH`), Store 1 (`S1`) and Store 2 (`S2`) share one stock engine. Every stock change goes through
 `com.zettab.ahms.pharmacy.StockService`; other modules never write the tables.
 
+## Ledger view and alerts (AHMS-133)
+Read only, for the pharmacy counter (`PH`): the screens `/pharmacy/stock` and `/pharmacy/stock-alerts` over
+[`/api/v1/pharmacy/stock`](../api/stock.md), in `com.zettab.ahms.pharmacy.stock`. They need a full `inventory.view`
+grant and return no cost. Low stock is usable stock at or below the counter's reorder level in the medicine
+catalogue. A retired batch holds nothing, so only its ledger entries show. Write off is disabled until approvals exist
+(AHMS-129).
+
 ## API group
-The stock service is Java only; [transfers](#transfers-ahms-105) have their own HTTP endpoints, with no screen yet. **The caller checks the permission and the store scope**
+The stock service is Java only; [transfers](#transfers-ahms-105) have their own HTTP endpoints, with no screen yet, and counter stock can be [read over HTTP](../api/stock.md). **The caller checks the permission and the store scope**
 (`DataScope.requireStore`); the service has no signed-in user.
 
 - `List<PostedMovement> post(StockPosting)`: all movements or none, in the caller's transaction.
@@ -105,7 +112,7 @@ Stock moves from Store 1 (`S1`) or Store 2 (`S2`) to the pharmacy counter (`PH`)
 
 ## Not here
 Counts and tolerance (AHMS-109), dispensing with its charge and allergy check
-(AHMS-121), returns and approvals (AHMS-129), changing a lot's state (AHMS-27), alerts (AHMS-133).
+(AHMS-121), returns and approvals (AHMS-129), changing a lot's state (AHMS-27).
 
 ## Waiting for the hospital (Q12, AHMS-184)
 Built on the plan's defaults. Finance should confirm: average per location rather than hospital-wide, and the treatment
