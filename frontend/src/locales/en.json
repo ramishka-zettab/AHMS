@@ -14,7 +14,8 @@
     "onlineWaiting": "Online · {count} waiting",
     "uploading": "Uploading",
     "attention": "Upload needs attention",
-    "uploadOverdue": "Changes saved on this computer have not been uploaded for {hours} hours or more. Keep this computer connected and signed in so that they can upload."
+    "uploadOverdue": "Changes saved on this computer have not been uploaded for {hours} hours or more. Keep this computer connected and signed in so that they can upload.",
+    "attentionShort": "Check upload"
   },
   "menu": {
     "home": "Home",

@@ -41,13 +41,19 @@ describe('connection pill', () => {
     expect(pill(online, pending, status).text()).toBe(text)
   })
 
+  const two = (text: string) => text.replace('{count}', '2')
   it.each([
-    [false, en.offline, en.offlineWaiting],
-    [true, en.online, en.onlineWaiting],
-  ])('on a narrow screen shows only the number beside online %s', (online, word, full) => {
-    const chip = pill(online, 2, 'idle', 768)
-    expect(chip.text()).toBe(`${word} · 2`)
-    expect(chip.attributes('aria-label')).toBe(full.replace('{count}', '2'))
-    expect(chip.attributes('title')).toBe(full.replace('{count}', '2'))
-  })
+    [false, 'idle', `${en.offline} \u00b7 2`, two(en.offlineWaiting)],
+    [true, 'idle', `${en.online} \u00b7 2`, two(en.onlineWaiting)],
+    [true, 'attention', en.attentionShort, en.attention],
+  ] as const)(
+    'on a narrow screen, online %s and %s, shows the short form and reads out the full one',
+    (online, status, short, full) => {
+      const chip = pill(online, 2, status, 768)
+      expect(chip.get('[aria-hidden="true"]').text()).toBe(short)
+      // Real text for screen readers: an aria-label on a plain element may be ignored.
+      expect(chip.get('.d-sr-only').text()).toBe(full)
+      expect(chip.attributes('title')).toBe(full)
+    },
+  )
 })

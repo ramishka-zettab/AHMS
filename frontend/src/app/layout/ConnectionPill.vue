@@ -13,19 +13,25 @@ const online = useOnline()
 // Below this width the full phrase, longest in Tamil, would squeeze the patient search away.
 const { smAndDown: narrow } = useDisplay()
 
-const state = computed(() => {
+/** `full` is set when `text` is its short form. */
+const state = computed((): { color: string; text: string; full?: string } => {
   const count = formatNumber(localStatus.pending, isLocaleCode(locale.value) ? locale.value : 'en')
   const waiting = localStatus.pending > 0
-  const counted = (word: 'online' | 'offline') => {
-    const full = t(`shell.${word}Waiting`, { count })
-    const short = `${t(`shell.${word}`)} \u00b7 ${count}`
-    return { color: 'warning', text: narrow.value ? short : full, full }
-  }
+  const shorten = (color: string, full: string, short: string) =>
+    narrow.value ? { color, text: short, full } : { color, text: full }
+  const counted = (word: 'online' | 'offline') =>
+    shorten(
+      'warning',
+      t(`shell.${word}Waiting`, { count }),
+      `${t(`shell.${word}`)} \u00b7 ${count}`,
+    )
   if (!online.value) {
     return waiting ? counted('offline') : { color: 'warning', text: t('shell.offline') }
   }
   if (uploadState.status === 'uploading') return { color: 'info', text: t('shell.uploading') }
-  if (uploadState.status === 'attention') return { color: 'error', text: t('shell.attention') }
+  if (uploadState.status === 'attention') {
+    return shorten('error', t('shell.attention'), t('shell.attentionShort'))
+  }
   return waiting ? counted('online') : { color: 'success', text: t('shell.online') }
 })
 </script>
@@ -33,12 +39,15 @@ const state = computed(() => {
 <template>
   <v-chip
     :color="state.color"
-    :aria-label="'full' in state ? state.full : undefined"
-    :title="'full' in state ? state.full : undefined"
+    :title="state.full"
     size="small"
     variant="flat"
     class="connection-pill"
   >
-    {{ state.text }}
+    <template v-if="state.full">
+      <span aria-hidden="true">{{ state.text }}</span>
+      <span class="d-sr-only">{{ state.full }}</span>
+    </template>
+    <template v-else>{{ state.text }}</template>
   </v-chip>
 </template>
