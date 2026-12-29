@@ -124,7 +124,6 @@ export const MENU: readonly MenuItem[] = [
     path: '/sync',
     labelKey: 'menu.sync',
     permission: 'sync.status.view',
-    placeholder: true,
   },
   {
     name: 'clashes',

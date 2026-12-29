@@ -10,7 +10,7 @@ ward-main-computer rule depend on that identity ([PLAN] Q4, Q30). The registry a
 credential the sync upload API uses to know who is calling, and lets an admin revoke a lost or retired computer.
 
 ## Screens
-None yet. The admin device list (name, department, last upload, warning) needs the sync-status screen (AHMS-31); it will call the API below.
+The Sync screen (`/sync`, AHMS-31) lists every computer with its last upload and warning for a user with `settings.edit`. Registering and revoking have no screen there.
 
 ## API group
 `/api/v1/devices`, all endpoints need `settings.edit`:

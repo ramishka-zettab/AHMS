@@ -602,6 +602,29 @@
     },
     "atClash": "On the server at the clash"
   },
+  "syncStatus": {
+    "offline": "You are offline. Nothing from the server is updated until the connection is back.",
+    "thisComputer": "This computer",
+    "review": "Review clashes",
+    "computers": "Computers",
+    "noComputers": "No computer is registered.",
+    "name": "Name",
+    "department": "Department",
+    "status": "Status",
+    "lastUpload": "Last upload",
+    "uploadCheck": "Upload warning",
+    "never": "Never",
+    "wardMain": "Ward main computer",
+    "deviceStatus": {
+      "ACTIVE": "Active",
+      "REVOKED": "Revoked"
+    },
+    "warning": {
+      "NONE": "None",
+      "WARNING": "Upload overdue",
+      "ALERT": "Upload long overdue"
+    }
+  },
   "walkIn": {
     "title": "Walk-in check-in",
     "offline": "You are offline. A walk-in cannot be checked in until the connection is back.",
