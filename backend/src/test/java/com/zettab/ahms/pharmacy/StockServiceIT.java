@@ -1,0 +1,359 @@
+package com.zettab.ahms.pharmacy;
+
+import static com.zettab.ahms.pharmacy.StockTestData.FAR;
+import static com.zettab.ahms.pharmacy.StockTestData.code;
+import static com.zettab.ahms.pharmacy.StockTestData.lot;
+import static com.zettab.ahms.pharmacy.StockTestData.posting;
+import static com.zettab.ahms.pharmacy.StockTestData.receipt;
+import static com.zettab.ahms.pharmacy.StockTestData.take;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.zettab.ahms.pharmacy.StockRefusedException.Reason;
+import com.zettab.ahms.settings.SettingKeys;
+import com.zettab.ahms.settings.SettingOverrides;
+import com.zettab.ahms.settings.SettingsService;
+import com.zettab.ahms.shared.error.InvalidInputException;
+import com.zettab.ahms.support.MutableClock;
+import com.zettab.ahms.support.PostgresIntegrationTest;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/** The ledger service against a real database (AHMS-75), with synthetic data only. */
+class StockServiceIT extends PostgresIntegrationTest {
+
+    /** 10:00 on 2030-03-10 in Colombo. */
+    private static final Instant NOW = Instant.parse("2030-03-10T04:30:00Z");
+    private static final LocalDate TODAY = LocalDate.of(2030, 3, 10);
+
+    @Autowired
+    private StockService stock;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
+    private MutableClock clock;
+
+    @Autowired
+    private SettingsService settings;
+
+    @AfterEach
+    void resetClock() {
+        clock.reset();
+    }
+
+    private long item() {
+        return StockTestData.item(jdbc);
+    }
+
+    /** Receives into PH and returns the lot id. */
+    private long stocked(long item, String lotNo, LocalDate expiry, String grams) {
+        return stock.post(posting(receipt(item, lotNo, expiry, grams))).get(0).lotId();
+    }
+
+    private BigDecimal onHand(long lotId) {
+        return jdbc.queryForObject("SELECT on_hand FROM pharmacy.stock_balance WHERE lot_id = ?", BigDecimal.class,
+            lotId);
+    }
+
+    private BigDecimal average(long item, String location) {
+        return jdbc.queryForObject("SELECT average_cost FROM pharmacy.stock_cost WHERE item_id = ? "
+            + "AND location_code = ?", BigDecimal.class, item, location);
+    }
+
+    private int ledgerRows(long item) {
+        return jdbc.queryForObject("SELECT count(*) FROM pharmacy.stock_ledger s JOIN pharmacy.lot l "
+            + "ON l.id = s.lot_id WHERE l.item_id = ?", Integer.class, item);
+    }
+
+    private void refused(Reason reason, Runnable action) {
+        assertThatThrownBy(action::run).isInstanceOfSatisfying(StockRefusedException.class,
+            e -> assertThat(e.reason()).isEqualTo(reason));
+    }
+
+    private void invalid(String field, Runnable action) {
+        assertThatThrownBy(action::run).isInstanceOfSatisfying(InvalidInputException.class,
+            e -> assertThat(e.issues()).extracting(i -> i.field()).contains(field));
+    }
+
+    private void setState(long lotId, LotState state) {
+        jdbc.update("UPDATE pharmacy.lot SET state = ? WHERE id = ?", state.name(), lotId);
+    }
+
+    // --- posting
+
+    @Test
+    void aReceiptInAnotherUnitLandsInTheBaseUnitAndASecondOneJoinsTheLot() {
+        long item = item();
+        PostedMovement first = stock.post(posting(StockLine.intoLot(MovementType.RECEIPT, lot(item, "abc", FAR),
+            new BigDecimal("2"), "KG", null))).get(0);
+        assertThat(first.baseQty()).isEqualByComparingTo("2000");
+
+        assertThat(stocked(item, "ABC", FAR, "5")).isEqualTo(first.lotId());
+        assertThat(onHand(first.lotId())).isEqualByComparingTo("2005");
+        assertThat(jdbc.queryForObject("SELECT source_type FROM pharmacy.lot WHERE id = ?", String.class,
+            first.lotId())).isEqualTo("TEST");
+    }
+
+    @Test
+    void theMovementTypesAreTheOnesTheLedgerAccepts() {
+        String check = jdbc.queryForObject("SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+            + "WHERE conname = 'stock_ledger_movement_type'", String.class);
+        for (MovementType type : MovementType.values()) {
+            assertThat(check).contains("'" + type.name() + "'");
+        }
+        assertThat(check.split("'::character varying", -1)).hasSize(MovementType.values().length + 1);
+    }
+
+    @Test
+    void badInputIsRefusedByField() {
+        long item = item();
+        long lot = stocked(item, "L1", FAR, "10");
+        invalid("lines[0].qty", () -> stock.post(posting(take(MovementType.DISPENSE, lot, "1"))));
+        invalid("lines[0].qty", () -> stock.post(posting(take(MovementType.DISPENSE, lot, "0"))));
+        invalid("lines[0].qty", () -> stock.post(posting(take(MovementType.DISPENSE, lot, "-0.0001"))));
+        invalid("lines[0].unitCode", () -> stock.post(posting(
+            StockLine.ofLot(MovementType.DISPENSE, lot, BigDecimal.ONE.negate(), "ML"))));
+        invalid("lines[0].lotId", () -> stock.post(posting(take(MovementType.DISPENSE, Long.MAX_VALUE, "-1"))));
+        invalid("lines[0].unitCost", () -> stock.post(posting(new StockLine(MovementType.DISPENSE, lot, null,
+            BigDecimal.ONE.negate(), "G", BigDecimal.ONE))));
+        invalid("lines[0].lotId", () -> stock.post(posting(new StockLine(MovementType.RECEIPT, null, null,
+            BigDecimal.ONE, "G", null))));
+        invalid("lines[0].lot.itemId", () -> stock.post(posting(receipt(Long.MAX_VALUE, "L1", FAR, "1"))));
+        invalid("lines[0].lot.locationCode", () -> stock.post(posting(StockLine.intoLot(MovementType.RECEIPT,
+            new NewLot(item, "NOWHERE", "L1", FAR, LotState.AVAILABLE), BigDecimal.ONE, "G", null))));
+        invalid("lines[0].lot.lotNo", () -> stock.post(posting(receipt(item, " ", FAR, "1"))));
+        invalid("idempotencyKey", () -> stock.post(posting("reversal-of-1", take(MovementType.DISPENSE, lot, "-1"))));
+        invalid("lines", () -> stock.post(posting()));
+        invalid("userId", () -> stock.post(new StockPosting(code(), "TEST", "1", " ", null,
+            List.of(take(MovementType.DISPENSE, lot, "-1")))));
+        assertThat(onHand(lot)).isEqualByComparingTo("10");
+    }
+
+    @Test
+    void aPostingIsAllOrNothingAlsoForTheCallersTransaction() {
+        long item = item();
+        long lot = stocked(item, "L1", FAR, "10");
+
+        refused(Reason.INSUFFICIENT, () -> stock.post(posting(
+            take(MovementType.DISPENSE, lot, "-6"), take(MovementType.DISPENSE, lot, "-6"))));
+        assertThat(onHand(lot)).isEqualByComparingTo("10");
+        assertThat(ledgerRows(item)).isEqualTo(1);
+
+        transactions.executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            stock.post(posting(take(MovementType.DISPENSE, lot, "-4")));
+        });
+        assertThat(onHand(lot)).isEqualByComparingTo("10");
+    }
+
+    // --- expiry and state
+
+    @Test
+    void onlyAUsableLotCanBeTakenIntoUseAndThereIsNoOverride() {
+        clock.set(NOW);
+        long item = item();
+        long expired = stocked(item, "OLD", TODAY.minusDays(1), "100");
+        long blocked = stocked(item, "BLOCKED", FAR, "100");
+        setState(blocked, LotState.BLOCKED);
+        long quarantined = stocked(item, "QUARANTINE", FAR, "100");
+        setState(quarantined, LotState.QUARANTINE);
+        long rejected = stocked(item, "REJECTED", FAR, "100");
+        setState(rejected, LotState.REJECTED);
+
+        for (MovementType type : List.of(MovementType.DISPENSE, MovementType.SALE, MovementType.MAR_USE,
+            MovementType.TRANSFER_OUT, MovementType.PRODUCTION_CONSUME, MovementType.WARD_ISSUE,
+            MovementType.WARD_RETURN)) {
+            refused(Reason.EXPIRED, () -> stock.post(posting(take(type, expired, "-1"))));
+            for (long lot : new long[] {blocked, quarantined, rejected}) {
+                refused(Reason.NOT_AVAILABLE, () -> stock.post(posting(take(type, lot, "-1"))));
+            }
+        }
+        for (MovementType type : List.of(MovementType.WRITE_OFF, MovementType.SUPPLIER_RETURN,
+            MovementType.COUNT_ADJUSTMENT)) {
+            stock.post(posting(take(type, expired, "-1")));
+            stock.post(posting(take(type, blocked, "-1")));
+        }
+        assertThat(onHand(expired)).isEqualByComparingTo("97");
+    }
+
+    @Test
+    void aLotIsUsableThroughItsExpiryDayInColomboAndAnOfflineActionKeepsItsOwnDay() {
+        clock.set(NOW);
+        long lot = stocked(item(), "L1", TODAY, "10");
+        clock.set(Instant.parse("2030-03-10T18:29:00Z"));       // 23:59 on the 10th in Colombo
+        stock.post(posting(take(MovementType.DISPENSE, lot, "-1")));
+
+        clock.set(Instant.parse("2030-03-10T18:30:00Z"));       // midnight: the 11th
+        refused(Reason.EXPIRED, () -> stock.post(posting(take(MovementType.DISPENSE, lot, "-1"))));
+        stock.post(new StockPosting(code(), "TEST", "1", "tester", NOW,
+            List.of(take(MovementType.DISPENSE, lot, "-1"))));
+        assertThat(onHand(lot)).isEqualByComparingTo("8");
+    }
+
+    @Test
+    void goodsDoNotJoinALotWithAnotherExpiryOrReleaseUncheckedOnes() {
+        long item = item();
+        long lot = stocked(item, "L1", FAR, "10");
+        refused(Reason.LOT_MISMATCH, () -> stocked(item, "L1", FAR.plusDays(1), "1"));
+        refused(Reason.LOT_MISMATCH, () -> stock.post(posting(StockLine.intoLot(MovementType.RECEIPT,
+            new NewLot(item, "PH", "L1", FAR, LotState.QUARANTINE), BigDecimal.ONE, "G", null))));
+        assertThat(onHand(lot)).isEqualByComparingTo("10");
+    }
+
+    // --- average cost
+
+    @Test
+    void theAverageCostMovesOnCostedReceiptsAndEachEntryKeepsItsCost() {
+        long item = item();
+        long lot = stock.post(posting(receipt(item, "L1", FAR, "10", "2"))).get(0).lotId();
+        stock.post(posting(StockLine.intoLot(MovementType.RECEIPT, lot(item, "L2", FAR), new BigDecimal("0.03"),
+            "KG", new BigDecimal("4000"))));
+        assertThat(average(item, "PH")).isEqualByComparingTo("3.5");
+
+        PostedMovement issued = stock.post(posting(take(MovementType.DISPENSE, lot, "-5"))).get(0);
+        assertThat(issued.unitCost()).isEqualByComparingTo("3.5");
+        PostedMovement gained = stock.post(posting(take(MovementType.COUNT_ADJUSTMENT, lot, "1"))).get(0);
+        assertThat(gained.unitCost()).isEqualByComparingTo("3.5");
+
+        PostedMovement uncosted = stock.post(posting(receipt(item, "L1", FAR, "10"))).get(0);
+        assertThat(uncosted.unitCost()).isNull();
+        assertThat(average(item, "PH")).isEqualByComparingTo("3.5");
+        assertThat(jdbc.queryForObject("SELECT unit_cost FROM pharmacy.lot WHERE id = ?", BigDecimal.class, lot))
+            .isEqualByComparingTo("2");
+
+        stock.post(posting(StockLine.intoLot(MovementType.RECEIPT,
+            new NewLot(item, "S1", "L1", FAR, LotState.AVAILABLE), BigDecimal.TEN, "G", new BigDecimal("9"))));
+        assertThat(average(item, "S1")).isEqualByComparingTo("9");
+        assertThat(average(item, "PH")).isEqualByComparingTo("3.5");
+    }
+
+    // --- retries
+
+    @Test
+    void theSameKeyMovesStockOnceAndCannotBeUsedForSomethingElse() {
+        clock.set(NOW);
+        long item = item();
+        long lot = stocked(item, "L1", TODAY, "10");
+        String key = code();
+        StockPosting dispense = posting(key, take(MovementType.DISPENSE, lot, "-4"));
+        List<PostedMovement> first = stock.post(dispense);
+
+        clock.set(Instant.parse("2030-03-12T04:30:00Z"));       // expired since: the retry still gets its answer
+        assertThat(stock.post(dispense)).isEqualTo(first);
+        assertThat(onHand(lot)).isEqualByComparingTo("6");
+
+        refused(Reason.KEY_REUSED, () -> stock.post(posting(key, take(MovementType.DISPENSE, lot, "-3"))));
+        refused(Reason.KEY_REUSED, () -> stock.post(posting(key, take(MovementType.SALE, lot, "-4"))));
+        refused(Reason.KEY_REUSED, () -> stock.post(posting(key, take(MovementType.DISPENSE, lot, "-4"),
+            take(MovementType.DISPENSE, lot, "-1"))));
+
+        String received = code();
+        StockPosting receipt = posting(received, receipt(item, "L2", FAR, "5", "2"));
+        assertThat(stock.post(receipt)).isEqualTo(stock.post(receipt));
+        refused(Reason.KEY_REUSED, () -> stock.post(posting(received, receipt(item, "L3", FAR, "5", "2"))));
+        refused(Reason.KEY_REUSED, () -> stock.post(posting(received, receipt(item, "L2", FAR, "5", "3"))));
+        assertThat(ledgerRows(item)).isEqualTo(3);
+    }
+
+    // --- picking
+
+    @Test
+    void pickTakesTheEarliestValidExpiryFirstAndNeverAnExpiredOrBlockedLot() {
+        // The plan's example: CH-2311 has expired; CH-2402 goes before CH-2409.
+        clock.set(NOW);
+        long item = item();
+        stocked(item, "CH-2311", TODAY.minusDays(1), "50");
+        long later = stocked(item, "CH-2409", TODAY.plusDays(400), "50");
+        long sooner = stocked(item, "CH-2402", TODAY.plusDays(200), "30");
+        setState(stocked(item, "HELD", TODAY.plusDays(10), "50"), LotState.BLOCKED);
+        setState(stocked(item, "UNCHECKED", TODAY.plusDays(10), "50"), LotState.QUARANTINE);
+        long empty = stocked(item, "EMPTY", TODAY.plusDays(10), "5");
+        stock.post(posting(take(MovementType.DISPENSE, empty, "-5")));
+
+        Pick pick = stock.pick(item, "PH", new BigDecimal("40"), "G");
+        assertThat(pick.baseUnitCode()).isEqualTo("G");
+        assertThat(pick.lots()).extracting(PickedLot::lotId).containsExactly(sooner, later);
+        assertThat(pick.lots()).extracting(l -> l.qty().intValueExact()).containsExactly(30, 10);
+        assertThat(pick.shortfall()).isEqualByComparingTo("0");
+
+        Pick tooMuch = stock.pick(item, "PH", new BigDecimal("0.1"), "KG");
+        assertThat(tooMuch.shortfall()).isEqualByComparingTo("20");
+        assertThat(stock.pick(item, "S1", BigDecimal.ONE, "G").lots()).isEmpty();
+        invalid("qty", () -> stock.pick(item, "PH", BigDecimal.ONE.negate(), "G"));
+        invalid("unitCode", () -> stock.pick(item, "PH", BigDecimal.ONE, "ML"));
+    }
+
+    @Test
+    void equalExpiryPicksTheOlderLotFirst() {
+        clock.set(NOW);
+        long item = item();
+        long older = stocked(item, "A", FAR, "5");
+        stocked(item, "B", FAR, "5");
+        assertThat(stock.pick(item, "PH", BigDecimal.ONE, "G").lots()).extracting(PickedLot::lotId)
+            .containsExactly(older);
+    }
+
+    @Test
+    void nearExpiryFollowsTheWarningDaysSetting() {
+        clock.set(NOW);
+        long item = item();
+        stocked(item, "EDGE", TODAY.plusDays(90), "1");
+        stocked(item, "OUTSIDE", TODAY.plusDays(91), "1");
+        assertThat(stock.pick(item, "PH", new BigDecimal("2"), "G").lots()).extracting(PickedLot::nearExpiry)
+            .containsExactly(true, false);
+
+        try (SettingOverrides overrides = new SettingOverrides(jdbc, settings)) {
+            overrides.set(SettingKeys.LIMITS_EXPIRY_WARNING, "91");
+            assertThat(stock.pick(item, "PH", new BigDecimal("2"), "G").lots()).extracting(PickedLot::nearExpiry)
+                .containsExactly(true, true);
+            overrides.set(SettingKeys.LIMITS_EXPIRY_WARNING, null);     // not set: warn rather than stay silent
+            assertThat(stock.pick(item, "PH", new BigDecimal("2"), "G").lots()).extracting(PickedLot::nearExpiry)
+                .containsExactly(true, true);
+        }
+    }
+
+    // --- reversal
+
+    @Test
+    void aReversalPutsStockAndAverageBackOnceAndIsAudited() {
+        clock.set(NOW);
+        long item = item();
+        long lot = stock.post(posting(receipt(item, "L1", TODAY, "10", "2"))).get(0).lotId();
+        PostedMovement second = stock.post(posting(receipt(item, "L1", TODAY, "10", "4"))).get(0);
+        clock.set(Instant.parse("2030-03-12T04:30:00Z"));       // corrections work on an expired lot
+
+        PostedMovement reversal = stock.reverse(second.ledgerId(), "TEST", "2", "tester");
+        assertThat(reversal.baseQty()).isEqualByComparingTo("-10");
+        assertThat(onHand(lot)).isEqualByComparingTo("10");
+        assertThat(average(item, "PH")).isEqualByComparingTo("2");
+        assertThat(stock.reverse(second.ledgerId(), "TEST", "2", "tester")).isEqualTo(reversal);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit.audit_event WHERE action = "
+            + "'STOCK_MOVEMENT_REVERSED' AND entity_id = ?", Integer.class, String.valueOf(second.ledgerId())))
+            .isEqualTo(1);
+
+        refused(Reason.NOT_REVERSIBLE, () -> stock.reverse(reversal.ledgerId(), "TEST", "3", "tester"));
+        invalid("ledgerId", () -> stock.reverse(Long.MAX_VALUE, "TEST", "3", "tester"));
+        invalid("userId", () -> stock.reverse(second.ledgerId(), "TEST", "3", " "));
+    }
+
+    @Test
+    void aReversalNeverTakesStockBelowZero() {
+        long item = item();
+        PostedMovement in = stock.post(posting(receipt(item, "L1", FAR, "10"))).get(0);
+        stock.post(posting(take(MovementType.DISPENSE, in.lotId(), "-1")));
+        refused(Reason.INSUFFICIENT, () -> stock.reverse(in.ledgerId(), "TEST", "2", "tester"));
+        assertThat(onHand(in.lotId())).isEqualByComparingTo("9");
+    }
+}

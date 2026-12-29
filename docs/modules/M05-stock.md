@@ -1,0 +1,47 @@
+# M05 · Stock (ledger service)
+
+- **Jira:** AHMS-72 (schema), AHMS-75 (service)
+- **Owner:** M1
+
+## Purpose
+The pharmacy counter (`PH`), Store 1 (`S1`) and Store 2 (`S2`) share one stock engine. Every stock change goes through
+`com.zettab.ahms.pharmacy.StockService`; other modules never write the tables.
+
+## API group
+Java only, no HTTP endpoint and no screen yet. **The caller checks the permission and the store scope**
+(`DataScope.requireStore`); the service has no signed-in user.
+
+- `List<PostedMovement> post(StockPosting)`: all movements or none, in the caller's transaction.
+- `Pick pick(itemId, locationCode, qty, unitCode)`: which lots to take, earliest expiry first. A suggestion only.
+- `PostedMovement reverse(ledgerId, refType, refId, userId)`: the opposite entry at the same cost, audited.
+
+## Rules
+1. **One call per document.** All lines of a document go in one `post`, so locks are taken in one order.
+2. **Retries.** The idempotency key covers the whole posting. The same key and lines returns the first result; the same
+   key with anything else is refused (`KEY_REUSED`). Keys starting with `reversal-of-` are reserved.
+3. **Quantities** are converted to the base unit exactly (3 decimals at most), never rounded.
+4. **Expiry.** A lot is usable through its expiry date (Colombo time). `eventAt` is set only when uploading an offline
+   action, never from user input: expiry is judged on that day.
+5. **Usable lots only** (AVAILABLE and not expired) for dispense, sale, MAR use, transfer out, production consume and
+   for taking stock out on a ward issue or return. There is no override. Write-off, supplier or Head Office return and
+   count adjustment work on any lot.
+6. **Never below zero.** An offline upload that finds too little stock gets `INSUFFICIENT`; the uploading module keeps
+   it as a `STOCK` conflict (AHMS-121).
+7. **Near expiry** follows the setting `limits.expiry_warning`; when it is not set, every lot is flagged.
+
+Movement types are documented on `MovementType`. Refusals are `StockRefusedException` with a `Reason`; bad input is
+`InvalidInputException`.
+
+## Average cost
+Moving average per item and location, LKR per base unit, 4 decimals, over everything on hand there (held and expired
+stock included). Only receipts, transfers in and production output with a cost move it; every entry keeps the cost it
+was posted at. An unknown cost never counts as zero. The finished batch of a production needs the consumed cost, so
+production posts twice: consume, then produce.
+
+## Not here
+Transfer documents (AHMS-105), counts and tolerance (AHMS-109), dispensing with its charge and allergy check
+(AHMS-121), returns and approvals (AHMS-129), changing a lot's state (AHMS-27), alerts (AHMS-133).
+
+## Waiting for the hospital (Q12, AHMS-184)
+Built on the plan's defaults. Finance should confirm: average per location rather than hospital-wide, and the treatment
+of receipts without a cost. Also open: whether a pharmacist may choose a later-expiring lot (the service allows it).
