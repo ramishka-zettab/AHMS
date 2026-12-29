@@ -1,32 +1,35 @@
-/* global process, console, setTimeout, clearTimeout, WebSocket, fetch, Buffer, URL */
+/* global Buffer, URL */
 /**
  * AHMS-156, issue step 4: entries saved offline survive a hard kill of the browser and upload once, in order.
  * Also: the app opens and signs in after a restart with no server, and Chrome can install it.
  *
- * Builds the app with the offline sample screen, serves it with a stub of the API, and drives a real Chrome
- * (CHROME_PATH) over its debugging protocol. No dependency beyond Node and Vite.
+ * Runs against a stub of the API. The same scenario against the real server is `sc3.test.mjs`.
  */
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
-import { existsSync } from 'node:fs'
-import { mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises'
-import { createServer } from 'node:http'
-import { tmpdir } from 'node:os'
-import { extname, join, normalize } from 'node:path'
+import { readdir, readFile, stat } from 'node:fs/promises'
+import { join } from 'node:path'
 import { after, before, test } from 'node:test'
-import { fileURLToPath } from 'node:url'
-import { build } from 'vite'
+import {
+  allUploaded,
+  newProfile,
+  origin,
+  rawBody,
+  saveEntry,
+  setOffline,
+  setUp,
+  setUpComputer,
+  signIn,
+  sleep,
+  startChrome,
+  startServer,
+  stopServer,
+  tearDown,
+  until,
+} from './harness.mjs'
 
-const ROOT = fileURLToPath(new URL('..', import.meta.url))
-const CHROME =
-  process.env.CHROME_PATH ??
-  (process.platform === 'darwin'
-    ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
-    : '/usr/bin/google-chrome')
 const NAMES = ['Zzkillone', 'Zzkilltwo', 'Zzkillthree']
 const FOURTH = 'Zzkillfour'
 const PASSWORD = 'offline-test-password'
-const WAIT_MS = 20_000
 /** Written unencrypted on purpose, to show that the search of the profile files would find a readable name. */
 const CONTROL = 'Zzplaincontrol'
 const WRITE_CONTROL = `new Promise((resolve, reject) => {
@@ -50,28 +53,9 @@ const user = {
 
 /** Every change the server received, in order of arrival. */
 const received = []
-let dist, profile, server, port, origin, chrome
-const profiles = []
-/** Every browser still running: a failed test must not leave one behind, or the run never ends. */
-const running = new Set()
-
-const TYPES = {
-  '.js': 'text/javascript',
-  '.css': 'text/css',
-  '.html': 'text/html',
-  '.woff2': 'font/woff2',
-  '.png': 'image/png',
-  '.webmanifest': 'application/manifest+json',
-}
-
-async function body(req) {
-  const chunks = []
-  for await (const chunk of req) chunks.push(chunk)
-  return chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : {}
-}
-
-async function handle(req, res) {
-  const path = new URL(req.url, 'http://localhost').pathname
+let dist, profile, chrome
+/** A stub of the API. */
+async function stubApi(req, res, path) {
   const json = (status, data) => {
     res.writeHead(status, { 'Content-Type': 'application/json' })
     res.end(data === undefined ? '' : JSON.stringify(data))
@@ -100,7 +84,7 @@ async function handle(req, res) {
     })
   }
   if (path === '/api/v1/sync/upload') {
-    const { deviceId, changes } = await body(req)
+    const { deviceId, changes } = JSON.parse((await rawBody(req)).toString())
     const credential = req.headers['x-device-credential']
     received.push(...changes.map((change) => ({ deviceId, credential, ...change })))
     return json(200, {
@@ -115,164 +99,7 @@ async function handle(req, res) {
       })),
     })
   }
-  if (path.startsWith('/api/')) return json(404)
-  const file = normalize(join(dist, path))
-  const found = file.startsWith(dist) && extname(file) && existsSync(file)
-  const served = found ? file : join(dist, 'index.html')
-  res.writeHead(200, { 'Content-Type': TYPES[extname(served)] ?? 'application/octet-stream' })
-  res.end(await readFile(served))
-}
-
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-
-/** Serves the app and the stub API; after a stop it listens on the same address again. */
-async function startServer() {
-  server = createServer((req, res) =>
-    handle(req, res).catch((error) => {
-      console.error(error)
-      res.destroy()
-    }),
-  )
-  await new Promise((resolve) => server.listen(port ?? 0, '127.0.0.1', resolve))
-  port = server.address().port
-  origin = `http://localhost:${port}`
-}
-
-async function stopServer() {
-  server.closeAllConnections()
-  await new Promise((resolve) => server.close(resolve))
-}
-
-/** A browser that has never seen the app. */
-async function newProfile() {
-  profile = await mkdtemp(join(tmpdir(), 'ahms-offline-profile-'))
-  profiles.push(profile)
-}
-
-async function until(what, check) {
-  const end = Date.now() + WAIT_MS
-  let last
-  while (Date.now() < end) {
-    try {
-      const value = await check()
-      if (value) return value
-    } catch (error) {
-      last = error
-    }
-    await sleep(100)
-  }
-  throw new Error(`Timed out waiting for ${what}`, { cause: last })
-}
-
-/** Starts Chrome on the profile and returns its first page. */
-async function startChrome() {
-  const portFile = join(profile, 'DevToolsActivePort')
-  await rm(portFile, { force: true })
-  const child = spawn(
-    CHROME,
-    [
-      '--headless=new',
-      '--remote-debugging-port=0',
-      `--user-data-dir=${profile}`,
-      '--no-first-run',
-      '--no-default-browser-check',
-      // Keep this test from touching the keychain of the person running it.
-      '--use-mock-keychain',
-      '--password-store=basic',
-      'about:blank',
-    ],
-    { stdio: 'ignore', detached: true },
-  )
-  const exited = new Promise((resolve) => child.once('exit', resolve))
-  running.add(child)
-  void exited.then(() => running.delete(child))
-  const port = await until(
-    'Chrome to start',
-    async () => (await readFile(portFile, 'utf8')).split('\n')[0],
-  )
-  const target = await until('a page', async () => {
-    const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()
-    return list.find((entry) => entry.type === 'page')
-  })
-
-  const socket = new WebSocket(target.webSocketDebuggerUrl)
-  await new Promise((resolve, reject) => {
-    socket.onopen = resolve
-    socket.onerror = reject
-  })
-  const calls = new Map()
-  let id = 0
-  socket.onmessage = ({ data }) => {
-    const message = JSON.parse(data)
-    calls.get(message.id)?.(message)
-  }
-  const send = (method, params = {}) =>
-    new Promise((resolve, reject) => {
-      id += 1
-      // A call that is never answered, such as waiting for a worker that never installs, must fail.
-      const unanswered = setTimeout(() => reject(new Error(`No answer to ${method}`)), WAIT_MS)
-      calls.set(id, (message) => {
-        clearTimeout(unanswered)
-        if (message.error) reject(new Error(message.error.message))
-        else resolve(message.result)
-      })
-      socket.send(JSON.stringify({ id, method, params }))
-    })
-
-  const evaluate = async (expression) => {
-    const { result, exceptionDetails } = await send('Runtime.evaluate', {
-      expression,
-      awaitPromise: true,
-      returnByValue: true,
-    })
-    if (exceptionDetails) throw new Error(exceptionDetails.text)
-    return result.value
-  }
-
-  const page = {
-    send,
-    evaluate,
-    wait: (what, expression) => until(what, () => evaluate(expression)),
-    goTo: (path) =>
-      evaluate(
-        `document.querySelector('#app').__vue_app__.config.globalProperties.$router.push('${path}').then(() => true)`,
-      ),
-    async type(name, text) {
-      const input = `document.querySelector('input[name="${name}"]')`
-      await page.wait(`the ${name} field`, `!!${input}`)
-      await evaluate(`${input}.focus(), ${input}.select(), true`)
-      await send('Input.insertText', { text })
-    },
-    async submit(within = '.v-main') {
-      const button = `document.querySelector('${within} button[type="submit"]')`
-      await page.wait('an enabled submit button', `${button}?.disabled === false`)
-      await evaluate(`${button}.click(), true`)
-    },
-    /** SIGKILL to the whole process group: nothing gets a chance to flush or close. */
-    async kill() {
-      socket.onmessage = null
-      process.kill(-child.pid, 'SIGKILL')
-      await exited
-      await sleep(500)
-    },
-  }
-  await send('Network.enable')
-  return page
-}
-
-async function signIn(page) {
-  await page.wait('the app', `!!document.querySelector('#app')?.__vue_app__`)
-  await page.goTo('/login')
-  // The page moves the focus to the username field a moment after showing it. Typed before that, the
-  // password can land in the username field.
-  await page.wait(
-    'the username field to take the focus',
-    `document.activeElement?.name === 'username'`,
-  )
-  await page.type('username', user.username)
-  await page.type('password', PASSWORD)
-  await page.submit()
-  await page.wait('to be signed in', `!document.querySelector('.login-page')`)
+  return json(404)
 }
 
 /** Every file of the browser profile that holds `text` as plain bytes. */
@@ -289,59 +116,18 @@ async function filesHolding(directory, text) {
 }
 
 before(async () => {
-  assert.ok(existsSync(CHROME), `Chrome not found at ${CHROME}; set CHROME_PATH`)
-  dist = await mkdtemp(join(tmpdir(), 'ahms-offline-dist-'))
-  process.env.API_BASE_URL = '' // the stub serves the app and the API from one address
-  await build({
-    root: ROOT,
-    configFile: join(ROOT, 'vite.config.ts'),
-    mode: 'offline-test', // not "production", so the sample screen is in
-    logLevel: 'error',
-    build: { outDir: dist, emptyOutDir: true, chunkSizeWarningLimit: 4096 },
-  })
-  await startServer()
+  dist = await setUp(stubApi)
 })
 
-after(async () => {
-  for (const child of running) process.kill(-child.pid, 'SIGKILL')
-  await sleep(500)
-  server?.closeAllConnections()
-  server?.close()
-  for (const directory of [dist, ...profiles]) {
-    if (directory) await rm(directory, { recursive: true, force: true, maxRetries: 5 })
-  }
-})
-
-const setOffline = (page, offline) =>
-  page.send('Network.emulateNetworkConditions', {
-    offline,
-    latency: 0,
-    downloadThroughput: -1,
-    uploadThroughput: -1,
-  })
-
-/** Saves one quick registration and waits until `count` entries are listed. */
-async function saveEntry(page, name, count) {
-  await page.type('firstName', name)
-  await page.type('mobile', '0771234567')
-  await page.submit()
-  await page.wait(
-    `entry ${count} to be saved`,
-    `document.querySelectorAll('.sample-entry').length === ${count}`,
-  )
-}
+after(tearDown)
 
 /** Registers the browser of the current profile as a computer and opens the sample screen. */
-async function setUpComputer(shortName) {
+async function openComputer(shortName) {
   const page = await startChrome()
   await page.send('Page.navigate', { url: `${origin}/login` })
-  await signIn(page)
-  await page.goTo('/admin/this-computer')
-  await page.type('shortName', shortName)
-  await page.type('department', 'Reception')
-  await page.submit()
-  await page.wait('the computer to be set up', `document.body.innerText.includes('${shortName},')`)
-  await signIn(page) // the store opens with a password, so sign in again
+  await signIn(page, user.username, PASSWORD)
+  await setUpComputer(page, shortName, 'Reception')
+  await signIn(page, user.username, PASSWORD) // the store opens with a password, so sign in again
   await page.wait('the app to be cached', `navigator.serviceWorker.ready.then(() => true)`)
   await page.goTo('/dev/offline-sample')
   await page.wait('the sample screen', `!!document.querySelector('input[name="firstName"]')`)
@@ -350,7 +136,7 @@ async function setUpComputer(shortName) {
 
 /** Sets the computer up in a browser that has never seen it, goes offline and saves the three entries. */
 async function saveThreeOffline() {
-  chrome = await setUpComputer('REC1')
+  chrome = await openComputer('REC1')
   await setOffline(chrome, true)
   await chrome.wait('to be offline', `navigator.onLine === false`)
   for (const [index, name] of NAMES.entries()) await saveEntry(chrome, name, index + 1)
@@ -358,7 +144,7 @@ async function saveThreeOffline() {
 }
 
 test('Chrome finds nothing against installing the app', async () => {
-  await newProfile()
+  profile = await newProfile()
   chrome = await startChrome()
   await chrome.send('Page.navigate', { url: `${origin}/login` })
   await chrome.wait('the app to be cached', `navigator.serviceWorker.ready.then(() => true)`)
@@ -384,7 +170,7 @@ test('the build caches every one of its files but the old font formats', async (
 })
 
 test('three entries saved offline survive a hard kill and upload once, in order', async () => {
-  await newProfile()
+  profile = await newProfile()
   await saveThreeOffline()
 
   await chrome.evaluate(WRITE_CONTROL)
@@ -400,13 +186,10 @@ test('three entries saved offline survive a hard kill and upload once, in order'
 
   chrome = await startChrome()
   await chrome.send('Page.navigate', { url: `${origin}/login` })
-  await signIn(chrome)
+  await signIn(chrome, user.username, PASSWORD)
   await until('three uploads', () => received.length >= 3)
   await chrome.goTo('/dev/offline-sample')
-  await chrome.wait(
-    'all three to show as uploaded',
-    `[...document.querySelectorAll('.sample-entry')].filter((e) => e.innerText.includes('Uploaded')).length === 3`,
-  )
+  await allUploaded(chrome, 3)
   await sleep(1000) // time for a wrong second send to show
 
   assert.equal(received.length, 3, 'each entry is received once')
@@ -424,14 +207,14 @@ test('three entries saved offline survive a hard kill and upload once, in order'
 test('after a restart with no server, a fourth entry is added and all four upload once', async () => {
   await chrome.kill()
   received.length = 0
-  await newProfile()
+  profile = await newProfile()
   await saveThreeOffline()
   await chrome.kill()
   await stopServer()
 
   chrome = await startChrome()
   await chrome.send('Page.navigate', { url: `${origin}/login` })
-  await signIn(chrome) // from the Service Worker's copy and the local store
+  await signIn(chrome, user.username, PASSWORD) // from the Service Worker's copy and the local store
   await chrome.goTo('/dev/offline-sample')
   await chrome.wait(
     'the three to be listed',
@@ -448,10 +231,7 @@ test('after a restart with no server, a fourth entry is added and all four uploa
   await chrome.type('password', PASSWORD)
   await chrome.submit('.lock-overlay')
   await until('four uploads', () => received.length >= 4)
-  await chrome.wait(
-    'all four to show as uploaded',
-    `[...document.querySelectorAll('.sample-entry')].filter((e) => e.innerText.includes('Uploaded')).length === 4`,
-  )
+  await allUploaded(chrome, 4)
   await sleep(1000) // time for a wrong second send to show
 
   assert.deepEqual(
@@ -465,9 +245,9 @@ test('two computers that registered offline end up with the same patients', asyn
   await chrome.kill()
   received.length = 0
   await newProfile()
-  const first = await setUpComputer('REC1')
+  const first = await openComputer('REC1')
   await newProfile()
-  const second = await setUpComputer('REC2')
+  const second = await openComputer('REC2')
   await setOffline(first, true)
   await setOffline(second, true)
   await saveEntry(first, NAMES[0], 1)
