@@ -51,5 +51,6 @@ Every value below is a **proposal** from the system plan or a typical value; non
 | `mar_skip_reason` | Medicine dose skip reasons | System plan MAR, "a skipped dose needs a reason" (values proposed) | PATIENT_REFUSED, FASTING, AWAY_AT_THERAPY, VOMITED, HELD_BY_DOCTOR, OTHER |
 | `city` | Cities | Patient contact (AHMS-46) | (no items; from the hospital) |
 | `medicine_form` | Medicine forms | Stock engine (AHMS-72) | (no items; from the hospital) |
+| `raw_material_kind` | Raw material kinds | Raw materials master (AHMS-21) | BARK, ROOTS, SEEDS, POWDER, OIL, MILK, GHEE, RESIN, BINDER, FRESH_LEAVES. A kind added by an admin has no default shelf life setting |
 | `allergy_type` | Allergy types | Patient allergies (AHMS-46), pending clinical sign-off | (no items; from the hospital) |
 | `allergy_severity` | Allergy severities | Patient allergies (AHMS-46), pending clinical sign-off | (no items; from the hospital) |
