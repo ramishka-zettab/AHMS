@@ -14,8 +14,15 @@ BEGIN
     IF OLD.status IN ('RECEIVED', 'REJECTED', 'CANCELLED') THEN
         RAISE EXCEPTION 'a finished transfer cannot change' USING ERRCODE = 'restrict_violation';
     END IF;
-    IF NEW.status = 'REQUESTED' AND OLD.status <> 'REQUESTED' THEN
-        RAISE EXCEPTION 'an issued transfer cannot go back' USING ERRCODE = 'restrict_violation';
+    -- Rejected and cancelled are reachable only before issue; an issued transfer can only be received.
+    IF NEW.status <> OLD.status AND NOT (CASE OLD.status
+            WHEN 'REQUESTED' THEN NEW.status IN ('PART_ISSUED', 'ISSUED', 'REJECTED', 'CANCELLED')
+            ELSE NEW.status = 'RECEIVED' END) THEN
+        RAISE EXCEPTION 'a % transfer cannot go to %', OLD.status, NEW.status USING ERRCODE = 'restrict_violation';
+    END IF;
+    IF OLD.issued_at IS NOT NULL
+            AND (NEW.issued_by, NEW.issued_at) IS DISTINCT FROM (OLD.issued_by, OLD.issued_at) THEN
+        RAISE EXCEPTION 'who issued a transfer and when cannot change' USING ERRCODE = 'restrict_violation';
     END IF;
     IF (NEW.transfer_no, NEW.from_location_code, NEW.to_location_code)
             IS DISTINCT FROM (OLD.transfer_no, OLD.from_location_code, OLD.to_location_code) THEN
@@ -43,9 +50,48 @@ CREATE TABLE pharmacy.transfer_variance (
     CONSTRAINT transfer_variance_recorded_by_not_blank CHECK (btrim(recorded_by) <> '')
 );
 
+-- Lines are fixed once the transfer leaves REQUESTED.
+CREATE FUNCTION pharmacy.transfer_line_protect() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pharmacy.transfer WHERE status <> 'REQUESTED'
+            AND id IN (CASE WHEN TG_OP = 'DELETE' THEN OLD.transfer_id ELSE NEW.transfer_id END,
+                       CASE WHEN TG_OP = 'INSERT' THEN NEW.transfer_id ELSE OLD.transfer_id END)) THEN
+        RAISE EXCEPTION 'the lines of an issued or finished transfer cannot change'
+            USING ERRCODE = 'restrict_violation';
+    END IF;
+    RETURN NULL;
+END $$;
+CREATE TRIGGER transfer_line_protect AFTER INSERT OR UPDATE OR DELETE ON pharmacy.transfer_line
+    FOR EACH ROW EXECUTE FUNCTION pharmacy.transfer_line_protect();
+
+-- Lots are drawn while the transfer is REQUESTED (the issue). Afterwards only the receipt fills in what arrived.
+CREATE FUNCTION pharmacy.transfer_line_lot_protect() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    parent varchar;
+BEGIN
+    SELECT t.status INTO parent FROM pharmacy.transfer t JOIN pharmacy.transfer_line l ON l.transfer_id = t.id
+    WHERE l.id = CASE WHEN TG_OP = 'DELETE' THEN OLD.transfer_line_id ELSE NEW.transfer_line_id END;
+    IF parent = 'REQUESTED' THEN
+        RETURN NULL;
+    END IF;
+    IF TG_OP <> 'UPDATE' OR parent NOT IN ('ISSUED', 'PART_ISSUED') THEN
+        RAISE EXCEPTION 'the drawn lots of this transfer cannot change' USING ERRCODE = 'restrict_violation';
+    END IF;
+    IF (NEW.transfer_line_id, NEW.lot_id, NEW.item_id, NEW.qty_issued)
+            IS DISTINCT FROM (OLD.transfer_line_id, OLD.lot_id, OLD.item_id, OLD.qty_issued) THEN
+        RAISE EXCEPTION 'the drawn lots of this transfer cannot change' USING ERRCODE = 'restrict_violation';
+    END IF;
+    RETURN NULL;
+END $$;
+CREATE TRIGGER transfer_line_lot_protect AFTER INSERT OR UPDATE OR DELETE ON pharmacy.transfer_line_lot
+    FOR EACH ROW EXECUTE FUNCTION pharmacy.transfer_line_lot_protect();
+
 CREATE FUNCTION pharmacy.transfer_variance_protect() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     RAISE EXCEPTION 'pharmacy.transfer_variance is append-only' USING ERRCODE = 'restrict_violation';
 END $$;
 CREATE TRIGGER transfer_variance_protect BEFORE UPDATE OR DELETE ON pharmacy.transfer_variance
     FOR EACH ROW EXECUTE FUNCTION pharmacy.transfer_variance_protect();
+CREATE TRIGGER transfer_variance_no_truncate BEFORE TRUNCATE ON pharmacy.transfer_variance
+    FOR EACH STATEMENT EXECUTE FUNCTION pharmacy.transfer_variance_protect();
+REVOKE DELETE, TRUNCATE ON pharmacy.transfer_variance FROM PUBLIC, CURRENT_USER;

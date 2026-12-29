@@ -25,7 +25,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -79,15 +78,17 @@ public class TransferService {
         if (!earlier.isEmpty()) {
             return sameRequest(earlier.get(0), body, wanted, who);
         }
-        long id;
-        try {
-            id = jdbc.queryForObject("INSERT INTO pharmacy.transfer (transfer_no, request_key, from_location_code, "
-                + "to_location_code, requested_by, requested_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id", Long.class,
-                numbers.next(NUMBER_TYPE), body.requestKey(), body.fromLocation(), body.toLocation(), who.userId(),
-                now());
-        } catch (DuplicateKeyException e) {
-            throw new TransferConflictException("the same request is being saved");
+        // Waits for a twin request still being saved, then adds nothing and returns no row.
+        List<Long> added = jdbc.queryForList("INSERT INTO pharmacy.transfer (transfer_no, request_key, "
+            + "from_location_code, to_location_code, requested_by, requested_at) VALUES (?, ?, ?, ?, ?, ?) "
+            + "ON CONFLICT (request_key) DO NOTHING RETURNING id", Long.class, numbers.next(NUMBER_TYPE),
+            body.requestKey(), body.fromLocation(), body.toLocation(), who.userId(), now());
+        if (added.isEmpty()) {
+            long twin = jdbc.queryForObject("SELECT id FROM pharmacy.transfer WHERE request_key = ?", Long.class,
+                body.requestKey());
+            return sameRequest(twin, body, wanted, who);
         }
+        long id = added.get(0);
         wanted.forEach((item, qty) -> jdbc.update(
             "INSERT INTO pharmacy.transfer_line (transfer_id, item_id, qty_requested) VALUES (?, ?, ?)", id, item,
             qty));
@@ -108,7 +109,7 @@ public class TransferService {
             if (line == null || sending.containsKey(sent.lineId())) {
                 throw invalid("lines.lineId", "Invalid");
             }
-            BigDecimal qty = base(line.itemId(), sent.qty(), sent.unitCode(), "lines.qty");
+            BigDecimal qty = base(line.itemId(), sent.qty(), sent.unitCode(), "lines", "qty");
             if (qty.compareTo(line.requested()) > 0) {
                 throw invalid("lines.qty", "Max");
             }
@@ -167,8 +168,10 @@ public class TransferService {
             if (lot == null || !confirmed.add(key)) {
                 throw invalid("lots.lotId", "Invalid");
             }
-            BigDecimal received = base(lot.itemId(), arrived.qtyReceived(), arrived.unitCode(), "lots.qtyReceived");
-            BigDecimal damaged = base(lot.itemId(), arrived.qtyDamaged(), arrived.unitCode(), "lots.qtyDamaged");
+            BigDecimal received = base(lot.itemId(), arrived.qtyReceived(), arrived.unitCode(), "lots",
+                "qtyReceived");
+            BigDecimal damaged = base(lot.itemId(), arrived.qtyDamaged(), arrived.unitCode(), "lots",
+                "qtyDamaged");
             if (received.compareTo(lot.qty()) > 0) {
                 throw invalid("lots.qtyReceived", "Max");
             }
@@ -213,8 +216,13 @@ public class TransferService {
         Header header = lock(id, who);
         DataScope.of(who).requireStore(header.from(), StoreAccess.WRITE, ISSUE_PERMISSION);
         require(header, body.lockVersion(), TransferStatus.REQUESTED);
+        // @NotBlank lets other kinds of white space through, which strip() then removes.
+        String reason = body.reason().strip();
+        if (reason.isEmpty()) {
+            throw invalid("reason", "NotBlank");
+        }
         jdbc.update("UPDATE pharmacy.transfer SET status = 'REJECTED', reject_reason = ?, "
-            + "lock_version = lock_version + 1 WHERE id = ?", body.reason().strip(), id);
+            + "lock_version = lock_version + 1 WHERE id = ?", reason, id);
         record(who, "TRANSFER_REJECTED", id);
         return view(id);
     }
@@ -369,7 +377,7 @@ public class TransferService {
                     line.itemId()) == 0 || wanted.containsKey(line.itemId())) {
                 throw invalid("lines.itemId", "Invalid");
             }
-            BigDecimal qty = base(line.itemId(), line.qty(), line.unitCode(), "lines.qty");
+            BigDecimal qty = base(line.itemId(), line.qty(), line.unitCode(), "lines", "qty");
             if (qty.signum() == 0) {
                 throw invalid("lines.qty", "Min");
             }
@@ -379,14 +387,14 @@ public class TransferService {
     }
 
     /** Zero or more, converted exactly to the item's base unit. */
-    private BigDecimal base(long itemId, BigDecimal qty, String unitCode, String field) {
+    private BigDecimal base(long itemId, BigDecimal qty, String unitCode, String list, String field) {
         BigDecimal factor = jdbc.queryForList("SELECT factor_to_base FROM pharmacy.item_unit_conversion "
             + "WHERE item_id = ? AND unit_code = ?", BigDecimal.class, itemId, unitCode)
-            .stream().findFirst().orElseThrow(() -> invalid("lines.unitCode", "Invalid"));
+            .stream().findFirst().orElseThrow(() -> invalid(list + ".unitCode", "Invalid"));
         if (qty.signum() < 0) {
-            throw invalid(field, "Min");
+            throw invalid(list + "." + field, "Min");
         }
-        return StockMath.toBase(qty, factor).orElseThrow(() -> invalid(field, "Digits"));
+        return StockMath.toBase(qty, factor).orElseThrow(() -> invalid(list + "." + field, "Digits"));
     }
 
     private TransferView sameRequest(long id, TransferRequests.Create body, Map<Long, BigDecimal> wanted,

@@ -13,6 +13,8 @@ import java.net.http.HttpResponse;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -211,7 +213,96 @@ class TransferIT extends PostgresIntegrationTest {
         assertThat(onHand(item, "PH")).isEqualByComparingTo("0");
     }
 
+    @Test
+    void textThatCannotBeStoredIsAValidationErrorNotAServerError() throws Exception {
+        long item = StockTestData.item(jdbc);
+        JsonNode requested = ok(201, call("POST", "", COUNTER, request("S1", item, "1", "G")));
+
+        refused(400, call("POST", id(requested) + "/reject", KEEPER1, "{\"lockVersion\":0,\"reason\":\"\\u2003\"}"));
+        refused(400, call("POST", id(requested) + "/reject", KEEPER1,
+            "{\"lockVersion\":0,\"reason\":\"a\\u0000\"}"));
+        refused(400, call("POST", "", COUNTER, request("S1", item, "1", "G\\u0000")));
+        refused(400, call("POST", "", COUNTER, request("S1", item, "1", "G").replace("\"requestKey\":\"",
+            "\"requestKey\":\"\\u0000")));
+    }
+
+    @Test
+    void aBadUnitOnReceiptNamesTheReceiptField() throws Exception {
+        long item = StockTestData.item(jdbc);
+        receive(item, "S1", "U1", FAR, "10", null);
+        JsonNode requested = ok(201, call("POST", "", COUNTER, request("S1", item, "10", "G")));
+        JsonNode issued = ok(200, call("POST", id(requested) + "/issue", KEEPER1, issue(requested, "10", "G")));
+
+        HttpResponse<String> response = call("POST", id(issued) + "/receive", COUNTER,
+            receipt(issued, "10", "0").replace("\"G\"", "\"BOTTLE\""));
+
+        refused(400, response);
+        assertThat(response.body()).contains("lots.unitCode");
+    }
+
+    @Test
+    void theSameRequestSentTwiceAtOnceMakesOneTransfer() throws Exception {
+        long item = StockTestData.item(jdbc);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            for (int round = 0; round < 10; round++) {
+                String body = request("S1", item, "1", "G");
+                Callable<HttpResponse<String>> send = () -> call("POST", "", COUNTER, body);
+                List<Long> made = new ArrayList<>();
+                for (var response : pool.invokeAll(List.of(send, send))) {
+                    made.add(ok(201, response.get()).get("id").asLong());
+                }
+                assertThat(made.get(0)).isEqualTo(made.get(1));
+            }
+        }
+    }
+
+    @Test
+    void theDatabaseKeepsTheTransferRules() throws Exception {
+        long item = StockTestData.item(jdbc);
+        receive(item, "S1", "D1", FAR, "20", null);
+        JsonNode requested = ok(201, call("POST", "", COUNTER, request("S1", item, "10", "G")));
+        JsonNode issued = ok(200, call("POST", id(requested) + "/issue", KEEPER1, issue(requested, "10", "G")));
+        long id = issued.get("id").asLong();
+        long line = issued.get("lines").get(0).get("lineId").asLong();
+
+        rejected("cannot go", "UPDATE pharmacy.transfer SET status = 'REJECTED', reject_reason = 'x' WHERE id = ?", id);
+        rejected("cannot go", "UPDATE pharmacy.transfer SET status = 'CANCELLED', issued_by = NULL, "
+            + "issued_at = NULL WHERE id = ?", id);
+        rejected("cannot go", "UPDATE pharmacy.transfer SET status = 'REQUESTED', issued_by = NULL, "
+            + "issued_at = NULL WHERE id = ?", id);
+        rejected("who issued", "UPDATE pharmacy.transfer SET issued_by = 'other' WHERE id = ?", id);
+        rejected("cannot change", "UPDATE pharmacy.transfer SET from_location_code = 'S2' WHERE id = ?", id);
+        rejected("lines of", "UPDATE pharmacy.transfer_line SET qty_requested = 99 WHERE id = ?", line);
+        rejected("drawn lots", "UPDATE pharmacy.transfer_line_lot SET qty_issued = 1 WHERE transfer_line_id = ?", line);
+        rejected("drawn lots", "DELETE FROM pharmacy.transfer_line_lot WHERE transfer_line_id = ?", line);
+
+        ok(200, call("POST", id(issued) + "/receive", COUNTER, receipt(issued, "8", "0")));
+        rejected("drawn lots", "UPDATE pharmacy.transfer_line_lot SET qty_received = 10, qty_damaged = 0 "
+            + "WHERE transfer_line_id = ?", line);
+        rejected("append-only", "UPDATE pharmacy.transfer_variance SET qty_short = 1 WHERE transfer_line_id = ?", line);
+        assertThatThrownBy(() -> jdbc.execute("TRUNCATE pharmacy.transfer_variance"))
+            .hasMessageContaining("append-only");
+        rejected("transfer_variance_qty", "INSERT INTO pharmacy.transfer_variance (transfer_line_id, lot_id, "
+            + "qty_short, qty_damaged, recorded_by) VALUES (?, 1, 0, 0, 'x')", line);
+        rejected("transfer_variance_recorded_by_not_blank", "INSERT INTO pharmacy.transfer_variance "
+            + "(transfer_line_id, lot_id, qty_short, qty_damaged, recorded_by) VALUES (?, 1, 1, 0, ' ')", line);
+        rejected("transfer_variance_drawn_lot_fk", "INSERT INTO pharmacy.transfer_variance (transfer_line_id, lot_id, "
+            + "qty_short, qty_damaged, recorded_by) VALUES (?, -1, 1, 0, 'x')", line);
+
+        String insert = "INSERT INTO pharmacy.transfer (transfer_no, request_key, from_location_code, "
+            + "to_location_code, requested_by) VALUES (?, ?, 'S1', 'PH', 'x')";
+        String key = StockTestData.code();
+        jdbc.update(insert, StockTestData.code(), key);
+        rejected("never deleted", "DELETE FROM pharmacy.transfer WHERE request_key = ?", key);
+        rejected("transfer_request_key", insert, StockTestData.code(), key);
+        rejected("transfer_request_key_not_blank", insert, StockTestData.code(), " ");
+    }
+
     // --- helpers
+
+    private void rejected(String because, String sql, Object... args) {
+        assertThatThrownBy(() -> jdbc.update(sql, args)).hasMessageContaining(because);
+    }
 
     private void receive(long item, String location, String lotNo, LocalDate expiry, String grams, String cost) {
         stock.post(StockTestData.posting(StockLine.intoLot(MovementType.RECEIPT,
