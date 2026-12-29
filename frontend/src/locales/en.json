@@ -159,7 +159,8 @@
     "expired": "The expiry date has passed.",
     "unitNotOfItem": "This medicine does not use this unit.",
     "lotExists": "This batch is already in stock.",
-    "duplicateBatch": "The file has this batch more than once. Add the rows up into one."
+    "duplicateBatch": "The file has this batch more than once. Add the rows up into one.",
+    "dateNotText": "The spreadsheet turned this into a date. Format the cell as text and type it again."
   },
   "audit": {
     "title": "Audit log",

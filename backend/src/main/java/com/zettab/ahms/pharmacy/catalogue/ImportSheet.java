@@ -58,6 +58,8 @@ record ImportSheet(SpreadsheetReader.Row header, List<SpreadsheetReader.Row> dat
                 issues.add(FieldIssue.of(field(name), "formulaNotAllowed"));
             } else if (cell.error()) {
                 issues.add(FieldIssue.of(field(name), "cellError"));
+            } else if (cell.date() && textColumns.contains(name)) {
+                issues.add(FieldIssue.of(field(name), "dateNotText"));
             } else if (!text.isEmpty()) {
                 values.put(name, text);
             }

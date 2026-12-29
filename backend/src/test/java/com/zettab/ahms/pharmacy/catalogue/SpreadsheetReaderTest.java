@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertTimeout;
 
+import com.zettab.ahms.shared.error.FieldIssue;
 import com.zettab.ahms.shared.error.InvalidInputException;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -13,9 +14,11 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Random;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
@@ -136,6 +139,35 @@ class SpreadsheetReaderTest {
         SpreadsheetReader.Row row = READER.read(file).get(0);
         for (int c = 0; c < partial.length + full.length; c++) {
             assertThat(row.cell(c).text()).as("cell " + c).matches(c < partial.length ? "\\d+" : "2031-05-17");
+        }
+    }
+
+    /** A spreadsheet turns a typed "MAR27" into a date: what the file holds is no longer the batch number. */
+    @Test
+    void aDateWhereTextBelongsIsRefused() throws IOException {
+        byte[] file = workbook(book -> {
+            var sheet = book.createSheet("s");
+            var header = sheet.createRow(0);
+            header.createCell(0).setCellValue("batch_no");
+            header.createCell(1).setCellValue("expiry_date");
+            var row = sheet.createRow(1);
+            String[] formats = {"mmm-yy", "d-mmm-yy"};
+            for (int c = 0; c < formats.length; c++) {
+                var style = book.createCellStyle();
+                style.setDataFormat(book.createDataFormat().getFormat(formats[c]));
+                var cell = row.createCell(c);
+                cell.setCellValue(LocalDate.of(2031, 3, 1));
+                cell.setCellStyle(style);
+            }
+            var partialAlone = sheet.createRow(2).createCell(0);
+            partialAlone.setCellValue(LocalDate.of(2031, 3, 1));
+            partialAlone.setCellStyle(row.getCell(0).getCellStyle());
+        });
+        ImportSheet sheet = ImportSheet.of(READER.read(file), List.of("batch_no", "expiry_date"), List.of());
+        for (SpreadsheetReader.Row row : sheet.data()) {
+            List<FieldIssue> issues = new ArrayList<>();
+            assertThat(sheet.values(row, Set.of("batch_no"), issues)).doesNotContainKey("batch_no");
+            assertThat(issues).containsExactly(FieldIssue.of("batchNo", "dateNotText"));
         }
     }
 

@@ -63,10 +63,16 @@ class SpreadsheetReader {
     private static final Set<String> NEVER_NESTED = Set.of("si", "row", "c");
     private static final String RELATIONSHIPS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
-    /** {@code error}: a spreadsheet error value such as #N/A, which is not something anyone typed. */
-    record Cell(String text, boolean formula, boolean error) {
-        static final Cell EMPTY = new Cell("", false, false);
+    /**
+     * {@code error}: a spreadsheet error value such as #N/A, which is not something anyone typed. {@code date}: a
+     * number the spreadsheet shows as a date or time, so what was typed may not be what the file holds.
+     */
+    record Cell(String text, boolean formula, boolean error, boolean date) {
+        static final Cell EMPTY = new Cell("", false, false, false);
     }
+
+    /** Whether a number format shows a date or time, and then whether it shows the day and the year. */
+    private enum DateKind { NONE, PARTIAL, FULL }
 
     /** {@code number} is the row number a spreadsheet shows, so a rejected row can be found. */
     record Row(int number, List<Cell> cells) {
@@ -172,7 +178,7 @@ class SpreadsheetReader {
         if (cells.size() >= MAX_COLUMNS) {
             throw refused("fileTooManyColumns");
         }
-        cells.add(new Cell(field.toString(), false, false));
+        cells.add(new Cell(field.toString(), false, false, false));
         field.setLength(0);
     }
 
@@ -313,7 +319,7 @@ class SpreadsheetReader {
         private final boolean from1904;
         private String style;
         /** Per style, so a file cannot make each of its cells pay for reading a format again. */
-        private final Map<String, Boolean> dateStyles = new HashMap<>();
+        private final Map<String, DateKind> dateStyles = new HashMap<>();
 
         SheetHandler(ReadOnlySharedStringsTable strings, StylesTable styles, boolean from1904) {
             this.strings = strings;
@@ -380,7 +386,9 @@ class SpreadsheetReader {
             while (cells.size() <= column) {
                 cells.add(Cell.EMPTY);
             }
-            cells.set(column, new Cell(value, formula, "e".equals(type)));
+            boolean numeric = type == null || type.equals("n");
+            cells.set(column, new Cell(value, formula, "e".equals(type),
+                numeric && dateKind(style) != DateKind.NONE));
         }
 
         private String value() {
@@ -416,28 +424,30 @@ class SpreadsheetReader {
          * means the program filled that part in by itself, so it is not taken. Null when not a date.
          */
         private String asDate(BigDecimal number) {
-            if (style == null || styles == null || number.compareTo(BigDecimal.ONE) < 0) {
-                return null;
-            }
-            if (!dateStyles.computeIfAbsent(style, this::isDateStyle)) {
+            if (number.compareTo(BigDecimal.ONE) < 0 || dateKind(style) != DateKind.FULL) {
                 return null;
             }
             LocalDateTime at = DateUtil.getLocalDateTime(number.doubleValue(), from1904);
             return at == null ? null : at.toLocalDate().toString();
         }
 
-        private boolean isDateStyle(String index) {
+        private DateKind dateKind(String index) {
+            return index == null || styles == null ? DateKind.NONE
+                : dateStyles.computeIfAbsent(index, this::readDateKind);
+        }
+
+        private DateKind readDateKind(String index) {
             XSSFCellStyle cellStyle = styles.getStyleAt(Integer.parseInt(index));
             if (cellStyle == null) {
-                return false;
+                return DateKind.NONE;
             }
             String format = cellStyle.getDataFormatString();
             if (format == null || format.length() > MAX_FORMAT_LENGTH
                     || !DateUtil.isADateFormat(cellStyle.getDataFormat(), format)) {
-                return false;
+                return DateKind.NONE;
             }
             String shown = NOT_DATE_PARTS.matcher(format.toLowerCase(Locale.ROOT)).replaceAll("");
-            return DAY_OF_MONTH.matcher(shown).find() && shown.indexOf('y') >= 0;
+            return DAY_OF_MONTH.matcher(shown).find() && shown.indexOf('y') >= 0 ? DateKind.FULL : DateKind.PARTIAL;
         }
 
         private static int columnOf(String reference) {
