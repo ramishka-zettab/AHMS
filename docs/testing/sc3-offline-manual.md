@@ -21,7 +21,6 @@ AHMS-156), and on the automated SC3 scenario once it exists.
 | Local store, outbox, "Set up this computer" and the offline sample page merged | The actions are saved on the computer by these | AHMS-156, first PR |
 | Signing in and opening the app while offline | Steps 7 to 9 restart the computer with no internet | AHMS-156, second PR |
 | A test server with a **new, empty test** database, reached over HTTPS | The browser only offers encryption and offline support over HTTPS. Patients left by an earlier run would break the "exactly one" check | No issue found yet |
-| A way to create users who may register patients | A new database has only the first administrator, and ADMIN has no `patient.create` | AHMS-137 |
 | The idle lock (`security.idle_timeout`) at 15 minutes, its default, or at least under 20 | Step 10 waits 20 minutes for the lock | Check in the settings screen |
 | A build of that server's web app that includes `/dev/offline-sample` | Production builds leave the page out. It is the only screen that saves to the outbox until AHMS-250 | No issue found yet |
 | Device registration switched on for the test server | It is off outside the `local` and `test` profiles | AHMS-260 covers the change it waits for |
@@ -39,13 +38,18 @@ The screen names and messages below come from the unmerged AHMS-156 work. Check 
 
 - Two computers of the type the hospital uses, on the hospital's own internet line. Call them A and B.
 - A supported browser (Edge or Chrome).
-- One user per computer who may register patients. The same person signs in on that computer for the whole test.
-- An admin user for the set-up, and a third device that stays online (a phone on mobile data is enough) to check the server.
+- The server's first administrator, for the set-up.
+- One **Receptionist** user per computer, made below. The same person signs in on that computer for the whole test.
+- A third device that stays online (a laptop or tablet on mobile data is enough) to make the users and check the server.
 - A way to cut the internet at the router, so both computers lose it together.
 
 ## Set-up (online)
 
-Do steps 1 to 3 on each computer.
+First, make the test users on the third device: sign in as the admin, open `/admin/users` and add one user per computer with the
+Receptionist role and an invented email address. That address is the sign-in name. Open each one-time link soon (it lasts 30 minutes
+by default) and set a password.
+
+Then do steps 1 to 3 on each computer.
 
 1. Sign in as the admin and open `/admin/this-computer`. Enter a short name (for example `TSTA1`, `TSTB1`) and the department. Press **Set up**.
    → verify: "This computer is set up as …". Record any warning that the browser may delete saved work.
@@ -74,13 +78,15 @@ accepts any text, but the server refuses a wrong number at upload, and a refused
    → verify: it takes the next temporary number (`…-0004`), and there are four entries. No number is used twice.
 10. Leave one computer idle for 20 minutes.
     → verify: the lock screen appears. Unlock it, still offline: it unlocks and all four entries are still waiting.
-11. After at least 60 minutes offline, restore the internet. Sign in again when the screen locks or asks.
+11. After at least 60 minutes offline, restore the internet. When each screen locks, type the password: this starts a server session, and
+    nothing uploads while the screen is locked.
     → verify: within 10 minutes every entry changes to "Uploaded" without anyone re-typing it. Note how long it took. An entry still
     "Waiting to upload" after 10 minutes, or shown as "Refused", is a fail.
 
 ## Check the server
 
-Do this from the device that stayed online.
+Do this from the device that stayed online. For steps 12 and 13, sign in as one of the Receptionist users. **Not the admin:** the admin's
+limited patient access shows no patients, which would look like lost work.
 
 12. Open `/patients` and search for each of the eight names, then for each mobile number.
     → verify: each search finds **exactly one** patient, with a permanent number (`PID` followed by digits), and the details typed.
@@ -88,8 +94,8 @@ Do this from the device that stayed online.
     → verify: all different.
 14. On each computer, reload the page and sign in again.
     → verify: nothing is uploaded a second time: step 12 still finds one patient for each name.
-15. Open `/patients/duplicates`.
-    → verify: no pair made of one test entry and a copy of itself. Likely matches between different test names are not a failure; note them.
+15. Sign in as the admin and open `/sync/clashes` ("Clashes to review").
+    → verify: no open clash from this run.
 
 ## Pass or fail
 

@@ -1,0 +1,45 @@
+# Glossary (English, Sinhala, Tamil)
+
+One word for one thing, on screen and on paper. Look here before translating a label.
+
+**Status: draft, not reviewed.** Every word below is copied from the locale files. The hospital's responsible person reviews all wording (Q7, AHMS-37); their corrections replace these, in this table and in the locale files.
+
+| English | Sinhala | Tamil | Taken from |
+|---|---|---|---|
+| Patients | රෝගීන් | நோயாளிகள் | `menu.patients` |
+| Appointments | හමුවීම් | சந்திப்புகள் | `menu.appointments` |
+| Queue | පෝලිම | வரிசை | `menu.queue` |
+| Consultations | වෛද්‍ය උපදෙස් | ஆலோசனைகள் | `menu.consultations` |
+| Beds and wards | ඇඳන් සහ වාට්ටු | படுக்கைகள் மற்றும் வார்டுகள் | `menu.beds` |
+| Pharmacy | ඖෂධාලය | மருந்தகம் | `menu.pharmacy` |
+| Billing | බිල්පත් | பில்லிங் | `menu.billing` |
+| Head Office store | ප්‍රධාන කාර්යාල ගබඩාව | தலைமை அலுவலக களஞ்சியம் | `menu.store1` |
+| Manufacturing store | නිෂ්පාදන ගබඩාව | உற்பத்தி களஞ்சியம் | `menu.store2` |
+| Reports | වාර්තා | அறிக்கைகள் | `menu.reports` |
+| Sync | සමමුහුර්තය | ஒத்திசைவு | `menu.sync` |
+| Users | පරිශීලකයන් | பயனர்கள் | `menu.users` |
+| Roles and permissions | භූමිකා සහ අවසර | பாத்திரங்களும் அனுமதிகளும் | `menu.roles` |
+| Settings | සැකසුම් | அமைப்புகள் | `menu.settings` |
+| Audit log | විගණන සටහන | தணிக்கைப் பதிவு | `menu.audit` |
+| Paying | ගෙවන | கட்டணம் செலுத்துபவர் | `registration.patientType.PAYING` |
+| Non-paying | නොගෙවන | கட்டணம் செலுத்தாதவர் | `registration.patientType.NON_PAYING` |
+| Save | සුරකින්න | சேமி | `patients.save` |
+| Cancel | අවලංගු කරන්න | ரத்துசெய் | `patients.cancel` |
+| Search | සොයන්න | தேடு | `audit.search` |
+| Online | සබැඳිව | இணைப்பில் | `shell.online` |
+| Offline | නොබැඳිව | இணைப்பு இல்லை | `shell.offline` |
+
+## Unsettled: a second translation is in use
+
+The table above shows one of them. The reviewer (AHMS-37) picks; until then do not add a third.
+
+| English | Language | Also written | In |
+|---|---|---|---|
+| Billing | Tamil | கட்டணம் | `roles.areas.billing` |
+| Sync | Sinhala | සමමුහුර්තකරණය | `roles.areas.sync` |
+| Users | Sinhala | පරිශීලකයින් | `users.title` |
+| Audit log | Sinhala | විගණන ලොගය | `audit.title` |
+| Non-paying | Tamil | கட்டணமில்லாதவர் | `queue.visitType.NON_PAYING` |
+| Cancel | Tamil | ரத்து செய் | `referenceData.cancel`, `numberSequences.cancel`, `users.cancel` |
+
+To add a term: use it in the locale files first, then add the row here in the same PR. If the same English word already has two translations in the locale files, do not pick silently: say so in the PR.

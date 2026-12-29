@@ -32,7 +32,8 @@
     "settings": "Settings",
     "registerPatient": "Register patient",
     "clinicalSettings": "Clinical settings",
-    "queue": "Queue"
+    "queue": "Queue",
+    "clashes": "Clashes to review"
   },
   "home": {
     "subtitle": "Hospital management system",
@@ -102,7 +103,11 @@
     "UnknownPermission": "A chosen permission does not exist. Reload the page.",
     "UnknownStore": "A chosen store does not exist. Reload the page.",
     "AdminMustKeep": "The Admin role must keep managing roles, users and store access in full.",
-    "NameTaken": "This name is already used."
+    "NameTaken": "This name is already used.",
+    "EmailTaken": "A user with this email already exists.",
+    "Unchanged": "That is already the current choice.",
+    "CannotDisableSelf": "You cannot disable yourself. Ask another administrator.",
+    "LastAdmin": "This is the only administrator. Add another administrator first."
   },
   "audit": {
     "title": "Audit log",
@@ -224,7 +229,7 @@
   "auth": {
     "signIn": "Sign in",
     "signOut": "Sign out",
-    "username": "Username",
+    "username": "Username or work email",
     "password": "Password",
     "error": {
       "invalid": "Wrong username or password, or the account is locked."
@@ -490,5 +495,109 @@
       "stores": "Stores",
       "sync": "Sync"
     }
+  },
+  "users": {
+    "title": "Users",
+    "name": "Full name",
+    "email": "Work email",
+    "signInName": "Signs in as",
+    "roles": "Roles",
+    "role": "Role",
+    "status": "Status",
+    "lastSignIn": "Last sign-in",
+    "twoStep": "Two-step sign-in",
+    "on": "On",
+    "notSetUp": "Not set up",
+    "never": "Never",
+    "all": "All",
+    "choose": "Choose…",
+    "reason": "Reason",
+    "cancel": "Cancel",
+    "previous": "Previous",
+    "next": "Next",
+    "offline": "You are offline. Users cannot be changed until the connection is back.",
+    "neverDeleted": "Users are never deleted, so the audit log always shows who did what.",
+    "linkTitle": "One-time link for {name}",
+    "linkHint": "Give this link only to that person. They sign in as {signIn}. It works once, until {at}, and is not shown again.",
+    "copy": "Copy link",
+    "copied": "Copied",
+    "done": "Done",
+    "kpi": {
+      "active": "Active users",
+      "twoStep": "Two-step sign-in",
+      "disabled": "Disabled",
+      "admins": "Admins"
+    },
+    "statuses": {
+      "ACTIVE": "Active",
+      "INVITED": "Waiting for password",
+      "LOCKED": "Locked",
+      "DISABLED": "Disabled"
+    },
+    "action": {
+      "add": "Add user",
+      "roles": "Change role",
+      "reset": "Reset password",
+      "disable": "Disable",
+      "enable": "Enable"
+    },
+    "confirm": {
+      "disable": "They are signed out at once. Their name stays on every record they made.",
+      "enable": "Their old password is removed. You get a new link for them to set one.",
+      "reset": "You get a one-time link to give them. Their password stays until they use it."
+    }
+  },
+  "clashes": {
+    "title": "Clashes to review",
+    "intro": "Changes made offline that could not be applied on their own. Both versions are kept until a person decides.",
+    "empty": "No clashes with this status.",
+    "record": "Record",
+    "kindLabel": "Type",
+    "computer": "Computer",
+    "when": "Made at",
+    "previous": "Previous",
+    "next": "Next",
+    "uploaded": "Uploaded from {device}",
+    "onServer": "On the server",
+    "blank": "(empty)",
+    "hidden": "You may not see this record, so its values are not shown. Ask someone who can.",
+    "mergeHint": "To merge, tick the fields to take from the uploading computer. The rest stay as on the server.",
+    "keepDevice": "Keep the uploaded version",
+    "keepServer": "Keep the server version",
+    "merge": "Merge ticked fields",
+    "correctionHint": "Money and stock are never merged. Record a correcting transaction, then enter its number here.",
+    "reference": "Correction number",
+    "correct": "Close with this correction",
+    "changed": "This record or clash changed meanwhile. It has been read again; check and decide again.",
+    "refused": "The decision was not accepted. Check the values and the correction number.",
+    "status": {
+      "OPEN": "Open",
+      "RESOLVED": "Resolved"
+    },
+    "kind": {
+      "RECORD": "Record",
+      "STOCK": "Stock",
+      "MONEY": "Money"
+    },
+    "resolution": {
+      "KEEP_SERVER": "The server version was kept.",
+      "KEEP_DEVICE": "The uploaded version was kept.",
+      "MERGE": "The two versions were merged.",
+      "CORRECTED": "Corrected by"
+    },
+    "entity": {
+      "patient": "Patient"
+    },
+    "field": {
+      "mobile": "Mobile",
+      "email": "Email",
+      "address": "Address",
+      "cityCode": "City",
+      "patientType": "Patient type",
+      "emergencyName": "Emergency contact",
+      "emergencyRelationship": "Relationship",
+      "emergencyPhone": "Emergency phone"
+    },
+    "atClash": "On the server at the clash"
   }
 }

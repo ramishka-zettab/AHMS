@@ -115,11 +115,16 @@ export const MENU: readonly MenuItem[] = [
     placeholder: true,
   },
   {
+    name: 'clashes',
+    path: '/sync/clashes',
+    labelKey: 'menu.clashes',
+    permission: 'conflict.resolve',
+  },
+  {
     name: 'users',
     path: '/admin/users',
     labelKey: 'menu.users',
     permission: 'user.manage',
-    placeholder: true,
   },
   {
     name: 'roles',

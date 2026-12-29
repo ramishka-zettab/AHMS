@@ -25,7 +25,8 @@ VALUES
     ('mar_skip_reason', 'Medicine dose skip reasons', 'System plan MAR, "a skipped dose needs a reason" (values proposed)'),
     ('city', 'Cities', 'Patient contact; city ref (AHMS-46); items from the hospital'),
     ('allergy_type', 'Allergy types', 'Patient allergies (AHMS-46); items from the hospital, pending clinical sign-off'),
-    ('allergy_severity', 'Allergy severities', 'Patient allergies (AHMS-46); items from the hospital, pending clinical sign-off')
+    ('allergy_severity', 'Allergy severities', 'Patient allergies (AHMS-46); items from the hospital, pending clinical sign-off'),
+    ('medicine_form', 'Medicine forms', 'Stock engine (AHMS-72); items from the hospital')
 ON CONFLICT (list_key) DO NOTHING;
 
 INSERT INTO core.ref_item (list_id, code, label_en, sort_order)
@@ -98,10 +99,10 @@ FROM (VALUES
     ('appointment_cancel_reason', 'RESCHEDULED', 'Rescheduled', 30),
     ('appointment_cancel_reason', 'DUPLICATE', 'Duplicate booking', 40),
     ('appointment_cancel_reason', 'OTHER', 'Other', 50),
-    ('user_disable_reason', 'LEFT_ORGANISATION', 'Left the organisation', 10),
-    ('user_disable_reason', 'ROLE_CHANGE', 'Role change', 20),
-    ('user_disable_reason', 'SECURITY', 'Security concern', 30),
-    ('user_disable_reason', 'OTHER', 'Other', 40),
+    ('user_disable_reason', 'LEFT_HOSPITAL', 'Left the hospital', 10),
+    ('user_disable_reason', 'LONG_LEAVE', 'Long leave', 20),
+    ('user_disable_reason', 'SUSPECTED_MISUSE', 'Suspected misuse', 30),
+    ('user_disable_reason', 'CONTRACT_ENDED', 'Contract ended', 40),
     ('stock_write_off_reason', 'EXPIRED', 'Expired', 10),
     ('stock_write_off_reason', 'DAMAGED', 'Damaged', 20),
     ('stock_write_off_reason', 'SPILLAGE', 'Spillage', 30),

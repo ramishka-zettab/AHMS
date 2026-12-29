@@ -39,9 +39,9 @@ Every value below is a **proposal** from the system plan or a typical value; non
 | `relationship` | Relationships (next of kin, emergency contact, guardian) | Registration form; plan Q9 emergency contact and guardian | SPOUSE, FATHER, MOTHER, SON, DAUGHTER, BROTHER, SISTER, GUARDIAN, RELATIVE, FRIEND, OTHER |
 | `referral_source` | Referral sources | Registration form (proposed) | SELF, DOCTOR, FAMILY_FRIEND, HOSPITAL, ADVERTISEMENT, OTHER |
 | `payment_method` | Payment methods | System plan, cashier screen (cash, card, transfer) | CASH, CARD, TRANSFER |
-| `stock_unit` | Stock units of measure | System plan, Stores units table | G, KG, ML, L, PIECE, BUNDLE, CARTON, BOTTLE, JAR, PACK |
+| `stock_unit` | Stock units of measure | System plan, Stores units table | G, KG, ML, L, PIECE, BUNDLE, CARTON, BOTTLE, JAR, PACK. Their codes are registered in `pharmacy.unit` |
 | `appointment_cancel_reason` | Appointment cancel reasons | Appointments (proposed) | PATIENT_REQUEST, DOCTOR_UNAVAILABLE, RESCHEDULED, DUPLICATE, OTHER |
-| `user_disable_reason` | User disable reasons | Admin, users (proposed) | LEFT_ORGANISATION, ROLE_CHANGE, SECURITY, OTHER |
+| `user_disable_reason` | User disable reasons | Admin, users (proposed) | LEFT_HOSPITAL, LONG_LEAVE, SUSPECTED_MISUSE, CONTRACT_ENDED |
 | `stock_write_off_reason` | Stock write-off reasons | Stores and pharmacy adjustments (proposed) | EXPIRED, DAMAGED, SPILLAGE, THEFT_LOSS, COUNT_VARIANCE, OTHER |
 | `stock_return_reason` | Stock return reasons | System plan Q19 default (Return to Head Office), pharmacy additions proposed | DAMAGED, NEAR_EXPIRY, RECALLED, WRONG_ITEM, PATIENT_RETURN, ISSUED_IN_ERROR |
 | `round_missed_reason` | Missed nurse round reasons | Ward rounds, "Missed needs a reason" (values proposed) | PATIENT_AWAY_AT_THERAPY, PATIENT_REFUSED, PATIENT_SLEEPING, STAFF_SHORTAGE, OTHER |
@@ -50,5 +50,6 @@ Every value below is a **proposal** from the system plan or a typical value; non
 | `session_skip_reason` | Therapy session skip reasons | System plan, "skip with reason" (values proposed) | CONTRAINDICATION, PATIENT_REFUSED, PATIENT_UNWELL, ROOM_OR_STAFF_UNAVAILABLE, OTHER |
 | `mar_skip_reason` | Medicine dose skip reasons | System plan MAR, "a skipped dose needs a reason" (values proposed) | PATIENT_REFUSED, FASTING, AWAY_AT_THERAPY, VOMITED, HELD_BY_DOCTOR, OTHER |
 | `city` | Cities | Patient contact (AHMS-46) | (no items; from the hospital) |
+| `medicine_form` | Medicine forms | Stock engine (AHMS-72) | (no items; from the hospital) |
 | `allergy_type` | Allergy types | Patient allergies (AHMS-46), pending clinical sign-off | (no items; from the hospital) |
 | `allergy_severity` | Allergy severities | Patient allergies (AHMS-46), pending clinical sign-off | (no items; from the hospital) |

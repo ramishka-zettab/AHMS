@@ -11,8 +11,8 @@ Files live in `.claude/skills/<name>/SKILL.md`. Skills marked *planned* are writ
 | `ahms-domain-rules` | Any change touching patients, clinical data, stock, money, beds or packages | The 14 non-negotiable domain rules (clinical, stock, money, beds, settings, data scope); the list is in the skill file | [.claude/skills/ahms-domain-rules/SKILL.md](.claude/skills/ahms-domain-rules/SKILL.md) |
 | `ahms-backend-module` | Adding or changing a backend module, endpoint or service | Package layout, DTOs, permission key and data scope on every endpoint, one error shape, audit | [.claude/skills/ahms-backend-module/SKILL.md](.claude/skills/ahms-backend-module/SKILL.md) (worked example: [worked-example.md](.claude/skills/ahms-backend-module/worked-example.md)) |
 | `ahms-db-migration` | Any schema change | Flyway naming, schema ownership, never edit an applied migration | [.claude/skills/ahms-db-migration/SKILL.md](.claude/skills/ahms-db-migration/SKILL.md) |
-| `ahms-frontend-screen` | Adding or changing a screen | Folder per module, i18n keys, permission-driven menu, offline banner | *planned*, AHMS-58 |
-| `ahms-i18n-print` | Adding labels, PDFs, receipts or the day-end print | Three locales, glossary, no machine translation of clinical text | *planned*, AHMS-58 |
+| `ahms-frontend-screen` | Adding or changing a screen | Folder per module, i18n keys only, permission on route and menu, offline behaviour, accessibility, tablet width | [.claude/skills/ahms-frontend-screen/SKILL.md](.claude/skills/ahms-frontend-screen/SKILL.md) (worked example: [worked-example.md](.claude/skills/ahms-frontend-screen/worked-example.md)) |
+| `ahms-i18n-print` | Adding labels, PDFs, receipts or the day-end print | Three locales, glossary, clinical free text never translated, Jasper fonts | [.claude/skills/ahms-i18n-print/SKILL.md](.claude/skills/ahms-i18n-print/SKILL.md) |
 | `ahms-offline-sync` | Any feature that saves data | Offline mode declared, outbox with idempotency key, conflict rules | *planned*, AHMS-62 |
 | `ahms-testing` | Writing tests for any task | TDD order, Testcontainers, permission and scope tests, synthetic data only | *planned*, AHMS-62 |
 

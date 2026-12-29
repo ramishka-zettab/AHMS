@@ -2,6 +2,7 @@ package com.zettab.ahms.identity.auth;
 
 import com.zettab.ahms.audit.AuditEvent;
 import com.zettab.ahms.audit.AuditService;
+import com.zettab.ahms.identity.UserChanges;
 import com.zettab.ahms.security.AhmsPrincipal;
 import com.zettab.ahms.shared.error.FieldIssue;
 import com.zettab.ahms.shared.error.InvalidInputException;
@@ -31,6 +32,7 @@ public class PasswordResetService {
     static final String PASSWORD_RESET = "PASSWORD_RESET";
     private static final String DISABLED = "DISABLED";
     private static final String ROLE_MANAGE = "role.manage";
+    private static final String USER_MANAGE = "user.manage";
 
     private final JdbcTemplate jdbc;
     private final AuditService audit;
@@ -53,16 +55,23 @@ public class PasswordResetService {
      * A new link, which cancels the user's earlier one. 404 for an unknown user, 409 for a disabled one. Whoever holds
      * the link can become that user, so a link for someone who manages roles needs {@code role.manage} as well (403).
      */
-    ResetLinkView createLink(long userId, AhmsPrincipal creator, String ip) {
+    public ResetLinkView createLink(long userId, AhmsPrincipal creator, String ip) {
         String actor = creator.userId();
         String token = SecretTokens.create();
         return tx.execute(status -> {
+            // So a change to what the maker or the user may do is either seen here or cancels this link.
+            UserChanges.lock(jdbc);
             String userStatus = lockUser(userId);
             if (userStatus == null) {
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND);
             }
-            if (!creator.holds(ROLE_MANAGE) && managesRoles(userId)) {
+            boolean roleManagerTarget = managesRoles(userId);
+            if (roleManagerTarget && !creator.holds(ROLE_MANAGE)) {
                 throw new AccessDeniedException("role.manage is needed for this user");
+            }
+            if (UserChanges.lostSinceRequestStarted(jdbc, actor, USER_MANAGE)
+                    || roleManagerTarget && UserChanges.lostSinceRequestStarted(jdbc, actor, ROLE_MANAGE)) {
+                throw new AccessDeniedException("the permission was taken away");
             }
             if (DISABLED.equals(userStatus)) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT);
@@ -77,6 +86,15 @@ public class PasswordResetService {
             record(actor, ip, LINK_CREATED, userId, Map.of("resetId", String.valueOf(id)));
             return new ResetLinkView(token, expires);
         });
+    }
+
+    /**
+     * Cancels the open links for this user and the ones this user made. For when what they may do changes: a link is
+     * only checked against that when it is made.
+     */
+    public void cancelOpenLinks(long userId) {
+        jdbc.update("UPDATE core.password_reset SET cancelled_at = ? WHERE (user_id = ? OR created_by = ?) "
+            + "AND used_at IS NULL AND cancelled_at IS NULL", at(clock.instant()), userId, String.valueOf(userId));
     }
 
     /** Sets the password. A refused password leaves the link usable. */

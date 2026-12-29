@@ -3,7 +3,7 @@ package com.zettab.ahms.identity.auth;
 import java.time.Instant;
 
 /** A new reset link's token, shown this once. */
-record ResetLinkView(String token, Instant expiresAt) {
+public record ResetLinkView(String token, Instant expiresAt) {
 
     @Override
     public String toString() {

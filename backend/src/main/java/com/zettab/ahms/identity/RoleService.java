@@ -2,6 +2,7 @@ package com.zettab.ahms.identity;
 
 import com.zettab.ahms.audit.AuditEvent;
 import com.zettab.ahms.audit.AuditService;
+import com.zettab.ahms.identity.auth.PasswordResetService;
 import com.zettab.ahms.security.ScopeLevel;
 import com.zettab.ahms.shared.error.FieldIssue;
 import com.zettab.ahms.shared.error.InvalidInputException;
@@ -35,10 +36,12 @@ public class RoleService {
 
     private final JdbcTemplate jdbc;
     private final AuditService audit;
+    private final PasswordResetService resets;
 
-    RoleService(JdbcTemplate jdbc, AuditService audit) {
+    RoleService(JdbcTemplate jdbc, AuditService audit, PasswordResetService resets) {
         this.jdbc = jdbc;
         this.audit = audit;
+        this.resets = resets;
     }
 
     @Transactional(readOnly = true)
@@ -73,6 +76,7 @@ public class RoleService {
     @Transactional
     public RoleView update(long id, RoleRequest request, String actor, String ip) {
         String name = validate(request);
+        UserChanges.lock(jdbc);
         List<String> codes = jdbc.queryForList("SELECT code FROM core.role WHERE id = ? FOR UPDATE", String.class, id);
         if (codes.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
@@ -96,6 +100,12 @@ public class RoleService {
         jdbc.update("DELETE FROM core.role_store_scope WHERE role_id = ?", id);
         saveAccess(id, request);
         RoleView updated = find(id);
+        if (ADMIN_MUST_KEEP.stream().anyMatch(key -> old.grants().containsKey(key) != updated.grants().containsKey(key))) {
+            // Locked as link creation locks them, so a link being made now is seen here or made under the new grants.
+            jdbc.queryForList("SELECT id FROM core.app_user WHERE id IN (SELECT user_id FROM core.user_role "
+                + "WHERE role_id = ?) ORDER BY id FOR NO KEY UPDATE", Long.class, id)
+                .forEach(resets::cancelOpenLinks);
+        }
         record("ROLE_CHANGED", updated, old, actor, ip);
         return updated;
     }

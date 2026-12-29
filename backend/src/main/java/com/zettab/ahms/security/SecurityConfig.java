@@ -57,7 +57,7 @@ public class SecurityConfig {
                     "/swagger-ui.html", "/swagger-ui/**").permitAll()
                 // Signing in: the password or token in the body is the credential (AHMS-123).
                 .requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/refresh",
-                    "/api/v1/auth/logout", "/api/v1/auth/password-reset").permitAll()
+                    "/api/v1/auth/lock", "/api/v1/auth/logout", "/api/v1/auth/password-reset").permitAll()
                 .anyRequest().authenticated())
             .addFilterBefore(new AuthenticatorFilter(authenticators), AnonymousAuthenticationFilter.class)
             .exceptionHandling(e -> e

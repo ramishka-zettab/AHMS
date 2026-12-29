@@ -19,7 +19,7 @@ already do. "Built" below means "in a migration on `dev`"; everything else is pl
   (plan, Architecture). The same holds in SQL: a module's migration creates and changes only its own schema's objects.
 - A foreign key to another schema is allowed only when the referenced table already exists in an earlier migration
   (for example `core.app_user`). Otherwise the column is a plain code column with a comment, as
-  `core.user_store_scope.location_code` is until the stock engine arrives (AHMS-72), and `core.user_ward.ward_code` until the ward table arrives with the inpatient module.
+  `core.user_store_scope.location_code` is (it holds a `pharmacy.stock_location` code; no foreign key yet), and `core.user_ward.ward_code` until the ward table arrives with the inpatient module.
 
 ### Names
 - `snake_case`, singular table names (`app_user`, `audit_event`). Reserved words are avoided (`user` is `app_user`;
@@ -122,7 +122,7 @@ erDiagram
     PATIENT ||--o{ ADMISSION : has
     PATIENT ||--o{ TREATMENT_PLAN : has
     PRESCRIPTION ||--o{ DISPENSING : "is dispensed as"
-    MEDICINE_BATCH ||--o{ DISPENSING : "supplies"
+    LOT ||--o{ DISPENSING : "supplies"
     PATIENT ||--o{ CHARGE : "is billed"
     CHARGE |o--o| INVOICE_ITEM : "is invoiced as"
     INVOICE ||--o{ INVOICE_ITEM : has
@@ -137,7 +137,9 @@ erDiagram
         varchar username "unique on lower(username)"
         varchar display_name
         varchar status "ACTIVE, LOCKED, DISABLED"
+        varchar email "unique on lower(email); null on older accounts"
         boolean mfa_enabled
+        varchar disabled_reason "code; only when DISABLED"
         timestamptz last_sign_in_at
         timestamptz created_at
     }
@@ -151,9 +153,16 @@ erDiagram
         bigint lock_version
         timestamptz created_at
     }
+    USER_ROLE_CHANGE {
+        bigint id PK
+        bigint user_id FK
+        varchar reason "append-only"
+        varchar changed_by
+        timestamptz changed_at
+    }
     ROLE_STORE_SCOPE {
         bigint role_id PK, FK
-        varchar location_code PK "no FK until AHMS-72"
+        varchar location_code PK "stock_location code, no FK"
         varchar level "VIEW, FULL"
     }
     PERMISSION {
@@ -173,7 +182,7 @@ erDiagram
     }
     USER_STORE_SCOPE {
         bigint user_id PK, FK
-        varchar location_code PK "no FK until AHMS-72"
+        varchar location_code PK "stock_location code, no FK"
         varchar level "NONE, VIEW, FULL"
     }
     SETTING {
@@ -199,6 +208,7 @@ erDiagram
     }
     SETTING ||--o{ SETTING_HISTORY : "changed by"
     APP_USER ||--o{ SETTING_HISTORY : makes
+    APP_USER ||--o{ USER_ROLE_CHANGE : "why roles changed"
     APP_USER ||--o{ USER_ROLE : holds
     ROLE ||--o{ USER_ROLE : "granted to"
     ROLE ||--o{ ROLE_PERMISSION : grants
@@ -218,6 +228,7 @@ erDiagram
         timestamptz last_seen_at
         timestamptz ended_at
         varchar end_reason "LOGOUT, TOKEN_REUSE, PASSWORD_RESET"
+        varchar lock_state "LOCKED, DISPLAY"
     }
     AUTH_USED_REFRESH_TOKEN {
         char token_hash PK "SHA-256"
@@ -395,15 +406,80 @@ erDiagram
 ```
 
 ### pharmacy
+
+**Built** (`V024`, AHMS-72): the stock engine. One ledger serves the pharmacy counter (`PH`), Store 1 (`S1`) and Store 2
+(`S2`); `stores` and `mfg` use it through the stock service (AHMS-75), never the tables. Quantities are in the item's
+base unit. `stock_balance` changes only when a ledger row is inserted; the two triggers that write it run as the
+schema owner, so the application's database role (AHMS-45) must get no write right on it. `unit_cost` has four decimals because it is the
+cost of one base unit (a gram or a millilitre).
+
 ```mermaid
 erDiagram
-    MEDICINE ||--o{ MEDICINE_BATCH : "comes in"
+    STOCK_LOCATION ||--o{ LOT : holds
+    ITEM ||--o{ LOT : "arrives as"
+    ITEM ||--o{ ITEM_UNIT_CONVERSION : "is measured by"
+    UNIT ||--o{ ITEM_UNIT_CONVERSION : "used in"
+    LOT ||--|| STOCK_BALANCE : "has on hand"
+    LOT ||--o{ STOCK_LEDGER : "moves by"
+    STOCK_LEDGER |o--o| STOCK_LEDGER : "is reversed by"
+    STOCK_LOCATION ||--o{ TRANSFER : "sends or receives"
+    TRANSFER ||--o{ TRANSFER_LINE : lists
+    ITEM ||--o{ TRANSFER_LINE : "is asked for"
+    TRANSFER_LINE ||--o{ TRANSFER_LINE_LOT : "is drawn from"
+    LOT ||--o{ TRANSFER_LINE_LOT : supplies
+    STOCK_LOCATION ||--o{ STOCK_COUNT : "is counted by"
+    STOCK_COUNT ||--o{ STOCK_COUNT_LINE : lists
+    LOT ||--o{ STOCK_COUNT_LINE : "is counted as"
+    ITEM {
+        bigint id PK
+        varchar code UK
+        varchar form_code
+        boolean rx_only
+        boolean contains_metal
+        boolean visha
+        boolean external_only
+        varchar bought_unit_code
+        varchar base_unit_code
+        varchar dispensed_unit_code
+    }
+    LOT {
+        bigint id PK
+        bigint item_id FK
+        varchar location_code FK
+        varchar lot_no
+        date expiry_date
+        varchar state
+        numeric unit_cost
+        varchar source_type
+        varchar source_id
+    }
+    STOCK_BALANCE {
+        bigint lot_id PK
+        numeric on_hand
+    }
+    STOCK_LEDGER {
+        bigint id PK
+        bigint lot_id FK
+        varchar movement_type
+        numeric qty
+        varchar ref_type
+        varchar ref_id
+        bigint reverses_id UK
+        varchar user_id
+        timestamptz event_at
+        timestamptz entered_at
+    }
+```
+
+Planned:
+
+```mermaid
+erDiagram
     SUPPLIER ||--o{ PURCHASE_ORDER : receives
     PURCHASE_ORDER ||--o{ GOODS_RECEIPT : "is received as"
-    GOODS_RECEIPT ||--o{ MEDICINE_BATCH : creates
-    MEDICINE_BATCH ||--o{ STOCK_TRANSACTION : "moves by"
+    GOODS_RECEIPT ||--o{ LOT : creates
     PRESCRIPTION ||--o{ DISPENSING : "is dispensed as"
-    MEDICINE_BATCH ||--o{ DISPENSING : supplies
+    LOT ||--o{ DISPENSING : supplies
 ```
 `SUPPLIER`, `PURCHASE_ORDER` and `GOODS_RECEIPT` are in the plan, but Q16 says no direct buying for now (conflict C10,
 AHMS-170), so they may move or be dropped.
@@ -445,20 +521,18 @@ erDiagram
 `CHARGE` is built (`V005`, [M12-billing](modules/M12-billing.md)); the other entities are planned. It carries its source module, source record and an idempotency key. `billing` never holds clinical notes.
 
 ### stores
+
+Store stock, lots, movements and transfers are in the [stock engine](#pharmacy).
+
 ```mermaid
 erDiagram
-    STORE ||--o{ STORE_LOT : holds
-    STORE_ITEM ||--o{ STORE_LOT : "arrives as"
-    STORE_LOT ||--o{ STORE_TRANSACTION : "moves by"
-    STORE ||--o{ TRANSFER : sends
-    TRANSFER ||--o{ TRANSFER_LINE : lists
-    STORE_LOT ||--o{ TRANSFER_LINE : "is moved in"
     HO_RECEIPT
 ```
 `HO_RECEIPT` is the Head Office transfer note received at Store 1 (number, date, item, batch, expiry, quantity sent;
-received and damaged entered by the keeper). Its link to `TRANSFER` is decided in AHMS-145.
+received and damaged entered by the keeper). Its link to `pharmacy.transfer` is decided in AHMS-145.
 
 ### mfg (manufacturing)
+Raw lots should be `pharmacy.lot` rows at `S2` (state `QUARANTINE` until checked); decided in AHMS-24.
 ```mermaid
 erDiagram
     RAW_MATERIAL ||--o{ RAW_LOT : "arrives as"
@@ -498,6 +572,8 @@ erDiagram
 Built (V007, AHMS-157): `DEVICE_CURSOR` and `IDEMPOTENCY` back the sync upload API ([sync-upload](api/sync-upload.md)).
 `V015` (AHMS-248) lets `event_at` and `entered_at` be NULL only on an `INVALID_TIME` refusal (CHECK `idempotency_time_present_unless_invalid_time`), because a refused time can be beyond what PostgreSQL stores.
 `SYNC_BATCH` and `CHANGE_LOG` stay planned; the upload keeps one row per change instead.
+
+Built (V023, AHMS-28): `sync.conflict` holds both versions of a clash (`device_values`, `server_values` as JSON, which can contain personal data), its kind (`RECORD`, `STOCK`, `MONEY`) and the decision. Rows cannot be deleted, the two versions cannot be rewritten, and a stock or money clash can only be resolved as `CORRECTED` with a correction reference. `sync.device_edit` remembers each computer's own run of offline edits of a record. See [sync-conflicts](api/sync-conflicts.md).
 
 Built (V018, AHMS-19): `sync.change_mark` (one row per record: `entity`, `entity_id`, `version`, `changed_at`; no record contents), the one-row `sync.change_counter` and `sync.change_version` (version and random token, to detect a restore) back the [sync pull API](api/sync-pull.md). `sync.mark_change` takes versions from the counter row, which stays locked until commit, so versions appear in commit order. Call it from a deferred trigger, so the counter is the last lock a transaction takes.
 
@@ -543,7 +619,7 @@ not map rules to tasks, so keys were chosen from the task titles and each owner 
 | 11 | A skipped medication dose always has a reason | `CHECK` (skipped needs reason) | AHMS-103, AHMS-97 |
 | 12 | A finalised clinical note is locked; changes add a version (`version`, `amends_id`); errors are voided with a reason, never deleted | Status `CHECK`, no update path, new row per amendment | AHMS-90 |
 | 13 | A typed prescription cannot be dispensed until it is checked against the paper | Status column and check in the dispensing transaction | AHMS-116, AHMS-121 |
-| 14 | Stock is never edited as a number; it changes only by ledger transactions against a batch or lot with an expiry date | Ledger tables, no stock column to update; service | AHMS-72, AHMS-75 |
+| 14 | Stock is never edited as a number; it changes only by ledger transactions against a batch or lot with an expiry date | **Built (V024)** for the ledger and balance: append-only triggers, `on_hand` written only by the ledger trigger, `CHECK` not below zero. Service in AHMS-75 | AHMS-72, AHMS-75 |
 | 15 | Dispensing, the stock reduction and the charge are one transaction; an expired or unavailable batch cannot be dispensed, even by override | Transaction; `CHECK`/service on expiry | AHMS-121, AHMS-75 |
 | 16 | Stock moves between locations only by a transfer document, sent then confirmed; transfers balance between locations | Transfer tables; ledger entries in matching pairs | AHMS-105 |
 | 17 | Count adjustments need approval before they change stock | Status on the count; approved adjustment posts a ledger entry | AHMS-109 |
@@ -554,7 +630,7 @@ not map rules to tasks, so keys were chosen from the task titles and each owner 
 | 22 | A payment's allocations never exceed the payment; an advance stays a liability until allocated | Transaction; `CHECK` on the allocated total | AHMS-119, AHMS-122 |
 | 23 | A package session is consumed once and reduces the entitlement without creating new revenue | Unique link session to entitlement use | AHMS-53, AHMS-69 |
 | 24 | The cashier session records expected and counted amounts; closing waits for the upload | Columns; service check against pending sync | AHMS-138 |
-| 25 | A change uploaded twice is recorded once; two edits of one record both survive as a conflict; money and stock are never overwritten automatically | **Built for the idempotency key** (primary key `(device_id, idempotency_key)`, AHMS-157); conflict table still planned | AHMS-157, AHMS-28 |
+| 25 | A change uploaded twice is recorded once; two edits of one record both survive as a conflict; money and stock are never overwritten automatically | **Built:** idempotency key (primary key `(device_id, idempotency_key)`, AHMS-157); conflicts (`V023`, AHMS-28): version check on `patient.update`, and CHECK `conflict_money_and_stock_need_a_correction` | AHMS-157, AHMS-28 |
 | 26 | Each device has a registered short name; receipt and temporary numbers carry it so they never clash | **Built** (`V009`). `UNIQUE` short name, kept even after a device is revoked; at most one active ward main computer per department; only a hash of the device credential is stored | AHMS-155 |
 | 27 | Retention periods are settings, and retention jobs act per record type | Settings rows (not seeded yet, added by AHMS-128); scheduled job | AHMS-128 |
 | 28 | A setting is never deleted and its key, type and approval rule never change; only a clinical setting can have a pending value | **Built** (`V016`). Trigger and `CHECK`s on `core.setting` | AHMS-144 |
@@ -564,6 +640,9 @@ not map rules to tasks, so keys were chosen from the task titles and each owner 
 | 32 | A doctor has one called patient at a time | **Built** (`V019`). Partial unique index on `opd.queue_token` | AHMS-89 |
 | 33 | A user has one open password reset link; tokens are stored only as unique SHA-256 hashes; an ended session has a reason; a user with sign-in rows cannot be deleted | **Built** (`V020`). Partial unique index, unique and CHECK constraints, foreign keys without cascade | AHMS-123 |
 | 34 | Role names are unique ignoring case; a role gives VIEW or FULL per store, once | **Built** (`V021`). Unique index on `lower(name)`, primary key and CHECK on `core.role_store_scope` | AHMS-141 |
+| 35 | A work email is unique ignoring case; a disable reason only on a disabled user; role-change history cannot be changed or deleted | **Built** (`V022`). Unique index, CHECK constraint, trigger | AHMS-137 |
+| 36 | An item's base unit and code never change; every default unit has a factor and the base unit's is 1. A lot's item, location, number, expiry and source never change | **Built** (`V024`). Triggers, deferred foreign keys, `CHECK` | AHMS-72 |
+| 37 | A session is unlocked, locked or a waiting-room session | **Built** (`V025`). CHECK constraint on `core.auth_session.lock_state` | AHMS-257 |
 
 Rule 14 and rule 15 meet an open point: offline, two computers may dispense the last units, and the plan flags the
 shortfall on upload. A strict "stock never below zero" constraint would reject that second upload. See section 5.
@@ -596,7 +675,6 @@ shortfall on upload. A strict "stock never below zero" constraint would reject t
 |---|---|---|
 | **UUID keys (plan) or `bigint` identity keys (built)** | The plan card says "UUID keys"; V002, V003 and the identity code use `bigint`. Changing later means rewriting every key and foreign key, so it should be decided before more schemas arrive. | C26 (AHMS-242) |
 | Stock never below zero versus offline dispensing | The plan flags a shortfall on upload instead of rejecting it | Decide in AHMS-75 with the offline design (AHMS-98) |
-| One stock ledger or separate ledgers | The plan says "one ledger" for the counter, Store 1 and Store 2, but its schema table has `STOCK_TRANSACTION` (pharmacy) and `STORE_TRANSACTION` (stores), and `RAW_LOT` in `mfg` | AHMS-72 |
 | Pharmacy purchasing tables | `SUPPLIER`, `PURCHASE_ORDER`, `GOODS_RECEIPT` versus Q16 "no direct buying for now" | C10 (AHMS-170) |
 | Number formats | Q8 is a standard default; the plan still shows `PAT-2027-00001` | C4 (AHMS-217), Q8 (AHMS-169) |
 | Offline technology | Decides how audit and sync rows made offline join one chain | AHMS-98 |
