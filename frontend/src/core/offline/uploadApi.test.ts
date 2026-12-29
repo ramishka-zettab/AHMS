@@ -7,7 +7,7 @@ import { useAuthStore } from '../auth/authStore'
 import { ApiRequestError, UNKNOWN_ERROR } from '../http/apiError'
 import { saveDevice } from './device'
 import { addEntry, listEntries } from './outbox'
-import { sendChanges, sessionUserId } from './uploadApi'
+import { fetchChanges, sendChanges, sessionUserId } from './uploadApi'
 import { createUploader, RETRY_FIRST_MS } from './uploader'
 import { closeVault, openVault } from './vault'
 
@@ -53,6 +53,19 @@ describe('upload API', () => {
     expect(seen[0]!.headers.Authorization).toBe('Bearer access-u1')
     expect(seen[0]!.headers['X-Device-Credential']).toBe('secret-1')
     expect(JSON.parse(seen[0]!.data)).toEqual({ deviceId: 'REC1', changes: [] })
+  })
+
+  it('asks for changes with the user’s own token, and the cursor when there is one', async () => {
+    signIn('u1')
+    await fetchChanges('u1', 'REC1')
+    await fetchChanges('u1', 'REC1', 'abc')
+    expect(seen[0]!.url).toBe('/api/v1/sync/changes')
+    expect(seen.map((c) => c.params)).toEqual([
+      { deviceId: 'REC1', since: undefined },
+      { deviceId: 'REC1', since: 'abc' },
+    ])
+    expect(seen[0]!.headers.Authorization).toBe('Bearer access-u1')
+    await expect(fetchChanges('u2', 'REC1')).rejects.toThrow()
   })
 
   it('sends nothing with another user’s token, or while locked', async () => {

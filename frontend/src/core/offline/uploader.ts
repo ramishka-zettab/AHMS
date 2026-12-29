@@ -38,6 +38,8 @@ export interface UploaderOptions {
   /** The user with a server session and an unlocked screen, or null. */
   session: () => string | null
   online: () => boolean
+  /** Called when any run ends, including one started by the retry timer. */
+  drained?: () => void
 }
 
 async function toChange(entry: Entry): Promise<UploadChange> {
@@ -90,7 +92,7 @@ const recordUploadTime = (at: string) =>
     if (row) tx.objectStore('device').put({ ...row, lastUploadAt: at }, DEVICE_KEY)
   })
 
-export function createUploader({ send, session, online }: UploaderOptions) {
+export function createUploader({ send, session, online, drained }: UploaderOptions) {
   let queued: Promise<void> | null = null
   let latest: Promise<void> = Promise.resolve()
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -159,6 +161,7 @@ export function createUploader({ send, session, online }: UploaderOptions) {
     } else {
       delay = RETRY_FIRST_MS
     }
+    drained?.()
   }
 
   /** Uploads what can be uploaded. A call during a run queues one more, so a new entry is not missed. */
