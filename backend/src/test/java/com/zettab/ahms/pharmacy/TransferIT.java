@@ -76,6 +76,8 @@ class TransferIT extends PostgresIntegrationTest {
         assertThat(jdbc.queryForList("SELECT action FROM audit.audit_event WHERE entity = 'pharmacy.transfer' "
             + "AND entity_id = ? ORDER BY id", String.class, received.get("id").asString()))
             .containsExactly("TRANSFER_REQUESTED", "TRANSFER_ISSUED", "TRANSFER_RECEIVED");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit.audit_event WHERE entity = 'pharmacy.transfer' "
+            + "AND entity_id = ? AND ip_address IS NULL", Integer.class, received.get("id").asString())).isZero();
     }
 
     @Test

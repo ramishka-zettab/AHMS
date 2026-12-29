@@ -8,7 +8,7 @@ The pharmacy counter (`PH`), Store 1 (`S1`) and Store 2 (`S2`) share one stock e
 `com.zettab.ahms.pharmacy.StockService`; other modules never write the tables.
 
 ## API group
-The stock service is Java only; only [transfers](#transfers-ahms-105) have HTTP endpoints, and there is no screen yet. **The caller checks the permission and the store scope**
+The stock service is Java only; [transfers](#transfers-ahms-105) have their own HTTP endpoints, with no screen yet. **The caller checks the permission and the store scope**
 (`DataScope.requireStore`); the service has no signed-in user.
 
 - `List<PostedMovement> post(StockPosting)`: all movements or none, in the caller's transaction.

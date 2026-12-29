@@ -65,7 +65,7 @@ public class TransferService {
     }
 
     @Transactional
-    public TransferView request(TransferRequests.Create body, AhmsPrincipal who) {
+    public TransferView request(TransferRequests.Create body, AhmsPrincipal who, String ip) {
         if (!SENDERS.contains(body.fromLocation())) {
             throw invalid("fromLocation", "Invalid");
         }
@@ -94,12 +94,12 @@ public class TransferService {
         wanted.forEach((item, qty) -> jdbc.update(
             "INSERT INTO pharmacy.transfer_line (transfer_id, item_id, qty_requested) VALUES (?, ?, ?)", id, item,
             qty));
-        record(who, "TRANSFER_REQUESTED", id);
+        record(who, ip, "TRANSFER_REQUESTED", id);
         return view(id);
     }
 
     @Transactional
-    public TransferView issue(long id, TransferRequests.Issue body, AhmsPrincipal who) {
+    public TransferView issue(long id, TransferRequests.Issue body, AhmsPrincipal who, String ip) {
         Header header = lock(id, who);
         DataScope.of(who).requireStore(header.from(), StoreAccess.WRITE, ISSUE_PERMISSION);
         require(header, body.lockVersion(), TransferStatus.REQUESTED);
@@ -150,12 +150,12 @@ public class TransferService {
         jdbc.update("UPDATE pharmacy.transfer SET status = ?, issued_by = ?, issued_at = ?, "
             + "lock_version = lock_version + 1 WHERE id = ?",
             (complete ? TransferStatus.ISSUED : TransferStatus.PART_ISSUED).name(), who.userId(), now(), id);
-        record(who, "TRANSFER_ISSUED", id);
+        record(who, ip, "TRANSFER_ISSUED", id);
         return view(id);
     }
 
     @Transactional
-    public TransferView receive(long id, TransferRequests.Receive body, AhmsPrincipal who) {
+    public TransferView receive(long id, TransferRequests.Receive body, AhmsPrincipal who, String ip) {
         Header header = lock(id, who);
         requireCounter(who);
         require(header, body.lockVersion(), TransferStatus.ISSUED, TransferStatus.PART_ISSUED);
@@ -207,15 +207,15 @@ public class TransferService {
         }
         jdbc.update("UPDATE pharmacy.transfer SET status = 'RECEIVED', received_by = ?, received_at = ?, "
             + "lock_version = lock_version + 1 WHERE id = ?", who.userId(), now(), id);
-        record(who, "TRANSFER_RECEIVED", id);
+        record(who, ip, "TRANSFER_RECEIVED", id);
         if (variance) {
-            record(who, "TRANSFER_VARIANCE_RECORDED", id);
+            record(who, ip, "TRANSFER_VARIANCE_RECORDED", id);
         }
         return view(id);
     }
 
     @Transactional
-    public TransferView reject(long id, TransferRequests.Reject body, AhmsPrincipal who) {
+    public TransferView reject(long id, TransferRequests.Reject body, AhmsPrincipal who, String ip) {
         Header header = lock(id, who);
         DataScope.of(who).requireStore(header.from(), StoreAccess.WRITE, ISSUE_PERMISSION);
         require(header, body.lockVersion(), TransferStatus.REQUESTED);
@@ -226,18 +226,18 @@ public class TransferService {
         }
         jdbc.update("UPDATE pharmacy.transfer SET status = 'REJECTED', reject_reason = ?, "
             + "lock_version = lock_version + 1 WHERE id = ?", reason, id);
-        record(who, "TRANSFER_REJECTED", id);
+        record(who, ip, "TRANSFER_REJECTED", id);
         return view(id);
     }
 
     @Transactional
-    public TransferView cancel(long id, TransferRequests.Cancel body, AhmsPrincipal who) {
+    public TransferView cancel(long id, TransferRequests.Cancel body, AhmsPrincipal who, String ip) {
         Header header = lock(id, who);
         requireCounter(who);
         require(header, body.lockVersion(), TransferStatus.REQUESTED);
         jdbc.update("UPDATE pharmacy.transfer SET status = 'CANCELLED', lock_version = lock_version + 1 "
             + "WHERE id = ?", id);
-        record(who, "TRANSFER_CANCELLED", id);
+        record(who, ip, "TRANSFER_CANCELLED", id);
         return view(id);
     }
 
@@ -435,8 +435,8 @@ public class TransferService {
         return earlier;
     }
 
-    private void record(AhmsPrincipal who, String action, long id) {
-        audit.record(new AuditEvent(who.userId(), null, null, action, ENTITY, String.valueOf(id), null, null, null));
+    private void record(AhmsPrincipal who, String ip, String action, long id) {
+        audit.record(new AuditEvent(who.userId(), null, ip, action, ENTITY, String.valueOf(id), null, null, null));
     }
 
     private Timestamp now() {
