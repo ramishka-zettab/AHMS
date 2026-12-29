@@ -85,6 +85,8 @@ and Tamil labels are draft wording for the hospital's language reviewer.
 | `limits.duplicate_same_nic` | INTEGER | 70 | 0 to 1000 | points |
 | `limits.duplicate_flag_threshold` | INTEGER | 30 | 0 to 1000 | points |
 | `limits.duplicate_name_max_edits` | INTEGER | 2 | 0 to 10 | letters |
+| `limits.medicine_conversion_max` | INTEGER | 500 | 1 to 100000 | base units in one bought unit |
+| `limits.household_measures_in_orders` | CHOICE | NO | YES, NO (clinical approval) | |
 | `offline.upload_warning` | INTEGER | 4 | 1 to 168 | hours |
 | `offline.admin_alert` | INTEGER | 24 | 1 to 720 | hours |
 | `offline.history_months` | INTEGER | 12 | 1 to 120 | months |

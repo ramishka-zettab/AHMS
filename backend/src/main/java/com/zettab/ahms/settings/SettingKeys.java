@@ -46,6 +46,8 @@ public final class SettingKeys {
     public static final String LIMITS_DUPLICATE_SAME_NIC = "limits.duplicate_same_nic";
     public static final String LIMITS_DUPLICATE_FLAG_THRESHOLD = "limits.duplicate_flag_threshold";
     public static final String LIMITS_DUPLICATE_NAME_MAX_EDITS = "limits.duplicate_name_max_edits";
+    public static final String LIMITS_MEDICINE_CONVERSION_MAX = "limits.medicine_conversion_max";
+    public static final String LIMITS_HOUSEHOLD_MEASURES_IN_ORDERS = "limits.household_measures_in_orders";
     public static final String OFFLINE_UPLOAD_WARNING = "offline.upload_warning";
     public static final String OFFLINE_ADMIN_ALERT = "offline.admin_alert";
     public static final String OFFLINE_HISTORY_MONTHS = "offline.history_months";

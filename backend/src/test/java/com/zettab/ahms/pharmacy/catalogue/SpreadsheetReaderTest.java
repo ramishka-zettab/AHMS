@@ -1,0 +1,116 @@
+package com.zettab.ahms.pharmacy.catalogue;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.zettab.ahms.shared.error.InvalidInputException;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.function.Consumer;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+import org.apache.poi.ss.usermodel.SheetVisibility;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.junit.jupiter.api.Test;
+
+/** The import's file reader and its limits, with synthetic files only. */
+class SpreadsheetReaderTest {
+
+    private static final SpreadsheetReader READER = new SpreadsheetReader(3, 200_000);
+
+    private static byte[] utf8(String text) {
+        return text.getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static byte[] workbook(Consumer<XSSFWorkbook> content) throws IOException {
+        try (XSSFWorkbook book = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            content.accept(book);
+            book.write(out);
+            return out.toByteArray();
+        }
+    }
+
+    private static void refused(byte[] file, String reason) {
+        assertThatThrownBy(() -> READER.read(file)).isInstanceOfSatisfying(InvalidInputException.class,
+            e -> assertThat(e.issues().get(0).messageKey()).isEqualTo("validation." + reason));
+    }
+
+    private static List<String> texts(SpreadsheetReader.Row row) {
+        return row.cells().stream().map(SpreadsheetReader.Cell::text).toList();
+    }
+
+    @Test
+    void csvKeepsQuotesCommasNewLinesSinhalaAndRowNumbers() {
+        List<SpreadsheetReader.Row> rows = READER.read(utf8("\uFEFFa,b\r\n\"x, \"\"y\"\"\",ශ්\u200Dරී\r\n\r\n\"two\nlines\",2"));
+        assertThat(rows).extracting(SpreadsheetReader.Row::number).containsExactly(1, 2, 4);
+        assertThat(texts(rows.get(0))).containsExactly("a", "b");
+        assertThat(texts(rows.get(1))).containsExactly("x, \"y\"", "ශ්\u200Dරී");
+        assertThat(texts(rows.get(2))).containsExactly("two\nlines", "2");
+    }
+
+    @Test
+    void xlsxGivesTheSameTextAndMarksFormulas() throws IOException {
+        byte[] file = workbook(book -> {
+            var sheet = book.createSheet("list");
+            var header = sheet.createRow(0);
+            header.createCell(0).setCellValue("name");
+            header.createCell(2).setCellValue("ශ්\u200Dරී");
+            var row = sheet.createRow(4);
+            row.createCell(0).setCellValue(0.1 + 0.2);
+            row.createCell(1).setCellValue(true);
+            row.createCell(2).setCellFormula("1+1");
+        });
+        List<SpreadsheetReader.Row> rows = READER.read(file);
+        assertThat(rows).extracting(SpreadsheetReader.Row::number).containsExactly(1, 5);
+        assertThat(texts(rows.get(0))).containsExactly("name", "", "ශ්\u200Dරී");
+        assertThat(texts(rows.get(1)).subList(0, 2)).containsExactly("0.3", "YES");
+        assertThat(rows.get(1).cell(2).formula()).isTrue();
+        assertThat(rows.get(1).cell(0).formula()).isFalse();
+    }
+
+    @Test
+    void wrongOrUnreadableFilesAreRefused() throws IOException {
+        refused(new byte[0], "fileEmpty");
+        refused(utf8("\n\n"), "fileEmpty");
+        refused(new byte[] {(byte) 0xD0, (byte) 0xCF, 0x11, (byte) 0xE0}, "fileEncoding");
+        refused(new byte[] {'a', 0, 'b'}, "fileType");
+        refused(new byte[] {'a', (byte) 0xFF}, "fileEncoding");
+        refused(utf8("a,\"b"), "fileFormat");
+        refused(utf8("PK this is not a workbook"), "fileFormat");
+        refused(workbook(book -> {
+            book.createSheet("one").createRow(0).createCell(0).setCellValue("a");
+            book.createSheet("two");
+        }), "fileSheets");
+    }
+
+    @Test
+    void aHiddenSheetIsIgnored() throws IOException {
+        byte[] file = workbook(book -> {
+            book.createSheet("old").createRow(0).createCell(0).setCellValue("old");
+            book.createSheet("list").createRow(0).createCell(0).setCellValue("new");
+            book.setActiveSheet(1);
+            book.setSheetVisibility(0, SheetVisibility.HIDDEN);
+        });
+        assertThat(texts(READER.read(file).get(0))).containsExactly("new");
+    }
+
+    @Test
+    void limitsOnRowsColumnsCellsAndUnpackedSize() throws IOException {
+        assertThat(READER.read(utf8("h\n1\n2\n3\n"))).hasSize(4);
+        refused(utf8("h\n1\n2\n3\n4"), "fileTooManyRows");
+        refused(utf8("a,".repeat(30)), "fileTooManyColumns");
+        refused(utf8("a".repeat(501)), "fileCellTooLong");
+        refused(workbook(book -> book.createSheet("s").createRow(0).createCell(30).setCellValue("x")),
+            "fileTooManyColumns");
+
+        ByteArrayOutputStream bomb = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(bomb)) {
+            zip.putNextEntry(new ZipEntry("xl/workbook.xml"));
+            zip.write(new byte[300_000]);
+            zip.closeEntry();
+        }
+        refused(bomb.toByteArray(), "fileTooLarge");
+    }
+}

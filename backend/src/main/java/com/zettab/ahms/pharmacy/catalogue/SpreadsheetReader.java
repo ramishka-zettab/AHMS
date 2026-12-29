@@ -1,0 +1,323 @@
+package com.zettab.ahms.pharmacy.catalogue;
+
+import com.zettab.ahms.shared.error.FieldIssue;
+import com.zettab.ahms.shared.error.InvalidInputException;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.math.BigDecimal;
+import java.math.MathContext;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import org.apache.poi.openxml4j.opc.OPCPackage;
+import org.apache.poi.util.XMLHelper;
+import org.apache.poi.xssf.eventusermodel.ReadOnlySharedStringsTable;
+import org.apache.poi.xssf.eventusermodel.XSSFReader;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+import org.xml.sax.Attributes;
+import org.xml.sax.InputSource;
+import org.xml.sax.SAXException;
+import org.xml.sax.XMLReader;
+import org.xml.sax.helpers.DefaultHandler;
+
+/**
+ * Turns an uploaded CSV or XLSX file into rows of text, within fixed limits. The file is read in memory and never
+ * stored. Anything it cannot read safely refuses the whole file; formulas are only marked, never evaluated.
+ */
+@Component
+class SpreadsheetReader {
+
+    static final int MAX_COLUMNS = 30;
+    static final int MAX_CELL_LENGTH = 500;
+    private static final int MAX_ZIP_ENTRIES = 100;
+    private static final String RELATIONSHIPS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+
+    record Cell(String text, boolean formula) {
+        static final Cell EMPTY = new Cell("", false);
+    }
+
+    /** {@code number} is the row number a spreadsheet shows, so a rejected row can be found. */
+    record Row(int number, List<Cell> cells) {
+        Cell cell(int column) {
+            return column < cells.size() ? cells.get(column) : Cell.EMPTY;
+        }
+    }
+
+    private final int maxRows;
+    private final long maxUnpackedBytes;
+
+    SpreadsheetReader(@Value("${ahms.catalogue.import.max-rows}") int maxRows,
+            @Value("${ahms.catalogue.import.max-unpacked-bytes}") long maxUnpackedBytes) {
+        this.maxRows = maxRows;
+        this.maxUnpackedBytes = maxUnpackedBytes;
+    }
+
+    /** The non-empty rows; the first one is the header. */
+    List<Row> read(byte[] file) {
+        boolean zip = file.length > 3 && file[0] == 'P' && file[1] == 'K';
+        List<Row> rows = zip ? xlsx(file) : csv(file);
+        if (rows.isEmpty()) {
+            throw refused("fileEmpty");
+        }
+        return rows;
+    }
+
+    private static InvalidInputException refused(String reason) {
+        return new InvalidInputException(List.of(FieldIssue.of("file", reason)));
+    }
+
+    private void add(List<Row> rows, int number, List<Cell> cells) {
+        if (cells.stream().allMatch(c -> c.text().isBlank() && !c.formula())) {
+            return;
+        }
+        if (rows.size() > maxRows) {
+            throw refused("fileTooManyRows");
+        }
+        rows.add(new Row(number, List.copyOf(cells)));
+    }
+
+    // --- CSV: comma separated, UTF-8, fields may be quoted.
+
+    private List<Row> csv(byte[] file) {
+        String text;
+        try {
+            text = StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(file)).toString();
+        } catch (CharacterCodingException e) {
+            throw refused("fileEncoding");
+        }
+        if (text.startsWith("\uFEFF")) {
+            text = text.substring(1);
+        }
+        // A binary file (an old .xls, an image) is not text even where it happens to decode.
+        if (text.indexOf('\0') >= 0) {
+            throw refused("fileType");
+        }
+        List<Row> rows = new ArrayList<>();
+        List<Cell> cells = new ArrayList<>();
+        StringBuilder field = new StringBuilder();
+        boolean quoted = false;
+        int line = 1;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (quoted) {
+                if (c != '"') {
+                    append(field, c);
+                } else if (i + 1 < text.length() && text.charAt(i + 1) == '"') {
+                    append(field, '"');
+                    i++;
+                } else {
+                    quoted = false;
+                }
+            } else if (c == '"' && field.isEmpty()) {
+                quoted = true;
+            } else if (c == ',') {
+                endField(cells, field);
+            } else if (c == '\n') {
+                endField(cells, field);
+                add(rows, line++, cells);
+                cells.clear();
+            } else if (c != '\r') {
+                append(field, c);
+            }
+        }
+        if (quoted) {
+            throw refused("fileFormat");
+        }
+        endField(cells, field);
+        add(rows, line, cells);
+        return rows;
+    }
+
+    private static void append(StringBuilder field, char c) {
+        if (field.length() >= MAX_CELL_LENGTH) {
+            throw refused("fileCellTooLong");
+        }
+        field.append(c);
+    }
+
+    private static void endField(List<Cell> cells, StringBuilder field) {
+        if (cells.size() >= MAX_COLUMNS) {
+            throw refused("fileTooManyColumns");
+        }
+        cells.add(new Cell(field.toString(), false));
+        field.setLength(0);
+    }
+
+    // --- XLSX
+
+    private List<Row> xlsx(byte[] file) {
+        checkUnpackedSize(file);
+        try (OPCPackage pack = OPCPackage.open(new ByteArrayInputStream(file))) {
+            XSSFReader reader = new XSSFReader(pack);
+            List<String> visible = new ArrayList<>();
+            try (InputStream workbook = reader.getWorkbookData()) {
+                parse(workbook, new DefaultHandler() {
+                    @Override
+                    public void startElement(String uri, String local, String name, Attributes attributes) {
+                        String state = attributes.getValue("state");
+                        if (local.equals("sheet") && (state == null || state.equals("visible"))) {
+                            visible.add(attributes.getValue(RELATIONSHIPS, "id"));
+                        }
+                    }
+                });
+            }
+            if (visible.size() != 1) {
+                throw refused("fileSheets");
+            }
+            SheetHandler handler = new SheetHandler(new ReadOnlySharedStringsTable(pack));
+            try (InputStream sheet = reader.getSheet(visible.get(0))) {
+                parse(sheet, handler);
+            }
+            return handler.rows;
+        } catch (InvalidInputException e) {
+            throw e;
+        } catch (Exception e) {
+            // Encrypted, damaged, not a workbook, or refused by POI's own zip and XML protection.
+            throw refused("fileFormat");
+        }
+    }
+
+    /** Counts what actually comes out of the zip, not what its headers claim, before POI opens it. */
+    private void checkUnpackedSize(byte[] file) {
+        long total = 0;
+        int entries = 0;
+        byte[] buffer = new byte[8192];
+        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(file))) {
+            for (ZipEntry entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
+                if (++entries > MAX_ZIP_ENTRIES) {
+                    throw refused("fileTooLarge");
+                }
+                for (int n = zip.read(buffer); n >= 0; n = zip.read(buffer)) {
+                    total += n;
+                    if (total > maxUnpackedBytes) {
+                        throw refused("fileTooLarge");
+                    }
+                }
+            }
+        } catch (IOException e) {
+            throw refused("fileFormat");
+        }
+    }
+
+    private static void parse(InputStream xml, DefaultHandler handler) throws Exception {
+        // POI's reader refuses document type declarations and external entities.
+        XMLReader parser = XMLHelper.newXMLReader();
+        parser.setContentHandler(handler);
+        parser.parse(new InputSource(xml));
+    }
+
+    private final class SheetHandler extends DefaultHandler {
+
+        final List<Row> rows = new ArrayList<>();
+        private final ReadOnlySharedStringsTable strings;
+        private final List<Cell> cells = new ArrayList<>();
+        private final StringBuilder text = new StringBuilder();
+        private int rowNumber;
+        private int column = -1;
+        private String type;
+        private boolean formula;
+        private boolean reading;
+
+        SheetHandler(ReadOnlySharedStringsTable strings) {
+            this.strings = strings;
+        }
+
+        @Override
+        public void startElement(String uri, String local, String name, Attributes attributes) {
+            switch (local) {
+                case "row" -> {
+                    String r = attributes.getValue("r");
+                    rowNumber = r == null ? rowNumber + 1 : Integer.parseInt(r);
+                    cells.clear();
+                    column = -1;
+                }
+                case "c" -> {
+                    String ref = attributes.getValue("r");
+                    column = ref == null ? column + 1 : columnOf(ref);
+                    type = attributes.getValue("t");
+                    formula = false;
+                    text.setLength(0);
+                }
+                case "f" -> formula = true;
+                case "v", "t" -> reading = true;
+                default -> { }
+            }
+        }
+
+        @Override
+        public void characters(char[] chars, int start, int length) throws SAXException {
+            if (reading) {
+                if (text.length() + length > MAX_CELL_LENGTH) {
+                    throw refused("fileCellTooLong");
+                }
+                text.append(chars, start, length);
+            }
+        }
+
+        @Override
+        public void endElement(String uri, String local, String name) {
+            switch (local) {
+                case "v", "t" -> reading = false;
+                case "c" -> put();
+                case "row" -> add(rows, rowNumber, cells);
+                default -> { }
+            }
+        }
+
+        private void put() {
+            String value = value();
+            if (value.isEmpty() && !formula) {
+                return;
+            }
+            if (column >= MAX_COLUMNS) {
+                throw refused("fileTooManyColumns");
+            }
+            while (cells.size() <= column) {
+                cells.add(Cell.EMPTY);
+            }
+            cells.set(column, new Cell(value, formula));
+        }
+
+        private String value() {
+            String raw = text.toString();
+            if (raw.isEmpty()) {
+                return "";
+            }
+            if ("s".equals(type)) {
+                String shared = strings.getItemAt(Integer.parseInt(raw)).getString();
+                if (shared.length() > MAX_CELL_LENGTH) {
+                    throw refused("fileCellTooLong");
+                }
+                return shared;
+            }
+            if ("b".equals(type)) {
+                return raw.equals("1") ? "YES" : "NO";
+            }
+            if (type == null || type.equals("n")) {
+                // Stored as a binary double: 15 significant digits is what the spreadsheet shows.
+                BigDecimal number = new BigDecimal(raw).round(new MathContext(15)).stripTrailingZeros();
+                if (Math.abs((long) number.scale()) > 20) {
+                    throw refused("fileFormat");
+                }
+                return number.toPlainString();
+            }
+            return raw;
+        }
+
+        private static int columnOf(String reference) {
+            int column = 0;
+            for (int i = 0; i < reference.length() && Character.isLetter(reference.charAt(i)); i++) {
+                column = Math.min(column * 26 + Character.toUpperCase(reference.charAt(i)) - 'A' + 1, 10_000);
+            }
+            return column - 1;
+        }
+    }
+}

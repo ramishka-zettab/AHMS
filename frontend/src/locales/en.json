@@ -33,7 +33,8 @@
     "registerPatient": "Register patient",
     "clinicalSettings": "Clinical settings",
     "queue": "Queue",
-    "clashes": "Clashes to review"
+    "clashes": "Clashes to review",
+    "medicines": "Medicine catalogue"
   },
   "home": {
     "subtitle": "Hospital management system",
@@ -107,7 +108,27 @@
     "EmailTaken": "A user with this email already exists.",
     "Unchanged": "That is already the current choice.",
     "CannotDisableSelf": "You cannot disable yourself. Ask another administrator.",
-    "LastAdmin": "This is the only administrator. Add another administrator first."
+    "LastAdmin": "This is the only administrator. Add another administrator first.",
+    "conversionRange": "This conversion is outside the allowed range.",
+    "priceBelowCost": "The selling price is below the cost.",
+    "Positive": "Enter a number above zero.",
+    "PositiveOrZero": "Enter zero or a higher number.",
+    "Digits": "Enter a plain number with fewer digits or decimals.",
+    "duplicateName": "Another medicine has this name.",
+    "duplicateInFile": "The file has this name more than once.",
+    "formLocked": "The form cannot change after first use.",
+    "baseUnitFixed": "The stored unit of a medicine cannot change.",
+    "formulaNotAllowed": "Formulas are not allowed.",
+    "yesOrNo": "Write YES or NO.",
+    "fileEmpty": "The file is empty.",
+    "fileType": "Only CSV and XLSX files can be imported.",
+    "fileTooLarge": "The file holds too much data.",
+    "fileTooManyRows": "The file has too many rows.",
+    "fileTooManyColumns": "The file has too many columns.",
+    "fileCellTooLong": "A cell in the file has too much text.",
+    "fileEncoding": "The file is not UTF-8 text. Save it as XLSX or as UTF-8 CSV.",
+    "fileFormat": "The file cannot be read.",
+    "fileSheets": "The workbook must have one visible sheet."
   },
   "audit": {
     "title": "Audit log",
@@ -376,7 +397,9 @@
     "choice": {
       "ALL": "Everyone",
       "ADMIN_CASHIER": "Administrators and cashiers",
-      "OPTIONAL": "Optional"
+      "OPTIONAL": "Optional",
+      "YES": "Yes",
+      "NO": "No"
     },
     "range": {
       "value": "Allowed: {min} to {max}",
@@ -599,5 +622,62 @@
       "emergencyPhone": "Emergency phone"
     },
     "atClash": "On the server at the clash"
+  },
+  "medicines": {
+    "title": "Medicine catalogue",
+    "intro": "Medicines and their units. Cost and selling price are in LKR for one dispensing unit.",
+    "offline": "You are offline. The catalogue cannot be changed.",
+    "noForms": "No medicine forms are set up yet. An administrator adds them under Reference data.",
+    "empty": "No medicines.",
+    "code": "Code",
+    "status": "Status",
+    "active": "Active",
+    "inactive": "Inactive",
+    "all": "All",
+    "choose": "Choose…",
+    "yes": "Yes",
+    "no": "No",
+    "add": "Add medicine",
+    "edit": "Edit",
+    "save": "Save",
+    "cancel": "Cancel",
+    "close": "Close",
+    "previous": "Previous",
+    "next": "Next",
+    "formLockedHint": "The form cannot change once stock refers to this medicine.",
+    "noStockHere": "Stock is not entered here. It arrives through a receipt.",
+    "field": {
+      "nameEn": "Name (English)",
+      "nameSi": "Name (Sinhala)",
+      "nameTa": "Name (Tamil)",
+      "nameSanskrit": "Sanskrit name",
+      "formCode": "Form",
+      "rxOnly": "Prescription only",
+      "containsMetal": "Contains metal or mineral",
+      "visha": "Visha (poisonous ingredient)",
+      "externalOnly": "External use only",
+      "boughtUnit": "Bought as",
+      "baseUnit": "Stored as",
+      "dispensedUnit": "Dispensed as",
+      "boughtFactor": "Stored units in one bought unit",
+      "dispensedFactor": "Stored units in one dispensed unit",
+      "costPrice": "Cost (LKR)",
+      "salePrice": "Selling price (LKR)",
+      "reorderLevel": "Reorder level (stored units)"
+    },
+    "import": {
+      "title": "Import list",
+      "hint": "CSV or XLSX file with these column headings. Check it first; only good rows are added. Stock quantities are not imported. Use XLSX for Sinhala or Tamil names.",
+      "file": "File",
+      "check": "Check file",
+      "confirm": "Import {count} rows",
+      "imported": "Medicines added: {count}",
+      "summary": "Rows read: {read}. Rows that are good: {ok}.",
+      "unknownColumns": "Nothing can be imported. Columns not understood: {names}",
+      "missingColumns": "Nothing can be imported. Columns missing: {names}",
+      "row": "Row",
+      "problems": "Problems",
+      "tooLarge": "The file is too large."
+    }
   }
 }

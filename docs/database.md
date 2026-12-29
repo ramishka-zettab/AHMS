@@ -413,6 +413,10 @@ base unit. `stock_balance` changes only when a ledger row is inserted; the two t
 schema owner, so the application's database role (AHMS-45) must get no write right on it. `unit_cost` has four decimals because it is the
 cost of one base unit (a gram or a millilitre).
 
+**Added** (`V026`, AHMS-80): the medicine catalogue. A medicine is an `item` with a `form_code`. `cost_price` and
+`sale_price` are LKR per dispensing unit (a reference figure, not the average-cost valuation); `item_reorder_level`
+is in base units, one row per item and location (the catalogue writes `PH` only).
+
 ```mermaid
 erDiagram
     STOCK_LOCATION ||--o{ LOT : holds
@@ -430,6 +434,8 @@ erDiagram
     STOCK_LOCATION ||--o{ STOCK_COUNT : "is counted by"
     STOCK_COUNT ||--o{ STOCK_COUNT_LINE : lists
     LOT ||--o{ STOCK_COUNT_LINE : "is counted as"
+    ITEM ||--o{ ITEM_REORDER_LEVEL : "is reordered at"
+    STOCK_LOCATION ||--o{ ITEM_REORDER_LEVEL : "keeps"
     ITEM {
         bigint id PK
         varchar code UK
@@ -643,6 +649,7 @@ not map rules to tasks, so keys were chosen from the task titles and each owner 
 | 35 | A work email is unique ignoring case; a disable reason only on a disabled user; role-change history cannot be changed or deleted | **Built** (`V022`). Unique index, CHECK constraint, trigger | AHMS-137 |
 | 36 | An item's base unit and code never change; every default unit has a factor and the base unit's is 1. A lot's item, location, number, expiry and source never change | **Built** (`V024`). Triggers, deferred foreign keys, `CHECK` | AHMS-72 |
 | 37 | A session is unlocked, locked or a waiting-room session | **Built** (`V025`). CHECK constraint on `core.auth_session.lock_state` | AHMS-257 |
+| 38 | A medicine's cost is above zero, its selling price is not below cost, its name is unique ignoring case, a reorder level is not negative, and the form cannot change once stock or a transfer refers to the item | **Built** (`V026`). `CHECK`, unique index, trigger | AHMS-80 |
 
 Rule 14 and rule 15 meet an open point: offline, two computers may dispense the last units, and the plan flags the
 shortfall on upload. A strict "stock never below zero" constraint would reject that second upload. See section 5.

@@ -1,0 +1,44 @@
+# Medicine catalogue API (AHMS-80)
+
+Every call needs a full `catalogue.manage` grant; a limited grant is refused. The catalogue holds no stock
+quantities: stock changes only through the ledger.
+
+| Call | What it does |
+|---|---|
+| `GET /api/v1/pharmacy/items?form=&page=&size=` | medicines (items with a form), by name |
+| `GET /api/v1/pharmacy/items/{id}` | one medicine; `formLocked` once stock or a transfer refers to it |
+| `POST /api/v1/pharmacy/items` | add; the code comes from the `MEDICINE_CODE` number sequence |
+| `PUT /api/v1/pharmacy/items/{id}` | change, with `lockVersion`; `active: false` withdraws it (nothing is deleted) |
+| `POST /api/v1/pharmacy/items/import/check` | multipart `file`; reports what an import would do and writes nothing |
+| `POST /api/v1/pharmacy/items/import` | multipart `file`; checks again and adds the good rows |
+
+`409` means someone else changed the medicine or took its name. Rule failures are `400` field errors.
+
+## Rules
+
+- Name (English) unique among medicines, ignoring case and extra spaces. Put the strength in the name.
+- Four safety flags, each answered; none has a default.
+- `boughtFactor`: base units in one bought unit, from 1 to the setting `limits.medicine_conversion_max`, at most
+  three decimals. The base unit's factor is 1 and cannot be changed to another unit later.
+- Cost above zero and selling price not below it, both LKR per dispensing unit. Reorder level zero or more, in base
+  units, for the pharmacy counter.
+- Forms and units are codes of the reference lists `medicine_form` and `stock_unit`. `medicine_form` starts empty:
+  someone with `settings.edit` adds the hospital's forms before the first medicine.
+
+## Import file
+
+CSV (comma separated, UTF-8) or XLSX with one visible sheet. Row 1 holds these headers, in any order:
+
+`name_en, form, rx_only, contains_metal, visha, external_only, bought_unit, bought_factor, base_unit,
+dispensed_unit, cost_price, sale_price, reorder_level`, and optionally `name_si, name_ta, name_sanskrit,
+dispensed_factor`.
+
+- Flags are `YES` or `NO`. Numbers are plain decimals (no thousands separator).
+- Any other column (a quantity, batch or expiry, say) means nothing is imported, and the column is named.
+- Rows are added, never changed: a row whose name exists is rejected. Two rows with the same name are both rejected.
+- Formula cells, and names starting with `=`, `+`, `-` or `@`, are rejected.
+- Limits: 2 MB (`spring.servlet.multipart`), 2,000 rows and 20 MB unpacked (`ahms.catalogue.import`), 30 columns,
+  500 characters in a cell. The file is read in memory and never stored.
+- Excel can turn Sinhala and Tamil into `?` when saving as CSV; use XLSX for those.
+
+A reverse proxy in front of the app must allow a 3 MB request body (nginx defaults to 1 MB; AHMS-45).

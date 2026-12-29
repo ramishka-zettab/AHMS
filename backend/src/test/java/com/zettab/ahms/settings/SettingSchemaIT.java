@@ -62,6 +62,8 @@ class SettingSchemaIT extends PostgresIntegrationTest {
         "limits.duplicate_same_nic|INTEGER|LIMITS|70|-|0|1000|-",
         "limits.duplicate_flag_threshold|INTEGER|LIMITS|30|-|0|1000|-",
         "limits.duplicate_name_max_edits|INTEGER|LIMITS|2|-|0|10|-",
+        "limits.medicine_conversion_max|INTEGER|LIMITS|500|-|1|100000|-",
+        "limits.household_measures_in_orders|CHOICE|LIMITS|NO|-|-|-|-",
         "offline.upload_warning|INTEGER|OFFLINE|4|-|1|168|HOURS",
         "offline.admin_alert|INTEGER|OFFLINE|24|-|1|720|HOURS",
         "offline.history_months|INTEGER|OFFLINE|12|-|1|120|-");
@@ -110,7 +112,8 @@ class SettingSchemaIT extends PostgresIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM core.setting WHERE (value IS NOT NULL OR "
             + "pending_value IS NOT NULL) AND source IS NULL", Integer.class)).isZero();
         assertThat(jdbc.queryForList("SELECT setting_key FROM core.setting WHERE requires_clinical_approval",
-            String.class)).containsExactlyInAnyOrder("ward.round_times", "ward.vitals_interval", "ward.meal_times");
+            String.class)).containsExactlyInAnyOrder("ward.round_times", "ward.vitals_interval", "ward.meal_times",
+            "limits.household_measures_in_orders");
         assertThat(jdbc.queryForObject("SELECT choices FROM core.setting WHERE setting_key = 'security.mfa'",
             String.class)).isEqualTo("ALL,ADMIN_CASHIER,OPTIONAL");
     }
