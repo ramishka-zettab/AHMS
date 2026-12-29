@@ -6,6 +6,7 @@ All notable changes to this project are recorded here.
 
 ### Added
 
+- AHMS-96: appointment calendar (`/appointments`, `appointment.manage`) with day and week views, booking into free slots, reschedule, cancel with a reason, no-show and check-in, so that front desk can book and receive patients ([plan](docs/superpowers/plans/2026-12-30-ahms-96-appointment-calendar.md)). Migration `V039` stores a visit type chosen at booking.
 - AHMS-93: doctor profiles (`/admin/doctors`, `user.manage`) and doctor schedules and leave (`/schedules`, `appointment.manage`), with the week view, bookings to move when leave is added, rooms today and free appointment slots for booking, so walk-in and appointments have doctors and hours to work with ([plan](docs/superpowers/plans/2026-12-30-ahms-93-doctor-schedules.md)).
 
 ### Changed

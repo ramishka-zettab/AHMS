@@ -361,7 +361,7 @@ erDiagram
     DOCTOR_PROFILE ||--o{ APPOINTMENT : receives
     DOCTOR_PROFILE ||--o{ VISIT : sees
 ```
-Built (V017, AHMS-84), all tables above. A visit is paying or non-paying, has a unique number, and a patient has at most one open visit per day (partial unique index). A trigger refuses deleting a visit, changing its number, patient, date or source, and changing a finished visit except `COMPLETED` to `BILLED`. `consultation_amount` is set on completion (0 when nothing is charged). See [M04](modules/M04-opd.md). `V019` (AHMS-89) adds each queue token's doctor, status and times. `V029` (AHMS-100) adds the visit's optional `complaint` (never blank).
+Built (V017, AHMS-84), all tables above. A visit is paying or non-paying, has a unique number, and a patient has at most one open visit per day (partial unique index). A trigger refuses deleting a visit, changing its number, patient, date or source, and changing a finished visit except `COMPLETED` to `BILLED`. `consultation_amount` is set on completion (0 when nothing is charged). See [M04](modules/M04-opd.md). `V019` (AHMS-89) adds each queue token's doctor, status and times. `V029` (AHMS-100) adds the visit's optional `complaint` (never blank). `V039` (AHMS-96) adds the appointment's optional `visit_type` with `type_change_reason`: both or neither, the reason never blank.
 
 ### clinical
 ```mermaid

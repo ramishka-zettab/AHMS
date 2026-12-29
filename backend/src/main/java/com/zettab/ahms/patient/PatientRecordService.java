@@ -120,6 +120,21 @@ public class PatientRecordService {
         return names;
     }
 
+    /** The usual type of each patient, {@code PAYING} or {@code NON_PAYING}, active or not. */
+    @Transactional(readOnly = true)
+    public Map<Long, String> defaultTypes(List<Long> ids) {
+        Map<Long, String> types = new HashMap<>();
+        if (ids.isEmpty()) {
+            return types;
+        }
+        String marks = String.join(", ", ids.stream().map(id -> "?").toList());
+        jdbc.query("SELECT id, patient_type_default FROM patient.patient WHERE id IN (" + marks + ")",
+            rs -> {
+                types.put(rs.getLong("id"), rs.getString("patient_type_default"));
+            }, ids.toArray());
+        return types;
+    }
+
     /** The record id behind a patient number, for callers that only know the PID (an uploaded offline change). */
     public Optional<Long> idOfPid(String pid) {
         return jdbc.queryForList("SELECT id FROM patient.patient WHERE pid = ?", Long.class, pid).stream()
