@@ -35,7 +35,8 @@
     "queue": "Queue",
     "clashes": "Clashes to review",
     "walkIn": "Walk-in check-in",
-    "visits": "Today's visits"
+    "visits": "Today's visits",
+    "thisComputer": "This computer"
   },
   "home": {
     "subtitle": "Hospital management system",
@@ -616,6 +617,29 @@
     },
     "atClash": "On the server at the clash"
   },
+  "syncStatus": {
+    "offline": "You are offline. Nothing from the server is updated until the connection is back.",
+    "thisComputer": "This computer",
+    "review": "Review clashes",
+    "computers": "Computers",
+    "noComputers": "No computer is registered.",
+    "name": "Name",
+    "department": "Department",
+    "status": "Status",
+    "lastUpload": "Last upload",
+    "uploadCheck": "Upload warning",
+    "never": "Never",
+    "wardMain": "Ward main computer",
+    "deviceStatus": {
+      "ACTIVE": "Active",
+      "REVOKED": "Revoked"
+    },
+    "warning": {
+      "NONE": "None",
+      "WARNING": "Upload overdue",
+      "ALERT": "Upload long overdue"
+    }
+  },
   "walkIn": {
     "title": "Walk-in check-in",
     "offline": "You are offline. A walk-in cannot be checked in until the connection is back.",
@@ -673,6 +697,48 @@
       "OPEN": "Open",
       "TO_BILL": "To bill",
       "BILLED": "Billed"
+    }
+  },
+  "offline": {
+    "blocked": {
+      "NEEDS_CONNECTION": "This needs a connection to the server.",
+      "WARD_MAIN_ONLY": "Offline, this can only be done on the ward main computer.",
+      "COMPUTER_NOT_SET_UP": "This computer is not set up for offline work.",
+      "STORE_LOCKED": "Offline saving is locked. Sign in again to open it."
+    },
+    "keyPrompt": {
+      "title": "Enter your previous password",
+      "body": "Your password was changed. What is saved on this computer opens with the previous one, once.",
+      "previous": "Previous password",
+      "submit": "Continue",
+      "wrong": "That is not the previous password.",
+      "forgot": "I have forgotten it",
+      "kept": "Entries saved on this computer are still waiting to upload. They are kept, but cannot be read without the previous password. Tell an administrator.",
+      "notNow": "Not now"
+    },
+    "device": {
+      "title": "Set up this computer",
+      "shortName": "Short name, for example REC1",
+      "department": "Department",
+      "wardMain": "This is the ward main computer",
+      "submit": "Set up",
+      "current": "This computer is set up as {name}, {department}.",
+      "signInAgain": "Sign out and sign in again to start saving offline.",
+      "nameTaken": "That name has been used before, or the department already has a ward main computer.",
+      "apiOff": "The server does not allow setting up computers yet.",
+      "storageFailed": "This browser cannot save on this computer. If the name was accepted by the server, ask an administrator to revoke it.",
+      "persistRefused": "The browser may delete saved work if the disk fills up. Do not clear browsing data on this computer."
+    },
+    "sample": {
+      "title": "Offline sample (development only)",
+      "name": "First name",
+      "mobile": "Mobile number",
+      "save": "Save quick registration",
+      "status": {
+        "PENDING": "Waiting to upload",
+        "UPLOADED": "Uploaded",
+        "REJECTED": "Refused"
+      }
     }
   }
 }

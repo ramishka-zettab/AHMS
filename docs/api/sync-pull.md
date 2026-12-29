@@ -32,4 +32,4 @@ Leave `since` out the first time. A computer pulls after its queue has uploaded 
 Records are never deleted, so the feed has no delete message; a record stops being used through its status.
 
 ## Not done here
-The client half (storing pages, applying `reset`, a test with two real clients) needs the encrypted local store (AHMS-156).
+The client half (storing pages in the encrypted local store of AHMS-156, applying `reset`, a test with two real clients) is AHMS-256.
