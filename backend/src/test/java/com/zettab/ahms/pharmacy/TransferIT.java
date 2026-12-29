@@ -298,7 +298,56 @@ class TransferIT extends PostgresIntegrationTest {
         rejected("transfer_request_key_not_blank", insert, StockTestData.code(), " ");
     }
 
+    @Test
+    void aLotNumberTheCounterHasWithAnotherExpiryArrivesAsItsOwnLot() throws Exception {
+        long item = StockTestData.item(jdbc);
+        receive(item, "PH", "C1", FAR, "5", null);
+        receive(item, "S1", "c1", FAR.minusYears(1), "10", null);
+
+        JsonNode received = sendAndReceive(item, "10", () -> { });
+
+        String own = "c1/" + received.get("transferNo").asString();
+        assertThat(counterLots(item)).containsExactlyInAnyOrder("C1 AVAILABLE 5.000", own + " AVAILABLE 10.000");
+    }
+
+    @Test
+    void goodsOfALotHeldSinceIssueNeverJoinUsableCounterStock() throws Exception {
+        long item = StockTestData.item(jdbc);
+        receive(item, "PH", "H1", FAR, "5", null);
+        receive(item, "S1", "H1", FAR, "10", null);
+
+        JsonNode received = sendAndReceive(item, "10", () -> jdbc.update(
+            "UPDATE pharmacy.lot SET state = 'BLOCKED' WHERE item_id = ? AND location_code = 'S1'", item));
+
+        String own = "H1/" + received.get("transferNo").asString();
+        assertThat(counterLots(item)).containsExactlyInAnyOrder("H1 AVAILABLE 5.000", own + " BLOCKED 10.000");
+    }
+
+    @Test
+    void aMatchingLotNumberJoinsTheCounterLot() throws Exception {
+        long item = StockTestData.item(jdbc);
+        receive(item, "PH", "M1", FAR, "5", null);
+        receive(item, "S1", "M1", FAR, "10", null);
+
+        sendAndReceive(item, "10", () -> { });
+
+        assertThat(counterLots(item)).containsExactly("M1 AVAILABLE 15.000");
+    }
+
     // --- helpers
+
+    private JsonNode sendAndReceive(long item, String grams, Runnable inTransit) throws Exception {
+        JsonNode requested = ok(201, call("POST", "", COUNTER, request("S1", item, grams, "G")));
+        JsonNode issued = ok(200, call("POST", id(requested) + "/issue", KEEPER1, issue(requested, grams, "G")));
+        inTransit.run();
+        return ok(200, call("POST", id(issued) + "/receive", COUNTER, receiveAll(issued)));
+    }
+
+    private List<String> counterLots(long item) {
+        return jdbc.queryForList("SELECT l.lot_no || ' ' || l.state || ' ' || b.on_hand FROM pharmacy.lot l "
+            + "JOIN pharmacy.stock_balance b ON b.lot_id = l.id WHERE l.item_id = ? AND l.location_code = 'PH'",
+            String.class, item);
+    }
 
     private void rejected(String because, String sql, Object... args) {
         assertThatThrownBy(() -> jdbc.update(sql, args)).hasMessageContaining(because);

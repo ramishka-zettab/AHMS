@@ -70,8 +70,8 @@ Stock moves from Store 1 (`S1`) or Store 2 (`S2`) to the pharmacy counter (`PH`)
   `pharmacy.transfer_variance` for review (the review itself is not built).
 - **Retries.** The same `requestKey` returns the first transfer. The other actions carry `lockVersion`; a repeat is 409.
 - **Numbers** come from the `TRANSFER` sequence. **Offline:** needs a connection; offline upload is not built.
-- A receipt is refused (409) if the counter already has that lot number with another expiry, or has it usable while the
-  sender has since held it.
+- **Lot clash.** If the counter already has that lot number with another expiry, or has it usable while the sender has
+  since held it, the goods arrive as a lot of their own, `<lot number>/<transfer number>`, in the sender lot's state.
 
 ## Not here
 Counts and tolerance (AHMS-109), dispensing with its charge and allergy check

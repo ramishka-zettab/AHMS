@@ -46,6 +46,8 @@ public class TransferService {
     private static final String READ_PERMISSION = "transfer.receive";
     private static final String NUMBER_TYPE = "TRANSFER";
     private static final String ENTITY = "pharmacy.transfer";
+    /** The width of {@code pharmacy.lot.lot_no}. */
+    private static final int LOT_NO_MAX = 60;
 
     private final JdbcTemplate jdbc;
     private final StockService stock;
@@ -190,7 +192,8 @@ public class TransferService {
             BigDecimal usable = received.subtract(damaged);
             if (usable.signum() > 0) {
                 // The sender's state goes with the goods, so a lot held since issue does not arrive released.
-                NewLot arriving = new NewLot(lot.itemId(), header.to(), lot.lotNo(), lot.expiry(), lot.state());
+                NewLot arriving = new NewLot(lot.itemId(), header.to(), arrivalLotNo(header, lot, key.lotId()),
+                    lot.expiry(), lot.state());
                 movements.add(StockLine.intoLot(MovementType.TRANSFER_IN, arriving, usable, lot.baseUnit(),
                     lot.unitCost()));
             }
@@ -300,10 +303,10 @@ public class TransferService {
 
     private Header lock(long id, AhmsPrincipal who) {
         requireVisible(id, who);
-        return jdbc.queryForObject("SELECT from_location_code, to_location_code, status, lock_version "
+        return jdbc.queryForObject("SELECT from_location_code, to_location_code, status, lock_version, transfer_no "
             + "FROM pharmacy.transfer WHERE id = ? FOR UPDATE",
             (rs, n) -> new Header(rs.getString(1), rs.getString(2), TransferStatus.valueOf(rs.getString(3)),
-                rs.getLong(4)), id);
+                rs.getLong(4), rs.getString(5)), id);
     }
 
     private static void require(Header header, long lockVersion, TransferStatus... allowed) {
@@ -365,6 +368,27 @@ public class TransferService {
             (rs, n) -> new TransferView(id, rs.getString(1), rs.getString(2), rs.getString(3),
                 TransferStatus.valueOf(rs.getString(4)), rs.getString(5), instant(rs.getTimestamp(6)),
                 instant(rs.getTimestamp(7)), instant(rs.getTimestamp(8)), rs.getLong(9), lines), id);
+    }
+
+    /**
+     * The sender's lot number, unless the receiver has that number with another expiry, or usable while these goods are
+     * held: then the goods get a lot of their own, numbered with the transfer.
+     */
+    private String arrivalLotNo(Header header, Issued lot, long senderLotId) {
+        boolean clashes = jdbc.queryForObject("SELECT count(*) FROM pharmacy.lot WHERE item_id = ? "
+            + "AND location_code = ? AND lower(lot_no) = lower(?) "
+            + "AND (expiry_date <> ? OR (state = 'AVAILABLE' AND ? <> 'AVAILABLE'))", Integer.class,
+            lot.itemId(), header.to(), lot.lotNo(), lot.expiry(), lot.state().name()) > 0;
+        if (!clashes) {
+            return lot.lotNo();
+        }
+        String suffix = "/" + header.transferNo();
+        if (lot.lotNo().length() + suffix.length() <= LOT_NO_MAX) {
+            return lot.lotNo() + suffix;
+        }
+        // Cut to fit, keeping the sender's lot id so two long numbers cannot end up as one.
+        suffix = "/" + senderLotId + suffix;
+        return lot.lotNo().substring(0, LOT_NO_MAX - suffix.length()) + suffix;
     }
 
     // --- input
@@ -431,7 +455,7 @@ public class TransferService {
         return new InvalidInputException(List.of(FieldIssue.of(field, code)));
     }
 
-    private record Header(String from, String to, TransferStatus status, long lockVersion) {
+    private record Header(String from, String to, TransferStatus status, long lockVersion, String transferNo) {
     }
 
     private record LineRow(long id, long itemId, String baseUnit, BigDecimal requested) {
