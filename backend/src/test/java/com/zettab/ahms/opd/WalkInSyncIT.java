@@ -215,6 +215,20 @@ class WalkInSyncIT extends PostgresIntegrationTest {
     }
 
     @Test
+    void aNulCharacterAnywhereIsRefusedAndNeverBlocksTheQueue() throws Exception {
+        Map<String, Object> complaint = walkIn(pid(patient), token(1));
+        complaint.put("complaint", "a\u0000b");
+        Map<String, Object> extra = walkIn("\u0000", token(1));
+        extra.put("unused", List.of("\u0000"));
+
+        List<JsonNode> results = upload(GRANT, change("opd.walk-in", complaint, now()),
+            change("opd.walk-in", extra, now()), change("opd.walk-in", walkIn(pid(patient), token(1)), now()));
+
+        assertThat(results).extracting(WalkInSyncIT::outcome)
+            .containsExactly("REJECTED VALIDATION_FAILED", "REJECTED VALIDATION_FAILED", "APPLIED");
+    }
+
+    @Test
     void uploadingAWalkInNeedsAppointmentManage() throws Exception {
         JsonNode result = upload("patient.create:F", change("opd.walk-in", walkIn(pid(patient), token(1)), now()))
             .getFirst();

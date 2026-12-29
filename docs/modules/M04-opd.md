@@ -1,7 +1,7 @@
 # M04 · OPD (visits)
 
 - **Jira epic:** AHMS-5 (M04 · OPD)
-- **Built so far:** AHMS-84 (schema, visit service, consultation charge), AHMS-89 (queue), AHMS-100 (walk-in check-in and today's visits, online only)
+- **Built so far:** AHMS-84 (schema, visit service, consultation charge), AHMS-89 (queue), AHMS-100 (walk-in check-in and today's visits, online; upload of offline walk-ins)
 
 ## Purpose
 An appointment is not a visit. Every attended encounter, booked or walk-in, is one visit, and each visit is paying or
