@@ -3,6 +3,7 @@ package com.zettab.ahms.pharmacy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.zettab.ahms.settings.SettingsService;
 import com.zettab.ahms.support.PostgresIntegrationTest;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -15,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -36,6 +38,12 @@ class RawMaterialIT extends PostgresIntegrationTest {
 
     @Autowired
     TransactionTemplate transactions;
+
+    @Autowired
+    SettingsService settings;
+
+    @Autowired
+    RawMaterialService materials;
 
     private final String prefix = "RMT" + UUID.randomUUID().toString().substring(0, 8).toUpperCase() + "-";
 
@@ -169,29 +177,19 @@ class RawMaterialIT extends PostgresIntegrationTest {
         assertThat(json.readTree(json("GET", BASE + "/" + id, null).body()).get("defaultShelfLifeDays").isNull())
             .as("not set until the hospital answers Q22").isTrue();
 
-        // Through the settings screen's API, so the settings cache is dropped as it is in real use.
-        HttpResponse<String> set = saveShelfLife("\"365\"");
+        setShelfLife("365");
         try {
-            assertThat(set.statusCode()).as(set.body()).isEqualTo(200);
             assertThat(json.readTree(json("GET", BASE + "/" + id, null).body()).get("defaultShelfLifeDays").asInt())
                 .isEqualTo(365);
         } finally {
-            saveShelfLife("null");
+            setShelfLife(null);
         }
     }
 
-    private HttpResponse<String> saveShelfLife(String value) throws Exception {
-        long user = jdbc.queryForObject("INSERT INTO core.app_user (username, display_name) VALUES (?, 'Test') "
-            + "RETURNING id", Long.class, "it-" + UUID.randomUUID());
-        long version = jdbc.queryForObject(
-            "SELECT lock_version FROM core.setting WHERE setting_key = 'limits.shelf_life_bark'", Long.class);
-        HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/admin/settings"))
-            .header("Content-Type", "application/json")
-            .header("X-Test-User", String.valueOf(user)).header("X-Test-Grants", "settings.edit:F")
-            .PUT(HttpRequest.BodyPublishers.ofString("{\"changes\":[{\"key\":\"limits.shelf_life_bark\",\"value\":"
-                + value + ",\"lockVersion\":" + version + "}]}"))
-            .build();
-        return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+    /** Written directly, because the settings screen cannot empty a value again; other tests expect it unset. */
+    private void setShelfLife(String value) {
+        jdbc.update("UPDATE core.setting SET value = ? WHERE setting_key = 'limits.shelf_life_bark'", value);
+        ReflectionTestUtils.invokeMethod(settings, "dropCacheAfterCommit");
     }
 
     @Test
@@ -262,6 +260,62 @@ class RawMaterialIT extends PostgresIntegrationTest {
         assertThat(importCsv("", HEADER + "a,\"b").statusCode()).isEqualTo(400);
         assertThat(send("POST", BASE + "/import", KEEPER, "S2:FULL", "text/csv", new byte[] {(byte) 0xC3, (byte) 0x28})
             .statusCode()).isEqualTo(400);
+    }
+
+    /** Two requests can both pass the check for a free code; the loser must still be told it is a conflict. */
+    @Test
+    void aCodeTakenBetweenTheCheckAndTheWriteIsAConflict() {
+        RawMaterialRequest request = new RawMaterialRequest(prefix + "RACE", "Test bark", null, "BARK", "G", "KG",
+            null, null, null, false, false, false, true, null);
+        transactions.executeWithoutResult(status -> materials.insert(request, "keeper-1", "127.0.0.1"));
+
+        assertThatThrownBy(() -> transactions.executeWithoutResult(
+            status -> materials.insert(request, "keeper-1", "127.0.0.1")))
+            .isInstanceOf(RawMaterialConflictException.class);
+    }
+
+    @Test
+    void refusesTextTheDatabaseCannotStore() throws Exception {
+        String units = "\"baseUnit\":\"G\",\"boughtUnit\":\"KG\"";
+        for (String name : new String[] {"a\\u0000", "\\u3000", "\\u2003 "}) {
+            HttpResponse<String> response = json("POST", BASE, body("TXT", units).replace("Test bark", name));
+            assertThat(response.statusCode()).as(name).isEqualTo(400);
+        }
+        assertThat(json("POST", BASE, body("TXT", units).replace("පොතු", "a\\u0000")).statusCode()).isEqualTo(400);
+
+        String rows = HEADER + prefix + "N,Bark\u0000,,BARK,G,KG,,,,no,no,no\n"
+            + prefix + "\u0000,Bark,,BARK,G,KG,,,,no,no,no\n";
+        for (String query : new String[] {"", "?dryRun=false"}) {
+            HttpResponse<String> response = importCsv(query, rows);
+            assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+            assertThat(json.readTree(response.body()).get("rejected").asInt()).isEqualTo(2);
+        }
+        assertThat(items()).isZero();
+    }
+
+    @Test
+    void refusesAFileThatIsTooBigOrHasTooManyRows() throws Exception {
+        HttpResponse<String> big = importCsv("", HEADER + "x".repeat(1_000_000));
+        HttpResponse<String> many = importCsv("", HEADER + "a\n".repeat(2001));
+
+        assertThat(big.statusCode()).isEqualTo(400);
+        assertThat(big.body()).contains("validation.Size");
+        assertThat(many.statusCode()).isEqualTo(400);
+        assertThat(many.body()).contains("validation.Size");
+    }
+
+    @Test
+    void theDatabaseRefusesANegativeOrUnreadableReorderLevel() {
+        for (String level : new String[] {"-1", "NaN"}) {
+            assertThatThrownBy(() -> transactions.executeWithoutResult(status -> {
+                status.setRollbackOnly();
+                Long id = jdbc.queryForObject("INSERT INTO pharmacy.item (code, name_en, rx_only, contains_metal, "
+                    + "visha, external_only, bought_unit_code, base_unit_code, dispensed_unit_code) VALUES (?, 'x', "
+                    + "false, false, false, false, 'G', 'G', 'G') RETURNING id", Long.class, prefix + "NEG");
+                jdbc.update("INSERT INTO pharmacy.raw_material (item_id, kind_code, reorder_level) "
+                    + "VALUES (?, 'BARK', ?::numeric)", id, level);
+            })).hasMessageContaining("raw_material_reorder_level_not_negative");
+        }
     }
 
     @Test

@@ -27,7 +27,7 @@ public class RawMaterialImportService {
 
     static final List<String> COLUMNS = List.of("code", "name_en", "name_si", "kind", "base_unit", "bought_unit",
         "bundle_weight_g", "piece_weight_g", "reorder_level", "contains_metal", "visha", "external_only");
-    private static final int MAX_BYTES = 1_000_000;
+    static final int MAX_BYTES = 1_000_000;
     private static final int MAX_ROWS = 2000;
 
     private final RawMaterialService materials;
@@ -51,7 +51,7 @@ public class RawMaterialImportService {
                 continue;
             }
             List<FieldIssue> issues = new ArrayList<>();
-            String code = cells.get(0).strip();
+            String code = cells.get(0).strip().replace("\u0000", "");
             if (cells.size() != COLUMNS.size()) {
                 issues.add(FieldIssue.of("row", "ColumnCount"));
             } else {
@@ -59,7 +59,7 @@ public class RawMaterialImportService {
                 check(request, issues);
                 if (!code.isEmpty() && !codes.add(code)) {
                     issues.add(FieldIssue.of("code", "Duplicate"));
-                } else if (materials.codeTaken(code)) {
+                } else if (issues.stream().noneMatch(issue -> issue.field().equals("code")) && materials.codeTaken(code)) {
                     issues.add(FieldIssue.of("code", "AlreadyExists"));
                 }
                 if (issues.isEmpty()) {

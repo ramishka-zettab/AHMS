@@ -16,8 +16,8 @@ import java.math.BigDecimal;
  */
 public record RawMaterialRequest(
         @NotBlank @Size(max = 50) @Pattern(regexp = "[A-Za-z0-9][A-Za-z0-9_-]*") String code,
-        @NotBlank @Size(max = 200) String nameEn,
-        @Size(max = 200) String nameSi,
+        @NotBlank @Size(max = 200) @Pattern(regexp = STORABLE) String nameEn,
+        @Size(max = 200) @Pattern(regexp = STORABLE) String nameSi,
         @NotBlank @Size(max = 49) String kind,
         @NotBlank @Pattern(regexp = "G|ML") String baseUnit,
         @NotBlank @Pattern(regexp = "G|KG|ML|L|BUNDLE|PIECE") String boughtUnit,
@@ -29,4 +29,12 @@ public record RawMaterialRequest(
         @NotNull Boolean externalOnly,
         Boolean active,
         Long lockVersion) {
+
+    /** PostgreSQL text cannot hold the NUL character. */
+    private static final String STORABLE = "[^\\x00]*";
+
+    public RawMaterialRequest {
+        // Before validation: @NotBlank alone lets a name of Unicode spaces through, which would be stored empty.
+        nameEn = nameEn == null ? null : nameEn.strip();
+    }
 }

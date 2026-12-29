@@ -5,6 +5,7 @@ import com.zettab.ahms.shared.paging.PageQuery;
 import com.zettab.ahms.shared.paging.PageResult;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import java.io.IOException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -63,8 +64,9 @@ public class RawMaterialController {
     @PostMapping(path = "/import", consumes = "text/csv")
     @PreAuthorize("hasPermission(null, 'store2.receive')")
     public RawMaterialImportReport importCsv(@RequestParam(defaultValue = "true") boolean dryRun,
-            @RequestBody(required = false) byte[] file, @AuthenticationPrincipal AhmsPrincipal principal,
-            HttpServletRequest request) {
+            @AuthenticationPrincipal AhmsPrincipal principal, HttpServletRequest request) throws IOException {
+        // Read here, after the permission check, and never more than one byte past the limit.
+        byte[] file = request.getInputStream().readNBytes(RawMaterialImportService.MAX_BYTES + 1);
         return imports.run(file, dryRun, principal, request.getRemoteAddr());
     }
 }

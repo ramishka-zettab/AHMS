@@ -107,7 +107,7 @@ public class RawMaterialService {
         int rows = jdbc.update("UPDATE pharmacy.item SET name_en = ?, name_si = ?, bought_unit_code = ?, "
                 + "contains_metal = ?, visha = ?, external_only = ?, active = ?, lock_version = lock_version + 1 "
                 + "WHERE id = ? AND lock_version = ?",
-            request.nameEn().strip(), blankToNull(request.nameSi()), request.boughtUnit(), request.containsMetal(),
+            request.nameEn(), blankToNull(request.nameSi()), request.boughtUnit(), request.containsMetal(),
             request.visha(), request.externalOnly(), request.active() == null ? before.active() : request.active(), id,
             request.lockVersion());
         if (rows == 0) {
@@ -156,13 +156,15 @@ public class RawMaterialService {
 
     /** Writes a request already checked; the caller holds the transaction. */
     long insert(RawMaterialRequest request, String actor, String ip) {
-        long id = jdbc.queryForObject("INSERT INTO pharmacy.item (code, name_en, name_si, rx_only, contains_metal, "
+        // No row comes back when another request took the code after it was checked.
+        long id = jdbc.queryForList("INSERT INTO pharmacy.item (code, name_en, name_si, rx_only, contains_metal, "
                 + "visha, external_only, bought_unit_code, base_unit_code, dispensed_unit_code, active) "
                 + "VALUES (?, ?, ?, false, ?, ?, ?, ?, ?, ?, ?) "
                 + "ON CONFLICT (code) DO NOTHING RETURNING id", Long.class,
-            request.code(), request.nameEn().strip(), blankToNull(request.nameSi()), request.containsMetal(),
+            request.code(), request.nameEn(), blankToNull(request.nameSi()), request.containsMetal(),
             request.visha(), request.externalOnly(), request.boughtUnit(), request.baseUnit(), request.baseUnit(),
-            request.active() == null || request.active());
+            request.active() == null || request.active()).stream().findFirst()
+            .orElseThrow(() -> new RawMaterialConflictException("The code is already used"));
         conversions(id, request);
         jdbc.update("INSERT INTO pharmacy.raw_material (item_id, kind_code, reorder_level) VALUES (?, ?, ?::numeric)",
             id, request.kind(), request.reorderLevel());
