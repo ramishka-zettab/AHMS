@@ -1,5 +1,6 @@
 package com.zettab.ahms.pharmacy.stock;
 
+import com.zettab.ahms.identity.UserNameService;
 import com.zettab.ahms.numbering.NumberSequenceService;
 import com.zettab.ahms.pharmacy.LotState;
 import com.zettab.ahms.pharmacy.MovementType;
@@ -14,7 +15,10 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.regex.Pattern;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,6 +30,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class StockViewService {
 
+    /** A stored user id that can name a user; at most 18 digits, so it fits a long. */
+    private static final Pattern USER_ID = Pattern.compile("\\d{1,18}");
+
     /** Items the location has a batch of, with their totals. Parameters: today, location. */
     private static final String ITEMS = "SELECT i.id, i.code, i.name_en, i.name_si, i.name_ta, i.base_unit_code, "
         + "coalesce(sum(b.on_hand), 0) AS on_hand, coalesce(sum(b.on_hand) FILTER "
@@ -35,11 +42,13 @@ public class StockViewService {
 
     private final JdbcTemplate jdbc;
     private final SettingsService settings;
+    private final UserNameService users;
     private final Clock clock;
 
-    StockViewService(JdbcTemplate jdbc, SettingsService settings, Clock clock) {
+    StockViewService(JdbcTemplate jdbc, SettingsService settings, UserNameService users, Clock clock) {
         this.jdbc = jdbc;
         this.settings = settings;
+        this.users = users;
         this.clock = clock;
     }
 
@@ -73,10 +82,25 @@ public class StockViewService {
         long total = jdbc.queryForObject("SELECT count(*)" + from, Long.class, itemId, locationCode);
         List<Object> params = new ArrayList<>(List.of(itemId, locationCode));
         addPage(params, page);
-        return PageResult.of(jdbc.query("SELECT * FROM (SELECT s.id, s.event_at, s.entered_at, s.movement_type, "
+        List<LedgerEntryView> entries = jdbc.query("SELECT * FROM (SELECT s.id, s.event_at, s.entered_at, s.movement_type, "
             + "s.qty, sum(s.qty) OVER (ORDER BY s.id) AS balance, l.lot_no, l.expiry_date, s.ref_type, s.ref_id, "
-            + "s.reverses_id" + from + ") t ORDER BY id DESC LIMIT ? OFFSET ?",
-            (rs, n) -> entry(rs), params.toArray()), page, total);
+            + "s.reverses_id, s.user_id" + from + ") t ORDER BY id DESC LIMIT ? OFFSET ?",
+            (rs, n) -> entry(rs), params.toArray());
+        return PageResult.of(withNames(entries), page, total);
+    }
+
+    /** Replaces each stored user id with that user's name, asked for once per page. */
+    private List<LedgerEntryView> withNames(List<LedgerEntryView> entries) {
+        Map<Long, String> names = users.names(entries.stream().map(entry -> userId(entry.by()))
+            .filter(Objects::nonNull).distinct().toList());
+        return entries.stream().map(entry -> {
+            Long id = userId(entry.by());
+            return id == null || !names.containsKey(id) ? entry : entry.withBy(names.get(id));
+        }).toList();
+    }
+
+    private static Long userId(String stored) {
+        return USER_ID.matcher(stored).matches() ? Long.valueOf(stored) : null;
     }
 
     @Transactional(readOnly = true)
@@ -174,7 +198,8 @@ public class StockViewService {
             rs.getObject("entered_at", OffsetDateTime.class).toInstant(),
             MovementType.valueOf(rs.getString("movement_type")), rs.getBigDecimal("qty"),
             rs.getBigDecimal("balance"), rs.getString("lot_no"), rs.getObject("expiry_date", LocalDate.class),
-            rs.getString("ref_type"), rs.getString("ref_id"), rs.getObject("reverses_id", Long.class));
+            rs.getString("ref_type"), rs.getString("ref_id"), rs.getObject("reverses_id", Long.class),
+            rs.getString("user_id"));
     }
 
     private static AlertLotView alertLot(ResultSet rs) throws SQLException {

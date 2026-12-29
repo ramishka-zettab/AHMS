@@ -746,7 +746,8 @@
       "quantity": "அளவு",
       "balance": "மீதி",
       "reference": "ஆவணம்",
-      "action": "செயல்"
+      "action": "செயல்",
+      "by": "செய்தவர்"
     },
     "lotState": {
       "QUARANTINE": "தனிமைப்படுத்தலில்",

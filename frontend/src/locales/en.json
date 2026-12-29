@@ -746,7 +746,8 @@
       "quantity": "Quantity",
       "balance": "Balance",
       "reference": "Document",
-      "action": "Action"
+      "action": "Action",
+      "by": "By"
     },
     "lotState": {
       "QUARANTINE": "In quarantine",

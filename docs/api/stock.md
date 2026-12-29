@@ -22,7 +22,8 @@ An item with no batch record at the counter is `404`.
 - **Item:** `itemId`, `code`, `nameEn`, `nameSi`, `nameTa`, `baseUnit`, `onHand` (everything, expired and held stock
   included), `usable` (`AVAILABLE` and not expired).
 - **Movement:** `id`, `eventAt`, `enteredAt`, `type`, `qty` (signed), `balance`, `lotNo`, `expiryDate`, `refType`,
-  `refId`, `reversesId`. `balance` is what the counter had of the item after the entry, over all batches, in posting
+  `refId`, `reversesId`, `by` (who made it: the user's display name, or the stored user id as it is when it is not a
+  number or names no user). `balance` is what the counter had of the item after the entry, over all batches, in posting
   order: a back-dated `eventAt` (an offline action) does not move the entry.
 - **Batch:** `lotId`, `lotNo`, `expiryDate`, `state`, `onHand`; on an item also `expired` and `expiring`.
 - **Expired** is `expiryDate` before today. **Expiring** is from today to today plus the setting

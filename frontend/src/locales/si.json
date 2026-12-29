@@ -746,7 +746,8 @@
       "quantity": "ප්‍රමාණය",
       "balance": "ශේෂය",
       "reference": "ලේඛනය",
-      "action": "ක්‍රියාව"
+      "action": "ක්‍රියාව",
+      "by": "කළේ"
     },
     "lotState": {
       "QUARANTINE": "නිරෝධායනයේ",

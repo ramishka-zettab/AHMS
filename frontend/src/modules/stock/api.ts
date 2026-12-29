@@ -45,6 +45,7 @@ export interface LedgerEntry {
   refType: string
   refId: string
   reversesId: number | null
+  by: string
 }
 
 export interface Lot {

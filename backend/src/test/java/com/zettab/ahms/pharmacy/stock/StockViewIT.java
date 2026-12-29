@@ -222,6 +222,25 @@ class StockViewIT extends PostgresIntegrationTest {
     }
 
     @Test
+    void everyMovementSaysWhoMadeIt() throws Exception {
+        String name = "Synthetic Pharmacist " + code();
+        long user = jdbc.queryForObject(
+            "INSERT INTO core.app_user (username, display_name) VALUES (?, ?) RETURNING id", Long.class,
+            "it-" + UUID.randomUUID(), name);
+        long item = item();
+        // Newest first below, so these are listed in reverse.
+        for (String stored : List.of(String.valueOf(user), String.valueOf(Long.MAX_VALUE), "99999999999999999999",
+                "sync-job")) {
+            stock.post(new StockPosting(code(), "TEST", "1", stored, null, List.of(StockLine.intoLot(
+                MovementType.RECEIPT, new NewLot(item, "PH", "L1", FAR, LotState.AVAILABLE), BigDecimal.ONE, "G",
+                null))));
+        }
+
+        assertThat(rows(get("/items/" + item + "/ledger").get("items"))).extracting(row -> row.get("by").asString())
+            .containsExactly("sync-job", "99999999999999999999", String.valueOf(Long.MAX_VALUE), name);
+    }
+
+    @Test
     void theStockViewCannotChangeAnything() throws Exception {
         long item = item();
         receive(item, "L1", FAR, "10");

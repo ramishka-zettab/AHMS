@@ -196,6 +196,7 @@ onMounted(() => {
             <th scope="col">{{ t('stock.column.quantity') }}</th>
             <th scope="col">{{ t('stock.column.balance') }}</th>
             <th scope="col">{{ t('stock.column.reference') }}</th>
+            <th scope="col">{{ t('stock.column.by') }}</th>
           </tr>
         </thead>
         <tbody>
@@ -218,6 +219,8 @@ onMounted(() => {
             <td>{{ text.number(entry.balance) }}</td>
             <!-- Document codes as stored, never translated. -->
             <td>{{ entry.refType }} {{ entry.refId }}</td>
+            <!-- A person's name, shown as stored. -->
+            <td>{{ entry.by }}</td>
           </tr>
         </tbody>
       </v-table>

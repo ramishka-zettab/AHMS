@@ -36,6 +36,7 @@ const entry = (id: number, overrides: Partial<LedgerEntry> = {}): LedgerEntry =>
   refType: 'GRN',
   refId: '9',
   reversesId: null,
+  by: 'Sample Pharmacist',
   ...overrides,
 })
 
@@ -170,6 +171,8 @@ describe('stock ledger page', () => {
     expect(late).toContain(messages.en.stock.movement.DISPENSE)
     expect(late).toContain('-30')
     expect(late).toContain('70')
+    expect(late).toContain('Sample Pharmacist')
+    expect(wrapper.findAll('th').map((th) => th.text())).toContain(messages.en.stock.column.by)
     expect(wrapper.find('[data-test="entry-3"] [data-test="entered"]').exists()).toBe(true)
     expect(wrapper.find('[data-test="entry-1"] [data-test="entered"]').exists()).toBe(false)
     expect(wrapper.text()).toContain('Sample oil')
