@@ -6,6 +6,7 @@ All notable changes to this project are recorded here.
 
 ### Fixed
 - AHMS-265: a medicine name pasted with non-breaking spaces at its ends is no longer saved with stray spaces.
+- AHMS-156: after a page reload on a registered computer the lock screen said it was locked for inactivity. It now says the page was reloaded.
 - AHMS-100: the walk-in doctor list shows the title as part of the name, and Today's visits shows patient names as registered instead of in capitals.
 - AHMS-270: a settings API test no longer fails at random when the request's trace id happens to contain the rejected value, so CI does not go red for nothing.
 - AHMS-267: opening a patient profile is now recorded in the audit log, as viewing clinical history already was, so access to a patient record can be traced.
@@ -15,6 +16,7 @@ All notable changes to this project are recorded here.
 
 ### Added
 - AHMS-265: opening stock for the pharmacy counter can be imported from a CSV or XLSX list (medicine name, batch, expiry, quantity, unit), with a check step, so the system starts with what is on the shelves. Every batch is posted through the stock ledger; Excel date cells are now read as dates. [Plan](docs/superpowers/plans/2026-12-29-ahms-265-opening-stock.md)
+- AHMS-156 (part 2 of 2): a registered computer now works after a restart with no connection. The app opens from the browser's copy and can be installed, and a user who has signed in there before can sign in or unlock with their password when the server gives no answer (never after it refuses). Such a session uploads nothing; when the server is reachable again the screen locks and the password starts a normal session. A user disabled since their last contact can still open their own cached data offline. A new version of the app now takes over only after all AHMS tabs are closed. The Sinhala and Tamil texts are drafts. [Design](docs/superpowers/specs/2026-12-29-ahms-156-local-store-outbox-design.md), [plan](docs/superpowers/plans/2026-12-29-ahms-156-local-store-outbox.md)
 - AHMS-31 (third part): the header shows how many changes wait to upload (in a short form on narrow screens) and when they are uploading, every screen with the header warns once a change has waited as long as `offline.upload_warning` says, and the Sync screen lists this computer's waiting and refused changes with its last upload. A new read-only endpoint gives signed-in users that number of hours. The Sinhala and Tamil texts are drafts. [Plan](docs/superpowers/plans/2026-12-29-ahms-31-queue-status.md)
 - AHMS-80: medicine catalogue at `/pharmacy/medicines` (new permission `catalogue.manage`, Pharmacist) with units, cost, selling price and reorder level, and a CSV/XLSX import with a dry-run report, so the hospital's list can be loaded. Opening stock is not imported yet (AHMS-265). New dependency: Apache POI 6.0.1. [Plan](docs/superpowers/plans/2026-12-29-ahms-80-medicine-catalogue.md)
 - AHMS-268: a lot received with a wrong expiry date can be corrected. Its movements are reversed, the lot is retired with a reason and an audit record, and the goods are received again under the same lot number; stock history is never edited.
