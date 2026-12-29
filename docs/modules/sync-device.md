@@ -55,7 +55,7 @@ with the list of its files (not the `.eot`, `.ttf` and `.woff` fonts); it answer
 ## API group
 `/api/v1/devices`, all endpoints need `settings.edit`:
 - `POST /` body `{ "shortName", "department", "wardMain" }` returns `201` with `{ "device": {...}, "credential": "..." }`.
-  **The credential is shown only in this response**; the client stores it encrypted (AHMS-156). The upload API does not take it yet (AHMS-260).
+  **The credential is shown only in this response**; the client stores it encrypted (AHMS-156). The upload API requires it in the `X-Device-Credential` header (AHMS-260).
   `shortName` is 1 to 20 characters of `A-Z0-9` starting with a letter; `department` is 1 to 50 characters.
   `400 VALIDATION_FAILED` for bad input; `409 CONFLICT` when the name was ever used, or the department already has an
   active ward main computer.

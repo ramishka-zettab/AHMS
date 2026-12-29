@@ -39,12 +39,13 @@ class SyncUploadIT extends PostgresIntegrationTest {
     DeviceService devices;
 
     String device;
+    String credential;
 
     @BeforeEach
     void freshDevice() {
         // Uploads are accepted only from a registered device (AHMS-155), so register a fresh one.
         device = "S" + UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase();
-        devices.register(device, "Reception", false, "sync-it");
+        credential = devices.register(device, "Reception", false, "sync-it").credential();
         SyncTestHandlers.APPLIED.clear();
         SyncTestHandlers.FAIL_ON_BOOM.set(false);
     }
@@ -52,7 +53,7 @@ class SyncUploadIT extends PostgresIntegrationTest {
     private static String change(long seq, String key, String type, String id) {
         return "{\"seq\":" + seq + ",\"idempotencyKey\":\"" + key + "\",\"type\":\"" + type
             + "\",\"eventAt\":\"2026-12-18T08:00:00Z\",\"enteredAt\":\"2026-12-18T08:05:00Z\","
-            + "\"payload\":{\"id\":\"" + id + "\"}}";
+            + "\"payload\":{\"id\":\"" + id + "\"},\"enteredBy\":\"u-sync\"}";
     }
 
     private String batch(String... changes) {
@@ -60,8 +61,16 @@ class SyncUploadIT extends PostgresIntegrationTest {
     }
 
     private HttpResponse<String> upload(String body, String user, String grants) throws Exception {
+        return upload(body, user, grants, credential);
+    }
+
+    private HttpResponse<String> upload(String body, String user, String grants, String deviceCredential)
+            throws Exception {
         HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/sync/upload"))
             .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body));
+        if (deviceCredential != null) {
+            request.header("X-Device-Credential", deviceCredential);
+        }
         if (user != null) {
             request.header("X-Test-User", user).header("X-Test-Grants", grants);
         }
@@ -95,6 +104,40 @@ class SyncUploadIT extends PostgresIntegrationTest {
             + "WHERE short_name = ?", device);
         assertThat(upload(batch(change(2, "k-revoked", "test.note", "b")), "u-sync", GRANTS).statusCode())
             .isEqualTo(403);
+    }
+
+    @Test
+    void aMissingWrongOrAnotherComputersCredentialIsRefusedAndRecordsNothing() throws Exception {
+        String other = devices.register(device + "B", "Pharmacy", false, "sync-it").credential();
+        String body = batch(change(1, "k-cred", "test.note", "a"));
+
+        for (String bad : new String[] {null, "", "not-the-credential", other}) {
+            assertThat(upload(body, "u-sync", GRANTS, bad).statusCode()).as(String.valueOf(bad)).isEqualTo(403);
+        }
+        assertNothingRecorded();
+    }
+
+    @Test
+    void aChangeEnteredBySomeoneElseRefusesTheWholeBatchAndRecordsNothing() throws Exception {
+        String theirs = change(2, "k-theirs", "test.note", "b").replace("\"u-sync\"", "\"u-other\"");
+
+        assertThat(upload(batch(change(1, "k-mine", "test.note", "a"), theirs), "u-sync", GRANTS).statusCode())
+            .isEqualTo(403);
+        assertNothingRecorded();
+    }
+
+    @Test
+    void aChangeThatDoesNotSayWhoEnteredItIsInvalid() throws Exception {
+        String anonymous = change(1, "k-anon", "test.note", "a").replace(",\"enteredBy\":\"u-sync\"", "");
+
+        assertThat(upload(batch(anonymous), "u-sync", GRANTS).statusCode()).isEqualTo(400);
+        assertNothingRecorded();
+    }
+
+    private void assertNothingRecorded() {
+        assertThat(SyncTestHandlers.APPLIED).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM sync.idempotency WHERE device_id = ?", Integer.class,
+            device)).isZero();
     }
 
     @Test
@@ -200,7 +243,8 @@ class SyncUploadIT extends PostgresIntegrationTest {
 
     @Test
     void aChangeNeedsTheOwningModulesPermission() throws Exception {
-        HttpResponse<String> response = upload(batch(change(1, "k1", "test.note", "a")), "u-weak", "patient.view:F");
+        HttpResponse<String> response = upload(
+            batch(change(1, "k1", "test.note", "a").replace("\"u-sync\"", "\"u-weak\"")), "u-weak", "patient.view:F");
 
         JsonNode result = JSON.readTree(response.body());
         assertThat(statuses(result)).containsExactly("REJECTED");
