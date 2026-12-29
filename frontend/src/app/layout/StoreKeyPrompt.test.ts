@@ -61,6 +61,32 @@ describe('previous password prompt', () => {
     expect(await openVault(testUser(), 'new')).toBe('open')
   }, 20_000) // slow by design: six password key derivations of 600,000 rounds each
 
+  // AHMS-137: a password changes through an administrator's reset link, also when a disabled user is enabled.
+  it('appears after a reset link, at the sign-in from the sign-in page', async () => {
+    await openVault(testUser(), 'old')
+    closeVault()
+    vi.mocked(authApi.passwordReset).mockResolvedValue()
+    vi.mocked(authApi.login).mockResolvedValue({
+      accessToken: 'a',
+      refreshToken: 'r',
+      user: testUser(),
+    })
+    const { wrapper, router } = await mountApp('/reset-password#token=t', null)
+    for (const input of wrapper.findAll('input')) await input.setValue('a-new-long-password')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    await wrapper.get('.reset-sign-in').trigger('click')
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'))
+    await vi.waitFor(() => expect(wrapper.find('input[name="username"]').exists()).toBe(true))
+    await wrapper.get('input[name="username"]').setValue('test.user')
+    await wrapper.get('input[name="password"]').setValue('a-new-long-password')
+    await wrapper.get('form').trigger('submit')
+
+    await vi.waitFor(() => expect(prompt()).not.toBeNull(), { timeout: 10_000 })
+    await enterPrevious('old')
+    await vi.waitFor(() => expect(openUserId.value).toBe('u1'), { timeout: 10_000 })
+  }, 20_000)
+
   it('keeps waiting entries when the previous password is forgotten', async () => {
     await changedPassword(true)
     await click('.forgot')
