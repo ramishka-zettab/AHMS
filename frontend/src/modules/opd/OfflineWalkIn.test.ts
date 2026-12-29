@@ -275,6 +275,22 @@ describe('walk-in without a connection', () => {
       expect(await queued()).toHaveLength(1)
     })
 
+    it('still queues when the connection drops while the token is being issued', async () => {
+      let fail!: (error: unknown) => void
+      api.walkIn.mockReturnValue(new Promise((_, reject) => (fail = reject)))
+      const wrapper = await open()
+      await find(wrapper, 'three')
+      await issue(wrapper, '3')
+
+      setOnline(false)
+      await settle()
+      fail(new ApiRequestError(0, { code: 'X' } as never))
+      await settle()
+
+      expect(wrapper.find('[data-test="done"]').text()).toContain('W-REC1-001')
+      expect((await queued())[0]!.payload).toMatchObject({ doctorId: 5 })
+    })
+
     it('shows a server error instead of queueing', async () => {
       api.walkIn.mockRejectedValue(new ApiRequestError(500, { code: 'X' } as never))
       const wrapper = await open()

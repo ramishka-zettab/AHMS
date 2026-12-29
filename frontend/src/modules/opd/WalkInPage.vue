@@ -161,14 +161,12 @@ function change() {
 }
 
 /** Saves the walk-in on this computer with its own token, to be uploaded later. */
-async function queueForUpload(visit: {
-  visitType: VisitType
-  reason: string | null
-  complaint: string | null
-}) {
+async function queueForUpload(
+  doctor: OfflineDoctor,
+  visit: { visitType: VisitType; reason: string | null; complaint: string | null },
+) {
   const { pid } = patient.value!
   if (!device.value || !outbox.allowed.value) return
-  const doctor = doctors.value.find((d) => d.doctorId === doctorId.value)!
   const tokenNo = await nextOfflineToken(device.value.shortName)
   const saved = await outbox.run({ pid, doctorId: doctor.doctorId, ...visit, tokenNo })
   if (!saved) return
@@ -189,6 +187,8 @@ async function issue() {
   if (busy.value || !ready.value || cannotSave.value) return
   busy.value = true
   error.value = null
+  // Taken before the first wait: a change of connection clears the choice on screen.
+  const doctor = doctors.value.find((d) => d.doctorId === doctorId.value)!
   const visit = {
     visitType: visitType.value!,
     reason: typeChanged.value ? reason.value.trim() : null,
@@ -199,14 +199,14 @@ async function issue() {
     const { id, pid } = patient.value!
     // A walk-in still waiting to upload has already given this patient a token.
     if (outbox.allowed.value && (await hasWaitingWalkIn(pid))) error.value = t('walkIn.openVisit')
-    else if (offline.value || id === undefined) await queueForUpload(visit)
+    else if (offline.value || id === undefined) await queueForUpload(doctor, visit)
     else {
       try {
-        result.value = await api.walkIn({ patientId: id, doctorId: doctorId.value!, ...visit })
+        result.value = await api.walkIn({ patientId: id, doctorId: doctor.doctorId, ...visit })
       } catch (e) {
         // A reply lost after the server saved leaves a second entry, which the server refuses on upload.
         if (!canFallBack(e)) throw e
-        await queueForUpload(visit)
+        await queueForUpload(doctor, visit)
       }
     }
   } catch (e) {
