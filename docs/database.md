@@ -413,12 +413,16 @@ base unit. `stock_balance` changes only when a ledger row is inserted; the two t
 schema owner, so the application's database role (AHMS-45) must get no write right on it. `unit_cost` has four decimals because it is the
 cost of one base unit (a gram or a millilitre).
 
+`raw_material` (`V026`, AHMS-21) adds a kind and a reorder level (base unit) to an item of the manufacturing store. The
+average weight of a bundle or piece is that item's unit conversion.
+
 ```mermaid
 erDiagram
     STOCK_LOCATION ||--o{ LOT : holds
     ITEM ||--o{ LOT : "arrives as"
     ITEM ||--o{ ITEM_UNIT_CONVERSION : "is measured by"
     UNIT ||--o{ ITEM_UNIT_CONVERSION : "used in"
+    ITEM ||--o| RAW_MATERIAL : "may be"
     LOT ||--|| STOCK_BALANCE : "has on hand"
     LOT ||--o{ STOCK_LEDGER : "moves by"
     STOCK_LEDGER |o--o| STOCK_LEDGER : "is reversed by"
@@ -643,6 +647,7 @@ not map rules to tasks, so keys were chosen from the task titles and each owner 
 | 35 | A work email is unique ignoring case; a disable reason only on a disabled user; role-change history cannot be changed or deleted | **Built** (`V022`). Unique index, CHECK constraint, trigger | AHMS-137 |
 | 36 | An item's base unit and code never change; every default unit has a factor and the base unit's is 1. A lot's item, location, number, expiry and source never change | **Built** (`V024`). Triggers, deferred foreign keys, `CHECK` | AHMS-72 |
 | 37 | A session is unlocked, locked or a waiting-room session | **Built** (`V025`). CHECK constraint on `core.auth_session.lock_state` | AHMS-257 |
+| 38 | A raw material is stored in g or ml; its reorder level is not negative | **Built** (`V026`). Trigger and CHECK on `pharmacy.raw_material` | AHMS-21 |
 
 Rule 14 and rule 15 meet an open point: offline, two computers may dispense the last units, and the plan flags the
 shortfall on upload. A strict "stock never below zero" constraint would reject that second upload. See section 5.
