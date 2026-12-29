@@ -424,6 +424,10 @@ in use, so a retired lot frees its number. A retired lot never changes and takes
 `raw_material` (`V030`, AHMS-21) adds a kind and a reorder level (base unit) to an item of the manufacturing store. The
 average weight of a bundle or piece is that item's unit conversion.
 
+**Added** (`V032`, AHMS-80): the medicine catalogue. A medicine is an `item` with a `form_code`. `cost_price` and
+`sale_price` are LKR per dispensing unit (a reference figure, not the average-cost valuation); `item_reorder_level`
+is in base units, one row per item and location (the catalogue writes `PH` only).
+
 ```mermaid
 erDiagram
     STOCK_LOCATION ||--o{ LOT : holds
@@ -444,6 +448,8 @@ erDiagram
     STOCK_LOCATION ||--o{ STOCK_COUNT : "is counted by"
     STOCK_COUNT ||--o{ STOCK_COUNT_LINE : lists
     LOT ||--o{ STOCK_COUNT_LINE : "is counted as"
+    ITEM ||--o{ ITEM_REORDER_LEVEL : "is reordered at"
+    STOCK_LOCATION ||--o{ ITEM_REORDER_LEVEL : "keeps"
     ITEM {
         bigint id PK
         varchar code UK
@@ -670,6 +676,7 @@ not map rules to tasks, so keys were chosen from the task titles and each owner 
 | 37 | A session is unlocked, locked or a waiting-room session | **Built** (`V025`). CHECK constraint on `core.auth_session.lock_state` | AHMS-257 |
 | 38 | A raw material is stored in g or ml; its reorder level is not negative | **Built** (`V030`). Trigger and CHECK on `pharmacy.raw_material` | AHMS-21 |
 | 39 | A lot is retired only when every movement on it is reversed and it is not blocked or rejected; a retired lot never changes and takes no movement | **Built** (`V031`). Triggers; `CHECK` for who, when and why | AHMS-268 |
+| 40 | A medicine's cost is above zero, its selling price is not below cost, its name is unique ignoring case, a reorder level is not negative, and the form cannot change once stock or a transfer refers to the item | **Built** (`V032`). `CHECK`, unique index, trigger | AHMS-80 |
 
 Rule 14 and rule 15 meet offline dispensing, where two computers may dispense the last units. Stock never goes below
 zero: `StockService` refuses the second upload as `INSUFFICIENT`, and the module that uploads it keeps both versions as
