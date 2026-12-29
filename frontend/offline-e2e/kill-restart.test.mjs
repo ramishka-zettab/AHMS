@@ -245,6 +245,12 @@ async function startChrome() {
 async function signIn(page) {
   await page.wait('the app', `!!document.querySelector('#app')?.__vue_app__`)
   await page.goTo('/login')
+  // The page moves the focus to the username field a moment after showing it. Typed before that, the
+  // password can land in the username field.
+  await page.wait(
+    'the username field to take the focus',
+    `document.activeElement?.name === 'username'`,
+  )
   await page.type('username', user.username)
   await page.type('password', PASSWORD)
   await page.submit()
