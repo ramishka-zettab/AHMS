@@ -418,6 +418,9 @@ first), and on each ledger entry the `unit_cost` it was posted at and the `posti
 safe. The application's role needs SELECT, INSERT and UPDATE on `lot`, `stock_cost` and `stock_ledger` (UPDATE on the
 ledger only for the foreign key lock) and only SELECT on `stock_balance`. See [stock service](modules/M05-stock.md).
 
+`V030` (AHMS-105) adds `transfer.request_key` (a retried request adds nothing), a trigger that keeps finished transfers
+unchanged and their places fixed, and the append-only `transfer_variance` (short and damaged quantities per drawn lot).
+
 ```mermaid
 erDiagram
     STOCK_LOCATION ||--o{ LOT : holds
@@ -434,6 +437,7 @@ erDiagram
     ITEM ||--o{ TRANSFER_LINE : "is asked for"
     TRANSFER_LINE ||--o{ TRANSFER_LINE_LOT : "is drawn from"
     LOT ||--o{ TRANSFER_LINE_LOT : supplies
+    TRANSFER_LINE_LOT ||--o| TRANSFER_VARIANCE : "falls short as"
     STOCK_LOCATION ||--o{ STOCK_COUNT : "is counted by"
     STOCK_COUNT ||--o{ STOCK_COUNT_LINE : lists
     LOT ||--o{ STOCK_COUNT_LINE : "is counted as"
@@ -636,7 +640,7 @@ not map rules to tasks, so keys were chosen from the task titles and each owner 
 | 13 | A typed prescription cannot be dispensed until it is checked against the paper | Status column and check in the dispensing transaction | AHMS-116, AHMS-121 |
 | 14 | Stock is never edited as a number; it changes only by ledger transactions against a batch or lot with an expiry date | **Built (V024)** for the ledger and balance: append-only triggers, `on_hand` written only by the ledger trigger, `CHECK` not below zero. **Built (V026, AHMS-75):** `StockService` is the only writer, with a test that says so | AHMS-72, AHMS-75 |
 | 15 | Dispensing, the stock reduction and the charge are one transaction; an expired or unavailable batch cannot be dispensed, even by override | Transaction; `CHECK`/service on expiry. **Built (AHMS-75):** `StockService` refuses an expired or held lot, with no override; the charge is AHMS-121 | AHMS-121, AHMS-75 |
-| 16 | Stock moves between locations only by a transfer document, sent then confirmed; transfers balance between locations | Transfer tables; ledger entries in matching pairs | AHMS-105 |
+| 16 | Stock moves between locations only by a transfer document, sent then confirmed; transfers balance between locations | **Built (V030, AHMS-105):** `TRANSFER_OUT` at issue, `TRANSFER_IN` at receipt; what did not arrive usable is on `transfer_variance`; finished transfers cannot change | AHMS-105 |
 | 17 | Count adjustments need approval before they change stock | Status on the count; approved adjustment posts a ledger entry | AHMS-109 |
 | 18 | A raw-material lot is unusable in production until approved; oldest approved lot first | Status `CHECK` on the lot; FEFO query | AHMS-27, AHMS-35 |
 | 19 | A production batch above the recipe's allowed loss needs a reason and a supervisor's review | `CHECK` on review fields | AHMS-32, AHMS-35 |

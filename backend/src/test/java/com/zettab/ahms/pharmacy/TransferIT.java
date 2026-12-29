@@ -1,0 +1,313 @@
+package com.zettab.ahms.pharmacy;
+
+import static com.zettab.ahms.pharmacy.StockTestData.FAR;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.zettab.ahms.support.PostgresIntegrationTest;
+import java.math.BigDecimal;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.jdbc.core.JdbcTemplate;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+class TransferIT extends PostgresIntegrationTest {
+
+    private static final String BASE = "/api/v1/stores/transfers";
+    private static final HttpClient HTTP = HttpClient.newHttpClient();
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    /** The counter: a pharmacist's grants, no store access. */
+    private static final Who COUNTER = new Who("7001",
+        "transfer.request:F,transfer.issue:L,transfer.receive:L,inventory.receive:F", "");
+    private static final Who KEEPER1 = new Who("7002", "transfer.issue:F,transfer.receive:F", "S1:FULL");
+    private static final Who KEEPER2 = new Who("7003", "transfer.issue:F,transfer.receive:F", "S2:FULL");
+
+    @Value("${local.server.port}")
+    int port;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Autowired
+    StockService stock;
+
+    private record Who(String user, String grants, String stores) {
+    }
+
+    @Test
+    void aTransferGoesFromRequestToReceiptAndTheStockBalances() throws Exception {
+        long item = StockTestData.item(jdbc);
+        receive(item, "S1", "B-late", FAR, "1000", "3");
+        receive(item, "S1", "A-early", FAR.minusYears(1), "400", "3");
+
+        JsonNode requested = ok(201, call("POST", "", COUNTER, request("S1", item, "1", "KG")));
+        assertThat(requested.get("status").asString()).isEqualTo("REQUESTED");
+        assertThat(requested.get("transferNo").asString()).matches("TR-\\d{4}-\\d{6}");
+        assertThat(number(requested.get("lines").get(0), "qtyRequested")).isEqualByComparingTo("1000");
+
+        JsonNode issued = ok(200, call("POST", id(requested) + "/issue", KEEPER1, issue(requested, "1", "KG")));
+        assertThat(issued.get("status").asString()).isEqualTo("ISSUED");
+        JsonNode lots = issued.get("lines").get(0).get("lots");
+        assertThat(lots).hasSize(2);
+        assertThat(lots.get(0).get("lotNo").asString()).isEqualTo("A-early");
+        assertThat(number(lots.get(0), "qtyIssued")).isEqualByComparingTo("400");
+        assertThat(number(lots.get(1), "qtyIssued")).isEqualByComparingTo("600");
+        assertThat(onHand(item, "S1")).isEqualByComparingTo("400");
+        assertThat(onHand(item, "PH")).isEqualByComparingTo("0");
+
+        JsonNode received = ok(200, call("POST", id(issued) + "/receive", COUNTER, receiveAll(issued)));
+        assertThat(received.get("status").asString()).isEqualTo("RECEIVED");
+        assertThat(onHand(item, "PH")).isEqualByComparingTo("1000");
+        assertThat(jdbc.queryForObject("SELECT average_cost FROM pharmacy.stock_cost WHERE item_id = ? "
+            + "AND location_code = 'PH'", BigDecimal.class, item)).isEqualByComparingTo("3");
+        assertThat(variances(received)).isZero();
+        assertThat(jdbc.queryForList("SELECT action FROM audit.audit_event WHERE entity = 'pharmacy.transfer' "
+            + "AND entity_id = ? ORDER BY id", String.class, received.get("id").asString()))
+            .containsExactly("TRANSFER_REQUESTED", "TRANSFER_ISSUED", "TRANSFER_RECEIVED");
+    }
+
+    @Test
+    void aPartIssueIsClosedByItsOneReceipt() throws Exception {
+        long item = StockTestData.item(jdbc);
+        receive(item, "S2", "P1", FAR, "300", null);
+        JsonNode requested = ok(201, call("POST", "", COUNTER, request("S2", item, "500", "G")));
+
+        refused(409, call("POST", id(requested) + "/issue", KEEPER2, issue(requested, "400", "G")));
+        assertThat(onHand(item, "S2")).isEqualByComparingTo("300");
+
+        JsonNode issued = ok(200, call("POST", id(requested) + "/issue", KEEPER2, issue(requested, "300", "G")));
+        assertThat(issued.get("status").asString()).isEqualTo("PART_ISSUED");
+        refused(409, call("POST", id(issued) + "/issue", KEEPER2, issue(issued, "1", "G")));
+
+        JsonNode received = ok(200, call("POST", id(issued) + "/receive", COUNTER, receiveAll(issued)));
+        assertThat(received.get("status").asString()).isEqualTo("RECEIVED");
+        assertThat(onHand(item, "PH")).isEqualByComparingTo("300");
+    }
+
+    @Test
+    void shortAndDamagedGoodsStayOutOfStockAndAreRecordedForReview() throws Exception {
+        long item = StockTestData.item(jdbc);
+        receive(item, "S1", "V1", FAR, "100", "2");
+        JsonNode requested = ok(201, call("POST", "", COUNTER, request("S1", item, "100", "G")));
+        JsonNode issued = ok(200, call("POST", id(requested) + "/issue", KEEPER1, issue(requested, "100", "G")));
+
+        JsonNode received = ok(200, call("POST", id(issued) + "/receive", COUNTER, receipt(issued, "90", "15")));
+
+        assertThat(onHand(item, "PH")).isEqualByComparingTo("75");
+        assertThat(jdbc.queryForMap("SELECT v.qty_short, v.qty_damaged FROM pharmacy.transfer_variance v "
+            + "JOIN pharmacy.transfer_line l ON l.id = v.transfer_line_id WHERE l.transfer_id = ?",
+            received.get("id").asLong()).values().toString()).isEqualTo("[10.000, 15.000]");
+        JsonNode lot = received.get("lines").get(0).get("lots").get(0);
+        assertThat(number(lot, "qtyShort")).isEqualByComparingTo("10");
+        assertThat(number(lot, "qtyDamaged")).isEqualByComparingTo("15");
+        assertThatThrownBy(() -> jdbc.update("DELETE FROM pharmacy.transfer_variance"))
+            .hasMessageContaining("append-only");
+    }
+
+    @Test
+    void aDeliveryWithNothingUsableMovesNoStockIn() throws Exception {
+        long item = StockTestData.item(jdbc);
+        receive(item, "S1", "Z1", FAR, "50", null);
+        JsonNode requested = ok(201, call("POST", "", COUNTER, request("S1", item, "50", "G")));
+        JsonNode issued = ok(200, call("POST", id(requested) + "/issue", KEEPER1, issue(requested, "50", "G")));
+
+        JsonNode received = ok(200, call("POST", id(issued) + "/receive", COUNTER, receipt(issued, "0", "0")));
+
+        assertThat(received.get("status").asString()).isEqualTo("RECEIVED");
+        assertThat(onHand(item, "PH")).isEqualByComparingTo("0");
+        assertThat(variances(received)).isEqualTo(1);
+    }
+
+    @Test
+    void theSenderRejectsAndTheCounterCancelsOnlyBeforeIssue() throws Exception {
+        long item = StockTestData.item(jdbc);
+        receive(item, "S1", "R1", FAR, "10", null);
+
+        JsonNode first = ok(201, call("POST", "", COUNTER, request("S1", item, "5", "G")));
+        refused(400, call("POST", id(first) + "/reject", KEEPER1, "{\"lockVersion\":0,\"reason\":\" \"}"));
+        JsonNode rejected = ok(200, call("POST", id(first) + "/reject", KEEPER1,
+            "{\"lockVersion\":0,\"reason\":\"Not stocked\"}"));
+        assertThat(rejected.get("status").asString()).isEqualTo("REJECTED");
+        assertThat(rejected.get("rejectReason").asString()).isEqualTo("Not stocked");
+        refused(409, call("POST", id(rejected) + "/issue", KEEPER1, issue(rejected, "5", "G")));
+        refused(409, call("POST", id(rejected) + "/cancel", COUNTER, version(rejected)));
+
+        JsonNode second = ok(201, call("POST", "", COUNTER, request("S1", item, "5", "G")));
+        JsonNode cancelled = ok(200, call("POST", id(second) + "/cancel", COUNTER, version(second)));
+        assertThat(cancelled.get("status").asString()).isEqualTo("CANCELLED");
+        refused(409, call("POST", id(cancelled) + "/issue", KEEPER1, issue(cancelled, "5", "G")));
+
+        JsonNode third = ok(201, call("POST", "", COUNTER, request("S1", item, "5", "G")));
+        JsonNode issued = ok(200, call("POST", id(third) + "/issue", KEEPER1, issue(third, "5", "G")));
+        refused(409, call("POST", id(issued) + "/cancel", COUNTER, version(issued)));
+        refused(409, call("POST", id(issued) + "/reject", KEEPER1,
+            "{\"lockVersion\":" + issued.get("lockVersion").asLong() + ",\"reason\":\"late\"}"));
+        assertThat(onHand(item, "S1")).isEqualByComparingTo("5");
+
+        assertThatThrownBy(() -> jdbc.update("UPDATE pharmacy.transfer SET status = 'REQUESTED' WHERE id = ?",
+            rejected.get("id").asLong())).hasMessageContaining("finished transfer");
+    }
+
+    @Test
+    void onlyTheSendingAndReceivingSidesSeeOrChangeATransfer() throws Exception {
+        long item = StockTestData.item(jdbc);
+        receive(item, "S1", "S-1", FAR, "10", null);
+        JsonNode requested = ok(201, call("POST", "", COUNTER, request("S1", item, "5", "G")));
+
+        refused(404, call("GET", id(requested), KEEPER2, null));
+        refused(404, call("POST", id(requested) + "/issue", KEEPER2, issue(requested, "5", "G")));
+        assertThat(ids(call("GET", "?size=100", KEEPER2, null))).doesNotContain(requested.get("id").asLong());
+        assertThat(ids(call("GET", "?size=100", KEEPER1, null))).contains(requested.get("id").asLong());
+        assertThat(ids(call("GET", "?size=100", COUNTER, null))).contains(requested.get("id").asLong());
+
+        refused(403, call("POST", id(requested) + "/issue", COUNTER, issue(requested, "5", "G")));
+        Who admin = new Who("7004", "transfer.issue:F,transfer.receive:F", "S1:VIEW");
+        ok(200, call("GET", id(requested), admin, null));
+        refused(403, call("POST", id(requested) + "/issue", admin, issue(requested, "5", "G")));
+
+        JsonNode issued = ok(200, call("POST", id(requested) + "/issue", KEEPER1, issue(requested, "5", "G")));
+        refused(403, call("POST", id(issued) + "/receive", KEEPER1, receiveAll(issued)));
+        refused(403, call("POST", "", new Who("7005", "transfer.request:F", ""), request("S1", item, "1", "G")));
+        refused(403, call("POST", "", new Who("7006", "patient.view:F", ""), request("S1", item, "1", "G")));
+        refused(401, call("GET", "", new Who(null, "", ""), null));
+    }
+
+    @Test
+    void badRequestsAndStaleOrRepeatedActionsAreRefused() throws Exception {
+        long item = StockTestData.item(jdbc);
+        receive(item, "S1", "I1", FAR, "100", null);
+
+        refused(400, call("POST", "", COUNTER, request("PH", item, "1", "G")));
+        refused(400, call("POST", "", COUNTER, request("S1", item, "0", "G")));
+        refused(400, call("POST", "", COUNTER, request("S1", item, "1", "BOTTLE")));
+        refused(400, call("POST", "", COUNTER, request("S1", item, "0.0000001", "KG")));
+
+        String body = request("S1", item, "10", "G");
+        JsonNode first = ok(201, call("POST", "", COUNTER, body));
+        JsonNode again = ok(201, call("POST", "", COUNTER, body));
+        assertThat(again.get("id").asLong()).isEqualTo(first.get("id").asLong());
+        refused(409, call("POST", "", COUNTER, body.replace("\"qty\":10", "\"qty\":11")));
+
+        refused(400, call("POST", id(first) + "/issue", KEEPER1, issue(first, "11", "G")));
+        refused(400, call("POST", id(first) + "/issue", KEEPER1, issue(first, "0", "G")));
+        refused(409, call("POST", id(first) + "/issue", KEEPER1,
+            issue(first, "10", "G").replace("\"lockVersion\":0", "\"lockVersion\":9")));
+        refused(409, call("POST", id(first) + "/receive", COUNTER, "{\"lockVersion\":0,\"lots\":["
+            + lotEntry(1, 1, "1", "0") + "]}"));
+
+        JsonNode issued = ok(200, call("POST", id(first) + "/issue", KEEPER1, issue(first, "10", "G")));
+        refused(400, call("POST", id(issued) + "/receive", COUNTER, receipt(issued, "11", "0")));
+        refused(400, call("POST", id(issued) + "/receive", COUNTER, receipt(issued, "5", "6")));
+        assertThat(onHand(item, "PH")).isEqualByComparingTo("0");
+    }
+
+    // --- helpers
+
+    private void receive(long item, String location, String lotNo, LocalDate expiry, String grams, String cost) {
+        stock.post(StockTestData.posting(StockLine.intoLot(MovementType.RECEIPT,
+            new NewLot(item, location, lotNo, expiry, LotState.AVAILABLE), new BigDecimal(grams), "G",
+            cost == null ? null : new BigDecimal(cost))));
+    }
+
+    private BigDecimal onHand(long item, String location) {
+        return jdbc.queryForObject("SELECT coalesce(sum(b.on_hand), 0) FROM pharmacy.lot l "
+            + "JOIN pharmacy.stock_balance b ON b.lot_id = l.id WHERE l.item_id = ? AND l.location_code = ?",
+            BigDecimal.class, item, location);
+    }
+
+    private int variances(JsonNode transfer) {
+        return jdbc.queryForObject("SELECT count(*) FROM pharmacy.transfer_variance v "
+            + "JOIN pharmacy.transfer_line l ON l.id = v.transfer_line_id WHERE l.transfer_id = ?",
+            Integer.class, transfer.get("id").asLong());
+    }
+
+    private static String request(String from, long item, String qty, String unit) {
+        return "{\"requestKey\":\"" + StockTestData.code() + "\",\"fromLocation\":\"" + from
+            + "\",\"toLocation\":\"PH\",\"lines\":[{\"itemId\":" + item + ",\"qty\":" + qty + ",\"unitCode\":\""
+            + unit + "\"}]}";
+    }
+
+    private static String issue(JsonNode transfer, String qty, String unit) {
+        return "{\"lockVersion\":" + transfer.get("lockVersion").asLong() + ",\"lines\":[{\"lineId\":"
+            + transfer.get("lines").get(0).get("lineId").asLong() + ",\"qty\":" + qty + ",\"unitCode\":\"" + unit
+            + "\"}]}";
+    }
+
+    private static String version(JsonNode transfer) {
+        return "{\"lockVersion\":" + transfer.get("lockVersion").asLong() + "}";
+    }
+
+    private static String lotEntry(long lineId, long lotId, String received, String damaged) {
+        return "{\"lineId\":" + lineId + ",\"lotId\":" + lotId + ",\"qtyReceived\":" + received
+            + ",\"qtyDamaged\":" + damaged + ",\"unitCode\":\"G\"}";
+    }
+
+    /** Every drawn lot with the same received and damaged quantities. */
+    private static String receipt(JsonNode transfer, String received, String damaged) {
+        List<String> entries = new ArrayList<>();
+        for (JsonNode line : transfer.get("lines")) {
+            for (JsonNode lot : line.get("lots")) {
+                entries.add(lotEntry(line.get("lineId").asLong(), lot.get("lotId").asLong(), received, damaged));
+            }
+        }
+        return "{\"lockVersion\":" + transfer.get("lockVersion").asLong() + ",\"lots\":["
+            + String.join(",", entries) + "]}";
+    }
+
+    private static String receiveAll(JsonNode transfer) {
+        List<String> entries = new ArrayList<>();
+        for (JsonNode line : transfer.get("lines")) {
+            for (JsonNode lot : line.get("lots")) {
+                entries.add(lotEntry(line.get("lineId").asLong(), lot.get("lotId").asLong(),
+                    lot.get("qtyIssued").asString(), "0"));
+            }
+        }
+        return "{\"lockVersion\":" + transfer.get("lockVersion").asLong() + ",\"lots\":["
+            + String.join(",", entries) + "]}";
+    }
+
+    private static String id(JsonNode transfer) {
+        return "/" + transfer.get("id").asLong();
+    }
+
+    private static BigDecimal number(JsonNode node, String field) {
+        return new BigDecimal(node.get(field).asString());
+    }
+
+    private static List<Long> ids(HttpResponse<String> page) {
+        List<Long> ids = new ArrayList<>();
+        ok(200, page).get("items").forEach(row -> ids.add(row.get("id").asLong()));
+        return ids;
+    }
+
+    private static JsonNode ok(int status, HttpResponse<String> response) {
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(status);
+        return JSON.readTree(response.body());
+    }
+
+    private static void refused(int status, HttpResponse<String> response) {
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(status);
+    }
+
+    private HttpResponse<String> call(String method, String path, Who who, String body) throws Exception {
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + BASE + path))
+            .method(method, body == null ? HttpRequest.BodyPublishers.noBody()
+                : HttpRequest.BodyPublishers.ofString(body))
+            .header("Content-Type", "application/json");
+        if (who.user() != null) {
+            request.header("X-Test-User", who.user()).header("X-Test-Grants", who.grants())
+                .header("X-Test-Stores", who.stores());
+        }
+        return HTTP.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+}
