@@ -86,7 +86,7 @@ Part of step 7, for any change that affects what a screen shows or does. After t
 4. Screenshots are temporary: never commit or upload them, and delete any saved files after checking.
 5. In the PR, write what was checked (screen, role, steps) and the result, without images.
 
-If the check cannot be run (no browser, or the app does not start), say so in the PR. Never report it as verified. **Unattended runs of the automation runner skip this check** and note in the PR that it was not done.
+If the check cannot be run (no browser, or the app does not start), say so in the PR. Never report it as verified. **Unattended runs of the automation runner skip this check** and note in the PR that it was not done. For an unattended run, this noted gap does not by itself block approval or merge. In an interactive session, ask the user before merging a UI change whose check was not run.
 
 ## Jira workflow
 
