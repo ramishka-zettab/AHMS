@@ -86,4 +86,17 @@ Schema `opd`, migration `V017` ([database](../database.md)). Visit number: `VISI
 `IN_CONSULTATION` is set by the queue (AHMS-89). `queue_token` holds each token's doctor, status (`WAITING`, `CALLED`, `SEEN`) and times (`V019`); one token per doctor can be `CALLED`.
 
 ## Offline mode
-Not built. Offline walk-in (the rest of AHMS-100) waits for the local store and outbox (AHMS-156) and AHMS-260.
+Server side only: a walk-in entered offline can be uploaded as change type `opd.walk-in` (needs `appointment.manage`).
+The walk-in screen does not work offline yet.
+
+Payload `{ "pid", "doctorId", "tokenNo", "visitType"?, "reason"?, "complaint"? }`. A temporary patient number in `pid`
+is swapped for the permanent one first.
+
+- **Token:** `W-<computer>-<nnn>`, for example `W-REC1-001`, numbered by the computer, restarting daily and kept after
+  upload so the printed slip stays valid (owner decision, 2026-12-30). The format is fixed, like temporary numbers; it
+  does not follow the `WALKIN_TOKEN` number format.
+- **Time:** the visit date, token date and arrival are those of the event, not of the upload.
+- **Doctor:** only an inactive doctor is refused; sessions and leave are not checked again, since the patient already
+  holds the token.
+- **Refused for good:** `UNKNOWN_PATIENT`, `OPEN_VISIT_EXISTS`, `TOKEN_ALREADY_USED`, `VALIDATION_FAILED`.
+- A walk-in uploaded on a later day is not on that day's queue board; its visit stays open.
