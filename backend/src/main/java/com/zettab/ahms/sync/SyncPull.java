@@ -28,8 +28,12 @@ public final class SyncPull {
     public record Window(Integer historyMonths, Instant from) {
     }
 
-    /** One record as it is now. The same id again replaces the earlier copy. */
-    public record Change(String entity, long id, Object data) {
+    /**
+     * One record as it is now. The same id again replaces the earlier copy.
+     *
+     * @param changedAt when it last changed, so a computer can drop it once it is older than {@link Window#from}
+     */
+    public record Change(String entity, long id, Instant changedAt, Object data) {
     }
 
     public record Snapshots(RefSnapshot referenceData, List<SettingInForce> settings) {

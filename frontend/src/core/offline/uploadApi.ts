@@ -2,6 +2,7 @@ import { useAuthStore } from '../auth/authStore'
 import { apiBaseUrl } from '../config'
 import { createHttpClient } from '../http/client'
 import { readCredential } from './device'
+import type { PullPage } from './pull'
 
 /** `POST /api/v1/sync/upload` (docs/api/sync-upload.md). */
 export interface UploadChange {
@@ -27,8 +28,8 @@ export interface UploadResponse {
   results: UploadResult[]
 }
 
-/** A hanging request must not hold the upload lock of this computer for good. */
-const UPLOAD_TIMEOUT_MS = 60_000
+/** A hanging request must not hold a sync lock of this computer for good. */
+const SYNC_TIMEOUT_MS = 60_000
 
 /** Who may upload now: signed in with a server session and not locked. Uploading keeps a session alive. */
 export function sessionUserId(): string | null {
@@ -39,17 +40,12 @@ export function sessionUserId(): string | null {
 class NotTheAuthor extends Error {}
 
 /**
- * Sends changes with the author's own session only: the server refuses a change uploaded by anyone else
- * (AHMS-260), also on the retry after a refresh. The computer's credential goes in a header, never in the body.
+ * A client that carries this user's own token or nothing, also on the retry after a refresh: the server refuses a
+ * change uploaded by anyone else (AHMS-260), and a pull gives what the sender may see into the open user's store.
  */
-export async function sendChanges(
-  authorId: string,
-  deviceId: string,
-  changes: UploadChange[],
-): Promise<UploadResponse> {
+function clientFor(userId: string) {
   const auth = useAuthStore()
-  const credential = await readCredential()
-  const token = () => (sessionUserId() === authorId ? auth.accessToken : null)
+  const token = () => (sessionUserId() === userId ? auth.accessToken : null)
   const client = createHttpClient(apiBaseUrl, token, async () => {
     if (!token()) return null
     const renewed = await auth.refresh()
@@ -59,10 +55,28 @@ export async function sendChanges(
     if (!token()) throw new NotTheAuthor()
     return config
   })
+  return client
+}
+
+export async function sendChanges(
+  authorId: string,
+  deviceId: string,
+  changes: UploadChange[],
+): Promise<UploadResponse> {
   const body = { deviceId, changes }
-  const options = {
-    timeout: UPLOAD_TIMEOUT_MS,
-    headers: { 'X-Device-Credential': credential },
-  }
+  // The computer's credential goes in a header, never in the body (AHMS-260).
+  const headers = { 'X-Device-Credential': await readCredential() }
+  const options = { timeout: SYNC_TIMEOUT_MS, headers }
+  const client = clientFor(authorId)
   return (await client.post<UploadResponse>('/api/v1/sync/upload', body, options)).data
+}
+
+/** `GET /api/v1/sync/changes` (docs/api/sync-pull.md). */
+export async function fetchChanges(
+  userId: string,
+  deviceId: string,
+  since?: string,
+): Promise<PullPage> {
+  const options = { params: { deviceId, since }, timeout: SYNC_TIMEOUT_MS }
+  return (await clientFor(userId).get<PullPage>('/api/v1/sync/changes', options)).data
 }
