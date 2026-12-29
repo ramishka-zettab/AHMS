@@ -599,5 +599,28 @@
       "emergencyPhone": "Emergency phone"
     },
     "atClash": "On the server at the clash"
+  },
+  "syncStatus": {
+    "offline": "You are offline. The list below may be out of date.",
+    "thisComputer": "This computer",
+    "review": "Review clashes",
+    "computers": "Computers",
+    "noComputers": "No computer is registered.",
+    "name": "Name",
+    "department": "Department",
+    "status": "Status",
+    "lastUpload": "Last upload",
+    "uploadCheck": "Upload warning",
+    "never": "Never",
+    "wardMain": "Ward main computer",
+    "deviceStatus": {
+      "ACTIVE": "Active",
+      "REVOKED": "Revoked"
+    },
+    "warning": {
+      "NONE": "None",
+      "WARNING": "Upload overdue",
+      "ALERT": "Upload long overdue"
+    }
   }
 }

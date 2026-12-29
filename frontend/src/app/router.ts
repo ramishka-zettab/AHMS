@@ -14,6 +14,7 @@ import RegistrationPage from '../modules/registration/RegistrationPage.vue'
 import ClinicalSettingsPage from '../modules/settings/ClinicalSettingsPage.vue'
 import SettingsPage from '../modules/settings/SettingsPage.vue'
 import ClashReviewPage from '../modules/sync/ClashReviewPage.vue'
+import SyncStatusPage from '../modules/sync/SyncStatusPage.vue'
 import { useAuthStore } from '../core/auth/authStore'
 import { MENU } from './menu'
 import HomePage from './pages/HomePage.vue'
@@ -133,6 +134,12 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         name: 'number-sequences-admin',
         component: NumberSequencesPage,
         meta: { permission: 'settings.edit' },
+      },
+      {
+        path: '/sync',
+        name: 'sync',
+        component: SyncStatusPage,
+        meta: { permission: 'sync.status.view' },
       },
       {
         path: '/sync/clashes',
