@@ -101,7 +101,7 @@ public class SyncPullService {
         }
         List<Change> changes = new ArrayList<>(marks.size());
         for (Mark mark : marks) {
-            changes.add(new Change(mark.entity(), mark.id(), feeds.get(mark.entity()).load(mark.id())));
+            changes.add(new Change(mark.entity(), mark.id(), mark.changedAt(), feeds.get(mark.entity()).load(mark.id())));
         }
         long reached = marks.isEmpty() ? after : marks.getLast().version();
 
@@ -121,9 +121,10 @@ public class SyncPullService {
         args.add(after);
         args.add(Timestamp.from(from));
         args.add(pageSize + 1);
-        return jdbc.query("SELECT entity, entity_id, version FROM sync.change_mark WHERE entity IN (" + slots + ") "
+        return jdbc.query("SELECT entity, entity_id, version, changed_at FROM sync.change_mark WHERE entity IN (" + slots + ") "
             + "AND version > ? AND changed_at >= ? ORDER BY version LIMIT ?",
-            (rs, i) -> new Mark(rs.getString("entity"), rs.getLong("entity_id"), rs.getLong("version")),
+            (rs, i) -> new Mark(rs.getString("entity"), rs.getLong("entity_id"), rs.getLong("version"),
+                rs.getTimestamp("changed_at").toInstant()),
             args.toArray());
     }
 
@@ -142,6 +143,6 @@ public class SyncPullService {
         }
     }
 
-    private record Mark(String entity, long id, long version) {
+    private record Mark(String entity, long id, long version, Instant changedAt) {
     }
 }

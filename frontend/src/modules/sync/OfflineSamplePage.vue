@@ -4,7 +4,9 @@ import { onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { createIdbCounterStore } from '../../core/offline/counterStore'
 import { device, loadDevice } from '../../core/offline/device'
+import { listRecords } from '../../core/offline/localStore'
 import { listEntries, readEntry, type Entry } from '../../core/offline/outbox'
+import { pulledPages } from '../../core/offline/pull'
 import { createTempNumberGenerator, PATIENT_TEMP_SPEC } from '../../core/offline/tempNumber'
 import { uploadState } from '../../core/offline/uploader'
 import { useOfflineAction } from '../../core/offline/useOfflineAction'
@@ -25,13 +27,17 @@ const firstName = ref('')
 const mobile = ref('')
 const failed = ref(false)
 const rows = ref<{ seq: number; tempNumber?: string; status: Entry['status'] }[]>([])
+const pulled = ref<{ id: string; value: { firstName?: string } }[]>([])
 let loadSeq = 0
 
 async function refresh() {
   const seq = ++loadSeq
   const mine = (await listEntries()).filter((e) => e.userId === openUserId.value)
   const next = await Promise.all(mine.map((row) => toRow(row).catch(() => null)))
-  if (seq === loadSeq) rows.value = next.filter((row) => row !== null)
+  const patients = await listRecords<{ firstName?: string }>('patient')
+  if (seq !== loadSeq) return
+  rows.value = next.filter((row) => row !== null)
+  pulled.value = patients
 }
 
 /** Fails for a finished entry saved under a key that was replaced after a forgotten password. */
@@ -68,8 +74,12 @@ async function submit() {
 
 onMounted(() => void loadDevice())
 watch(
-  [openUserId, () => uploadState.pending, () => uploadState.status],
-  () => void refresh().catch(() => (rows.value = [])),
+  [openUserId, () => uploadState.pending, () => uploadState.status, pulledPages],
+  () =>
+    void refresh().catch(() => {
+      rows.value = []
+      pulled.value = []
+    }),
   { immediate: true },
 )
 </script>
@@ -112,6 +122,14 @@ watch(
         class="sample-entry"
         :title="`${row.seq} ${row.tempNumber ?? ''}`"
         :subtitle="t(`offline.sample.status.${row.status}`)"
+      />
+    </v-list>
+    <v-list>
+      <v-list-item
+        v-for="patient in pulled"
+        :key="patient.id"
+        class="sample-patient"
+        :title="patient.value.firstName"
       />
     </v-list>
   </div>

@@ -82,6 +82,21 @@ describe('uploader', () => {
     expect(await getRecord('patient', 'p')).toEqual({ pid: 'PID1' })
   })
 
+  it('says when a run has ended, also a run started by the retry timer', async () => {
+    const drained = vi.fn()
+    uploader = createUploader({ send, session: () => signedIn, online: () => online, drained })
+    await register()
+    send.mockRejectedValueOnce(http(503))
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    await uploader.run()
+    expect(drained).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(RETRY_FIRST_MS)
+    vi.useRealTimers()
+    await uploader.settled()
+    expect(await statuses()).toEqual(['UPLOADED'])
+    expect(drained).toHaveBeenCalledTimes(2)
+  })
+
   it('treats a replayed APPLIED as uploaded', async () => {
     await register()
     send.mockResolvedValueOnce({ results: [result(1, { replayed: true })] })

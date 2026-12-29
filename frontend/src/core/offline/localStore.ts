@@ -4,13 +4,15 @@ import { assertCurrentKey, requireVault } from './vault'
 
 /**
  * The open user's records, encrypted. Entity and id are stored readable, so they must be record ids, never names
- * or phone numbers. Filling this from the server is AHMS-256.
+ * or phone numbers.
  */
 interface RecordRow {
   userId: string
   entity: string
   id: string
   body: Sealed
+  /** Only on records pulled from the server: when they last changed there. Readable, to prune without the key. */
+  changedAt?: string
 }
 
 const place = (userId: string, entity: string, id: string) => ['records', userId, entity, id]
@@ -113,4 +115,38 @@ export async function swapValue(from: string, to: string): Promise<void> {
     const rewrites = await prepareSwap(from, to)
     written = await transaction(['records'], 'readwrite', (tx) => writeSwap(tx, rewrites))
   }
+}
+
+/** What one pulled page puts in the store. Values with `changedAt` came from the server's change feed. */
+export interface Pulled {
+  records: { entity: string; id: string; value: unknown; changedAt?: string }[]
+  /** Drop every change-feed record first. */
+  reset: boolean
+  /** Drop change-feed records last changed before this; null drops none. */
+  dropBefore: string | null
+}
+
+/** Writes a page in one transaction, so the cursor stored with it never runs ahead of the records. */
+export async function applyPulled({ records, reset, dropBefore }: Pulled): Promise<void> {
+  const { userId, key, keyId } = requireVault()
+  const rows = await Promise.all(
+    records.map(async ({ entity, id, value, changedAt }): Promise<RecordRow> => {
+      const body = await encryptJson(key, value, place(userId, entity, id))
+      return { userId, entity, id, body, ...(changedAt && { changedAt }) }
+    }),
+  )
+  await transaction(['records', 'vaults'], 'readwrite', async (tx) => {
+    await assertCurrentKey(tx, userId, keyId)
+    const store = tx.objectStore('records')
+    if (reset || dropBefore) {
+      const limit = reset ? Infinity : Date.parse(dropBefore!)
+      const held = (await request(store.getAll(ofUser(userId)))) as RecordRow[]
+      for (const row of held) {
+        if (row.changedAt && Date.parse(row.changedAt) < limit) {
+          store.delete([userId, row.entity, row.id])
+        }
+      }
+    }
+    for (const row of rows) store.put(row)
+  })
 }
