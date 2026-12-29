@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { createSettingsApi, type SettingsApi } from './api'
 import { errorKey, isConflict } from './formatError'
 import type { ClinicalSettingView } from './types'
-import { useOnline } from './useOnline'
+import { useOnline } from '../../core/useOnline'
 import { useSettingText } from './useSettingText'
 
 type Decision = 'approve' | 'reject'

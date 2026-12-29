@@ -297,3 +297,20 @@ describe('token ticket', () => {
     vi.unstubAllGlobals()
   })
 })
+
+describe('queue board without a connection', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it('warns while offline and stops warning when the connection is back', async () => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    const wrapper = mountWith(QueueBoardPage, fakeApi())
+    await flushPromises()
+    expect(wrapper.get('[data-test="offline"]').text()).toContain(t.offline)
+
+    online.mockReturnValue(true)
+    window.dispatchEvent(new Event('online'))
+    await flushPromises()
+    expect(wrapper.find('[data-test="offline"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+})

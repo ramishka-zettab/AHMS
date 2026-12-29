@@ -1,6 +1,6 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 
-/** Whether the browser says it has a connection; settings are only changed online. */
+/** Whether the browser says it has a connection. */
 export function useOnline() {
   const online = ref(navigator.onLine)
   const update = () => (online.value = navigator.onLine)
