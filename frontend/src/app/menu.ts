@@ -179,4 +179,10 @@ export const MENU: readonly MenuItem[] = [
     labelKey: 'menu.numberSequences',
     permission: 'settings.edit',
   },
+  {
+    name: 'this-computer',
+    path: '/admin/this-computer',
+    labelKey: 'menu.thisComputer',
+    permission: 'settings.edit',
+  },
 ]
