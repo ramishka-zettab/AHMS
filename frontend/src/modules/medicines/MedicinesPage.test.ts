@@ -1,7 +1,9 @@
 import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createAppVuetify } from '../../app/vuetify'
 import { ApiRequestError, UNKNOWN_ERROR } from '../../core/http/apiError'
+import { useAuthStore } from '../../core/auth/authStore'
 import { createAppI18n } from '../../core/i18n'
 import type { ReferenceDataApi } from '../reference-data/api'
 import type { MedicinesApi } from './api'
@@ -50,6 +52,12 @@ function fakeApi(overrides: Partial<MedicinesApi> = {}) {
     change: vi.fn().mockResolvedValue(syrup),
     checkImport: vi.fn().mockResolvedValue(report()),
     importFile: vi.fn().mockResolvedValue(report({ imported: 1 })),
+    checkStock: vi.fn().mockResolvedValue(
+      report({
+        rejected: [{ row: 3, issues: [{ field: 'batchNo', messageKey: 'validation.lotExists' }] }],
+      }),
+    ),
+    importStock: vi.fn().mockResolvedValue(report({ imported: 1 })),
     ...overrides,
   } as unknown as MedicinesApi
 }
@@ -73,10 +81,13 @@ const refApi = (forms = [item('SYRUP', 'Syrup')]) =>
     ),
   }) as unknown as ReferenceDataApi
 
-async function mountPage(api: MedicinesApi, refs = refApi()) {
+async function mountPage(api: MedicinesApi, refs = refApi(), permissions = ['inventory.receive']) {
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  useAuthStore().permissions = permissions
   const wrapper = mount(MedicinesPage, {
     props: { api, refApi: refs },
-    global: { plugins: [createAppVuetify(), createAppI18n('en')] },
+    global: { plugins: [pinia, createAppVuetify(), createAppI18n('en')] },
     attachTo: document.body,
   })
   await flushPromises()
@@ -257,6 +268,39 @@ describe('medicines page', () => {
     await chooseFile(wrapper)
     await click(wrapper, 'check')
     expect(find(wrapper, 'import-error').text()).toContain('The file is too large.')
+  })
+
+  it('checks and imports opening stock with its own columns', async () => {
+    const api = fakeApi()
+    const wrapper = await mountPage(api)
+    await click(wrapper, 'start-stock')
+    expect(find(wrapper, 'import').text()).toContain(
+      'name_en, batch_no, expiry_date, quantity, unit',
+    )
+    const file = await chooseFile(wrapper)
+    await click(wrapper, 'check')
+    expect(api.checkStock).toHaveBeenCalledWith(file)
+    expect(find(wrapper, 'report').text()).toContain(
+      'Batch number: This batch is already in stock.',
+    )
+    await click(wrapper, 'confirm-import')
+    expect(api.importStock).toHaveBeenCalledWith(file)
+    expect(api.importFile).not.toHaveBeenCalled()
+    expect(find(wrapper, 'report').text()).toContain('Stock batches added: 1')
+  })
+
+  it('forgets the chosen file when switching between the two imports', async () => {
+    const wrapper = await mountPage(fakeApi())
+    await click(wrapper, 'start-import')
+    await chooseFile(wrapper)
+    await click(wrapper, 'check')
+    await click(wrapper, 'start-stock')
+    expect(find(wrapper, 'report').exists()).toBe(false)
+  })
+
+  it('offers opening stock only to someone who may receive stock', async () => {
+    const wrapper = await mountPage(fakeApi(), refApi(), [])
+    expect(find(wrapper, 'start-stock').exists()).toBe(false)
   })
 
   it('cannot change anything offline', async () => {

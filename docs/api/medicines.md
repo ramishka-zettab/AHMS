@@ -34,7 +34,8 @@ dispensed_unit, cost_price, sale_price, reorder_level`, and optionally `name_si,
 dispensed_factor`.
 
 - Flags are `YES` or `NO`. Numbers are plain decimals (no thousands separator).
-- Any other column (a quantity, batch or expiry, say) means nothing is imported, and the column is named.
+- Any other column (a quantity, batch or expiry, say) means nothing is imported, and the column is named. Stock has
+  its own file, below.
 - A row with cells past the last heading is rejected (quote a value that contains a comma).
 - Rows are added, never changed: a row whose name exists is rejected. Two rows with the same name are both rejected.
 - Cells holding an error such as `#N/A`, formula cells, and names starting with `=`, `+`, `-` or `@`, are rejected.
@@ -43,3 +44,23 @@ dispensed_factor`.
 - Excel can turn Sinhala and Tamil into `?` when saving as CSV; use XLSX for those.
 
 A reverse proxy in front of the app must allow a 3 MB request body (nginx defaults to 1 MB; AHMS-45).
+
+## Opening stock (AHMS-265)
+
+For the stock already on the pharmacy counter's shelves. It needs `inventory.receive` (full) and write access to the
+counter store (`PH`).
+
+| Call | What it does |
+|---|---|
+| `POST /api/v1/pharmacy/opening-stock/check` | multipart `file`; reports what an import would do and writes nothing |
+| `POST /api/v1/pharmacy/opening-stock/import` | multipart `file`; checks again and posts the good rows together |
+
+Columns, all required: `name_en, batch_no, expiry_date, quantity, unit`. The same file rules and limits as above apply.
+
+- `name_en` is an active medicine already in the catalogue. `unit` is one of its own units (`BOTTLE`, `ML`).
+- `expiry_date` is `yyyy-mm-dd` or, in XLSX, a date cell. A date that has passed is rejected.
+- `quantity` is above zero and comes to at most three decimals in the base unit.
+- A batch the counter already has is rejected, so importing a file again adds nothing. So are two rows with the same
+  medicine and batch: add them up into one.
+- Each batch is a `RECEIPT` with reference type `OPENING_STOCK` and the file's SHA-256, available at once, at the
+  medicine's cost price per base unit. A mistake is corrected through the stock ledger, never edited.

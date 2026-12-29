@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.zip.ZipEntry;
@@ -83,6 +84,27 @@ class SpreadsheetReaderTest {
         SpreadsheetReader.Row row = READER.read(file).get(0);
         assertThat(row.cell(0).error()).isTrue();
         assertThat(row.cell(1).error()).isFalse();
+    }
+
+    @Test
+    void aDateCellReadsAsADateInEitherDateSystem() throws IOException {
+        for (boolean from1904 : new boolean[] {false, true}) {
+            byte[] file = workbook(book -> {
+                if (from1904) {
+                    book.getCTWorkbook().getWorkbookPr().setDate1904(true);
+                }
+                var style = book.createCellStyle();
+                style.setDataFormat(book.createDataFormat().getFormat("dd/mm/yyyy"));
+                var row = book.createSheet("s").createRow(0);
+                var date = row.createCell(0);
+                date.setCellValue(LocalDate.of(2031, 5, 17));
+                date.setCellStyle(style);
+                row.createCell(1).setCellValue(46000);
+            });
+            SpreadsheetReader.Row row = READER.read(file).get(0);
+            assertThat(row.cell(0).text()).isEqualTo("2031-05-17");
+            assertThat(row.cell(1).text()).isEqualTo("46000");
+        }
     }
 
     @Test

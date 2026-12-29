@@ -35,6 +35,9 @@ One word for one thing, on screen and on paper. Look here before translating a l
 | Cost (LKR) | පිරිවැය (රු.) | கொள்விலை (ரூ.) | `medicines.field.costPrice` |
 | Selling price (LKR) | විකුණුම් මිල (රු.) | விற்பனை விலை (ரூ.) | `medicines.field.salePrice` |
 | Reorder level (stored units) | නැවත ඇණවුම් මට්ටම (ගබඩා ඒකක) | மீள்கொள்வனவு அளவு (சேமிப்பு அலகுகள்) | `medicines.field.reorderLevel` |
+| Opening stock | ආරම්භක තොගය | ஆரம்பக் கையிருப்பு | `medicines.openingStock.title` |
+| Batch number | කාණ්ඩ අංකය | தொகுதி எண் | `medicines.field.batchNo` |
+| Expiry date | කල් ඉකුත් වන දිනය | காலாவதி தேதி | `medicines.field.expiryDate` |
 
 ## Unsettled: a second translation is in use
 

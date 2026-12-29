@@ -12,15 +12,19 @@ import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 import org.apache.poi.openxml4j.opc.OPCPackage;
+import org.apache.poi.ss.usermodel.DateUtil;
 import org.apache.poi.util.XMLHelper;
 import org.apache.poi.xssf.eventusermodel.ReadOnlySharedStringsTable;
 import org.apache.poi.xssf.eventusermodel.XSSFReader;
+import org.apache.poi.xssf.model.StylesTable;
+import org.apache.poi.xssf.usermodel.XSSFCellStyle;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.xml.sax.Attributes;
@@ -160,10 +164,15 @@ class SpreadsheetReader {
         try (OPCPackage pack = OPCPackage.open(new ByteArrayInputStream(repacked(file)))) {
             XSSFReader reader = new XSSFReader(pack);
             List<String> visible = new ArrayList<>();
+            boolean[] from1904 = new boolean[1];
             try (InputStream workbook = reader.getWorkbookData()) {
                 parse(workbook, new DefaultHandler() {
                     @Override
                     public void startElement(String uri, String local, String name, Attributes attributes) {
+                        if (local.equals("workbookPr")) {
+                            String epoch = attributes.getValue("date1904");
+                            from1904[0] = "1".equals(epoch) || "true".equals(epoch);
+                        }
                         String state = attributes.getValue("state");
                         if (local.equals("sheet") && (state == null || state.equals("visible"))) {
                             visible.add(attributes.getValue(RELATIONSHIPS, "id"));
@@ -174,7 +183,8 @@ class SpreadsheetReader {
             if (visible.size() != 1) {
                 throw refused("fileSheets");
             }
-            SheetHandler handler = new SheetHandler(new ReadOnlySharedStringsTable(pack));
+            SheetHandler handler = new SheetHandler(new ReadOnlySharedStringsTable(pack), reader.getStylesTable(),
+                from1904[0]);
             try (InputStream sheet = reader.getSheet(visible.get(0))) {
                 parse(sheet, handler);
             }
@@ -239,8 +249,14 @@ class SpreadsheetReader {
         private boolean formula;
         private boolean reading;
 
-        SheetHandler(ReadOnlySharedStringsTable strings) {
+        private final StylesTable styles;
+        private final boolean from1904;
+        private String style;
+
+        SheetHandler(ReadOnlySharedStringsTable strings, StylesTable styles, boolean from1904) {
             this.strings = strings;
+            this.styles = styles;
+            this.from1904 = from1904;
         }
 
         @Override
@@ -256,6 +272,7 @@ class SpreadsheetReader {
                     String ref = attributes.getValue("r");
                     column = ref == null ? column + 1 : columnOf(ref);
                     type = attributes.getValue("t");
+                    style = attributes.getValue("s");
                     formula = false;
                     text.setLength(0);
                 }
@@ -320,9 +337,23 @@ class SpreadsheetReader {
                 if (Math.abs((long) number.scale()) > 20) {
                     throw refused("fileFormat");
                 }
-                return number.toPlainString();
+                String date = asDate(number);
+                return date == null ? number.toPlainString() : date;
             }
             return raw;
+        }
+
+        /** A spreadsheet stores a date as a day count: only its format says so. Null when it is just a number. */
+        private String asDate(BigDecimal number) {
+            if (style == null || styles == null || number.compareTo(BigDecimal.ONE) < 0) {
+                return null;
+            }
+            XSSFCellStyle format = styles.getStyleAt(Integer.parseInt(style));
+            if (format == null || !DateUtil.isADateFormat(format.getDataFormat(), format.getDataFormatString())) {
+                return null;
+            }
+            LocalDateTime at = DateUtil.getLocalDateTime(number.doubleValue(), from1904);
+            return at == null ? null : at.toLocalDate().toString();
         }
 
         private static int columnOf(String reference) {
