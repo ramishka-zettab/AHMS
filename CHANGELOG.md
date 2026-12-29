@@ -25,6 +25,7 @@ All notable changes to this project are recorded here.
 - AHMS-257: the idle lock now holds on the server, so reloading a locked screen and removing the lock in the browser no longer gets in without the password. A locked session is refused everywhere; unlocking signs in again. The waiting-room screen keeps a session that can only read the queue display. Adds `POST /api/v1/auth/lock` and `V025`. [API](docs/api/auth.md), [plan](docs/superpowers/plans/2026-12-29-ahms-257-server-idle-lock.md)
 
 ### Added
+- AHMS-235: record how the [V10] role builder's 14 permission keys and 16-area grid map to the existing permission keys, and where the grid differs from the defaults, so no new key or grant was needed.
 - AHMS-146: report framework and a Reports screen, so reports, exports and prints apply the same store scope as screens and every export and print is logged. The first report is store stock movements (screen, PDF and CSV in English, Sinhala and Tamil). Opening reports needs the new `report.view` permission (Admin, Pharmacist, Cashier and the store keepers by default). ([plan](docs/superpowers/plans/2026-12-30-ahms-146-report-framework.md), [how to add a report](docs/modules/M13-reports.md))
 - AHMS-250: a patient can be registered while the server cannot be reached. On a computer set up for offline work, the registration screen saves to the computer, shows a temporary number and uploads later; dropdowns use the lists last pulled. While the server answers, saving works as before. [Plan](docs/superpowers/plans/2026-12-30-ahms-250-offline-registration.md)
 
