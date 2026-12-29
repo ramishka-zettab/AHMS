@@ -93,3 +93,18 @@ lock. Rebase on `dev` before opening each PR. No migration is added here, so its
 - After the security review: a forgotten password keeps the old wrapped key in the vault (`retired`); each vault has a `keyId`, checked in the
   transaction that saves an entry or a record, so a tab holding a replaced key locks instead of writing what nobody can read; the sample screen is
   in the dev server, tests and mode `offline-test` only, not in every non-production build.
+
+## What changed from the plan (PR 2)
+
+- AHMS-257 (server-side lock) landed after the plan. An offline session holds no tokens: those of an earlier server session are dropped and a
+  sign-out is sent for them, so a later reconnect always starts with the password.
+- Sign-in gives up after 15 seconds, so a server that hangs also counts as no answer.
+- The probe is `GET /api/v1/auth/probe`, which no controller serves. The lock it leads to is repeated after 15 s, doubling to 5 min, if the unlock
+  stayed offline.
+- The waiting-room screen signs out of an offline session once the server answers, because it has no lock overlay.
+- Added: the lock screen says why it is locked (reload, reconnect or inactivity); the reason survives further reloads.
+- A vault made before this change has no cached profile, so its user must sign in online once more before offline sign-in works.
+- The Service Worker and its build plugin are plain JavaScript (`src/sw/sw.js`, `plugin.js`), because the app has no Node types and the tests run
+  the file that ships. Vitest now also picks up `src/**/*.test.js`.
+- The kill test's original case is unchanged in what it asserts; the offline restart is a second case on a fresh profile, next to checks of the
+  installability and of the file list.
