@@ -5,7 +5,7 @@ import { createSettingsApi, type SettingsApi } from './api'
 import { errorKey, fieldErrorKeys, isConflict } from './formatError'
 import SettingHistoryDialog from './SettingHistoryDialog.vue'
 import { CURRENCY_KEY, SETTING_GROUPS, type SettingView } from './types'
-import { useOnline } from './useOnline'
+import { useOnline } from '../../core/useOnline'
 import { useSettingText } from './useSettingText'
 
 const props = defineProps<{ api?: SettingsApi }>()

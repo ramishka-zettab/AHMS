@@ -9,10 +9,12 @@ import TokenTicket from './TokenTicket.vue'
 import type { QueueBoard, QueueRoom, QueueTicket } from './types'
 import { usePolling } from './usePolling'
 import { useAuthStore } from '../../core/auth/authStore'
+import { useOnline } from '../../core/useOnline'
 
 const props = defineProps<{ api?: QueueApi }>()
 const api = props.api ?? createQueueApi()
 const { t, locale } = useI18n()
+const online = useOnline()
 
 const board = ref<QueueBoard | null>(null)
 const ticket = ref<QueueTicket | null>(null)
@@ -75,6 +77,9 @@ usePolling(load, () => auth.locked)
     <v-spacer />
     <v-btn :to="{ name: 'queue-display' }" variant="outlined">{{ t('queue.openDisplay') }}</v-btn>
   </div>
+  <v-alert v-if="!online" type="warning" class="mb-4" data-test="offline">{{
+    t('queue.offline')
+  }}</v-alert>
   <v-alert v-if="actionError || loadError" type="error" class="mb-4" data-test="error">{{
     actionError ?? loadError
   }}</v-alert>

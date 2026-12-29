@@ -3,6 +3,8 @@
     "name": "Ayurvedic Hospital Management System"
   },
   "shell": {
+    "needsConnection": "Needs a connection",
+    "needsConnectionText": "This screen cannot be used offline. It comes back when the connection does.",
     "language": "Language",
     "online": "Online",
     "offline": "Offline",
@@ -415,6 +417,7 @@
     "reloaded": "Someone else changed this. The list has been reloaded; check it and try again."
   },
   "queue": {
+    "offline": "You are offline. The queue cannot be changed until the connection is back.",
     "title": "Queue",
     "openDisplay": "Waiting-room screen",
     "empty": "Nobody is in the queue.",
