@@ -4,6 +4,7 @@ import com.zettab.ahms.refdata.RefSnapshot;
 import com.zettab.ahms.settings.SettingInForce;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 /** What a computer pulls down. */
 public final class SyncPull {
@@ -36,6 +37,6 @@ public final class SyncPull {
     public record Change(String entity, long id, Instant changedAt, Object data) {
     }
 
-    public record Snapshots(RefSnapshot referenceData, List<SettingInForce> settings) {
+    public record Snapshots(RefSnapshot referenceData, List<SettingInForce> settings, Map<String, Object> modules) {
     }
 }

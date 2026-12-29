@@ -5,7 +5,7 @@
 Leave `since` out the first time. A computer pulls after its queue has uploaded ([sync-upload](sync-upload.md)), and again while `hasMore` is true.
 
 ## Response (200)
-`{ "cursor", "reset", "hasMore", "window": { "historyMonths", "from" }, "changes": [ { "entity", "id", "changedAt", "data" } ], "snapshots": { "referenceData", "settings" } | null }`
+`{ "cursor", "reset", "hasMore", "window": { "historyMonths", "from" }, "changes": [ { "entity", "id", "changedAt", "data" } ], "snapshots": { "referenceData", "settings", "modules" } | null }`
 
 | field | meaning | device action |
 |---|---|---|
@@ -13,7 +13,7 @@ Leave `since` out the first time. A computer pulls after its queue has uploaded 
 | `reset` | what this user may hold, or the window, has changed (or the database was restored to before the cursor) | drop the stored records **before** applying this page |
 | `changes` | records as they are now; `patient` data has the shape of `GET /api/v1/patients/{id}` without `age` (work it out from `dateOfBirth`) | insert or replace by `entity` + `id`. The same record can arrive again |
 | `window.from` | records unchanged since before this are not sent | drop stored records whose `changedAt` is older |
-| `snapshots` | every reference list (inactive items included) and the settings in force; `null` when unchanged | replace the stored copy |
+| `snapshots` | every reference list (inactive items included) and the settings in force, and each module's own list under `modules` (see below); `null` when unchanged | replace the stored copy |
 
 `400 VALIDATION_FAILED` for a cursor the server did not write. `401` without sign-in. `403` for an unregistered or revoked device.
 
@@ -31,7 +31,15 @@ Leave `since` out the first time. A computer pulls after its queue has uploaded 
 
 Records are never deleted, so the feed has no delete message; a record stops being used through its status.
 
+## Module lists
+A module may keep a short list on every computer (`SyncSnapshot` bean). It is sent in full when it changes, and as
+`null` to a user who may not hold it, which empties the computer's copy.
+
+| name | content | who |
+|---|---|---|
+| `opdDoctors` | `{ date, doctors: [{ doctorId, name, title, room, waiting, sessions: [{ weekday, from, to }], leave: [{ from, to }] }] }`: active doctors, weekly sessions, leave from today on (dates only), waiting count as of `date` | `appointment.manage` |
+
 ## On the computer (AHMS-256)
 `frontend/src/core/offline/pull.ts`. A pull follows each upload run (sign-in, unlock, reconnect, after a save); there is no timer, so a computer hears of others' changes at its next such moment. It does not run while the signed-in user has entries waiting. Each page is stored with its cursor in one transaction, encrypted under that user's key; `changedAt` stays readable so old records can be dropped. `reset` and the window drop only pulled records. A failed pull keeps what it has and is tried again at the next of those moments.
 
-Not done: no screen reads the pulled records yet (offline search and forms); only the development sample page lists them.
+The registration screen's dropdowns use the pulled reference data when the server cannot be asked. Not done: no screen reads the other pulled records yet (offline search); only the development sample page lists them.
