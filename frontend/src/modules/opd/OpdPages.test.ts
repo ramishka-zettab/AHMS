@@ -9,6 +9,7 @@ import { useAuthStore } from '../../core/auth/authStore'
 import { ApiRequestError, UNKNOWN_ERROR } from '../../core/http/apiError'
 import { createAppI18n, messages } from '../../core/i18n'
 import { testUser } from '../../test/mountApp'
+import QuickRegisterForm from './QuickRegisterForm.vue'
 import VisitsPage from './VisitsPage.vue'
 import WalkInPage from './WalkInPage.vue'
 
@@ -178,6 +179,108 @@ describe("today's visits", () => {
     await wrapper.find('[data-test="search"] input').setValue('w-002')
     expect(wrapper.find('[data-test="visit-1"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="visit-2"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+})
+
+describe('walk-in check-in, changing patient', () => {
+  it('does not carry the complaint over to the next patient chosen', async () => {
+    const api = fakeApi()
+    const wrapper = await walkIn(api)
+    await pickPatientAndDoctor(wrapper)
+    await wrapper.find('[data-test="complaint"] textarea').setValue('Knee pain')
+    await wrapper.find('[data-test="change"]').trigger('click')
+    await pickPatientAndDoctor(wrapper)
+    await wrapper.find('[data-test="visit-form"]').trigger('submit')
+    await flushPromises()
+    expect(api.walkIn).toHaveBeenCalledWith(expect.objectContaining({ complaint: null }))
+    wrapper.unmount()
+  })
+
+  it('cannot change the patient while the token is being issued', async () => {
+    const api = fakeApi({ walkIn: vi.fn().mockReturnValue(new Promise(() => {})) })
+    const wrapper = await walkIn(api)
+    await pickPatientAndDoctor(wrapper)
+    await wrapper.find('[data-test="visit-form"]').trigger('submit')
+    expect(wrapper.find('[data-test="change"]').attributes('disabled')).toBeDefined()
+    wrapper.unmount()
+  })
+})
+
+describe("today's visits, search box", () => {
+  it('still lists everything after the search is cleared', async () => {
+    const wrapper = await mountPage(VisitsPage, { api: fakeApi() })
+    await wrapper.find('[data-test="search"] input').setValue('w-002')
+    wrapper.findComponent({ name: 'VTextField' }).vm.$emit('update:modelValue', null)
+    await flushPromises()
+    expect(wrapper.find('[data-test="visit-1"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+})
+
+describe('quick registration', () => {
+  async function fillAndSave(quickApi: object, signer: string) {
+    const wrapper = await mountPage(QuickRegisterForm, { api: quickApi, referenceApi })
+    await wrapper.find('[data-test="firstName"] input').setValue(' Sample ')
+    await wrapper.find('[data-test="lastName"] input').setValue('Person')
+    await wrapper.find('[data-test="age"] input').setValue('40')
+    await wrapper.find('[data-test="mobile"] input').setValue('0000000000')
+    const signedBy = wrapper
+      .findAllComponents({ name: 'VSelect' })
+      .find((s) => s.props('label') === messages.en.registration.field.signedBy)!
+    signedBy.vm.$emit('update:modelValue', 'GUARDIAN')
+    await flushPromises()
+    await wrapper.find('[data-test="guardianName"] input').setValue('Other Person')
+    signedBy.vm.$emit('update:modelValue', signer)
+    await flushPromises()
+    await wrapper.find('[data-test="quick-form"]').trigger('submit')
+    await flushPromises()
+    return wrapper
+  }
+
+  const saved = () => ({ registerQuick: vi.fn().mockResolvedValue({ id: 8, pid: 'PID-T8' }) })
+
+  it('sends the typed details and hands back the new patient', async () => {
+    const quickApi = saved()
+    const wrapper = await fillAndSave(quickApi, 'GUARDIAN')
+    expect(quickApi.registerQuick).toHaveBeenCalledWith(
+      expect.objectContaining({
+        firstName: 'Sample',
+        lastName: 'Person',
+        ageYears: 40,
+        privacyNotice: { signed: false, signedBy: 'GUARDIAN', guardianName: 'Other Person' },
+      }),
+    )
+    expect(wrapper.emitted('registered')![0]![0]).toMatchObject({
+      id: 8,
+      pid: 'PID-T8',
+      name: 'Sample Person',
+    })
+    wrapper.unmount()
+  })
+
+  it('sends no guardian name when the patient signs', async () => {
+    const quickApi = saved()
+    const wrapper = await fillAndSave(quickApi, 'PATIENT')
+    expect(quickApi.registerQuick).toHaveBeenCalledWith(
+      expect.objectContaining({
+        privacyNotice: { signed: false, signedBy: 'PATIENT', guardianName: null },
+      }),
+    )
+    wrapper.unmount()
+  })
+
+  it("shows the server's field errors", async () => {
+    const refused = new ApiRequestError(400, {
+      ...UNKNOWN_ERROR,
+      fieldErrors: [{ field: 'mobile', messageKey: 'validation.PhoneDigits' }],
+    })
+    const wrapper = await fillAndSave(
+      { registerQuick: vi.fn().mockRejectedValue(refused) },
+      'PATIENT',
+    )
+    expect(wrapper.text()).toContain(messages.en.validation.PhoneDigits)
+    expect(wrapper.emitted('registered')).toBeUndefined()
     wrapper.unmount()
   })
 })

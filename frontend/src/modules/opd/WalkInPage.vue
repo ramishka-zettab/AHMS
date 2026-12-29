@@ -102,8 +102,12 @@ function choose(chosen: Chosen) {
   registering.value = false
 }
 
+/** Everything typed about one patient is dropped with that patient. */
 function change() {
   patient.value = null
+  visitType.value = null
+  reason.value = ''
+  complaint.value = ''
   error.value = null
 }
 
@@ -131,12 +135,11 @@ async function issue() {
 }
 
 function next() {
+  change()
   result.value = null
-  patient.value = null
   doctorId.value = null
-  complaint.value = ''
+  found.value = null
   query.value = ''
-  error.value = null
   void loadDoctors()
 }
 
@@ -177,7 +180,7 @@ onMounted(loadDoctors)
       <div v-if="patient" class="d-flex flex-wrap align-center ga-3" data-test="chosen">
         <strong>{{ patient.name }}</strong>
         <span>{{ patient.pid }}</span>
-        <v-btn size="small" variant="text" data-test="change" @click="change">{{
+        <v-btn size="small" variant="text" data-test="change" :disabled="busy" @click="change">{{
           t('walkIn.change')
         }}</v-btn>
       </div>

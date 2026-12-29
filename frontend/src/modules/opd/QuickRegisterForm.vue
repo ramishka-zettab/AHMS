@@ -65,7 +65,8 @@ async function save() {
       privacyNotice: {
         signed: form.signed,
         signedBy: form.signedBy,
-        guardianName: form.guardianName.trim() || null,
+        // The box is hidden when the patient signs; what was typed in it must not be stored.
+        guardianName: form.signedBy === 'PATIENT' ? null : form.guardianName.trim() || null,
       },
     })
     emit('registered', {
@@ -165,6 +166,7 @@ async function save() {
     <v-text-field
       v-if="form.signedBy && form.signedBy !== 'PATIENT'"
       v-model="form.guardianName"
+      data-test="guardianName"
       :label="t('registration.field.guardianName')"
       :error-messages="fieldError('privacyNotice.guardianName')"
     />

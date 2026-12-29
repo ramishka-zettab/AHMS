@@ -18,7 +18,7 @@ const online = useOnline()
 
 const data = ref<TodayVisits | null>(null)
 const error = ref<string | null>(null)
-const text = ref('')
+const text = ref<string | null>('')
 const type = ref<string | null>(null)
 const status = ref<string | null>(null)
 
@@ -34,7 +34,8 @@ const statusOptions = computed(() =>
 )
 
 const rows = computed(() => {
-  const q = text.value.trim().toLowerCase()
+  // The clear button sets the field to null.
+  const q = (text.value ?? '').trim().toLowerCase()
   return (data.value?.visits ?? []).filter(
     (v) =>
       (!type.value || v.visitType === type.value) &&
