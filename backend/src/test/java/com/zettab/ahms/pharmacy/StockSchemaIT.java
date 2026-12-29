@@ -72,13 +72,15 @@ class StockSchemaIT extends PostgresIntegrationTest {
 
     private long move(long lot, String type, String qty) {
         return jdbc.queryForObject("INSERT INTO pharmacy.stock_ledger (lot_id, movement_type, qty, ref_type, ref_id, "
-            + "user_id, event_at) VALUES (?, ?, ?::numeric, 'TEST', '1', 'tester', now()) RETURNING id",
+            + "user_id, event_at, posting_key, line_no) VALUES (?, ?, ?::numeric, 'TEST', '1', 'tester', now(), "
+            + "gen_random_uuid()::text, 1) RETURNING id",
             Long.class, lot, type, qty);
     }
 
     private void reverse(long original, long lot, String type, String qty) {
         jdbc.update("INSERT INTO pharmacy.stock_ledger (lot_id, movement_type, qty, ref_type, ref_id, reverses_id, "
-            + "user_id, event_at) VALUES (?, ?, ?, 'TEST', '1', ?, 'tester', now())",
+            + "user_id, event_at, posting_key, line_no) VALUES (?, ?, ?, 'TEST', '1', ?, 'tester', now(), "
+            + "gen_random_uuid()::text, 1)",
             lot, type, new BigDecimal(qty), original);
     }
 
@@ -429,7 +431,8 @@ class StockSchemaIT extends PostgresIntegrationTest {
                 List<String> values = new java.util.ArrayList<>(List.of("TEST", "1", "tester"));
                 values.set(List.of("ref_type", "ref_id", "user_id").indexOf(column), " ");
                 jdbc.update("INSERT INTO pharmacy.stock_ledger (lot_id, movement_type, qty, ref_type, ref_id, "
-                    + "user_id, event_at) VALUES (?, 'RECEIPT', 1, ?, ?, ?, now())",
+                    + "user_id, event_at, posting_key, line_no) VALUES (?, 'RECEIPT', 1, ?, ?, ?, now(), "
+                    + "gen_random_uuid()::text, 1)",
                     lot, values.get(0), values.get(1), values.get(2));
             });
         }
@@ -456,6 +459,29 @@ class StockSchemaIT extends PostgresIntegrationTest {
         refused("another location", () -> countLine(count(), lot(item(code()), "S1", "L1"), "1"));
         refused("cannot change",
             () -> jdbc.update("UPDATE pharmacy.stock_count SET location_code = 'S1' WHERE id = ?", count()));
+    }
+
+    @Test
+    void costsAreNotNegativeAndAPostingLineIsStoredOnce() {
+        for (String cost : List.of("-1", "NaN")) {
+            refused("stock_cost_average_not_negative", () -> jdbc.update("INSERT INTO pharmacy.stock_cost "
+                + "(item_id, location_code, average_cost) VALUES (?, 'PH', ?::numeric)", item(code()), cost));
+            refused("stock_ledger_unit_cost_not_negative", () -> costed(stockedLot("5"), cost, code(), 1));
+        }
+        refused("stock_ledger_posting_key_not_blank", () -> costed(stockedLot("5"), "1", " ", 1));
+        refused("stock_ledger_line_no_positive", () -> costed(stockedLot("5"), "1", code(), 0));
+        refused("stock_ledger_posting_key", () -> {
+            long lot = stockedLot("5");
+            String key = code();
+            costed(lot, "1", key, 1);
+            costed(lot, "1", key, 1);
+        });
+    }
+
+    private void costed(long lot, String unitCost, String postingKey, int lineNo) {
+        jdbc.update("INSERT INTO pharmacy.stock_ledger (lot_id, movement_type, qty, ref_type, ref_id, user_id, "
+            + "event_at, unit_cost, posting_key, line_no) VALUES (?, 'RECEIPT', 1, 'TEST', '1', 'tester', now(), "
+            + "?::numeric, ?, ?)", lot, unitCost, postingKey, lineNo);
     }
 
     @Test
