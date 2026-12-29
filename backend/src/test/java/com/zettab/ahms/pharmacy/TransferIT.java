@@ -369,13 +369,15 @@ class TransferIT extends PostgresIntegrationTest {
     }
 
     @Test
-    void goodsFromALotRetiredSinceIssueArriveBlocked() throws Exception {
+    void goodsFromALotRetiredSinceIssueArriveInQuarantineAndCanBeCorrected() throws Exception {
         long item = StockTestData.item(jdbc);
         receive(item, "S1", "X1", FAR, "10", null);
 
         sendAndReceive(item, "10", () -> takeBackAndRetire(item, "S1"));
 
-        assertThat(counterLots(item)).containsExactly("X1 BLOCKED 10.000");
+        assertThat(counterLots(item)).containsExactly("X1 QUARANTINE 10.000");
+        // The counter lot carries the wrong date too, so it must be open to the same correction.
+        takeBackAndRetire(item, "PH");
     }
 
     // --- helpers

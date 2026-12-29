@@ -100,8 +100,8 @@ Stock moves from Store 1 (`S1`) or Store 2 (`S2`) to the pharmacy counter (`PH`)
 - **Numbers** come from the `TRANSFER` sequence. **Offline:** needs a connection; offline upload is not built.
 - **Lot clash.** If the counter already has that lot number with another expiry, or has it usable while the sender has
   since held it, the goods arrive as a lot of their own, `<lot number>/<transfer number>`, in the sender lot's state.
-  Retired counter lots do not count. Goods from a sender lot retired since issue (a wrong expiry date) arrive
-  `BLOCKED`.
+  Retired counter lots do not count. Goods from a sender lot retired since issue (a wrong expiry date) arrive as
+  `QUARANTINE`, so the receiving lot can be corrected the same way.
 
 ## Not here
 Counts and tolerance (AHMS-109), dispensing with its charge and allergy check

@@ -331,9 +331,10 @@ public class TransferService {
     /** The drawn lots, each with the cost it was issued at. */
     private Map<LotKey, Issued> issued(long transferId) {
         Map<LotKey, Issued> issued = new HashMap<>();
-        // A lot retired since issue had a wrong expiry date (AHMS-268), so its goods arrive blocked.
+        // A lot retired since issue had a wrong expiry date (AHMS-268), so its goods arrive held. Quarantine, not
+        // blocked: the receiving lot has the wrong date too, and a blocked lot can never be retired.
         jdbc.query("SELECT d.transfer_line_id, d.lot_id, d.item_id, d.qty_issued, l.lot_no, l.expiry_date, "
-            + "CASE WHEN l.retired_at IS NULL THEN l.state ELSE 'BLOCKED' END, "
+            + "CASE WHEN l.retired_at IS NULL THEN l.state ELSE 'QUARANTINE' END, "
             + "i.base_unit_code, s.unit_cost FROM pharmacy.transfer_line_lot d "
             + "JOIN pharmacy.transfer_line t ON t.id = d.transfer_line_id "
             + "JOIN pharmacy.lot l ON l.id = d.lot_id JOIN pharmacy.item i ON i.id = d.item_id "

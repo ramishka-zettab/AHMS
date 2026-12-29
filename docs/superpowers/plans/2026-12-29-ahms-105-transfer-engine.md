@@ -29,4 +29,4 @@ Taken from the plan, Jira and the existing code:
 - Review found that a receipt could be blocked by a lot number clash. The user chose: the goods arrive as a counter
   lot of their own, `<lot number>/<transfer number>`, in the sender lot's state.
 - AHMS-268 added retired lots: a retired counter lot is no clash, and goods from a sender lot retired in transit arrive
-  blocked.
+  in quarantine (not blocked, because a blocked lot cannot be retired).
