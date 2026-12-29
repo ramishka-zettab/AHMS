@@ -24,6 +24,7 @@ All notable changes to this project are recorded here.
 - AHMS-257: the idle lock now holds on the server, so reloading a locked screen and removing the lock in the browser no longer gets in without the password. A locked session is refused everywhere; unlocking signs in again. The waiting-room screen keeps a session that can only read the queue display. Adds `POST /api/v1/auth/lock` and `V025`. [API](docs/api/auth.md), [plan](docs/superpowers/plans/2026-12-29-ahms-257-server-idle-lock.md)
 
 ### Added
+- AHMS-100: quick registration on the walk-in screen also works with no connection, under a temporary number, so a new patient can be given a token. [Plan](docs/superpowers/plans/2026-12-30-ahms-100-offline-quick-register.md)
 - AHMS-250: a patient can be registered while the server cannot be reached. On a computer set up for offline work, the registration screen saves to the computer, shows a temporary number and uploads later; dropdowns use the lists last pulled. While the server answers, saving works as before. [Plan](docs/superpowers/plans/2026-12-30-ahms-250-offline-registration.md)
 
 - AHMS-100: reception can check in a walk-in with no connection on a set-up computer: the screen finds patients kept there, gives a `W-REC1-001` token and slip, and sends the walk-in to the doctor queue when the connection returns. [Plan](docs/superpowers/plans/2026-12-30-ahms-100-offline-walkin-screen.md)

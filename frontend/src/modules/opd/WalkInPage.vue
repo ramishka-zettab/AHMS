@@ -320,7 +320,8 @@ onMounted(() => {
         v-else-if="registering"
         :api="quickApi"
         :reference-api="referenceApi"
-        :disabled="offline"
+        :disabled="cannotSave"
+        :offline="offline"
         @registered="choose"
         @cancel="registering = false"
       />
@@ -342,7 +343,7 @@ onMounted(() => {
           <v-btn
             v-if="auth.has('patient.create')"
             variant="outlined"
-            :disabled="offline"
+            :disabled="cannotSave"
             data-test="quick"
             @click="registering = true"
             >{{ t('walkIn.quickRegister') }}</v-btn
