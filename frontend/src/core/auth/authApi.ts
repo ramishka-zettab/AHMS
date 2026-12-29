@@ -23,6 +23,11 @@ export async function refresh(refreshToken: string): Promise<SessionResponse> {
   return data
 }
 
+/** Tells the server the session is locked. `waitingRoom` keeps the waiting-room screen readable. */
+export async function lock(refreshToken: string, waitingRoom: boolean): Promise<void> {
+  await http().post('/api/v1/auth/lock', { refreshToken, waitingRoom }, AUTH_CALL)
+}
+
 export async function logout(refreshToken: string): Promise<void> {
   await http().post('/api/v1/auth/logout', { refreshToken }, AUTH_CALL)
 }

@@ -57,7 +57,8 @@ class AuthLogIT extends AuthItSupport {
             new LoginRequest(secret, secret),
             new RefreshRequest(secret),
             new ResetPasswordRequest(secret, secret),
-            new SessionResponse(secret, secret, null),
+            new LockRequest(secret, true),
+            new SessionResponse(secret, secret, null, null),
             new ResetLinkView(secret, null)))
             .allSatisfy(record -> assertThat(record.toString()).doesNotContain(secret));
     }

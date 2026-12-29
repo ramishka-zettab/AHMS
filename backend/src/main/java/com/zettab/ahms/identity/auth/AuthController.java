@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Sign-in, refresh, sign-out and setting a password from a reset link (AHMS-123). Open to anonymous callers by
+ * Sign-in, refresh, lock, sign-out and setting a password from a reset link (AHMS-123). Open to anonymous callers by
  * design, for POST only (see {@code SecurityConfig}): the password or token in the body is the credential. Tokens
  * travel in a body or header, never in a cookie or URL.
  */
@@ -38,6 +38,12 @@ public class AuthController {
     @PostMapping("/refresh")
     public ResponseEntity<SessionResponse> refresh(@RequestBody RefreshRequest body, HttpServletRequest request) {
         return noStore(auth.refresh(body.refreshToken(), request.getRemoteAddr()));
+    }
+
+    @PostMapping("/lock")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void lock(@RequestBody LockRequest body) {
+        auth.lock(body.refreshToken(), Boolean.TRUE.equals(body.waitingRoom()));
     }
 
     @PostMapping("/logout")
