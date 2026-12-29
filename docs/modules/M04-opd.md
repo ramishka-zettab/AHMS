@@ -50,7 +50,7 @@ also needs `patient.view`, and quick registration `patient.create`.
 - **Estimated wait:** patients waiting ahead times `limits.token_slot`. The plan gives no formula.
 - **Billing state:** non-paying is "no charge"; paying is open, to bill (completed) or billed. "Not yet billed" counts
   the visits to bill.
-- **Offline:** not built; both screens say so.
+- **Offline:** check-in works, see [Offline mode](#offline-mode); Today's visits needs the server.
 
 ### Queue (AHMS-89)
 One queue per doctor, restarting each day. Every endpoint needs `appointment.manage`.
@@ -111,8 +111,13 @@ Schema `opd`, migration `V017` ([database](../database.md)). Visit number: `VISI
 `IN_CONSULTATION` is set by the queue (AHMS-89). `queue_token` holds each token's doctor, status (`WAITING`, `CALLED`, `SEEN`) and times (`V019`); one token per doctor can be `CALLED`.
 
 ## Offline mode
-Server side only: a walk-in entered offline can be uploaded as change type `opd.walk-in` (needs `appointment.manage`).
-The walk-in screen does not work offline yet.
+On a computer that is set up for offline work, the walk-in screen saves without a connection, also when the network is
+up but the server does not answer (a server error is shown, not queued). It searches the patients
+kept on the computer and those registered there and not yet uploaded, lists doctors from the pulled `opdDoctors` list,
+and gives the token itself. A second walk-in for a patient whose first is still waiting to upload is refused. That check covers only the signed-in
+user's own waiting entries (another user's are encrypted); the server refuses the rest at upload. Quick
+registration and the queue board need a connection; so does Today's visits. The walk-in uploads as change type
+`opd.walk-in` (needs `appointment.manage`).
 
 Payload `{ "pid", "doctorId", "tokenNo", "visitType"?, "reason"?, "complaint"? }`. A temporary patient number in `pid`
 is swapped for the permanent one first.
