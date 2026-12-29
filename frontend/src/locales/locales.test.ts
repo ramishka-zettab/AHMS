@@ -17,6 +17,9 @@ function flatten(tree: Tree, prefix = ''): Record<string, string> {
 
 const placeholders = (text: string) => (text.match(/\{\w+\}/g) ?? []).sort().join(',')
 
+// Abbreviations and symbols the hospital writes the same way in every language.
+const latinOnly = new Set(['duplicates.field.pid', 'duplicates.field.nic', 'settings.unit.PERCENT'])
+
 const locales = { en: flatten(en), si: flatten(si), ta: flatten(ta) }
 
 describe('locale files', () => {
@@ -38,8 +41,10 @@ describe('locale files', () => {
   it.each([
     ['si', /[\u0D80-\u0DFF]/],
     ['ta', /[\u0B80-\u0BFF]/],
-  ] as const)('%s labels are written in their own script', (code, script) => {
-    expect(locales[code]['menu.home']).toMatch(script)
-    expect(locales[code]['app.name']).toMatch(script)
+  ] as const)('%s text is written in its own script', (code, script) => {
+    const latin = Object.entries(locales[code]).filter(
+      ([key, text]) => !latinOnly.has(key) && !script.test(text),
+    )
+    expect(latin).toEqual([])
   })
 })

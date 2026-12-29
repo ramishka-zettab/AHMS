@@ -361,7 +361,7 @@ erDiagram
     DOCTOR_PROFILE ||--o{ APPOINTMENT : receives
     DOCTOR_PROFILE ||--o{ VISIT : sees
 ```
-Built (V017, AHMS-84), all tables above. A visit is paying or non-paying, has a unique number, and a patient has at most one open visit per day (partial unique index). A trigger refuses deleting a visit, changing its number, patient, date or source, and changing a finished visit except `COMPLETED` to `BILLED`. `consultation_amount` is set on completion (0 when nothing is charged). See [M04](modules/M04-opd.md). `V019` (AHMS-89) adds each queue token's doctor, status and times.
+Built (V017, AHMS-84), all tables above. A visit is paying or non-paying, has a unique number, and a patient has at most one open visit per day (partial unique index). A trigger refuses deleting a visit, changing its number, patient, date or source, and changing a finished visit except `COMPLETED` to `BILLED`. `consultation_amount` is set on completion (0 when nothing is charged). See [M04](modules/M04-opd.md). `V019` (AHMS-89) adds each queue token's doctor, status and times. `V029` (AHMS-100) adds the visit's optional `complaint` (never blank).
 
 ### clinical
 ```mermaid
@@ -413,9 +413,16 @@ base unit. `stock_balance` changes only when a ledger row is inserted; the two t
 schema owner, so the application's database role (AHMS-45) must get no write right on it. `unit_cost` has four decimals because it is the
 cost of one base unit (a gram or a millilitre).
 
+`V026` (AHMS-75) adds `stock_cost`, the moving average cost of an item at one location (also the row a posting locks
+first), and on each ledger entry the `unit_cost` it was posted at and the `posting_key` and `line_no` that make a retry
+safe. The application's role needs SELECT, INSERT and UPDATE on `lot`, `stock_cost` and `stock_ledger` (UPDATE on the
+ledger only for the foreign key lock) and only SELECT on `stock_balance`. See [stock service](modules/M05-stock.md).
+
 ```mermaid
 erDiagram
     STOCK_LOCATION ||--o{ LOT : holds
+    ITEM ||--o{ STOCK_COST : "costs on average"
+    STOCK_LOCATION ||--o{ STOCK_COST : "costs on average"
     ITEM ||--o{ LOT : "arrives as"
     ITEM ||--o{ ITEM_UNIT_CONVERSION : "is measured by"
     UNIT ||--o{ ITEM_UNIT_CONVERSION : "used in"
@@ -468,6 +475,14 @@ erDiagram
         varchar user_id
         timestamptz event_at
         timestamptz entered_at
+        numeric unit_cost
+        varchar posting_key
+        int line_no
+    }
+    STOCK_COST {
+        bigint item_id PK
+        varchar location_code PK
+        numeric average_cost
     }
 ```
 
@@ -619,8 +634,8 @@ not map rules to tasks, so keys were chosen from the task titles and each owner 
 | 11 | A skipped medication dose always has a reason | `CHECK` (skipped needs reason) | AHMS-103, AHMS-97 |
 | 12 | A finalised clinical note is locked; changes add a version (`version`, `amends_id`); errors are voided with a reason, never deleted | Status `CHECK`, no update path, new row per amendment | AHMS-90 |
 | 13 | A typed prescription cannot be dispensed until it is checked against the paper | Status column and check in the dispensing transaction | AHMS-116, AHMS-121 |
-| 14 | Stock is never edited as a number; it changes only by ledger transactions against a batch or lot with an expiry date | **Built (V024)** for the ledger and balance: append-only triggers, `on_hand` written only by the ledger trigger, `CHECK` not below zero. Service in AHMS-75 | AHMS-72, AHMS-75 |
-| 15 | Dispensing, the stock reduction and the charge are one transaction; an expired or unavailable batch cannot be dispensed, even by override | Transaction; `CHECK`/service on expiry | AHMS-121, AHMS-75 |
+| 14 | Stock is never edited as a number; it changes only by ledger transactions against a batch or lot with an expiry date | **Built (V024)** for the ledger and balance: append-only triggers, `on_hand` written only by the ledger trigger, `CHECK` not below zero. **Built (V026, AHMS-75):** `StockService` is the only writer, with a test that says so | AHMS-72, AHMS-75 |
+| 15 | Dispensing, the stock reduction and the charge are one transaction; an expired or unavailable batch cannot be dispensed, even by override | Transaction; `CHECK`/service on expiry. **Built (AHMS-75):** `StockService` refuses an expired or held lot, with no override; the charge is AHMS-121 | AHMS-121, AHMS-75 |
 | 16 | Stock moves between locations only by a transfer document, sent then confirmed; transfers balance between locations | Transfer tables; ledger entries in matching pairs | AHMS-105 |
 | 17 | Count adjustments need approval before they change stock | Status on the count; approved adjustment posts a ledger entry | AHMS-109 |
 | 18 | A raw-material lot is unusable in production until approved; oldest approved lot first | Status `CHECK` on the lot; FEFO query | AHMS-27, AHMS-35 |
@@ -644,8 +659,9 @@ not map rules to tasks, so keys were chosen from the task titles and each owner 
 | 36 | An item's base unit and code never change; every default unit has a factor and the base unit's is 1. A lot's item, location, number, expiry and source never change | **Built** (`V024`). Triggers, deferred foreign keys, `CHECK` | AHMS-72 |
 | 37 | A session is unlocked, locked or a waiting-room session | **Built** (`V025`). CHECK constraint on `core.auth_session.lock_state` | AHMS-257 |
 
-Rule 14 and rule 15 meet an open point: offline, two computers may dispense the last units, and the plan flags the
-shortfall on upload. A strict "stock never below zero" constraint would reject that second upload. See section 5.
+Rule 14 and rule 15 meet offline dispensing, where two computers may dispense the last units. Stock never goes below
+zero: `StockService` refuses the second upload as `INSUFFICIENT`, and the module that uploads it keeps both versions as
+a `STOCK` conflict for a person to correct (AHMS-121, using AHMS-28).
 
 ## 4. Flyway
 
@@ -674,7 +690,6 @@ shortfall on upload. A strict "stock never below zero" constraint would reject t
 | Point | Why it matters | Where recorded |
 |---|---|---|
 | **UUID keys (plan) or `bigint` identity keys (built)** | The plan card says "UUID keys"; V002, V003 and the identity code use `bigint`. Changing later means rewriting every key and foreign key, so it should be decided before more schemas arrive. | C26 (AHMS-242) |
-| Stock never below zero versus offline dispensing | The plan flags a shortfall on upload instead of rejecting it | Decide in AHMS-75 with the offline design (AHMS-98) |
 | Pharmacy purchasing tables | `SUPPLIER`, `PURCHASE_ORDER`, `GOODS_RECEIPT` versus Q16 "no direct buying for now" | C10 (AHMS-170) |
 | Number formats | Q8 is a standard default; the plan still shows `PAT-2027-00001` | C4 (AHMS-217), Q8 (AHMS-169) |
 | Offline technology | Decides how audit and sync rows made offline join one chain | AHMS-98 |

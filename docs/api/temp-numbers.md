@@ -6,7 +6,7 @@ An offline computer cannot ask the server for the next PID or receipt number, so
 
 ## On the computer (frontend)
 `frontend/src/core/offline/tempNumber.ts`: `createTempNumberGenerator(deviceShortName, counterStore)` gives `TMP-<DEVICE>-<count, at least 4 digits>` per document type; the count never repeats, also for two calls at once. A document type chooses its prefix and width with a `TempNumberSpec` (`PATIENT_TEMP_SPEC` is `TMP`, 4). Receipts use their own prefix with the device name, so two computers never clash. The device name has the same shape as the registered one (capital letters and digits, starting with a letter, up to 20).
-The counter must survive a restart: the in-memory store is for tests, and the local store (AHMS-156) must implement `CounterStore`.
+The counter must survive a restart: the in-memory store is for tests, and `createIdbCounterStore()` (`counterStore.ts`, AHMS-156) keeps it on disk.
 
 ## On upload (backend)
 1. The module's `SyncChangeHandler` for the registration (patient: AHMS-49) allocates the permanent number with `NumberSequenceService.next(...)` and calls `TempNumbers.map(deviceId, docType, tempNumber, permanentNumber, userId, ip)`. This is in the change's own transaction, so a refused change leaves no mapping. Saying the same mapping twice changes nothing; the same temporary number for a different permanent number is `REJECTED` with `TEMP_NUMBER_REUSED`.
@@ -24,5 +24,5 @@ Table `sync.temp_number_map` (`V013`): `device_id`, `doc_type`, `temp_number`, `
 
 ## Not done here
 - The visit and other handlers whose payloads carry the temporary number. (The `patient.register` handler is built: AHMS-49, see [patient-registration](patient-registration.md).)
-- The local store and outbox (AHMS-156): it must also swap the number in its own copy of the records after upload, and keep the counter.
+- After an uploaded `patient.register`, the computer swaps the number for the PID in the author's local records (AHMS-156); entries still waiting are left for the server to swap.
 - A temporary number inside free text or a composed string is not rewritten; payloads must carry the number as its own field.

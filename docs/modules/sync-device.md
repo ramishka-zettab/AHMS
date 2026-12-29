@@ -10,12 +10,34 @@ ward-main-computer rule depend on that identity ([PLAN] Q4, Q30). The registry a
 credential the sync upload API uses to know who is calling, and lets an admin revoke a lost or retired computer.
 
 ## Screens
-None yet. The admin device list (name, department, last upload, warning) needs the sync-status screen (AHMS-31); it will call the API below.
+**This computer** (`/admin/this-computer`, `settings.edit`, needs a connection) registers the computer it is opened on and keeps the
+result there (AHMS-156). It can be done once per browser profile. Offline work needs the app to be served over **HTTPS or from
+`localhost`**: on plain HTTP, for example a LAN address, the browser offers no encryption or Web Locks and the screen refuses to set up.
+
+The Sync screen (`/sync`, AHMS-31) lists every computer with its last upload and warning for a user with `settings.edit`. Registering and revoking have no screen there.
+
+## On the computer (`frontend/src/core/offline`)
+| What | How |
+|---|---|
+| Database `ahms-offline` | IndexedDB stores `device`, `vaults`, `outbox`, `records`, `counters`; writes are `strict` |
+| Keys | One AES-GCM data key per user, wrapped by a key from their password (PBKDF2-SHA-256, 600,000 rounds). Dropped at lock and sign-out |
+| Saving | `useOfflineAction()`: queues what may run offline, calls the server directly otherwise, or says why it is blocked |
+| Uploading | One uploader per computer, 25 entries at a time, with the author's own session only; it stops at another user's entry and waits for them |
+
+Know before relying on it:
+- Clearing the browser's data deletes waiting entries, and the computer must then be registered under a new name.
+- One user's waiting entry holds up that computer's queue until they sign in there (also a disabled user's). AHMS-260 changes this.
+- A password changed elsewhere (an administrator's reset link) needs the previous one once.
+- **A forgotten previous password with entries waiting stops uploading from that computer for good.** Those entries stay `PENDING` and
+  unreadable, and because upload is in order, nothing queued after them there, by anyone, is ever uploaded. The only way out today is to clear
+  the browser's data, which deletes **everyone's** waiting entries on it, and to register it again under a new name. Recovery belongs to AHMS-260.
+- Encryption protects a copied profile or disk only as far as the password is hard to guess. It does not protect an unlocked screen.
+- Offline sign-in and opening the app without a connection are not built yet (AHMS-156 part 2).
 
 ## API group
 `/api/v1/devices`, all endpoints need `settings.edit`:
 - `POST /` body `{ "shortName", "department", "wardMain" }` returns `201` with `{ "device": {...}, "credential": "..." }`.
-  **The credential is shown only in this response**; the client stores it (AHMS-156) and sends it with every upload.
+  **The credential is shown only in this response**; the client stores it encrypted (AHMS-156). The upload API does not take it yet (AHMS-260).
   `shortName` is 1 to 20 characters of `A-Z0-9` starting with a letter; `department` is 1 to 50 characters.
   `400 VALIDATION_FAILED` for bad input; `409 CONFLICT` when the name was ever used, or the department already has an
   active ward main computer.
@@ -42,13 +64,14 @@ AHMS-155's criteria and is not built.
 - Rows are never deleted. A revoked device keeps its name, so old offline records stay unambiguous.
 - At most one **active** ward main computer per department (the single-writer rule, Q30 default: the nurses' station
   computer). Revoke it to appoint another.
-- Warning after 4 hours without an upload, alert after 24 hours. A device that never uploaded counts from its
+- A device silent for `offline.upload_warning` hours shows `WARNING`; for `offline.admin_alert` hours, `ALERT`. If the
+  warning time is not below the alert time, only the alert shows. A device that never uploaded counts from its
   registration time; revoked devices show no warning.
 - Registration and revocation are audited (`DEVICE_REGISTERED`, `DEVICE_REVOKED`), never with the credential.
 
 ## Settings used
-`ahms.sync.device.warn-after` (4h) and `ahms.sync.device.alert-after` (24h) in `application.yml`. The settings
-`offline.upload_warning` and `offline.admin_alert` exist (AHMS-144), but changing them has no effect here until AHMS-254.
+`offline.upload_warning` (hours, seeded 4) and `offline.admin_alert` (hours, seeded 24), read each time the list is
+requested, so a change applies without a restart.
 
 ## Offline mode
 Registration and revocation need a connection. A computer keeps working offline with its stored credential; a

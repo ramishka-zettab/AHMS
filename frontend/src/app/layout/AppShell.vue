@@ -11,6 +11,7 @@ import GlobalSearch from './GlobalSearch.vue'
 import LanguageSwitcher from './LanguageSwitcher.vue'
 import LockOverlay from './LockOverlay.vue'
 import NeedsConnection from './NeedsConnection.vue'
+import StoreKeyPrompt from './StoreKeyPrompt.vue'
 import UserMenu from './UserMenu.vue'
 
 const { t } = useI18n()
@@ -118,5 +119,6 @@ onBeforeUnmount(() => {
       </v-container>
     </v-main>
     <LockOverlay />
+    <StoreKeyPrompt />
   </v-app>
 </template>

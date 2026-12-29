@@ -63,6 +63,6 @@ None.
 `audit.view` (admin) on every `/api/v1/audit/**` endpoint (AHMS-126); a signed-in user without it gets 403 and an `ACCESS_REFUSED` audit row. The screen route and menu entry need the same key; the server check is the one that counts.
 
 ## Open decisions
-- Wiring of read-access logging into the patient and store screens comes with those modules. The on/off setting for it
-  does not exist yet: the settings module (AHMS-144) has no such key, and the first task that wires it adds one (AHMS-139).
+- Read-access logging: patient profile views (AHMS-267) and clinical history views (AHMS-112) are always recorded;
+  there is no on/off setting. Whether one is wanted is open. The store screens get read logging with their modules.
 - The app should connect as a separate non-owner role with only SELECT and INSERT on this table: AHMS-45.

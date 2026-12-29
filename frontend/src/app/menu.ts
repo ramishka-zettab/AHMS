@@ -47,6 +47,18 @@ export const MENU: readonly MenuItem[] = [
     placeholder: true,
   },
   {
+    name: 'walk-in',
+    path: '/walk-in',
+    labelKey: 'menu.walkIn',
+    permission: 'appointment.manage',
+  },
+  {
+    name: 'visits',
+    path: '/visits',
+    labelKey: 'menu.visits',
+    permission: 'appointment.manage',
+  },
+  {
     name: 'queue',
     path: '/queue',
     labelKey: 'menu.queue',
@@ -112,7 +124,6 @@ export const MENU: readonly MenuItem[] = [
     path: '/sync',
     labelKey: 'menu.sync',
     permission: 'sync.status.view',
-    placeholder: true,
   },
   {
     name: 'clashes',
@@ -154,6 +165,12 @@ export const MENU: readonly MenuItem[] = [
     name: 'number-sequences-admin',
     path: '/admin/number-sequences',
     labelKey: 'menu.numberSequences',
+    permission: 'settings.edit',
+  },
+  {
+    name: 'this-computer',
+    path: '/admin/this-computer',
+    labelKey: 'menu.thisComputer',
     permission: 'settings.edit',
   },
 ]

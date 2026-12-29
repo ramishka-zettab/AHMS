@@ -7,7 +7,7 @@ AHMS-42, step 2. SC3: **work offline, reconnect, and nothing is lost or doubled.
 - **Based on:** system plan, "Try it: an hour without internet"; prototype v10, walkthrough "A morning without internet".
 
 The plan also registers, dispenses and takes a payment while offline, and v10 shows a sync status page and the evening print. Only
-registration exists so far, so the three actions here are three registrations. Each later module adds its own action
+patient registration can be saved offline so far, so the three actions here are three registrations. Each later module adds its own action
 (see [Adding a module](#adding-a-module)).
 
 **Not covered:** this run does not force a change to be sent twice (a reply lost during upload), because a tester cannot time that
@@ -18,14 +18,14 @@ AHMS-156), and on the automated SC3 scenario once it exists.
 
 | Needed | Why | Tracked in |
 |---|---|---|
-| Local store, outbox, "Set up this computer" and the offline sample page merged | The actions are saved on the computer by these | AHMS-156, first PR |
 | Signing in and opening the app while offline | Steps 7 to 9 restart the computer with no internet | AHMS-156, second PR |
 | A test server with a **new, empty test** database, reached over HTTPS | The browser only offers encryption and offline support over HTTPS. Patients left by an earlier run would break the "exactly one" check | No issue found yet |
 | The idle lock (`security.idle_timeout`) at 15 minutes, its default, or at least under 20 | Step 10 waits 20 minutes for the lock | Check in the settings screen |
-| A build of that server's web app that includes `/dev/offline-sample` | Production builds leave the page out. It is the only screen that saves to the outbox until AHMS-250 | No issue found yet |
+| That server's web app built with `npm run build -- --mode offline-test` | A normal build leaves out `/dev/offline-sample`, the only screen that saves to the outbox until AHMS-250 | No issue found yet |
 | Device registration switched on for the test server | It is off outside the `local` and `test` profiles | AHMS-260 covers the change it waits for |
 
-The screen names and messages below come from the unmerged AHMS-156 work. Check them against the screens before the first run.
+The set-up and save screens are merged (AHMS-156, part 1). Offline sign-in and opening the app offline are not, so check steps 7 to 11
+against the screens before the first run.
 
 ## Rules
 
@@ -96,6 +96,8 @@ limited patient access shows no patients, which would look like lost work.
     → verify: nothing is uploaded a second time: step 12 still finds one patient for each name.
 15. Sign in as the admin and open `/sync/clashes` ("Clashes to review").
     → verify: no open clash from this run.
+16. Still as the admin, open `/sync`.
+    → verify: both computers are listed as active, with a last upload after the time the internet came back.
 
 ## Pass or fail
 

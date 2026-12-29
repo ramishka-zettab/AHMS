@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.zettab.ahms.audit.AuditService;
+import com.zettab.ahms.settings.SettingKeys;
+import com.zettab.ahms.settings.SettingOverrides;
+import com.zettab.ahms.settings.SettingsService;
 import com.zettab.ahms.support.PostgresIntegrationTest;
 import java.time.Clock;
 import java.time.Duration;
@@ -18,9 +21,6 @@ import org.springframework.web.server.ResponseStatusException;
 
 class DeviceServiceIT extends PostgresIntegrationTest {
 
-    private static final Duration WARN = Duration.ofHours(4);
-    private static final Duration ALERT = Duration.ofHours(24);
-
     @Autowired
     JdbcTemplate jdbc;
 
@@ -33,9 +33,12 @@ class DeviceServiceIT extends PostgresIntegrationTest {
     @Autowired
     DeviceService service;
 
+    @Autowired
+    SettingsService settings;
+
     /** A service whose "now" is moved forward, to see the time-based warnings without waiting. */
     private DeviceService serviceAt(Instant now) {
-        return new DeviceService(jdbc, audit, txManager, Clock.fixed(now, ZoneOffset.UTC), WARN, ALERT);
+        return new DeviceService(jdbc, audit, txManager, Clock.fixed(now, ZoneOffset.UTC), settings);
     }
 
     private static String unique() {
@@ -247,5 +250,40 @@ class DeviceServiceIT extends PostgresIntegrationTest {
         service.recordUpload(registered.device().id());
 
         assertThat(view(service, registered.device().id()).lastUploadAt()).isNull();
+    }
+
+    /** A device last heard from this long ago, by the running application's own clock. */
+    private long silentFor(Duration silence) {
+        long id = service.register(unique(), "Reception", false, "admin-1").device().id();
+        jdbc.update("UPDATE sync.device SET registered_at = ? WHERE id = ?",
+            java.sql.Timestamp.from(Instant.now().minus(silence)), id);
+        return id;
+    }
+
+    @Test
+    void changingEitherSettingChangesTheWarningWithoutARestart() {
+        long id = silentFor(Duration.ofMinutes(150));
+        try (SettingOverrides overrides = new SettingOverrides(jdbc, settings)) {
+            assertThat(view(service, id).warning()).isEqualTo(UploadWarning.NONE);
+
+            overrides.set(SettingKeys.OFFLINE_UPLOAD_WARNING, "2");
+            assertThat(view(service, id).warning()).isEqualTo(UploadWarning.WARNING);
+
+            overrides.set(SettingKeys.OFFLINE_ADMIN_ALERT, "2");
+            assertThat(view(service, id).warning()).isEqualTo(UploadWarning.ALERT);
+        }
+    }
+
+    @Test
+    void aWarningTimeNotBelowTheAlertTimeGivesOnlyTheAlert() {
+        long before = silentFor(Duration.ofMinutes(90));
+        long after = silentFor(Duration.ofMinutes(150));
+        try (SettingOverrides overrides = new SettingOverrides(jdbc, settings)) {
+            overrides.set(SettingKeys.OFFLINE_UPLOAD_WARNING, "5");
+            overrides.set(SettingKeys.OFFLINE_ADMIN_ALERT, "2");
+
+            assertThat(view(service, before).warning()).isEqualTo(UploadWarning.NONE);
+            assertThat(view(service, after).warning()).isEqualTo(UploadWarning.ALERT);
+        }
     }
 }

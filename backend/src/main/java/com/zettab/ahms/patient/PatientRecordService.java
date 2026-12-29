@@ -130,6 +130,16 @@ public class PatientRecordService {
             String.class, id).stream().findFirst();
     }
 
+    /**
+     * A person opened the profile. Kept out of {@link #get}'s transaction: the audit chain must read the latest row
+     * after taking its lock, which a repeatable-read snapshot taken before the lock would not show.
+     */
+    @Transactional
+    public void recordView(PatientDetails profile, String userId, String ip) {
+        audit.record(new AuditEvent(userId, null, ip, "PATIENT_RECORD_VIEWED", ENTITY, String.valueOf(profile.id()),
+            null, null, Map.of("view", "profile", "pid", profile.pid())));
+    }
+
     /** One snapshot, so the version returned always belongs to the contact and allergies returned with it. */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PatientDetails get(long id) {
