@@ -14,7 +14,9 @@ import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
@@ -43,6 +45,8 @@ class SpreadsheetReader {
     static final int MAX_COLUMNS = 30;
     static final int MAX_CELL_LENGTH = 500;
     private static final int MAX_ZIP_ENTRIES = 100;
+    /** The longest number format a spreadsheet program allows. */
+    private static final int MAX_FORMAT_LENGTH = 255;
     private static final String RELATIONSHIPS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
     /** {@code error}: a spreadsheet error value such as #N/A, which is not something anyone typed. */
@@ -252,6 +256,8 @@ class SpreadsheetReader {
         private final StylesTable styles;
         private final boolean from1904;
         private String style;
+        /** Per style, so a file cannot make each of its cells pay for reading a format again. */
+        private final Map<String, Boolean> dateStyles = new HashMap<>();
 
         SheetHandler(ReadOnlySharedStringsTable strings, StylesTable styles, boolean from1904) {
             this.strings = strings;
@@ -270,7 +276,12 @@ class SpreadsheetReader {
                 }
                 case "c" -> {
                     String ref = attributes.getValue("r");
-                    column = ref == null ? column + 1 : columnOf(ref);
+                    int next = ref == null ? column + 1 : columnOf(ref);
+                    // In order, as every spreadsheet writes them: cells written over each other would pass all limits.
+                    if (next <= column) {
+                        throw refused("fileFormat");
+                    }
+                    column = next;
                     type = attributes.getValue("t");
                     style = attributes.getValue("s");
                     formula = false;
@@ -348,12 +359,21 @@ class SpreadsheetReader {
             if (style == null || styles == null || number.compareTo(BigDecimal.ONE) < 0) {
                 return null;
             }
-            XSSFCellStyle format = styles.getStyleAt(Integer.parseInt(style));
-            if (format == null || !DateUtil.isADateFormat(format.getDataFormat(), format.getDataFormatString())) {
+            if (!dateStyles.computeIfAbsent(style, this::isDateStyle)) {
                 return null;
             }
             LocalDateTime at = DateUtil.getLocalDateTime(number.doubleValue(), from1904);
             return at == null ? null : at.toLocalDate().toString();
+        }
+
+        private boolean isDateStyle(String index) {
+            XSSFCellStyle cellStyle = styles.getStyleAt(Integer.parseInt(index));
+            if (cellStyle == null) {
+                return false;
+            }
+            String format = cellStyle.getDataFormatString();
+            return format != null && format.length() <= MAX_FORMAT_LENGTH
+                && DateUtil.isADateFormat(cellStyle.getDataFormat(), format);
         }
 
         private static int columnOf(String reference) {

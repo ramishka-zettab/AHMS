@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.zettab.ahms.shared.error.InvalidInputException;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -13,6 +14,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 import org.apache.poi.ss.usermodel.FormulaError;
 import org.apache.poi.ss.usermodel.SheetVisibility;
@@ -105,6 +107,49 @@ class SpreadsheetReaderTest {
             assertThat(row.cell(0).text()).isEqualTo("2031-05-17");
             assertThat(row.cell(1).text()).isEqualTo("46000");
         }
+    }
+
+    /** Scanning a format costs its length, so one longer than a spreadsheet allows is not looked at. */
+    @Test
+    void anOverlongNumberFormatIsNotTakenForADate() throws IOException {
+        byte[] file = workbook(book -> {
+            var style = book.createCellStyle();
+            style.setDataFormat(book.createDataFormat().getFormat("dd/mm/yyyy" + " ".repeat(300)));
+            var cell = book.createSheet("s").createRow(0).createCell(0);
+            cell.setCellValue(46000);
+            cell.setCellStyle(style);
+        });
+        assertThat(READER.read(file).get(0).cell(0).text()).isEqualTo("46000");
+    }
+
+    /** Cells written over each other would never reach the row or column limits. */
+    @Test
+    void cellsOutOfColumnOrderRefuseTheFile() throws IOException {
+        byte[] file = workbook(book -> {
+            var row = book.createSheet("s").createRow(0);
+            row.createCell(0).setCellValue(1);
+            row.createCell(1).setCellValue(2);
+        });
+        refused(withSheetText(file, "r=\"B1\"", "r=\"A1\""), "fileFormat");
+    }
+
+    /** The same workbook with a piece of its first sheet's XML replaced. */
+    private static byte[] withSheetText(byte[] file, String from, String to) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (ZipInputStream in = new ZipInputStream(new ByteArrayInputStream(file));
+                ZipOutputStream zip = new ZipOutputStream(out)) {
+            for (ZipEntry entry = in.getNextEntry(); entry != null; entry = in.getNextEntry()) {
+                byte[] content = in.readAllBytes();
+                if (entry.getName().equals("xl/worksheets/sheet1.xml")) {
+                    String xml = new String(content, StandardCharsets.UTF_8);
+                    assertThat(xml).contains(from);
+                    content = utf8(xml.replace(from, to));
+                }
+                zip.putNextEntry(new ZipEntry(entry.getName()));
+                zip.write(content);
+            }
+        }
+        return out.toByteArray();
     }
 
     @Test
