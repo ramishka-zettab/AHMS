@@ -293,6 +293,8 @@ class SpreadsheetReader {
 
         final List<Row> rows = new ArrayList<>();
         private final ReadOnlySharedStringsTable strings;
+        /** POI decodes a shared string on every request for it, so each is asked for once. */
+        private final Map<Integer, String> decoded = new HashMap<>();
         private final List<Cell> cells = new ArrayList<>();
         private final StringBuilder text = new StringBuilder();
         private int rowNumber;
@@ -381,7 +383,8 @@ class SpreadsheetReader {
                 return "";
             }
             if ("s".equals(type)) {
-                String shared = strings.getItemAt(Integer.parseInt(raw)).getString();
+                String shared = decoded.computeIfAbsent(Integer.parseInt(raw),
+                    index -> strings.getItemAt(index).getString());
                 if (shared.length() > MAX_CELL_LENGTH) {
                     throw refused("fileCellTooLong");
                 }

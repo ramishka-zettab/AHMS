@@ -2,6 +2,7 @@ package com.zettab.ahms.pharmacy.catalogue;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeout;
 
 import com.zettab.ahms.shared.error.InvalidInputException;
 import java.io.ByteArrayInputStream;
@@ -10,8 +11,11 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.LocalDate;
+import java.util.HexFormat;
 import java.util.List;
+import java.util.Random;
 import java.util.function.Consumer;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -147,6 +151,31 @@ class SpreadsheetReaderTest {
             "fileFormat");
         refused(withPartText(withPartText(file, strings, "<si>", "<si>" + "<r>".repeat(100)), strings, "</si>",
             "</r>".repeat(100) + "</si>"), "fileFormat");
+    }
+
+    /** Decoding a string costs its length: once for each string, not once for each cell that points at it. */
+    @Test
+    void aSharedStringUsedByManyCellsIsDecodedOnce() throws IOException {
+        byte[] file = workbook(book -> book.createSheet("s").createRow(0).createCell(0).setCellValue("x"));
+        // 500 spaces once decoded, so every row is blank and the row limit does not apply.
+        file = withPartText(file, "xl/sharedStrings.xml", ">x</t>", ">" + "_x0020_".repeat(500) + "</t>");
+        StringBuilder rows = new StringBuilder();
+        Random random = new Random(1);
+        for (int i = 0; i < 18_000; i++) {
+            // Text that does not compress, or the zip library takes the file for a bomb.
+            byte[] noise = new byte[70];
+            random.nextBytes(noise);
+            rows.append("<row><!--").append(HexFormat.of().formatHex(noise)).append("-->")
+                .append("<c t=\"s\"><v>0</v></c>".repeat(SpreadsheetReader.MAX_COLUMNS)).append("</row>");
+        }
+        byte[] crafted = withSheetText(file, "</sheetData>", rows + "</sheetData>");
+        assertThat(crafted.length).isLessThan(2 * 1024 * 1024);
+        SpreadsheetReader reader = new SpreadsheetReader(3, 20 * 1024 * 1024);
+
+        // About 30 s when each cell decodes the string, about a second when it is kept.
+        assertTimeout(Duration.ofSeconds(10), () -> assertThatThrownBy(() -> reader.read(crafted))
+            .isInstanceOfSatisfying(InvalidInputException.class,
+                e -> assertThat(e.issues().get(0).messageKey()).isEqualTo("validation.fileEmpty")));
     }
 
     /** The same workbook with a piece of its first sheet's XML replaced. */
