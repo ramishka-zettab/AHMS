@@ -80,7 +80,7 @@ For larger plans with independent tasks, step 5 can run through `superpowers:sub
 
 Part of step 7, for any change that affects what a screen shows or does. After tests, lint and build pass, Claude does this itself, without being asked:
 
-1. Run the app locally and use the Claude in Chrome extension to open the changed screens in a new tab, on `localhost` only, with invented test data.
+1. Run the app locally and use the Claude in Chrome extension to open the changed screens in a new tab, on `localhost` only, with invented test data. If a screen needs sign-in, ask the user to sign in with a local test account; Claude does not type passwords. If nobody signs in, the check counts as not run.
 2. Try the main actions, take screenshots, and check them against the acceptance criteria.
 3. If something is wrong, fix it and check again before merging.
 4. Screenshots are temporary: never commit or upload them, and delete any saved files after checking.
