@@ -623,7 +623,8 @@
     "openQueue": "Queue board",
     "next": "Next walk-in",
     "openVisit": "This patient already has an open visit today.",
-    "refused": "The token could not be issued. Check the patient, the doctor and the reason."
+    "refused": "The token could not be issued. Check the patient, the doctor and the reason.",
+    "moreMatches": "More patients match than are shown. Type more to narrow the search before registering anyone."
   },
   "visits": {
     "title": "Today's visits",

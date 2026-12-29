@@ -5,7 +5,7 @@ second PR) and AHMS-260. The issue stays In Progress.
 
 ## Steps
 
-1. `V028`: optional `opd.visit.complaint` → verify: `WalkInControllerIT` stores it; a blank one is refused.
+1. `V029`: optional `opd.visit.complaint` → verify: `WalkInControllerIT` stores it; a blank one is refused.
 2. `GET /api/v1/opd/doctors`, `POST /api/v1/opd/walk-ins`, `GET /api/v1/opd/visits/today`, all
    `appointment.manage` → verify: `WalkInControllerIT` (401, 403, validation, happy path).
 3. `/walk-in` screen (find or quick-register, type, complaint, doctor, token slip) → verify: `WalkInPage.test.ts`.

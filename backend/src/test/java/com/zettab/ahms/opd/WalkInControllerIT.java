@@ -136,6 +136,13 @@ class WalkInControllerIT extends PostgresIntegrationTest {
         assertThat(call("POST", "/walk-ins", GRANT, "{}").statusCode()).isEqualTo(400);
         assertThat(call("POST", "/walk-ins", GRANT,
             walkInBody(patient, ",\"complaint\":\"" + "x".repeat(501) + "\"")).statusCode()).isEqualTo(400);
+        // PostgreSQL cannot store a NUL character.
+        assertThat(call("POST", "/walk-ins", GRANT,
+                walkInBody(patient, ",\"complaint\":\"a\\u0000b\"")).statusCode())
+            .isEqualTo(400);
+        assertThat(call("POST", "/walk-ins", GRANT,
+                walkInBody(patient, ",\"visitType\":\"PAYING\",\"reason\":\"a\\u0000b\""))
+            .statusCode()).isEqualTo(400);
         // A type other than the patient's default needs a reason.
         assertThat(call("POST", "/walk-ins", GRANT, walkInBody(patient, ",\"visitType\":\"PAYING\"")).statusCode())
             .isEqualTo(400);

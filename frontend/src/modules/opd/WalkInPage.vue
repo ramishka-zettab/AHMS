@@ -47,6 +47,8 @@ const TEXT_MAX = 500
 
 const query = ref('')
 const found = ref<Chosen[] | null>(null)
+/** More patients match than the one page listed. */
+const moreMatches = ref(false)
 const registering = ref(false)
 const patient = ref<Chosen | null>(null)
 const visitType = ref<VisitType | null>(null)
@@ -88,7 +90,9 @@ async function search() {
   error.value = null
   try {
     const page = await patientsApi.search({ q, patientType: null, status: 'ACTIVE', page: 0 })
-    if (seq === searchSeq) found.value = page.items
+    if (seq !== searchSeq) return
+    found.value = page.items
+    moreMatches.value = page.totalItems > page.items.length
   } catch (e) {
     if (seq === searchSeq) error.value = t(errorKey(e))
   }
@@ -213,6 +217,9 @@ onMounted(loadDoctors)
             >{{ t('walkIn.quickRegister') }}</v-btn
           >
         </form>
+        <v-alert v-if="found && moreMatches" type="info" class="mb-2" data-test="more">{{
+          t('walkIn.moreMatches')
+        }}</v-alert>
         <p v-if="found && found.length === 0">{{ t('patients.empty') }}</p>
         <v-list v-else-if="found">
           <v-list-item

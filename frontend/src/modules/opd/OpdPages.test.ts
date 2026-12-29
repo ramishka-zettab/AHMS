@@ -284,3 +284,56 @@ describe('quick registration', () => {
     wrapper.unmount()
   })
 })
+
+describe('walk-in check-in, search and type', () => {
+  it('says when not every match is listed', async () => {
+    const many = {
+      search: vi.fn().mockResolvedValue({
+        items: [{ id: 3, pid: 'PID-T3', name: 'Sample 3', patientType: 'PAYING' }],
+        totalItems: 25,
+      }),
+    }
+    const wrapper = await mountPage(WalkInPage, {
+      api: fakeApi(),
+      patientsApi: many,
+      referenceApi,
+      quickApi: {},
+    })
+    await wrapper.find('[data-test="query"] input').setValue('Sam')
+    await wrapper.find('[data-test="search-form"]').trigger('submit')
+    await flushPromises()
+    expect(wrapper.find('[data-test="more"]').text()).toBe(messages.en.walkIn.moreMatches)
+    wrapper.unmount()
+  })
+
+  it('asks for a reason when the type is changed, and sends it', async () => {
+    const api = fakeApi()
+    const wrapper = await walkIn(api)
+    await pickPatientAndDoctor(wrapper)
+    expect(wrapper.find('[data-test="reason"]').exists()).toBe(false)
+    wrapper.findAllComponents({ name: 'VSelect' })[0]!.vm.$emit('update:modelValue', 'PAYING')
+    await flushPromises()
+    expect(issueDisabled(wrapper)).toBe(true)
+    await wrapper.find('[data-test="reason"] input').setValue(' Asked to pay ')
+    await wrapper.find('[data-test="visit-form"]').trigger('submit')
+    await flushPromises()
+    expect(api.walkIn).toHaveBeenCalledWith(
+      expect.objectContaining({ visitType: 'PAYING', reason: 'Asked to pay' }),
+    )
+    wrapper.unmount()
+  })
+})
+
+describe("today's visits, filters", () => {
+  it.each([
+    [0, 'NON_PAYING', 2, 1],
+    [1, 'COMPLETED', 1, 2],
+  ])('filters with select %i set to %s', async (index, value, shown, hidden) => {
+    const wrapper = await mountPage(VisitsPage, { api: fakeApi() })
+    wrapper.findAllComponents({ name: 'VSelect' })[index]!.vm.$emit('update:modelValue', value)
+    await flushPromises()
+    expect(wrapper.find(`[data-test="visit-${shown}"]`).exists()).toBe(true)
+    expect(wrapper.find(`[data-test="visit-${hidden}"]`).exists()).toBe(false)
+    wrapper.unmount()
+  })
+})
