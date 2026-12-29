@@ -62,3 +62,43 @@ jobs:
       # The kill test (AHMS-156) drives the runner's Chrome, whose sandbox needs user namespaces (see above).
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: npm run test:offline
+
+  sc3:
+    name: SC3 offline acceptance
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: ./mvnw -B -q -DskipTests package
+        working-directory: backend
+      - run: npm ci
+        working-directory: frontend
+      # The test drives the runner's Chrome, whose sandbox needs user namespaces (see the backend job).
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # A database, a backend and an admin that live only for this job; the passwords are made up here.
+      - name: Run SC3 against a real backend
+        run: |
+          export DB_HOST=127.0.0.1 DB_PORT=5432 DB_NAME=ahms DB_USER=ahms
+          export DB_PASSWORD="$(openssl rand -hex 16)" JWT_SECRET="$(openssl rand -hex 32)"
+          export FIRST_ADMIN_USERNAME=sc3.admin FIRST_ADMIN_PASSWORD="$(openssl rand -hex 16)"
+          export AHMS_SYNC_DEVICE_API_ENABLED=true
+          docker run -d --name sc3-db -p 127.0.0.1:5432:5432 -e POSTGRES_DB="$DB_NAME" -e POSTGRES_USER="$DB_USER" \
+            -e POSTGRES_PASSWORD="$DB_PASSWORD" postgres:18.7
+          timeout 60 bash -c 'until docker exec sc3-db pg_isready -h 127.0.0.1 -U ahms; do sleep 1; done'
+          java -jar backend/target/ahms-backend-*.jar > backend.log 2>&1 &
+          timeout 120 bash -c 'until curl -sf http://127.0.0.1:8080/actuator/health; do sleep 2; done' \
+            || { cat backend.log; exit 1; }
+          cd frontend
+          AHMS_SC3_ADMIN_USERNAME="$FIRST_ADMIN_USERNAME" AHMS_SC3_ADMIN_PASSWORD="$FIRST_ADMIN_PASSWORD" npm run test:sc3
