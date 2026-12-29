@@ -66,7 +66,14 @@ public class VisitService {
      */
     @Transactional
     public Visit walkIn(long patientId, long doctorId, PayerType type, String reason, String userId) {
-        return create(patientId, doctorId, null, type, reason, userId);
+        return create(patientId, doctorId, null, type, reason, today(), userId);
+    }
+
+    /** As {@link #walkIn}, for a visit entered offline on an earlier moment: it keeps the day it happened. */
+    @Transactional
+    public Visit walkInOn(LocalDate day, long patientId, long doctorId, PayerType type, String reason,
+            String userId) {
+        return create(patientId, doctorId, null, type, reason, day, userId);
     }
 
     /** Checks in today's booked appointment: the visit is created and the appointment is marked as arrived. */
@@ -84,7 +91,8 @@ public class VisitService {
         if (!appointment.day().equals(today())) {
             throw new VisitConflictException("Only today's appointment can be checked in");
         }
-        Visit visit = create(appointment.patientId(), appointment.doctorId(), appointmentId, type, reason, userId);
+        Visit visit = create(appointment.patientId(), appointment.doctorId(), appointmentId, type, reason, today(),
+            userId);
         jdbc.update("UPDATE opd.appointment SET status = 'ARRIVED', lock_version = lock_version + 1 WHERE id = ?",
             appointmentId);
         return visit;
@@ -134,7 +142,7 @@ public class VisitService {
     }
 
     private Visit create(long patientId, long doctorId, Long appointmentId, PayerType type, String reason,
-            String userId) {
+            LocalDate day, String userId) {
         PayerType usual = patients.activeDefaultType(patientId).map(PayerType::valueOf)
             .orElseThrow(() -> invalid("patientId", "Unknown"));
         Boolean onDuty = jdbc.queryForObject(
@@ -149,7 +157,7 @@ public class VisitService {
         List<Long> inserted = jdbc.queryForList("INSERT INTO opd.visit (visit_no, patient_id, doctor_id, "
                 + "appointment_id, visit_date, visit_type, type_change_reason, source, created_by) "
                 + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING id", Long.class,
-            numbers.next("VISIT"), patientId, doctorId, appointmentId, today(), chosen.name(),
+            numbers.next("VISIT"), patientId, doctorId, appointmentId, day, chosen.name(),
             chosen == usual ? null : reason.strip(),
             (appointmentId == null ? VisitSource.WALK_IN : VisitSource.APPOINTMENT).name(), userId);
         if (inserted.isEmpty()) {

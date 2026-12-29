@@ -18,7 +18,10 @@ final class TempNumberRewriter {
     private TempNumberRewriter() {
     }
 
-    /** Every string value in the payload, at any depth. */
+    /**
+     * Every string value in the payload, at any depth, that could be a temporary number. PostgreSQL cannot hold a NUL
+     * character, so such a value is left out: looking it up would fail on every retry and block the computer's queue.
+     */
     static Set<String> stringValues(JsonNode payload) {
         Set<String> found = new HashSet<>();
         collect(payload, found);
@@ -34,7 +37,7 @@ final class TempNumberRewriter {
     }
 
     private static void collect(JsonNode node, Set<String> found) {
-        if (node.isString()) {
+        if (node.isString() && node.asString().indexOf('\u0000') < 0) {
             found.add(node.asString());
         } else if (node.isArray()) {
             for (JsonNode element : node) {
