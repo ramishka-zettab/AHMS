@@ -146,4 +146,5 @@ A module that works offline adds one action to steps 5 and 9 and one server chec
 | Pharmacy | Type a paper prescription and dispense | One prescription; stock reduced once |
 | Cashier | Take a payment | One receipt; amount counted once |
 
-Only the Patient row can be run today. The others are the plan's intent and are written when their screens exist.
+Only the Patient row is written. It can run once the items in [Before this can be run](#before-this-can-be-run) are in place. The others are
+the plan's intent and are written when their screens exist.
