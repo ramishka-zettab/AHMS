@@ -99,6 +99,8 @@ lock. Rebase on `dev` before opening each PR. No migration is added here, so its
 - AHMS-257 (server-side lock) landed after the plan. An offline session holds no tokens: those of an earlier server session are dropped and a
   sign-out is sent for them, so a later reconnect always starts with the password.
 - Sign-in gives up after 15 seconds, so a server that hangs also counts as no answer.
+- The probe counts only a refusal (400 to 499), not any answer below 500: a success comes from something else, such as a captive portal. A
+  sign-in or renewal answered with a success that is not a session likewise counts as no answer.
 - The probe is `GET /api/v1/auth/probe`, which no controller serves. The lock it leads to is repeated after 15 s, doubling to 5 min, if the unlock
   stayed offline.
 - The waiting-room screen signs out of an offline session once the server answers, because it has no lock overlay.

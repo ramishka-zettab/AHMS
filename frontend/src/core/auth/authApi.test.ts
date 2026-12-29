@@ -8,7 +8,8 @@ describe('auth calls', () => {
   // A server that accepts the connection and never answers must count as "no answer", or an offline
   // sign-in would wait for ever.
   it('gives up on a sign-in that gets no answer', async () => {
-    const post = vi.fn().mockResolvedValue({ data: {} })
+    const session = { accessToken: 'a', refreshToken: 'r', user: {} }
+    const post = vi.fn().mockResolvedValue({ data: session })
     vi.mocked(createHttpClient).mockReturnValue({ post } as never)
 
     await authApi.login('a', 'b')
@@ -26,5 +27,16 @@ describe('auth calls', () => {
     expect(createHttpClient).toHaveBeenLastCalledWith(__API_BASE_URL__)
     expect(get.mock.calls[0]![0]).toMatch(/^\/api\//)
     expect(get.mock.calls[0]![1]).toMatchObject({ skipAuthRefresh: true })
+  })
+
+  // A captive portal or a wrong proxy can answer 200 with a page of its own.
+  it.each([
+    ['sign-in', () => authApi.login('a', 'b')],
+    ['renewal', () => authApi.refresh('r')],
+  ])('counts a %s answer that is not a session as no answer', async (_, call) => {
+    const post = vi.fn().mockResolvedValue({ data: '<html>Sign in to the Wi-Fi</html>' })
+    vi.mocked(createHttpClient).mockReturnValue({ post } as never)
+
+    await expect(call()).rejects.toMatchObject({ status: 0 })
   })
 })

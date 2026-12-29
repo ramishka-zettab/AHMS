@@ -7,11 +7,14 @@ import { useAuthStore } from './authStore'
 export const PROBE_FIRST_MS = 15_000
 const PROBE_MAX_MS = 5 * 60_000
 
-/** Any answer below 500, a refusal too, means a sign-in can reach the server. */
+/**
+ * A refusal means a sign-in can reach the server, which always refuses this call. A success is someone else
+ * answering, such as a captive portal.
+ */
 async function serverAnswers(): Promise<boolean> {
   try {
     await authApi.probe()
-    return true
+    return false
   } catch (error) {
     return error instanceof ApiRequestError && error.status > 0 && error.status < 500
   }

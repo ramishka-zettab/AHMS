@@ -68,6 +68,16 @@ describe('the connection coming back during an offline session', () => {
     expect(auth.locked).toBe(false)
   })
 
+  it('stays open when something else answers the probe with a success', async () => {
+    vi.mocked(authApi.probe).mockResolvedValue()
+    const auth = watching()
+
+    await wait(PROBE_FIRST_MS * 3)
+
+    expect(authApi.probe).toHaveBeenCalledTimes(3)
+    expect(auth.locked).toBe(false)
+  })
+
   it('does not lock on "online" alone', async () => {
     vi.mocked(authApi.probe).mockRejectedValue(answer(0))
     const auth = watching()

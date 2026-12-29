@@ -55,16 +55,16 @@ Reset field errors: `token` `validation.ResetLinkInvalid` (unknown, used, replac
 
 Only on a [registered computer](../modules/sync-device.md), and only for a user who has signed in online there before. No server call is involved.
 
-- **When.** Sign-in or unlock got no answer: a network error, a 5xx, or nothing within 15 seconds. **Never** after a `401` or any other answer
-  below 500.
+- **When.** Sign-in or unlock got no answer: a network error, a 5xx, nothing within 15 seconds, or a success that is not a session (a captive
+  portal). **Never** after a `401` or any other refusal.
 - **How.** The password is right when it opens that user's local store. The name, roles, permissions and idle time come from the copy kept
   there, encrypted, since the last online sign-in or renewal.
 - **What the session is.** It has no tokens, so the server sees nothing and nothing uploads. The tokens of an earlier session in the tab are
   dropped, and a sign-out is sent for them in case the server can hear it. Permissions still guard the screens, the idle lock comes up, unlocking
   works the same way, and sign-out works. A reload ends it: sign in again.
 - **Connection back.** The app asks `GET /api/v1/auth/probe` (no token, no such endpoint, so a reachable server answers `401`) on the browser's
-  `online` event and on a timer (15 seconds, doubling to 5 minutes while unlocks stay offline). Once it gets an answer below 500, the screen locks
-  and keeps the open work; the password then starts a server session and the queue uploads.
+  `online` event and on a timer (15 seconds, doubling to 5 minutes while unlocks stay offline). Once it gets a refusal (400 to 499), the screen locks
+  and keeps the open work (a success is someone else answering); the password then starts a server session and the queue uploads.
 - **Limits.** A user disabled, or whose permissions changed, since their last contact can still sign in offline with what was cached, and after a
   password change the old one still opens the store until an online sign-in with the new one. Nothing entered is accepted by the server without a
   server session. There is no time limit (Q3) and no lockout: guessing is only slowed by the key derivation.

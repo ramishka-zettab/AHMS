@@ -1,9 +1,21 @@
+import { ApiRequestError, NETWORK_ERROR } from '../http/apiError'
 import { createHttpClient } from '../http/client'
 import type { SessionResponse } from './session'
 
 // A client with no refresh handler: a 401 on these calls is the answer, never a reason to refresh.
 const http = () => createHttpClient(__API_BASE_URL__)
 const AUTH_CALL = { skipAuthRefresh: true } as const
+
+/**
+ * A captive portal or a wrong proxy can answer with a success that is not from this server. That counts as no
+ * answer, so an open session is kept and nothing is filled in from it.
+ */
+function asSession(data: SessionResponse): SessionResponse {
+  if (typeof data?.accessToken === 'string' && typeof data.refreshToken === 'string' && data.user) {
+    return data
+  }
+  throw new ApiRequestError(0, NETWORK_ERROR)
+}
 
 /** After this long a sign-in counts as unanswered, so a server that hangs does not keep people out. */
 export const LOGIN_TIMEOUT_MS = 15_000
@@ -14,7 +26,7 @@ export async function login(username: string, password: string): Promise<Session
     { username, password },
     { ...AUTH_CALL, timeout: LOGIN_TIMEOUT_MS },
   )
-  return data
+  return asSession(data)
 }
 
 const PROBE_TIMEOUT_MS = 10_000
@@ -33,7 +45,7 @@ export async function refresh(refreshToken: string): Promise<SessionResponse> {
     { refreshToken },
     AUTH_CALL,
   )
-  return data
+  return asSession(data)
 }
 
 /** Tells the server the session is locked. `waitingRoom` keeps the waiting-room screen readable. */
