@@ -137,7 +137,9 @@ erDiagram
         varchar username "unique on lower(username)"
         varchar display_name
         varchar status "ACTIVE, LOCKED, DISABLED"
+        varchar email "unique on lower(email); null on older accounts"
         boolean mfa_enabled
+        varchar disabled_reason "code; only when DISABLED"
         timestamptz last_sign_in_at
         timestamptz created_at
     }
@@ -150,6 +152,13 @@ erDiagram
         text cannot_see
         bigint lock_version
         timestamptz created_at
+    }
+    USER_ROLE_CHANGE {
+        bigint id PK
+        bigint user_id FK
+        varchar reason "append-only"
+        varchar changed_by
+        timestamptz changed_at
     }
     ROLE_STORE_SCOPE {
         bigint role_id PK, FK
@@ -199,6 +208,7 @@ erDiagram
     }
     SETTING ||--o{ SETTING_HISTORY : "changed by"
     APP_USER ||--o{ SETTING_HISTORY : makes
+    APP_USER ||--o{ USER_ROLE_CHANGE : "why roles changed"
     APP_USER ||--o{ USER_ROLE : holds
     ROLE ||--o{ USER_ROLE : "granted to"
     ROLE ||--o{ ROLE_PERMISSION : grants
@@ -564,6 +574,7 @@ not map rules to tasks, so keys were chosen from the task titles and each owner 
 | 32 | A doctor has one called patient at a time | **Built** (`V019`). Partial unique index on `opd.queue_token` | AHMS-89 |
 | 33 | A user has one open password reset link; tokens are stored only as unique SHA-256 hashes; an ended session has a reason; a user with sign-in rows cannot be deleted | **Built** (`V020`). Partial unique index, unique and CHECK constraints, foreign keys without cascade | AHMS-123 |
 | 34 | Role names are unique ignoring case; a role gives VIEW or FULL per store, once | **Built** (`V021`). Unique index on `lower(name)`, primary key and CHECK on `core.role_store_scope` | AHMS-141 |
+| 35 | A work email is unique ignoring case; a disable reason only on a disabled user; role-change history cannot be changed or deleted | **Built** (`V022`). Unique index, CHECK constraint, trigger | AHMS-137 |
 
 Rule 14 and rule 15 meet an open point: offline, two computers may dispense the last units, and the plan flags the
 shortfall on upload. A strict "stock never below zero" constraint would reject that second upload. See section 5.

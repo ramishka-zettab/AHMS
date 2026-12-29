@@ -13,11 +13,17 @@ import java.net.http.HttpResponse;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -37,6 +43,9 @@ class RoleAdminIT extends PostgresIntegrationTest {
 
     @Autowired
     PrincipalLoader loader;
+
+    @Autowired
+    TransactionTemplate transactions;
 
     /** Other tests expect exactly the default roles. */
     @AfterEach
@@ -270,5 +279,73 @@ class RoleAdminIT extends PostgresIntegrationTest {
         assertThat(send("PUT", ROLES + "/1", "user.manage:F", body).statusCode()).isEqualTo(403);
         assertThat(send("GET", SCOPES, "role.manage:F", null).statusCode()).isEqualTo(403);
         assertThat(send("PATCH", SCOPES + "/1", "role.manage:F", "{\"stores\":{}}").statusCode()).isEqualTo(403);
+    }
+
+    @Test
+    void makingARoleManageRolesCancelsOpenLinksForItsUsers() throws Exception {
+        String name = unique();
+        long id = create(name, "\"audit.view\":\"FULL\"", "").get("id").asLong();
+        long user = newUser(id);
+        jdbc.update("INSERT INTO core.password_reset (user_id, token_hash, created_by, created_at, expires_at) "
+            + "VALUES (?, ?, 'someone', now(), now() + interval '1 hour')", user,
+            (UUID.randomUUID().toString() + UUID.randomUUID()).replace("-", "").substring(0, 64));
+
+        assertThat(send("PUT", ROLES + "/" + id, ADMIN,
+            body(name, "\"role.manage\":\"FULL\"", "", 0)).statusCode()).isEqualTo(200);
+
+        assertThat(jdbc.queryForObject("SELECT cancelled_at IS NOT NULL FROM core.password_reset WHERE user_id = ?",
+            Boolean.class, user)).isTrue();
+    }
+
+    /** Runs the call while this test holds a lock, and lets the change be made once the call is waiting for it. */
+    private HttpResponse<String> whileHolding(String lockSql, Callable<HttpResponse<String>> call, Runnable change)
+            throws Exception {
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            Future<HttpResponse<String>> result = transactions.execute(status -> {
+                jdbc.query(lockSql, rs -> { });
+                Future<HttpResponse<String>> running = pool.submit(call);
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+                while (!Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM pg_locks WHERE "
+                        + "NOT granted AND pg_backend_pid() = ANY (pg_blocking_pids(pid)))", Boolean.class))) {
+                    assertThat(running.isDone() || System.nanoTime() > deadline).as("the call waits").isFalse();
+                    Thread.onSpinWait();
+                }
+                change.run();
+                return running;
+            });
+            return result.get(10, TimeUnit.SECONDS);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void aRoleEditWaitsForAUserChangeInProgress() throws Exception {
+        String name = unique();
+        long id = create(name, "\"audit.view\":\"FULL\"", "").get("id").asLong();
+
+        HttpResponse<String> response = whileHolding("SELECT pg_advisory_xact_lock(1370001)",
+            () -> send("PUT", ROLES + "/" + id, ADMIN, body(name, "\"audit.view\":\"FULL\"", "", 0)), () -> { });
+
+        assertThat(response.statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void aLinkBeingMadeWhileARoleStartsManagingRolesIsCancelled() throws Exception {
+        String name = unique();
+        long id = create(name, "\"audit.view\":\"FULL\"", "").get("id").asLong();
+        long user = newUser(id);
+        String hash = (UUID.randomUUID().toString() + UUID.randomUUID()).replace("-", "").substring(0, 64);
+
+        HttpResponse<String> response = whileHolding(
+            "SELECT id FROM core.app_user WHERE id = " + user + " FOR NO KEY UPDATE",
+            () -> send("PUT", ROLES + "/" + id, ADMIN, body(name, "\"role.manage\":\"FULL\"", "", 0)),
+            () -> jdbc.update("INSERT INTO core.password_reset (user_id, token_hash, created_by, created_at, "
+                + "expires_at) VALUES (?, ?, 'someone', now(), now() + interval '1 hour')", user, hash));
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(jdbc.queryForObject("SELECT cancelled_at IS NOT NULL FROM core.password_reset WHERE user_id = ?",
+            Boolean.class, user)).isTrue();
     }
 }
