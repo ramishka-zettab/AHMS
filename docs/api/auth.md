@@ -37,6 +37,7 @@ Reset field errors: `token` `validation.ResetLinkInvalid` (unknown, used, replac
 - **Registered computers (AHMS-156).** A page reload there comes back locked, on the server too, because the key to the local data left memory with the
   page (the waiting-room screen gets its own kind of lock). An online
   sign-in or unlock also opens that user's local store; a password changed elsewhere then asks for the previous one once.
+- **Without the server (AHMS-156).** See [Signing in without the server](#signing-in-without-the-server).
 - **Refresh tokens work once.** One that comes back after being replaced was copied, so the whole session ends. Side effect: a duplicated
   browser tab copies the token and both tabs are signed out. Sign in separately in a second tab. The same happens when the answer to a renewal is lost,
   for example by reloading the page at that moment: sign in again.
@@ -49,6 +50,24 @@ Reset field errors: `token` `validation.ResetLinkInvalid` (unknown, used, replac
 - **Who can use a link.** Until links are emailed, the admin who makes one sees it and could use it to become that user, for example to approve
   their own clinical setting. An admin can already give themselves any role, so this is not blocked; it is recorded. A `PASSWORD_RESET` row with a
   `linkCreatedBy` that the user does not recognise is a reason to look. Sending the link only to the user removes this (AHMS-259).
+
+## Signing in without the server
+
+Only on a [registered computer](../modules/sync-device.md), and only for a user who has signed in online there before. No server call is involved.
+
+- **When.** Sign-in or unlock got no answer: a network error, a 5xx, nothing within 15 seconds, or a success that is not a session (a captive
+  portal). **Never** after a `401` or any other refusal.
+- **How.** The password is right when it opens that user's local store. The name, roles, permissions and idle time come from the copy kept
+  there, encrypted, since the last online sign-in or renewal.
+- **What the session is.** It has no tokens, so the server sees nothing and nothing uploads. The tokens of an earlier session in the tab are
+  dropped, and a sign-out is sent for them in case the server can hear it. Permissions still guard the screens, the idle lock comes up, unlocking
+  works the same way, and sign-out works. A reload ends it: sign in again.
+- **Connection back.** The app asks `GET /api/v1/auth/probe` (no token, no such endpoint, so a reachable server answers `401`) on the browser's
+  `online` event and on a timer (15 seconds, doubling to 5 minutes while unlocks stay offline). Once it gets a refusal (400 to 499), the screen locks
+  and keeps the open work (a success is someone else answering); the password then starts a server session and the queue uploads.
+- **Limits.** A user disabled, or whose permissions changed, since their last contact can still sign in offline with what was cached, and after a
+  password change the old one still opens the store until an online sign-in with the new one. Nothing entered is accepted by the server without a
+  server session. There is no time limit (Q3) and no lockout: guessing is only slowed by the key derivation.
 
 ## First administrator and recovery
 
@@ -82,4 +101,4 @@ Entity `user`, entity id the user, with the caller's address. Never a password, 
 
 ## Not built yet
 
-Offline sign-in and unlock (AHMS-156 part 2), email (AHMS-259), changing your own password (AHMS-258), the second sign-in step (M14).
+Email (AHMS-259), changing your own password (AHMS-258), the second sign-in step (M14).

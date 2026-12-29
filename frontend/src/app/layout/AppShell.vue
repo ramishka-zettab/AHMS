@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router'
 import { IdleTimer } from '../../core/auth/idleLock'
 import { useAuthStore } from '../../core/auth/authStore'
 import { DEFAULT_IDLE_TIMEOUT_SECONDS } from '../../core/auth/session'
+import { useLocalStatusRefresh } from '../../core/offline/useLocalStatusRefresh'
 import { MENU, toRoute } from '../menu'
 import ConnectionPill from './ConnectionPill.vue'
 import GlobalSearch from './GlobalSearch.vue'
@@ -12,12 +13,14 @@ import LanguageSwitcher from './LanguageSwitcher.vue'
 import LockOverlay from './LockOverlay.vue'
 import NeedsConnection from './NeedsConnection.vue'
 import StoreKeyPrompt from './StoreKeyPrompt.vue'
+import UploadOverdueBanner from './UploadOverdueBanner.vue'
 import UserMenu from './UserMenu.vue'
 
 const { t } = useI18n()
 const auth = useAuthStore()
 const router = useRouter()
 const items = computed(() => MENU.filter((item) => !item.permission || auth.has(item.permission)))
+useLocalStatusRefresh()
 
 const SECONDS = 1000
 const idleTimeoutMs = computed(
@@ -110,6 +113,7 @@ onBeforeUnmount(() => {
     </v-navigation-drawer>
     <v-main>
       <v-container fluid>
+        <UploadOverdueBanner />
         <router-view v-if="!auth.pageHeld" v-slot="{ Component, route }">
           <NeedsConnection v-if="route.meta.needsConnection" :key="String(route.name)">
             <component :is="Component" />

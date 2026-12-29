@@ -15,7 +15,7 @@ catalogue. A retired batch holds nothing, so only its ledger entries show. Write
 (AHMS-129).
 
 ## API group
-The service below is Java only and has no endpoint. **The caller checks the permission and the store scope**
+The stock service is Java only; [transfers](#transfers-ahms-105) have their own HTTP endpoints, with no screen yet, and counter stock can be [read over HTTP](../api/stock.md). **The caller checks the permission and the store scope**
 (`DataScope.requireStore`); the service has no signed-in user.
 
 - `List<PostedMovement> post(StockPosting)`: all movements or none, in the caller's transaction.
@@ -79,8 +79,39 @@ never counts as zero. A reversal recalculates the average from the ledger as if 
 entries had never been posted, so reversing any type can move it, and it is unknown when no standing receipt has a
 cost. The finished batch of a production needs the consumed cost, so production posts twice: consume, then produce.
 
+## Transfers (AHMS-105)
+Stock moves from Store 1 (`S1`) or Store 2 (`S2`) to the pharmacy counter (`PH`) only by a transfer document.
+
+`REQUESTED` -> `ISSUED` or `PART_ISSUED` -> `RECEIVED`; before issue also `REJECTED` (by the sender, with a reason) or
+`CANCELLED` (by the counter). The last three states are final.
+
+| Endpoint under `/api/v1/stores/transfers` | Permission | Also needs |
+|---|---|---|
+| `POST /` `{requestKey, fromLocation, toLocation, lines:[{itemId, qty, unitCode}]}` | `transfer.request` | the counter |
+| `POST /{id}/issue` `{lockVersion, lines:[{lineId, qty, unitCode}]}` | `transfer.issue` | full access to the sender |
+| `POST /{id}/reject` `{lockVersion, reason}` | `transfer.issue` | full access to the sender |
+| `POST /{id}/cancel` `{lockVersion}` | `transfer.request` | the counter |
+| `POST /{id}/receive` `{lockVersion, lots:[{lineId, lotId, qtyReceived, qtyDamaged, unitCode}]}` | `transfer.receive` | the counter |
+| `GET /`, `GET /{id}` | `transfer.receive` | rows are limited to the caller's ends |
+
+- **The counter** has no store-scope level: acting for it means holding `inventory.receive`.
+- **Seeing.** A store's transfers are seen with view access to that store; the counter's with `inventory.receive`.
+  Others get 404. Neither end sees the other's stock, only the lots on the document.
+- **Issue** happens once. Every line is listed (0 sends none). Lots are drawn earliest expiry first and leave the sender
+  then; asking for more than usable stock is refused. Less than requested makes it `PART_ISSUED`, and the rest needs a
+  new request.
+- **Receipt** lists every drawn lot; `qtyDamaged` is part of `qtyReceived`. Only undamaged goods enter counter stock, at
+  the cost they were issued at and in the sender lot's current state. Short and damaged quantities go to
+  `pharmacy.transfer_variance` for review (the review itself is not built).
+- **Retries.** The same `requestKey` returns the first transfer. The other actions carry `lockVersion`; a repeat is 409.
+- **Numbers** come from the `TRANSFER` sequence. **Offline:** needs a connection; offline upload is not built.
+- **Lot clash.** If the counter already has that lot number with another expiry, or has it usable while the sender has
+  since held it, the goods arrive as a lot of their own, `<lot number>/<transfer number>`, in the sender lot's state.
+  Retired counter lots do not count. Goods from a sender lot retired since issue (a wrong expiry date) arrive as
+  `QUARANTINE`, so the receiving lot can be corrected the same way.
+
 ## Not here
-Transfer documents (AHMS-105), counts and tolerance (AHMS-109), dispensing with its charge and allergy check
+Counts and tolerance (AHMS-109), dispensing with its charge and allergy check
 (AHMS-121), returns and approvals (AHMS-129), changing a lot's state (AHMS-27).
 
 ## Waiting for the hospital (Q12, AHMS-184)

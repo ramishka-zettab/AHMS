@@ -2,6 +2,7 @@
 import { ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../core/auth/authStore'
+import { useReconnect } from '../core/auth/reconnect'
 import { useUploadTriggers } from '../core/offline/uploadService'
 import AppShell from './layout/AppShell.vue'
 
@@ -9,6 +10,7 @@ const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 useUploadTriggers()
+useReconnect()
 
 // A full-screen page has no app shell to lead back to sign-in when the session ends.
 watch(

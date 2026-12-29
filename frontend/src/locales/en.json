@@ -9,7 +9,13 @@
     "online": "Online",
     "offline": "Offline",
     "userMenu": "User",
-    "search": "Search patients by name, PID, phone or NIC"
+    "search": "Search patients by name, PID, phone or NIC",
+    "offlineWaiting": "Offline · {count} waiting",
+    "onlineWaiting": "Online · {count} waiting",
+    "uploading": "Uploading",
+    "attention": "Upload needs attention",
+    "uploadOverdue": "Changes saved on this computer have not been uploaded for {hours} hours or more. Keep this computer connected and signed in so that they can upload.",
+    "attentionShort": "Check upload"
   },
   "menu": {
     "home": "Home",
@@ -273,7 +279,9 @@
     "username": "Username or work email",
     "password": "Password",
     "error": {
-      "invalid": "Wrong username or password, or the account is locked."
+      "invalid": "Wrong username or password, or the account is locked.",
+      "offlinePassword": "The server cannot be reached and the password does not match. Use the password you last signed in with on this computer. If your password was changed recently, try the previous one.",
+      "offlineUnknownUser": "The server cannot be reached, and this user has not signed in on this computer before. Connect to the server and sign in once."
     },
     "forgotPassword": "Forgotten your password? Ask an administrator for a reset link.",
     "reset": {
@@ -287,7 +295,9 @@
     "lock": {
       "title": "Session locked",
       "body": "Locked after a period of inactivity, {name}. Enter your password to continue.",
-      "unlock": "Unlock"
+      "unlock": "Unlock",
+      "reload": "{name}, the page was reloaded, so what is saved on this computer is closed. Enter your password to continue.",
+      "reconnect": "{name}, the connection to the server is back. Enter your password to continue, so that what is waiting can upload."
     }
   },
   "placeholder": {
@@ -664,6 +674,25 @@
       "NONE": "None",
       "WARNING": "Upload overdue",
       "ALERT": "Upload long overdue"
+    },
+    "queue": "Changes on this computer",
+    "notSetUp": "This computer is not set up for offline work.",
+    "waitingCount": "Waiting to upload: {count}",
+    "stateUploading": "Uploading now.",
+    "waitingFor": "Waiting for {user} to sign in.",
+    "needsAttention": "Upload has stopped and needs attention. Tell the administrator.",
+    "noChanges": "Nothing is waiting.",
+    "number": "Number",
+    "change": "Change",
+    "saved": "Saved",
+    "otherUser": "Another user’s change",
+    "overdue": "Upload overdue",
+    "changeState": {
+      "PENDING": "Waiting",
+      "REJECTED": "Refused: {code}"
+    },
+    "changeType": {
+      "patient_register": "Patient registration"
     }
   },
   "walkIn": {

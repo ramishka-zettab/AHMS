@@ -148,7 +148,9 @@ function next() {
 }
 
 const doctorLine = (d: DoctorOnDuty) =>
-  [d.title, d.name, d.room ? t('queue.room', { room: d.room }) : null].filter(Boolean).join(' · ')
+  [[d.title, d.name].filter(Boolean).join(' '), d.room ? t('queue.room', { room: d.room }) : null]
+    .filter(Boolean)
+    .join(' · ')
 const hours = (d: DoctorOnDuty) =>
   d.from && d.to ? `${d.from.slice(0, 5)}–${d.to.slice(0, 5)}` : ''
 

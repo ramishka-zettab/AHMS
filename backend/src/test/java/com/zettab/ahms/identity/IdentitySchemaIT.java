@@ -347,8 +347,8 @@ class IdentitySchemaIT extends PostgresIntegrationTest {
         rolledBack(() -> {
             jdbc.update("DELETE FROM core.role_permission WHERE permission_id = "
                 + "(SELECT id FROM core.permission WHERE key = 'inventory.view')");
-            runScript("V034__core_inventory_view_permission.sql");
-            runScript("V034__core_inventory_view_permission.sql");
+            runScript("V035__core_inventory_view_permission.sql");
+            runScript("V035__core_inventory_view_permission.sql");
             assertThat(actualGrants()).isEqualTo(expectedGrants());
         });
     }

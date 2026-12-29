@@ -13,6 +13,8 @@ export interface DeviceRow extends DeviceInfo {
   /** The last upload number given to an outbox entry. */
   lastSeq: number
   lastUploadAt?: string
+  /** `offline.upload_warning` as last fetched, so the warning also works offline (AHMS-31). */
+  warnAfterHours?: number
   credential: Sealed
   /** Non-extractable, but in the same profile: weak (ADR-0002), accepted while the server ignores the credential. */
   credentialKey: CryptoKey
@@ -56,6 +58,12 @@ export async function saveDevice(info: DeviceInfo, credential: string): Promise<
   })
   await loadDevice()
 }
+
+export const saveWarnAfterHours = (warnAfterHours: number) =>
+  transaction(['device'], 'readwrite', async (tx) => {
+    const row = await readDeviceRow(tx)
+    if (row) tx.objectStore('device').put({ ...row, warnAfterHours }, DEVICE_KEY)
+  })
 
 export async function readCredential(): Promise<string | null> {
   const row = await transaction(['device'], 'readonly', readDeviceRow)

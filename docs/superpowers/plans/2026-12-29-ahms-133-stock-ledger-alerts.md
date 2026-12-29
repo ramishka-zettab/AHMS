@@ -64,7 +64,7 @@ browser check in three languages (needs the user to sign in), review loop.
 
 ## What changed from the plan
 
-- Both phases are built on one branch: #96 merged before the PR was opened. The permission migration is `V034`.
+- Both phases are built on one branch: #96 merged before the PR was opened. The permission migration is `V035`.
 - Low stock: an active item with a counter reorder level and no batch there is one of the counter's items (in `/items`,
   its ledger and batches empty), so it can be listed and opened.
 - Lots retired by AHMS-268 have every movement reversed, so they hold nothing: they are in no batch or expiry list and

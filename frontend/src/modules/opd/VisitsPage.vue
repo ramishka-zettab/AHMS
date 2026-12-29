@@ -135,6 +135,7 @@ onMounted(load)
               v-if="auth.has('patient.view')"
               variant="text"
               size="small"
+              class="text-none"
               @click="openPatient(v)"
               >{{ v.patientName }} ({{ v.pid }})</v-btn
             >

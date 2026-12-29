@@ -1,6 +1,9 @@
 import { ref } from 'vue'
+import type { SessionUser } from '../auth/session'
 import {
+  decryptJson,
   deriveWrappingKey,
+  encryptJson,
   generateDataKey,
   KDF_ITERATIONS,
   newSalt,
@@ -27,6 +30,8 @@ interface VaultRow extends WrappedKey {
   keyId: string
   /** Data keys replaced after a forgotten password: kept, because refused entries are readable only with them. */
   retired?: WrappedKey[]
+  /** Who the server last said this user is, for signing in without it: encrypted with the data key. */
+  profile?: Sealed
 }
 /** A wrapping key made from the current password, before it has a data key to wrap. */
 type WrappingKey = Pick<VaultRow, 'salt' | 'iterations'> & { kek: CryptoKey }
@@ -55,6 +60,7 @@ let waiting: (WrappingKey & { userId: string; username: string }) | null = null
 let generation = 0
 
 const place = (userId: string) => ['vaults', userId]
+const profilePlace = (userId: string) => ['vaults', userId, 'profile']
 
 export function closeVault(): void {
   generation += 1
@@ -197,4 +203,55 @@ export async function replaceVault(): Promise<void> {
     vaults.put({ ...row, retired: [...(old.retired ?? []), { salt, iterations, key: wrapped }] })
   })
   if (mine === generation) use(row.userId, key, row.keyId)
+}
+
+/** Keeps what the server says about the open user. Does nothing for anyone else, or while closed. */
+export async function saveProfile(user: SessionUser): Promise<void> {
+  if (!dataKey || openUserId.value !== user.id) return
+  const { key, keyId } = dataKey
+  const profile = await encryptJson(key, user, profilePlace(user.id))
+  await transaction(['vaults'], 'readwrite', async (tx) => {
+    const store = tx.objectStore('vaults')
+    const row = (await request(store.get(user.id))) as VaultRow | undefined
+    if (row?.keyId === keyId) store.put({ ...row, username: user.username, profile })
+  })
+}
+
+/**
+ * Opens a store without the server: the password is right when it unwraps the data key. Never creates one.
+ * Returns the cached profile, or why nothing was opened.
+ */
+export async function openVaultOffline(
+  who: { userId: string } | { username: string },
+  password: string,
+): Promise<SessionUser | 'unknown-user' | 'wrong-password' | 'cancelled'> {
+  const mine = generation
+  const rows = await transaction(
+    ['vaults'],
+    'readonly',
+    (tx) => request(tx.objectStore('vaults').getAll()) as Promise<VaultRow[]>,
+  )
+  const known = rows.filter(
+    (row) =>
+      row.profile &&
+      ('userId' in who
+        ? row.userId === who.userId
+        : row.username.toLowerCase() === who.username.toLowerCase()),
+  )
+  for (const row of known) {
+    let key: CryptoKey
+    try {
+      const kek = await deriveWrappingKey(password, row.salt, row.iterations)
+      key = await unwrapDataKey(row.key, kek, place(row.userId))
+    } catch (error) {
+      if (error instanceof WrongPasswordError) continue
+      throw error
+    }
+    const user = await decryptJson<SessionUser>(key, row.profile!, profilePlace(row.userId))
+    if (mine !== generation) return 'cancelled'
+    closeVault()
+    use(row.userId, key, row.keyId)
+    return user
+  }
+  return known.length ? 'wrong-password' : 'unknown-user'
 }
