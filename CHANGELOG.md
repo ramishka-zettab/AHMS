@@ -7,6 +7,7 @@ All notable changes to this project are recorded here.
 ### Changed
 
 - AHMS-251: "Issue walk-in token" on the registration success screen now opens the walk-in screen with the new patient already chosen (needs `appointment.manage` and `patient.view`), so reception does not have to search for the person again. Booking an appointment stays disabled until the appointment screen exists ([plan](docs/superpowers/plans/2026-12-29-ahms-251-walk-in-token-button.md)).
+- AHMS-224: ADR-0003 (JasperReports 7.0.8 with embedded Noto fonts for Sinhala and Tamil PDFs) is now Accepted, so report work can build on it. The team lead reported that native readers confirmed all 40 words and approved the ADR; reader names and screenshots were not recorded.
 - AHMS-265: the medicine list import now rejects hidden or filtered-out rows, cells the spreadsheet turned into a date or time, and names held as a number that may show differently, so nothing is saved that was not seen.
 
 ### Fixed
