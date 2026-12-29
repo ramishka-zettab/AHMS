@@ -1,0 +1,258 @@
+import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createAppVuetify } from '../../app/vuetify'
+import { useAuthStore } from '../../core/auth/authStore'
+import { ApiRequestError, UNKNOWN_ERROR } from '../../core/http/apiError'
+import { createAppI18n } from '../../core/i18n'
+import { mountApp, testUser } from '../../test/mountApp'
+import AppointmentsPage from './AppointmentsPage.vue'
+
+const TODAY = '2027-01-05'
+const entry = (overrides: Record<string, unknown> = {}) => ({
+  id: 31,
+  time: '09:10:00',
+  patientId: 7,
+  pid: 'PID-7',
+  patientName: 'Sample Patient',
+  visitType: 'PAYING',
+  status: 'BOOKED',
+  reason: null,
+  ...overrides,
+})
+const column = (overrides: Record<string, unknown> = {}) => ({
+  doctorId: 5,
+  date: TODAY,
+  onLeave: false,
+  sessions: [{ start: '09:00:00', end: '09:30:00' }],
+  freeSlots: ['09:00:00', '09:20:00'],
+  appointments: [entry()],
+  ...overrides,
+})
+const calendar = (overrides: Record<string, unknown> = {}) => ({
+  today: TODAY,
+  doctors: [{ doctorId: 5, name: 'Sample Doctor', title: null, room: '2' }],
+  columns: [column()],
+  ...overrides,
+})
+
+function fakeApi(overrides: Record<string, unknown> = {}) {
+  return {
+    calendar: vi.fn().mockResolvedValue(calendar()),
+    slots: vi.fn().mockResolvedValue(['09:00:00', '09:20:00']),
+    book: vi.fn().mockResolvedValue({ id: 32 }),
+    reschedule: vi.fn().mockResolvedValue(undefined),
+    cancel: vi.fn().mockResolvedValue(undefined),
+    noShow: vi.fn().mockResolvedValue(undefined),
+    ...overrides,
+  }
+}
+
+const queueApi = () => ({ checkIn: vi.fn().mockResolvedValue({ tokenNo: 'A-001', room: '2' }) })
+const patientsApi = () => ({
+  search: vi.fn().mockResolvedValue({
+    items: [{ id: 7, pid: 'PID-7', name: 'Sample Patient', patientType: 'PAYING' }],
+    page: 0,
+    totalItems: 1,
+  }),
+})
+const referenceApi = {
+  getList: vi.fn().mockResolvedValue({
+    key: 'appointment_cancel_reason',
+    name: 'Cancel reasons',
+    items: [{ code: 'OTHER', labels: { en: 'Other' }, sortOrder: 1, active: true }],
+  }),
+}
+
+async function open({
+  api = fakeApi(),
+  queue = queueApi(),
+  patients = patientsApi(),
+  permissions = ['appointment.manage', 'patient.view'],
+} = {}) {
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  useAuthStore(pinia).apply({
+    accessToken: 'test-access',
+    refreshToken: 'test-refresh',
+    user: testUser({ permissions }),
+  })
+  const wrapper = mount(AppointmentsPage, {
+    props: {
+      api,
+      queueApi: queue,
+      patientsApi: patients as never,
+      referenceApi: referenceApi as never,
+    },
+    global: {
+      plugins: [pinia, createAppVuetify(), createAppI18n('en')],
+      stubs: { RouterLink: RouterLinkStub },
+    },
+    attachTo: document.body,
+  })
+  await flushPromises()
+  const find = (id: string) => wrapper.find(`[data-test="${id}"]`)
+  const click = async (id: string) => {
+    await find(id).trigger('click')
+    await flushPromises()
+  }
+  const submit = async (id: string) => {
+    await find(id).trigger('submit')
+    await flushPromises()
+  }
+  return { wrapper, api, queue, patients, find, click, submit }
+}
+
+const failure = (status: number, fieldErrors: unknown[] = []) =>
+  new ApiRequestError(status, { ...UNKNOWN_ERROR, fieldErrors: fieldErrors as never })
+
+afterEach(() => {
+  document.body.innerHTML = ''
+  vi.useRealTimers()
+})
+
+describe('appointment calendar', () => {
+  it('shows a column per doctor with free times and appointments', async () => {
+    const { wrapper, find } = await open()
+
+    expect(wrapper.text()).toContain('Sample Doctor')
+    expect(find('appointment-31').text()).toContain('Sample Patient')
+    expect(find(`free-5-${TODAY}-09:00`).exists()).toBe(true)
+    expect(find(`free-5-${TODAY}-09:10`).exists()).toBe(false)
+  })
+
+  it('asks for one doctor in the week view and moves by a week', async () => {
+    const { api, click } = await open()
+
+    await click('view-WEEK')
+    expect(api.calendar).toHaveBeenLastCalledWith(expect.any(String), 'WEEK', 5)
+    const shown = api.calendar.mock.lastCall![0] as string
+    await click('next')
+
+    const next = new Date(`${shown}T00:00:00Z`)
+    next.setUTCDate(next.getUTCDate() + 7)
+    expect(api.calendar).toHaveBeenLastCalledWith(next.toISOString().slice(0, 10), 'WEEK', 5)
+  })
+
+  it('books a free time for a searched patient', async () => {
+    const { api, wrapper, find, click, submit } = await open()
+
+    await click(`free-5-${TODAY}-09:20`)
+    await find('query').find('input').setValue('Sample')
+    await submit('search-form')
+    await click('patient-7')
+    await submit('booking-form')
+
+    expect(api.book).toHaveBeenCalledWith({
+      patientId: 7,
+      doctorId: 5,
+      date: TODAY,
+      time: '09:20:00',
+      visitType: 'PAYING',
+      typeReason: null,
+      reason: null,
+    })
+    expect(wrapper.text()).toContain('Appointment booked.')
+    expect(find('booking-form').exists()).toBe(false)
+  })
+
+  it('says when the chosen time has just been taken', async () => {
+    const api = fakeApi({
+      book: vi.fn().mockRejectedValue(failure(400, [{ field: 'time', messageKey: 'x' }])),
+    })
+    const { find, click, submit } = await open({ api })
+
+    await click(`free-5-${TODAY}-09:20`)
+    await find('query').find('input').setValue('Sample')
+    await submit('search-form')
+    await click('patient-7')
+    await submit('booking-form')
+
+    expect(find('error').text()).toContain('not free any more')
+  })
+
+  it('offers no booking to a user who cannot look patients up', async () => {
+    const { find } = await open({ permissions: ['appointment.manage'] })
+
+    expect(find('new').exists()).toBe(false)
+    expect(find(`free-5-${TODAY}-09:00`).exists()).toBe(false)
+  })
+
+  it("checks in today's appointment and shows the token", async () => {
+    const { queue, wrapper, click } = await open()
+
+    await click('appointment-31')
+    await click('check-in')
+
+    expect(queue.checkIn).toHaveBeenCalledWith(31)
+    expect(wrapper.text()).toContain('A-001')
+  })
+
+  it('cancels with a reason from the list', async () => {
+    const { api, wrapper, click, submit } = await open()
+
+    await click('appointment-31')
+    await click('cancel')
+    const select = wrapper
+      .findAllComponents({ name: 'VSelect' })
+      .find((c) => c.attributes('data-test') === 'cancel-reason')!
+    select.vm.$emit('update:modelValue', 'OTHER')
+    await submit('cancel-form')
+
+    expect(api.cancel).toHaveBeenCalledWith(31, 'OTHER')
+  })
+
+  it('reschedules to a free time', async () => {
+    const { api, wrapper, click, submit } = await open()
+
+    await click('appointment-31')
+    await click('reschedule')
+    wrapper
+      .findAllComponents({ name: 'VSelect' })
+      .find((c) => c.attributes('data-test') === 'move-time')!
+      .vm.$emit('update:modelValue', '09:20:00')
+    await submit('move-form')
+
+    expect(api.reschedule).toHaveBeenCalledWith(31, { doctorId: 5, date: TODAY, time: '09:20:00' })
+  })
+
+  it('marks a no-show only for today', async () => {
+    const later = calendar({ columns: [column({ date: '2027-01-06' })] })
+    const api = fakeApi({ calendar: vi.fn().mockResolvedValue(later) })
+    const { find, click } = await open({ api })
+
+    await click('appointment-31')
+
+    expect(find('no-show').exists()).toBe(false)
+    expect(find('check-in').exists()).toBe(false)
+    expect(find('reschedule').exists()).toBe(true)
+  })
+
+  it('offers no changes on an appointment that is over', async () => {
+    const done = calendar({ columns: [column({ appointments: [entry({ status: 'ARRIVED' })] })] })
+    const api = fakeApi({ calendar: vi.fn().mockResolvedValue(done) })
+    const { find, click } = await open({ api })
+
+    await click('appointment-31')
+
+    for (const action of ['check-in', 'reschedule', 'cancel', 'no-show'])
+      expect(find(action).exists()).toBe(false)
+  })
+
+  it('says why the calendar cannot show without a slot length', async () => {
+    const api = fakeApi({
+      calendar: vi
+        .fn()
+        .mockRejectedValue(failure(400, [{ field: 'tokenSlot', messageKey: 'validation.NotSet' }])),
+    })
+    const { find } = await open({ api })
+
+    expect(find('error').text()).toContain('token slot length')
+  })
+
+  it('is closed to a user without appointment.manage', async () => {
+    const { router } = await mountApp('/appointments', testUser({ permissions: [] }))
+
+    expect(router.currentRoute.value.name).toBe('no-access')
+  })
+})

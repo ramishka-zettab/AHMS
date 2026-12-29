@@ -44,7 +44,6 @@ export const MENU: readonly MenuItem[] = [
     path: '/appointments',
     labelKey: 'menu.appointments',
     permission: 'appointment.manage',
-    placeholder: true,
   },
   {
     name: 'walk-in',

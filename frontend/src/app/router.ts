@@ -7,6 +7,7 @@ import ReferenceDataAdminPage from '../modules/reference-data/ReferenceDataAdmin
 import PatientListPage from '../modules/patients/PatientListPage.vue'
 import PatientProfilePage from '../modules/patients/PatientProfilePage.vue'
 import DoctorsPage from '../modules/opd/DoctorsPage.vue'
+import AppointmentsPage from '../modules/opd/AppointmentsPage.vue'
 import SchedulesPage from '../modules/opd/SchedulesPage.vue'
 import VisitsPage from '../modules/opd/VisitsPage.vue'
 import WalkInPage from '../modules/opd/WalkInPage.vue'
@@ -58,6 +59,7 @@ const NEEDS_CONNECTION = [
   'stock-ledger',
   'stock-alerts',
   'medicines',
+  'appointments',
   'schedules',
   'doctors',
   'reports',
@@ -179,6 +181,12 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         path: '/visits',
         name: 'visits',
         component: VisitsPage,
+        meta: { permission: 'appointment.manage' },
+      },
+      {
+        path: '/appointments',
+        name: 'appointments',
+        component: AppointmentsPage,
         meta: { permission: 'appointment.manage' },
       },
       {

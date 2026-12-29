@@ -1,14 +1,14 @@
 # M04 · OPD (visits)
 
 - **Jira epic:** AHMS-5 (M04 · OPD)
-- **Built so far:** AHMS-84 (schema, visit service, consultation charge), AHMS-89 (queue), AHMS-93 (doctor profiles, schedules and leave), AHMS-100 (walk-in check-in and today's visits, online; upload of offline walk-ins)
+- **Built so far:** AHMS-84 (schema, visit service, consultation charge), AHMS-89 (queue), AHMS-93 (doctor profiles, schedules and leave), AHMS-96 (appointment calendar), AHMS-100 (walk-in check-in and today's visits, online; upload of offline walk-ins)
 
 ## Purpose
 An appointment is not a visit. Every attended encounter, booked or walk-in, is one visit, and each visit is paying or
 non-paying (Q10, standard default, not yet approved by the hospital).
 
 ## Screens and API
-Doctors, schedules and leave, queue, walk-in check-in and today's visits. Appointments (AHMS-96) are not built.
+Doctors, schedules and leave, queue, walk-in check-in, today's visits and the appointment calendar.
 
 ### Doctor profiles, schedules and leave (AHMS-93)
 Screens `/admin/doctors` (`user.manage`) and `/schedules` (`appointment.manage`). Both need the server.
@@ -34,6 +34,25 @@ Screens `/admin/doctors` (`user.manage`) and `/schedules` (`appointment.manage`)
   doctor or in the past. An appointment that starts inside a slot, unless cancelled or a no-show, takes it. An unset
   slot length is refused (400).
 - **Audit:** every change, with ids only; never the leave reason.
+
+### Appointment calendar (AHMS-96)
+Screen `/appointments`, needs the server. Every endpoint needs `appointment.manage`; booking also needs `patient.view`
+to find the patient.
+
+| Endpoint (under `/api/v1/opd/appointments`) | What it does |
+|---|---|
+| `GET /calendar?date=&view=DAY\|WEEK&doctorId=` | a column per doctor for the day, or one doctor's Monday to Sunday (`doctorId` required): hours, leave, free slots and appointments |
+| `POST /` | body `{patientId, doctorId, date, time, visitType?, typeReason?, reason?}`; 400 unless the time is a free slot |
+| `PUT /{id}/time` | reschedule: body `{doctorId, date, time}`, a free slot |
+| `POST /{id}/cancel` | body `{reasonCode}`, an active item of the `appointment_cancel_reason` list |
+| `POST /{id}/no-show` | today's appointment only |
+
+- **Lifecycle:** `BOOKED` to `ARRIVED` (check-in, `POST /queue/appointments/{id}/check-in`) to `COMPLETED` (visit
+  completed); or `CANCELLED` or `NO_SHOW`. Only a `BOOKED` appointment can change (409). A reschedule stays `BOOKED`.
+- **Visit type:** stored only when it differs from the patient's usual type, with a reason; check-in uses it.
+- **Token:** the `A` token is issued at check-in, not at booking.
+- **Audit:** booked, rescheduled, cancelled (with the reason code), no-show and arrived, with ids only.
+- **Not built:** reminders, online booking, moving appointments in bulk when leave is added.
 
 ### Walk-in check-in and today's visits (AHMS-100)
 Screens `/walk-in` and `/visits`. Every endpoint needs `appointment.manage`; finding a patient on the walk-in screen
@@ -82,7 +101,7 @@ One queue per doctor, restarting each day. Every endpoint needs `appointment.man
 | Method | What it does |
 |---|---|
 | `walkIn(patientId, doctorId, type, reason, userId)` | a visit without an appointment; `type` null takes the patient's default |
-| `checkIn(appointmentId, type, reason, userId)` | today's `BOOKED` appointment becomes a visit and is marked `ARRIVED` |
+| `checkIn(appointmentId, type, reason, userId)` | today's `BOOKED` appointment becomes a visit and is marked `ARRIVED`; a null `type` takes the one chosen at booking, if any |
 | `changeType(visitId, type, reason, userId)` | paying or non-paying, only while the visit is not finished |
 | `complete(visitId, userId)` | finishes the visit and its appointment; completing again changes nothing |
 
