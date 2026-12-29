@@ -79,10 +79,10 @@ public class VisitService {
     /** Checks in today's booked appointment: the visit is created and the appointment is marked as arrived. */
     @Transactional
     public Visit checkIn(long appointmentId, PayerType type, String reason, String userId) {
-        Appointment appointment = jdbc.query("SELECT patient_id, doctor_id, status, "
+        Appointment appointment = jdbc.query("SELECT patient_id, doctor_id, status, visit_type, type_change_reason, "
                 + "(starts_at AT TIME ZONE ?)::date AS day FROM opd.appointment WHERE id = ? FOR UPDATE",
             (rs, i) -> new Appointment(rs.getLong("patient_id"), rs.getLong("doctor_id"), rs.getString("status"),
-                rs.getDate("day").toLocalDate()),
+                rs.getDate("day").toLocalDate(), rs.getString("visit_type"), rs.getString("type_change_reason")),
             NumberSequenceService.HOSPITAL_ZONE.getId(), appointmentId)
             .stream().findFirst().orElseThrow(VisitNotFoundException::new);
         if (!appointment.status().equals("BOOKED")) {
@@ -91,10 +91,15 @@ public class VisitService {
         if (!appointment.day().equals(today())) {
             throw new VisitConflictException("Only today's appointment can be checked in");
         }
-        Visit visit = create(appointment.patientId(), appointment.doctorId(), appointmentId, type, reason, today(),
-            userId);
+        // Without a type given now, the one chosen at booking applies.
+        boolean booked = type == null && appointment.visitType() != null;
+        Visit visit = create(appointment.patientId(), appointment.doctorId(), appointmentId,
+            booked ? PayerType.valueOf(appointment.visitType()) : type, booked ? appointment.typeReason() : reason,
+            today(), userId);
         jdbc.update("UPDATE opd.appointment SET status = 'ARRIVED', lock_version = lock_version + 1 WHERE id = ?",
             appointmentId);
+        audit.record(new AuditEvent(userId, null, null, "APPOINTMENT_ARRIVED", "appointment",
+            String.valueOf(appointmentId), null, null, Map.of("visitId", String.valueOf(visit.id()))));
         return visit;
     }
 
@@ -247,6 +252,7 @@ public class VisitService {
             amount == null ? null : Money.of(amount));
     }
 
-    private record Appointment(long patientId, long doctorId, String status, LocalDate day) {
+    private record Appointment(long patientId, long doctorId, String status, LocalDate day, String visitType,
+            String typeReason) {
     }
 }
