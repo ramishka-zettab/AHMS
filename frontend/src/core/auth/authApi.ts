@@ -5,11 +5,14 @@ import type { SessionResponse } from './session'
 const http = () => createHttpClient(__API_BASE_URL__)
 const AUTH_CALL = { skipAuthRefresh: true } as const
 
+/** After this long a sign-in counts as unanswered, so a server that hangs does not keep people out. */
+export const LOGIN_TIMEOUT_MS = 15_000
+
 export async function login(username: string, password: string): Promise<SessionResponse> {
   const { data } = await http().post<SessionResponse>(
     '/api/v1/auth/login',
     { username, password },
-    AUTH_CALL,
+    { ...AUTH_CALL, timeout: LOGIN_TIMEOUT_MS },
   )
   return data
 }
