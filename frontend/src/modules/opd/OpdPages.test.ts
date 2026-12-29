@@ -158,6 +158,32 @@ describe('walk-in for a patient passed in the address', () => {
     wrapper.unmount()
   })
 
+  it('keeps an open quick registration when the passed patient arrives late', async () => {
+    let answer: (value: typeof details) => void = () => {}
+    const get = vi.fn().mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const wrapper = await open('/walk-in?patient=7', get)
+    await wrapper.find('[data-test="quick"]').trigger('click')
+    answer(details)
+    await flushPromises()
+    expect(wrapper.findComponent(QuickRegisterForm).exists()).toBe(true)
+    expect(wrapper.find('[data-test="chosen"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('shows no late load error once the user has picked a patient', async () => {
+    let fail: (error: unknown) => void = () => {}
+    const get = vi.fn().mockReturnValue(new Promise((_, reject) => (fail = reject)))
+    const wrapper = await open('/walk-in?patient=7', get)
+    await wrapper.find('[data-test="query"] input').setValue('Sam')
+    await wrapper.find('[data-test="search-form"]').trigger('submit')
+    await flushPromises()
+    await wrapper.find('[data-test="patient-3"]').trigger('click')
+    fail(new ApiRequestError(404, UNKNOWN_ERROR))
+    await flushPromises()
+    expect(wrapper.find('[data-test="error"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
   it('keeps a patient the user picked while the passed one was still loading', async () => {
     let answer: (value: typeof details) => void = () => {}
     const get = vi.fn().mockReturnValue(new Promise((resolve) => (answer = resolve)))
