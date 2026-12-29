@@ -1,10 +1,16 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { resetOfflineStore } from '../../test/offline'
-import { KDF_ITERATIONS, WrongPasswordError } from './crypto'
+import {
+  decryptJson,
+  deriveWrappingKey,
+  KDF_ITERATIONS,
+  unwrapDataKey,
+  WrongPasswordError,
+} from './crypto'
 import { request, transaction } from './db'
 import { saveDevice } from './device'
 import { getRecord, putRecord } from './localStore'
-import { addEntry, listEntries, readEntry } from './outbox'
+import { addEntry, listEntries, readEntry, settleEntry } from './outbox'
 import {
   closeVault,
   needsPreviousPassword,
@@ -108,6 +114,71 @@ describe('vault', () => {
     expect(await getRecord('patient', '1')).toBeUndefined()
     await openVault(B, 'b')
     expect(await getRecord('patient', '1')).toEqual({ keep: true })
+  })
+
+  const vaultRow = () =>
+    transaction(['vaults'], 'readonly', (tx) => request(tx.objectStore('vaults').get('u1')))
+
+  it('keeps the old wrapped keys, so refused entries can still be recovered', async () => {
+    await openVault(A, 'first')
+    await addEntry(entry)
+    await settleEntry(1, { status: 'REJECTED', code: 'VALIDATION_FAILED' })
+    for (const password of ['second', 'third']) {
+      await openVault(A, password)
+      await replaceVault()
+    }
+
+    const { retired } = await vaultRow()
+    expect(retired).toHaveLength(2)
+    const [old] = retired
+    const kek = await deriveWrappingKey('first', old.salt, old.iterations)
+    const key = await unwrapDataKey(old.key, kek, ['vaults', 'u1'])
+    const [row] = await listEntries()
+    const place = ['outbox', row!.seq, row!.idempotencyKey, row!.userId]
+    expect(await decryptJson(key, row!.body, place)).toMatchObject({
+      payload: JSON.stringify(entry.payload),
+    })
+  })
+
+  it('keeps the key id and the retired keys through a re-wrap', async () => {
+    await openVault(A, 'first')
+    await openVault(A, 'second')
+    await replaceVault()
+    const before = await vaultRow()
+    await openVault(A, 'third')
+    await rewrapVault('second')
+    const after = await vaultRow()
+    expect(before.keyId).toEqual(expect.any(String))
+    expect(before.retired).toHaveLength(1)
+    expect(after.keyId).toBe(before.keyId)
+    expect(after.retired).toEqual(before.retired)
+  })
+
+  /** What another tab does after "forgotten": the store on disk gets a new data key. */
+  async function replacedElsewhere() {
+    await transaction(['vaults'], 'readwrite', async (tx) => {
+      const vaults = tx.objectStore('vaults')
+      vaults.put({ ...(await request(vaults.get('u1'))), keyId: 'another-key' })
+    })
+  }
+
+  it.each([
+    ['an entry', () => addEntry(entry)],
+    ['a record', () => putRecord('patient', '1', { name: 'Nimali' })],
+  ])('refuses to save %s with a key that was replaced meanwhile, and locks', async (_n, save) => {
+    await openVault(A, 'pw')
+    await replacedElsewhere()
+
+    await expect(save()).rejects.toBeInstanceOf(StoreLockedError)
+
+    expect(openUserId.value).toBeNull()
+    expect(await listEntries()).toHaveLength(0)
+    const records = await transaction(['records'], 'readonly', (tx) =>
+      request(tx.objectStore('records').count()),
+    )
+    expect(records).toBe(0)
+    await openVault(A, 'pw')
+    expect((await addEntry(entry)).seq).toBe(1) // no number was used up
   })
 
   it('does not let user B read the records of user A', async () => {

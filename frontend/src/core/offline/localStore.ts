@@ -1,6 +1,6 @@
 import { decryptJson, encryptJson, type Sealed } from './crypto'
 import { request, transaction } from './db'
-import { requireVault } from './vault'
+import { assertCurrentKey, requireVault } from './vault'
 
 /**
  * The open user's records, encrypted. Entity and id are stored readable, so they must be record ids, never names
@@ -17,9 +17,10 @@ const place = (userId: string, entity: string, id: string) => ['records', userId
 const ofUser = (userId: string) => IDBKeyRange.bound([userId], [userId, []])
 
 export async function putRecord(entity: string, id: string, value: unknown): Promise<void> {
-  const { userId, key } = requireVault()
+  const { userId, key, keyId } = requireVault()
   const body = await encryptJson(key, value, place(userId, entity, id))
-  await transaction(['records'], 'readwrite', (tx) => {
+  await transaction(['records', 'vaults'], 'readwrite', async (tx) => {
+    await assertCurrentKey(tx, userId, keyId)
     tx.objectStore('records').put({ userId, entity, id, body } satisfies RecordRow)
   })
 }

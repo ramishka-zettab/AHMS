@@ -2,7 +2,7 @@ import { decryptJson, encryptJson, type Sealed } from './crypto'
 import { request, transaction } from './db'
 import { DEVICE_KEY, readDeviceRow } from './device'
 import { prepareSwap, writeSwap } from './localStore'
-import { requireVault } from './vault'
+import { assertCurrentKey, requireVault } from './vault'
 
 /**
  * Changes waiting to be uploaded (AHMS-156), numbered without gaps in the order they were made, because the server
@@ -54,7 +54,7 @@ export function addEntry(entry: NewEntry): Promise<Entry> {
 }
 
 async function append(entry: NewEntry): Promise<Entry> {
-  const { userId, key } = requireVault()
+  const { userId, key, keyId } = requireVault()
   const createdAt = new Date().toISOString()
   const body: EntryBody = {
     entity: entry.entity,
@@ -75,7 +75,8 @@ async function append(entry: NewEntry): Promise<Entry> {
     }
     // Encrypted before the transaction opens, so the number is checked again inside it.
     const sealed = await encryptJson(key, body, place(header))
-    const written = await transaction(['device', 'outbox'], 'readwrite', async (tx) => {
+    const written = await transaction(['device', 'outbox', 'vaults'], 'readwrite', async (tx) => {
+      await assertCurrentKey(tx, userId, keyId)
       const row = await readDeviceRow(tx)
       if (row?.lastSeq !== before.lastSeq) return false
       tx.objectStore('device').put({ ...row, lastSeq: header.seq }, DEVICE_KEY)

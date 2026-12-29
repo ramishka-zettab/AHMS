@@ -15,12 +15,18 @@ import { request, transaction } from './db'
  * One data key per user (AHMS-156), stored only wrapped by a key from their password. The unwrapped key lives in
  * this module's memory and is dropped at lock and sign-out. The password itself is never kept.
  */
-interface VaultRow {
-  userId: string
-  username: string
+interface WrappedKey {
   salt: Uint8Array<ArrayBuffer>
   iterations: number
   key: Sealed
+}
+interface VaultRow extends WrappedKey {
+  userId: string
+  username: string
+  /** Names the data key, so that a tab still holding a replaced one cannot save with it. */
+  keyId: string
+  /** Data keys replaced after a forgotten password: kept, because refused entries are readable only with them. */
+  retired?: WrappedKey[]
 }
 /** A wrapping key made from the current password, before it has a data key to wrap. */
 type WrappingKey = Pick<VaultRow, 'salt' | 'iterations'> & { kek: CryptoKey }
@@ -43,7 +49,7 @@ export const openUserId = ref<string | null>(null)
 /** The password changed elsewhere: the store opens only with the previous one. */
 export const needsPreviousPassword = ref(false)
 
-let dataKey: CryptoKey | null = null
+let dataKey: { key: CryptoKey; keyId: string } | null = null
 let waiting: (WrappingKey & { userId: string; username: string }) | null = null
 // Closing bumps this, so an open that was still deriving its key cannot reopen a locked store.
 let generation = 0
@@ -58,9 +64,20 @@ export function closeVault(): void {
   needsPreviousPassword.value = false
 }
 
-export function requireVault(): { userId: string; key: CryptoKey } {
+export function requireVault(): { userId: string; key: CryptoKey; keyId: string } {
   if (!dataKey || !openUserId.value) throw new StoreLockedError()
-  return { userId: openUserId.value, key: dataKey }
+  return { userId: openUserId.value, ...dataKey }
+}
+
+/**
+ * Inside a transaction that includes `vaults`, before writing anything encrypted. Another tab may have replaced
+ * the data key: what this one encrypts could then never be read, and an unreadable entry would block the queue.
+ */
+export async function assertCurrentKey(tx: IDBTransaction, userId: string, keyId: string) {
+  const row = (await request(tx.objectStore('vaults').get(userId))) as VaultRow | undefined
+  if (row?.keyId === keyId) return
+  closeVault()
+  throw new StoreLockedError()
 }
 
 const readRow = (userId: string) =>
@@ -84,12 +101,13 @@ async function newWrappingKey(password: string): Promise<WrappingKey> {
 async function newDataKey(userId: string, username: string, wrapping: WrappingKey) {
   const { kek, salt, iterations } = wrapping
   const wrapped = await wrapDataKey(await generateDataKey(), kek, place(userId))
-  const row: VaultRow = { userId, username, salt, iterations, key: wrapped }
+  const keyId = crypto.randomUUID()
+  const row: VaultRow = { userId, username, keyId, salt, iterations, key: wrapped }
   return { row, key: await unwrapDataKey(wrapped, kek, place(userId)) }
 }
 
-function use(userId: string, key: CryptoKey) {
-  dataKey = key
+function use(userId: string, key: CryptoKey, keyId: string) {
+  dataKey = { key, keyId }
   waiting = null
   openUserId.value = userId
   needsPreviousPassword.value = false
@@ -113,7 +131,7 @@ export async function openVault(
         tx.objectStore('vaults').add(made.row)
       })
       if (mine !== generation) return 'cancelled'
-      use(user.id, made.key)
+      use(user.id, made.key, made.row.keyId)
       return 'open'
     } catch (error) {
       row = await readRow(user.id) // another tab created it first
@@ -124,7 +142,7 @@ export async function openVault(
     const kek = await deriveWrappingKey(password, row.salt, row.iterations)
     const key = await unwrapDataKey(row.key, kek, place(user.id))
     if (mine !== generation) return 'cancelled'
-    use(user.id, key)
+    use(user.id, key, row.keyId)
     return 'open'
   } catch (error) {
     if (!(error instanceof WrongPasswordError)) throw error
@@ -152,7 +170,7 @@ export async function rewrapVault(previousPassword: string): Promise<void> {
   await transaction(['vaults'], 'readwrite', (tx) => {
     tx.objectStore('vaults').put({ ...row, salt, iterations, key: wrapped } satisfies VaultRow)
   })
-  if (mine === generation) use(row.userId, key)
+  if (mine === generation) use(row.userId, key, row.keyId)
 }
 
 /**
@@ -165,6 +183,8 @@ export async function replaceVault(): Promise<void> {
   const mine = generation
   const { row, key } = await newDataKey(pending.userId, pending.username, pending)
   await transaction(['vaults', 'records', 'outbox'], 'readwrite', async (tx) => {
+    const vaults = tx.objectStore('vaults')
+    const old = (await request(vaults.get(row.userId))) as VaultRow
     const entries = (await request(tx.objectStore('outbox').getAll())) as {
       userId: string
       status: string
@@ -173,7 +193,8 @@ export async function replaceVault(): Promise<void> {
       throw new PendingEntriesError()
     }
     tx.objectStore('records').delete(IDBKeyRange.bound([row.userId], [row.userId, []]))
-    tx.objectStore('vaults').put(row)
+    const { salt, iterations, key: wrapped } = old
+    vaults.put({ ...row, retired: [...(old.retired ?? []), { salt, iterations, key: wrapped }] })
   })
-  if (mine === generation) use(row.userId, key)
+  if (mine === generation) use(row.userId, key, row.keyId)
 }

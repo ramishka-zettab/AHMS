@@ -90,3 +90,6 @@ lock. Rebase on `dev` before opening each PR. No migration is added here, so its
 - Not run here: CI, `/security-review` and the review-fix loop (they need the PR).
 - Rebased on `dev` after AHMS-31's first part landed: `useOnline` had already moved to `core/useOnline.ts`, so it was not moved to `core/offline/`, and
   **This computer** uses the shared `NeedsConnection` block (added to the router's list) instead of its own offline message.
+- After the security review: a forgotten password keeps the old wrapped key in the vault (`retired`); each vault has a `keyId`, checked in the
+  transaction that saves an entry or a record, so a tab holding a replaced key locks instead of writing what nobody can read; the sample screen is
+  in the dev server, tests and mode `offline-test` only, not in every non-production build.

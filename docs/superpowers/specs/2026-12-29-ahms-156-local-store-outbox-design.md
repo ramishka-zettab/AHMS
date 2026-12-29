@@ -51,7 +51,7 @@ Workers need HTTPS or `localhost`.
 | Store | Key | Readable without a key | Encrypted |
 |---|---|---|---|
 | `device` | `this` | short name, department, ward-main flag, last `seq` | device credential |
-| `vaults` | user id | username, key settings (salt, iterations) | the user's data key; their display name, roles, permissions, idle time |
+| `vaults` | user id | username, key id, key settings (salt, iterations), retired keys | the user's data key; their display name, roles, permissions, idle time |
 | `outbox` | `seq` | idempotency key, author's user id, status, result code | entity, change type, payload, `created_at`, event time, result id |
 | `records` | user id, entity, id | those three (record ids, never names or phones) | the record |
 | `counters` | document type | the count | nothing |
@@ -84,7 +84,7 @@ Workers need HTTPS or `localhost`.
 | Page reload on a registered computer | The screen comes back locked: the key is gone from memory and only the password brings it back |
 | Connection returns during an offline session | Once the server answers a probe, the screen locks (open work stays) and the password starts a server session |
 | Password was changed elsewhere | The vault does not open. The user is asked for the previous password once and the key is re-wrapped |
-| Previous password forgotten | With nothing waiting, a new vault is made. With entries waiting, they are **kept but unreadable**, and the screen says so |
+| Previous password forgotten | With nothing waiting, a new vault is made; the old wrapped key is kept in it, so refused entries can still be recovered. With entries waiting, they are **kept but unreadable**, and the screen says so |
 | 401 on refresh or upload, disabled user | Uploading stops, the user is signed out as today, and every entry stays `PENDING` |
 
 A user must have signed in online once on that computer. There is no limit on how long offline sign-in works (Q3: no time limit), so a user
@@ -137,7 +137,7 @@ A screen declares one action and gets `allowed`, `blockedReason`, `busy` and `ru
 
 - **Set up this computer**, `/admin/this-computer`, `settings.edit`, needs a connection: short name, department, ward main. Calls
   `POST /api/v1/devices`, stores the result, asks for persistent storage and warns if refused. Also shows what is set up.
-- **Offline sample**, `/dev/offline-sample`, not in production builds: a quick `patient.register` with a temporary number, and its entry's status.
+- **Offline sample**, `/dev/offline-sample`, only on the dev server, in tests and in the kill test's build: a quick `patient.register` with a temporary number, and its entry's status.
 - The sign-in page and lock overlay gain the offline path and the "previous password" question.
 
 ### Opening the app offline
