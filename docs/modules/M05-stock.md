@@ -24,7 +24,8 @@ Java only, no HTTP endpoint and no screen yet. **The caller checks the permissio
    key with another document, lot, expiry, type, quantity or cost is refused (`KEY_REUSED`). Keys starting with `reversal-of-` are reserved.
 3. **Quantities** are converted to the base unit exactly (3 decimals at most), never rounded.
 4. **Expiry.** A lot is usable through its expiry date (Colombo time). `eventAt` is set only when uploading an offline
-   action, never from user input: expiry is judged on that day.
+   action, or when posting again a movement reversed to correct a lot, never from user input: expiry is judged on that
+   day.
 5. **Usable lots only** (AVAILABLE and not expired) for dispense, sale, MAR use, transfer out, production consume and
    for taking stock out on a ward issue or return. There is no override. Write-off, supplier or Head Office return and
    count adjustment work on any lot.
@@ -39,15 +40,23 @@ Movement types are documented on `MovementType`. Refusals are `StockRefusedExcep
 
 ## Correcting a wrong expiry date
 A lot's expiry never changes. To correct one:
-1. `reverse` every movement posted to the lot.
+1. `reverse` every movement posted to the lot, **newest first** (the entries are undone in the order given, so a receipt
+   cannot be taken back while some of it is still out).
 2. `retireLot` with the reason (kept on the lot; no patient or other personal details).
 3. `post` the receipt again with the same lot number, the right expiry and a **new** idempotency key. A raw lot goes
    back in as `QUARANTINE`.
+4. `post` again, against the new lot, every dispense, sale, issue or other movement that really happened. **Skipping
+   this leaves stock on the books that is not on the shelf.** Set `eventAt` to the time of the original movement, as
+   recorded, so expiry is judged on that day.
 
-A lot can be retired only when every movement on it is reversed, so a lot that was used up is not enough; if some of it
-was already dispensed, those entries are reversed first. A blocked or rejected lot cannot be retired (the number could
-come back as available). A retired lot takes no movement (`NOT_AVAILABLE`) and cannot be brought back. Lots are per
-location, so goods already transferred are corrected at each place.
+A movement made after the right expiry date is refused (`EXPIRED`): expired goods were given out, which a person has to
+follow up. Bring on hand to the shelf quantity with a `COUNT_ADJUSTMENT`. Records that other modules link to the old
+entries (a dispensing, a charge) stay linked to them; the module that owns them decides how to point to the new ones.
+
+A lot can be retired only when every movement on it is reversed, so a used-up lot is not enough on its own. A blocked
+or rejected lot cannot be retired (the number could come back as available). A retired lot takes no movement
+(`NOT_AVAILABLE`) and cannot be brought back. Lots are per location, so goods already transferred are corrected at each
+place.
 
 ## Average cost
 Moving average per item and location, LKR per base unit, 4 decimals, over everything on hand there (held and expired

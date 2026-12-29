@@ -583,4 +583,29 @@ class StockServiceIT extends PostgresIntegrationTest {
         assertThat(retiredAudits(lot)).isZero();
         assertThat(onHand(lot)).isEqualByComparingTo("10");
     }
+
+    @Test
+    void correctingAPartlyDispensedLotEndsWithWhatIsOnTheShelf() {
+        clock.set(NOW);
+        long item = item();
+        PostedMovement received = stock.post(posting(receipt(item, "L1", FAR, "10"))).get(0);
+        PostedMovement dispensed = stock.post(posting(take(MovementType.DISPENSE, received.lotId(), "-4"))).get(0);
+        // The receipt cannot be taken back while some of it is out: newest first.
+        transactions.executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            refused(Reason.INSUFFICIENT, () -> undo("2", received.ledgerId(), dispensed.ledgerId()));
+        });
+
+        // The right expiry has passed by the time the mistake is found, but not when the goods were dispensed.
+        clock.set(Instant.parse("2030-03-20T04:30:00Z"));
+        LocalDate right = TODAY.plusDays(1);
+        undo("2", dispensed.ledgerId(), received.ledgerId());
+        stock.retireLot(received.lotId(), "Wrong expiry", "tester");
+        long corrected = stocked(item, "L1", right, "10");
+        refused(Reason.EXPIRED, () -> stock.post(posting(take(MovementType.DISPENSE, corrected, "-4"))));
+        stock.post(new StockPosting(code(), "TEST", "1", "tester", NOW,
+            List.of(take(MovementType.DISPENSE, corrected, "-4"))));
+
+        assertThat(onHand(corrected)).isEqualByComparingTo("6");
+    }
 }
