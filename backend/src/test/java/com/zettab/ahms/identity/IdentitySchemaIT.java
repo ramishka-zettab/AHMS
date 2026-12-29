@@ -51,6 +51,7 @@ class IdentitySchemaIT extends PostgresIntegrationTest {
         {"mar.administer", "...F....."},
         {"therapy.session.record", "..L.F...."},
         {"pharmacy.dispense", ".....F..."},
+        {"catalogue.manage", ".....F..."},
         {"inventory.receive", ".....F..."},
         {"inventory.adjust", ".....F..."},
         // AHMS-133
@@ -271,7 +272,7 @@ class IdentitySchemaIT extends PostgresIntegrationTest {
     @Test
     void catalogueIsExactlyThePlanKeys() {
         List<String> keys = jdbc.queryForList("SELECT key FROM core.permission ORDER BY key", String.class);
-        assertThat(keys).hasSize(49).containsExactlyElementsOf(expectedKeys());
+        assertThat(keys).hasSize(50).containsExactlyElementsOf(expectedKeys());
     }
 
     @Test
@@ -346,8 +347,8 @@ class IdentitySchemaIT extends PostgresIntegrationTest {
         rolledBack(() -> {
             jdbc.update("DELETE FROM core.role_permission WHERE permission_id = "
                 + "(SELECT id FROM core.permission WHERE key = 'inventory.view')");
-            runScript("V031__core_inventory_view_permission.sql");
-            runScript("V031__core_inventory_view_permission.sql");
+            runScript("V034__core_inventory_view_permission.sql");
+            runScript("V034__core_inventory_view_permission.sql");
             assertThat(actualGrants()).isEqualTo(expectedGrants());
         });
     }
@@ -358,7 +359,7 @@ class IdentitySchemaIT extends PostgresIntegrationTest {
             jdbc.update("UPDATE core.permission SET description = 'changed' WHERE key = 'patient.view'");
             Map<String, Boolean> before = actualGrants();
             runScript("R__core_permission_catalogue.sql");
-            assertThat(jdbc.queryForObject("SELECT count(*) FROM core.permission", Integer.class)).isEqualTo(49);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM core.permission", Integer.class)).isEqualTo(50);
             assertThat(jdbc.queryForObject(
                 "SELECT description FROM core.permission WHERE key = 'patient.view'", String.class))
                 .isNotEqualTo("changed");

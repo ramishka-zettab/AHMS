@@ -22,6 +22,7 @@ VALUES
     ('prescription.verify',     'Check an entered prescription before it is dispensed', 'pharmacy'),
     ('pharmacy.dispense',       'Dispense medicine at the pharmacy counter', 'pharmacy'),
     ('inventory.view',          'View pharmacy counter stock, batches and stock alerts', 'pharmacy'),
+    ('catalogue.manage',        'Maintain the medicine catalogue and its units, and import it', 'pharmacy'),
     ('inventory.receive',       'Receive stock into the pharmacy counter store', 'pharmacy'),
     ('inventory.adjust',        'Adjust pharmacy counter stock after a count or loss', 'pharmacy'),
     ('transfer.request',        'Request a stock transfer to the pharmacy counter', 'stores'),

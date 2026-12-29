@@ -57,6 +57,8 @@ public final class SettingKeys {
     public static final String LIMITS_SHELF_LIFE_RESIN = "limits.shelf_life_resin";
     public static final String LIMITS_SHELF_LIFE_BINDER = "limits.shelf_life_binder";
     public static final String LIMITS_SHELF_LIFE_FRESH_LEAVES = "limits.shelf_life_fresh_leaves";
+    public static final String LIMITS_MEDICINE_CONVERSION_MAX = "limits.medicine_conversion_max";
+    public static final String LIMITS_HOUSEHOLD_MEASURES_IN_ORDERS = "limits.household_measures_in_orders";
     public static final String OFFLINE_UPLOAD_WARNING = "offline.upload_warning";
     public static final String OFFLINE_ADMIN_ALERT = "offline.admin_alert";
     public static final String OFFLINE_HISTORY_MONTHS = "offline.history_months";

@@ -13,6 +13,7 @@ import QueueDisplayPage from '../modules/queue/QueueDisplayPage.vue'
 import StockAlertsPage from '../modules/stock/StockAlertsPage.vue'
 import StockLedgerPage from '../modules/stock/StockLedgerPage.vue'
 import RolesPage from '../modules/roles/RolesPage.vue'
+import MedicinesPage from '../modules/medicines/MedicinesPage.vue'
 import UsersPage from '../modules/users/UsersPage.vue'
 import RegistrationPage from '../modules/registration/RegistrationPage.vue'
 import ClinicalSettingsPage from '../modules/settings/ClinicalSettingsPage.vue'
@@ -53,6 +54,7 @@ const NEEDS_CONNECTION = [
   'clashes',
   'stock-ledger',
   'stock-alerts',
+  'medicines',
 ]
 
 // Screens whose module is not built yet. Same permission as their menu entry.
@@ -118,6 +120,12 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         name: 'clinicalSettings',
         component: ClinicalSettingsPage,
         meta: { permission: 'settings.clinical.approve' },
+      },
+      {
+        path: '/pharmacy/medicines',
+        name: 'medicines',
+        component: MedicinesPage,
+        meta: { permission: 'catalogue.manage' },
       },
       {
         path: '/admin/users',

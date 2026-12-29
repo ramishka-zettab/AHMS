@@ -33,6 +33,7 @@ Roles: ADM Admin, REC Receptionist, DOC Doctor, NUR Nurse, THE Therapist, PHA Ph
 | `prescription.verify` | Check an entered prescription before it is dispensed | pharmacy | PHA F |
 | `pharmacy.dispense` | Dispense medicine at the pharmacy counter | pharmacy | PHA F |
 | `inventory.view` | View pharmacy counter stock, batches and stock alerts. Only a full grant opens the screens (AHMS-133) | pharmacy | PHA F |
+| `catalogue.manage` | Maintain the medicine catalogue and its units, and import it (AHMS-80, added after the plan) | pharmacy | PHA F |
 | `inventory.receive` | Receive stock into the pharmacy counter store | pharmacy | PHA F |
 | `inventory.adjust` | Adjust pharmacy counter stock after a count or loss | pharmacy | PHA F |
 | `transfer.request` | Request a stock transfer to the pharmacy counter | stores | PHA F |

@@ -158,4 +158,99 @@ class StockConcurrencyIT extends PostgresIntegrationTest {
             pool.shutdownNow();
         }
     }
+
+    // --- retiring a lot (AHMS-268)
+
+    /** A lot whose only receipt has been reversed, so it may be retired. Returns the lot id. */
+    private long emptied(long item) {
+        PostedMovement received = stock.post(posting(receipt(item, "L1", FAR, "5"))).get(0);
+        stock.reverse(List.of(received.ledgerId()), "TEST", "2", "tester");
+        return received.lotId();
+    }
+
+    /** Runs {@code first} in a transaction, starts {@code second}, and checks it waits until the commit. */
+    private Object afterwards(Runnable first, Supplier<Object> second) throws Exception {
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            Future<Object> waiting = transactions.execute(status -> {
+                first.run();
+                Future<Object> future = pool.submit(() -> {
+                    try {
+                        return second.get();
+                    } catch (RuntimeException e) {
+                        return e;
+                    }
+                });
+                jdbc.execute("SELECT pg_sleep(0.5)");
+                assertThat(future.isDone()).isFalse();
+                return future;
+            });
+            return waiting.get(30, TimeUnit.SECONDS);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    private long insertReceipt(long lot) {
+        return jdbc.queryForObject("INSERT INTO pharmacy.stock_ledger (lot_id, movement_type, qty, ref_type, ref_id, "
+            + "user_id, event_at, posting_key, line_no) VALUES (?, 'RECEIPT', 1, 'TEST', '1', 'tester', now(), ?, 1) "
+            + "RETURNING id", Long.class, lot, code());
+    }
+
+    @Test
+    void aReceiptWaitsForARetirementAndStartsANewLot() throws Exception {
+        long item = StockTestData.item(jdbc);
+        long lot = emptied(item);
+        Object result = afterwards(() -> stock.retireLot(lot, "Wrong expiry", "tester"),
+            () -> stocked(item, "L1", "3"));
+
+        assertThat(result).isInstanceOf(Long.class).isNotEqualTo(lot);
+    }
+
+    @Test
+    void aMovementWrittenDuringARetirementIsRefused() throws Exception {
+        long lot = emptied(StockTestData.item(jdbc));
+        Object result = afterwards(() -> stock.retireLot(lot, "Wrong expiry", "tester"), () -> insertReceipt(lot));
+
+        assertThat(result).asString().contains("is retired");
+        assertThat(onHand(lot)).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void aRetirementWaitsForAMovementBeingWritten() throws Exception {
+        long lot = emptied(StockTestData.item(jdbc));
+        Object result = afterwards(() -> insertReceipt(lot), () -> jdbc.update("UPDATE pharmacy.lot SET "
+            + "retired_at = now(), retired_by = 'tester', retire_reason = 'x' WHERE id = ?", lot));
+
+        assertThat(result).asString().contains("not reversed");
+    }
+
+    @RepeatedTest(20)
+    void reversingAndRetiringAtOnceDoNotDeadlock() throws Exception {
+        PostedMovement received = stock.post(posting(receipt(StockTestData.item(jdbc), "L1", FAR, "5"))).get(0);
+        List<Object> results = together(List.of(
+            () -> stock.reverse(List.of(received.ledgerId()), "TEST", "2", "tester"),
+            () -> {
+                stock.retireLot(received.lotId(), "Wrong expiry", "tester");
+                return "retired";
+            }));
+
+        assertThat(results.get(0)).isInstanceOf(List.class);
+        assertThat(results.get(1)).satisfiesAnyOf(
+            r -> assertThat(r).isEqualTo("retired"),
+            r -> assertThat(r).isInstanceOfSatisfying(StockRefusedException.class,
+                e -> assertThat(e.reason()).isEqualTo(StockRefusedException.Reason.LOT_IN_USE)));
+    }
+
+    @RepeatedTest(10)
+    void twoRetirementsAtOnceWriteOneAuditRecord() throws Exception {
+        long lot = emptied(StockTestData.item(jdbc));
+        Supplier<Object> retire = () -> {
+            stock.retireLot(lot, "Wrong expiry", "tester");
+            return "retired";
+        };
+        assertThat(together(List.of(retire, retire))).containsOnly("retired");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit.audit_event WHERE action = 'STOCK_LOT_RETIRED' "
+            + "AND entity_id = ?", Integer.class, String.valueOf(lot))).isEqualTo(1);
+    }
 }

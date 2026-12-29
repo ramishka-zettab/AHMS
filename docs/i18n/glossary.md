@@ -35,6 +35,13 @@ One word for one thing, on screen and on paper. Look here before translating a l
 | Balance | ශේෂය | மீதி | `stock.column.balance` |
 | Write off | තොගයෙන් ඉවත් කරන්න | இருப்பிலிருந்து அகற்று | `stock.writeOff.action` |
 | Expired | කල් ඉකුත් වී ඇත | காலாவதியானது | `stock.expired` |
+| Medicine catalogue | ඖෂධ නාමාවලිය | மருந்துப் பட்டியல் | `medicines.title` |
+| Form | ආකාරය | வடிவம் | `medicines.field.formCode` |
+| Bought as | මිලදී ගන්නා ඒකකය | வாங்கும் அலகு | `medicines.field.boughtUnit` |
+| Dispensed as | නිකුත් කරන ඒකකය | வழங்கும் அலகு | `medicines.field.dispensedUnit` |
+| Cost (LKR) | පිරිවැය (රු.) | கொள்விலை (ரூ.) | `medicines.field.costPrice` |
+| Selling price (LKR) | විකුණුම් මිල (රු.) | விற்பனை விலை (ரூ.) | `medicines.field.salePrice` |
+| Reorder level (stored units) | නැවත ඇණවුම් මට්ටම (ගබඩා ඒකක) | மீள்கொள்வனவு அளவு (சேமிப்பு அலகுகள்) | `medicines.field.reorderLevel` |
 
 ## Unsettled: a second translation is in use
 
