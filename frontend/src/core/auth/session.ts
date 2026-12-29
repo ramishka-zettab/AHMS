@@ -28,6 +28,9 @@ export interface SessionResponse {
   lock?: LockState | null
 }
 
+/** Why the lock screen came up, so it can say so. */
+export type LockReason = 'idle' | 'reload' | 'reconnect'
+
 /** Idle lock default, from the hospital's answer to Q4 (15 minutes). The server setting wins when sent. */
 export const DEFAULT_IDLE_TIMEOUT_SECONDS = 900
 
@@ -35,6 +38,7 @@ export const DEFAULT_IDLE_TIMEOUT_SECONDS = 900
 // The access token and the password are only ever held in memory.
 const REFRESH_TOKEN_KEY = 'ahms.refreshToken'
 const LOCKED_KEY = 'ahms.locked'
+const LOCK_REASON_KEY = 'ahms.lockReason'
 
 function read(key: string): string | null {
   try {
@@ -56,11 +60,18 @@ export const savedSession = {
   refreshToken: () => read(REFRESH_TOKEN_KEY),
   locked: () => read(LOCKED_KEY) !== null,
   waitingRoom: () => read(LOCKED_KEY) === 'display',
+  lockReason(): LockReason {
+    const saved = read(LOCK_REASON_KEY)
+    return saved === 'reload' || saved === 'reconnect' ? saved : 'idle'
+  },
   saveRefreshToken: (token: string | null) => write(REFRESH_TOKEN_KEY, token),
-  saveLocked: (locked: boolean, waitingRoom = false) =>
-    write(LOCKED_KEY, locked ? (waitingRoom ? 'display' : '1') : null),
+  saveLocked(locked: boolean, waitingRoom = false, reason: LockReason = 'idle') {
+    write(LOCKED_KEY, locked ? (waitingRoom ? 'display' : '1') : null)
+    write(LOCK_REASON_KEY, locked && reason !== 'idle' ? reason : null)
+  },
   clear() {
     write(REFRESH_TOKEN_KEY, null)
     write(LOCKED_KEY, null)
+    write(LOCK_REASON_KEY, null)
   },
 }

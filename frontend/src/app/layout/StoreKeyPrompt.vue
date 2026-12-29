@@ -32,6 +32,7 @@ async function attempt(work: () => Promise<void>) {
   errorKey.value = null
   try {
     await work()
+    await auth.cacheProfile()
   } catch (error) {
     if (error instanceof PendingEntriesError) kept.value = true
     else if (error instanceof WrongPasswordError) errorKey.value = 'offline.keyPrompt.wrong'

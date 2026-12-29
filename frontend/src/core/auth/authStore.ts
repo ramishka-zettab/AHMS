@@ -1,9 +1,15 @@
 import { defineStore } from 'pinia'
 import { ApiRequestError } from '../http/apiError'
 import { isRegistered } from '../offline/device'
-import { closeVault, openVault } from '../offline/vault'
+import { closeVault, openVault, openVaultOffline, saveProfile } from '../offline/vault'
 import * as authApi from './authApi'
-import { savedSession, type LockState, type SessionResponse, type SessionUser } from './session'
+import {
+  savedSession,
+  type LockReason,
+  type LockState,
+  type SessionResponse,
+  type SessionUser,
+} from './session'
 
 /** No answer (0) or a server failure: the session is kept, since it was not refused. */
 const isRefusal = (error: unknown) =>
@@ -30,6 +36,10 @@ async function dropServerSession(refreshToken: string) {
   }
 }
 
+/** Why signing in without the server did not work, in the shape every screen already shows. */
+const offlineRefusal = (messageKey: string) =>
+  new ApiRequestError(0, { code: 'OFFLINE_SIGN_IN', messageKey, fieldErrors: [], traceId: '' })
+
 /** A computer whose storage cannot be read is treated as not set up: nothing on it can be opened anyway. */
 const onRegisteredComputer = () => isRegistered().catch(() => false)
 
@@ -46,7 +56,11 @@ export const useAuthStore = defineStore('auth', {
     refreshToken: null as string | null,
     user: null as SessionUser | null,
     permissions: [] as string[],
+    /** Signed in from the local store while the server gave no answer: no tokens, so nothing is uploaded. */
+    offline: false,
     locked: false,
+    /** Why it is locked, for the lock screen to say. */
+    lockReason: 'idle' as LockReason,
     /** The lock the server holds on this session, as last reported by it. */
     lockState: null as LockState | null,
     /** A page opened while locked cannot load its data, so it is not shown before the unlock. */
@@ -57,7 +71,7 @@ export const useAuthStore = defineStore('auth', {
     renewedAt: 0,
   }),
   getters: {
-    isSignedIn: (state) => state.accessToken !== null,
+    isSignedIn: (state) => state.accessToken !== null || state.offline,
   },
   actions: {
     has(permissionKey: string): boolean {
@@ -71,8 +85,38 @@ export const useAuthStore = defineStore('auth', {
       this.refreshToken = session.refreshToken
       this.user = session.user
       this.permissions = session.user.permissions
+      this.offline = false
       this.lockState = session.lock ?? null
       savedSession.saveRefreshToken(session.refreshToken)
+      void this.cacheProfile()
+    },
+
+    /**
+     * A session from the cached profile. The tokens of an earlier server session are not kept: they are ended if
+     * the server can hear it, and otherwise that session times out by itself.
+     */
+    applyOffline(user: SessionUser) {
+      const stale = this.refreshToken ?? savedSession.refreshToken()
+      sessionGeneration += 1
+      this.renewedAt = Date.now()
+      this.refused = false
+      this.accessToken = null
+      this.refreshToken = null
+      this.user = user
+      this.permissions = user.permissions
+      this.offline = true
+      this.lockState = null
+      this.locked = false
+      this.lockReason = 'idle'
+      this.pageHeld = false
+      savedSession.clear()
+      if (stale) void dropServerSession(stale)
+    },
+
+    /** Keeps the profile in the open store, for signing in without the server. A failure costs only that. */
+    async cacheProfile() {
+      if (!this.user || this.offline) return
+      await saveProfile(this.user).catch(() => {})
     },
 
     clear() {
@@ -82,7 +126,9 @@ export const useAuthStore = defineStore('auth', {
       this.refreshToken = null
       this.user = null
       this.permissions = []
+      this.offline = false
       this.locked = false
+      this.lockReason = 'idle'
       this.lockState = null
       this.pageHeld = false
       this.refused = false
@@ -90,15 +136,30 @@ export const useAuthStore = defineStore('auth', {
       savedSession.clear()
     },
 
-    async login(username: string, password: string) {
+    /** `lockedUserId`: whose screen is being unlocked, so only that user's store may answer offline. */
+    async login(username: string, password: string, lockedUserId?: string) {
       const sentAt = Date.now()
       const signOutsBefore = signOuts
-      const session = await authApi.login(username, password)
+      let session: SessionResponse
+      try {
+        session = await authApi.login(username, password)
+      } catch (error) {
+        // Only where the server gave no answer at all: a refusal is final.
+        if (isRefusal(error) || !(await onRegisteredComputer())) throw error
+        const who = lockedUserId ? { userId: lockedUserId } : { username }
+        const user = await openVaultOffline(who, password)
+        if (signOutsBefore !== signOuts) return closeVault()
+        if (user === 'unknown-user') throw offlineRefusal('auth.error.offlineUnknownUser')
+        if (user === 'wrong-password') throw offlineRefusal('auth.error.offlinePassword')
+        if (user !== 'cancelled') this.applyOffline(user)
+        return
+      }
       if (signOutsBefore !== signOuts) return dropServerSession(session.refreshToken)
       sessionGeneration += 1 // a renewal of the session being replaced must not overwrite this one
       closeVault()
       this.apply(session, sentAt)
       this.locked = false
+      this.lockReason = 'idle'
       this.pageHeld = false
       savedSession.saveLocked(false)
       await this.openStore(password)
@@ -113,7 +174,7 @@ export const useAuthStore = defineStore('auth', {
       if (!(await onRegisteredComputer())) return
       if (generation !== sessionGeneration || this.locked || !this.user) return
       try {
-        await openVault(this.user, password)
+        if ((await openVault(this.user, password)) === 'open') await this.cacheProfile()
       } catch {
         closeVault()
       }
@@ -158,13 +219,17 @@ export const useAuthStore = defineStore('auth', {
       if (this.isSignedIn) return true
       const wasLocked = savedSession.locked()
       const waitingRoom = savedSession.waitingRoom()
+      const reason = savedSession.lockReason()
       if ((await this.refresh()) === null) return false
-      if (wasLocked) this.lock(waitingRoom)
+      if (wasLocked) {
+        this.lockReason = reason // the server may have locked it already, without knowing why
+        this.lock(waitingRoom, reason)
+      }
       // The data key left memory with the page, and only the password brings it back.
       const generation = sessionGeneration
       if (!this.locked && (await onRegisteredComputer()) && generation === sessionGeneration) {
         // The server never changes a lock, so the waiting-room screen has to get its own kind at once.
-        this.lock(waitingRoomScreen)
+        this.lock(waitingRoomScreen, 'reload')
       }
       this.pageHeld = this.locked
       return true
@@ -178,11 +243,13 @@ export const useAuthStore = defineStore('auth', {
     },
 
     /** `waitingRoom`: the lock of the waiting-room screen, which goes on reading the queue. */
-    lock(waitingRoom = false) {
+    /** A screen that is already locked keeps the reason it was first locked for. */
+    lock(waitingRoom = false, reason: LockReason = 'idle') {
       if (!this.isSignedIn) return
+      if (!this.locked) this.lockReason = reason
       this.locked = true
       closeVault()
-      savedSession.saveLocked(true, waitingRoom)
+      savedSession.saveLocked(true, waitingRoom, this.lockReason)
       this.sendLock()
     },
 
@@ -195,8 +262,11 @@ export const useAuthStore = defineStore('auth', {
     async unlock(password: string) {
       if (!this.user) return
       const replaced = this.refreshToken
-      await this.login(this.user.username, password)
-      if (replaced && replaced !== this.refreshToken) void dropServerSession(replaced)
+      await this.login(this.user.username, password, this.user.id)
+      // Without a new token there is nothing left to end: an offline unlock or a sign-out has done it.
+      if (replaced && this.refreshToken && replaced !== this.refreshToken) {
+        void dropServerSession(replaced)
+      }
     },
   },
 })

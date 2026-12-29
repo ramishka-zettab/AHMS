@@ -10,6 +10,11 @@ const auth = useAuthStore()
 const password = ref('')
 const busy = ref(false)
 const errorKey = ref<string | null>(null)
+const BODY_KEYS = {
+  idle: 'auth.lock.body',
+  reload: 'auth.lock.reload',
+  reconnect: 'auth.lock.reconnect',
+}
 
 async function unlock() {
   if (busy.value) return
@@ -35,7 +40,9 @@ async function signOut() {
     <v-card class="lock-overlay d-flex flex-column align-center justify-center">
       <v-form style="width: 360px; max-width: 90vw" @submit.prevent="unlock">
         <h2 class="text-h5 mb-1">{{ t('auth.lock.title') }}</h2>
-        <p class="mb-4">{{ t('auth.lock.body', { name: auth.user?.displayName ?? '' }) }}</p>
+        <p class="mb-4">
+          {{ t(BODY_KEYS[auth.lockReason], { name: auth.user?.displayName ?? '' }) }}
+        </p>
         <v-text-field
           v-model="password"
           :label="t('auth.password')"

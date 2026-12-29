@@ -277,7 +277,9 @@
     "username": "Username or work email",
     "password": "Password",
     "error": {
-      "invalid": "Wrong username or password, or the account is locked."
+      "invalid": "Wrong username or password, or the account is locked.",
+      "offlinePassword": "The server cannot be reached and the password does not match. Use the password you last signed in with on this computer. If your password was changed recently, try the previous one.",
+      "offlineUnknownUser": "The server cannot be reached, and this user has not signed in on this computer before. Connect to the server and sign in once."
     },
     "forgotPassword": "Forgotten your password? Ask an administrator for a reset link.",
     "reset": {
@@ -291,7 +293,9 @@
     "lock": {
       "title": "Session locked",
       "body": "Locked after a period of inactivity, {name}. Enter your password to continue.",
-      "unlock": "Unlock"
+      "unlock": "Unlock",
+      "reload": "{name}, the page was reloaded, so what is saved on this computer is closed. Enter your password to continue.",
+      "reconnect": "{name}, the connection to the server is back. Enter your password to continue, so that what is waiting can upload."
     }
   },
   "placeholder": {

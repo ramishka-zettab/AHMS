@@ -1,3 +1,4 @@
+import { ApiRequestError, NETWORK_ERROR } from '../http/apiError'
 import { createHttpClient } from '../http/client'
 import type { SessionResponse } from './session'
 
@@ -5,22 +6,46 @@ import type { SessionResponse } from './session'
 const http = () => createHttpClient(__API_BASE_URL__)
 const AUTH_CALL = { skipAuthRefresh: true } as const
 
+/**
+ * A captive portal or a wrong proxy can answer with a success that is not from this server. That counts as no
+ * answer, so an open session is kept and nothing is filled in from it.
+ */
+function asSession(data: SessionResponse): SessionResponse {
+  if (typeof data?.accessToken === 'string' && typeof data.refreshToken === 'string' && data.user) {
+    return data
+  }
+  throw new ApiRequestError(0, NETWORK_ERROR)
+}
+
+/** After this long a sign-in or renewal counts as unanswered, so a server that hangs does not keep people out. */
+export const LOGIN_TIMEOUT_MS = 15_000
+
 export async function login(username: string, password: string): Promise<SessionResponse> {
   const { data } = await http().post<SessionResponse>(
     '/api/v1/auth/login',
     { username, password },
-    AUTH_CALL,
+    { ...AUTH_CALL, timeout: LOGIN_TIMEOUT_MS },
   )
-  return data
+  return asSession(data)
+}
+
+const PROBE_TIMEOUT_MS = 10_000
+
+/**
+ * Asks whether the server can be reached. No controller serves this path and the call carries no token, so a
+ * reachable server refuses it, and nothing counts as contact for any session.
+ */
+export async function probe(): Promise<void> {
+  await http().get('/api/v1/auth/probe', { ...AUTH_CALL, timeout: PROBE_TIMEOUT_MS })
 }
 
 export async function refresh(refreshToken: string): Promise<SessionResponse> {
   const { data } = await http().post<SessionResponse>(
     '/api/v1/auth/refresh',
     { refreshToken },
-    AUTH_CALL,
+    { ...AUTH_CALL, timeout: LOGIN_TIMEOUT_MS },
   )
-  return data
+  return asSession(data)
 }
 
 /** Tells the server the session is locked. `waitingRoom` keeps the waiting-room screen readable. */

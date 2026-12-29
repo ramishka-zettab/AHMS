@@ -48,6 +48,9 @@ Throwaway page, not merged, run on 2026-12-19 in Chromium on localhost (the buil
 | Persistent storage granted | `false`: the browser may evict data under storage pressure unless the PWA is installed or the grant is given |
 
 **Since (AHMS-156, 2026-12-29):** encrypted entries survived a SIGKILL of headless Chrome on a developer machine, checked by `npm run test:offline`.
+The same test restarts the browser with no web server: the app opens from the Service Worker, the user signs in from the local store, and the
+entries upload after reconnecting. Headless Chrome reports no installability errors. Offline sign-in needs no separate cached verifier (item 2): the
+password is checked by unwrapping the data key.
 
 **Not proven:** a power cut; an installed PWA on a hospital PC; upload on reconnect (needs AHMS-157); Tauri or Electron at all; the size of the Q3 window.
 
