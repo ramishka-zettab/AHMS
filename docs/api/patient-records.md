@@ -10,7 +10,7 @@ All endpoints need a **full** `patient.view` grant. The plan does not yet say wh
 | `POST /api/v1/patients/{id}/allergies/none-known` | Sets "no known allergies". 409 when an allergy is recorded |
 | `POST /api/v1/patients/{id}/allergies` | `{substance, allergyTypeCode?, severityCode?, reaction?}`; sets the status to recorded |
 
-Audit: `PATIENT_UPDATED` (pid, changed field names, before and after hash), `ALLERGY_NONE_KNOWN`, `ALLERGY_RECORDED` (pid, allergy id). No values are written. Views are not audited: only full grants can view.
+Audit: `PATIENT_UPDATED` (pid, changed field names, before and after hash), `ALLERGY_NONE_KNOWN`, `ALLERGY_RECORDED` (pid, allergy id), and `PATIENT_RECORD_VIEWED` (pid, `view: profile`) each time `GET /api/v1/patients/{id}` returns a profile. A refused or unknown-patient request records no view. No values are written. The search list is not audited.
 
 ## Not done
 

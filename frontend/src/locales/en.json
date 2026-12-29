@@ -115,7 +115,21 @@
     "EmailTaken": "A user with this email already exists.",
     "Unchanged": "That is already the current choice.",
     "CannotDisableSelf": "You cannot disable yourself. Ask another administrator.",
-    "LastAdmin": "This is the only administrator. Add another administrator first."
+    "LastAdmin": "This is the only administrator. Add another administrator first.",
+    "DecimalMin": "The number is too small.",
+    "Digits": "Too many digits. Use at most three decimal places.",
+    "Unknown": "Not a known value.",
+    "OnlyForGrams": "Allowed only for items kept in grams.",
+    "NoConversion": "This unit does not fit the base unit, or its average weight is missing.",
+    "Immutable": "This cannot be changed.",
+    "AlreadyExists": "This code is already in the system.",
+    "Duplicate": "This code appears more than once in the file.",
+    "ColumnCount": "The row does not have the right number of columns.",
+    "Number": "Enter a number.",
+    "Boolean": "Enter yes or no.",
+    "Encoding": "The file is not UTF-8 text. Save it as CSV UTF-8.",
+    "Csv": "The file is not a readable CSV file.",
+    "Header": "The first line does not have the expected column names."
   },
   "audit": {
     "title": "Audit log",

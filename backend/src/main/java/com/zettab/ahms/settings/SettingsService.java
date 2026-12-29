@@ -50,6 +50,11 @@ public class SettingsService {
         return read(key, Integer::valueOf, SettingType.INTEGER);
     }
 
+    /** For a key built from an admin's list code: empty when there is no such setting or it is not set. */
+    public Optional<Integer> integerIfDefined(String key) {
+        return current().containsKey(key) ? integer(key) : Optional.empty();
+    }
+
     public Optional<BigDecimal> decimal(String key) {
         return read(key, BigDecimal::new, SettingType.DECIMAL);
     }
