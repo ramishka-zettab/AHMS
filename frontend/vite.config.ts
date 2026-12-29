@@ -12,6 +12,7 @@ export default defineConfig(({ mode, command }) => {
     plugins: [vue()],
     define: {
       __API_BASE_URL__: JSON.stringify(devProxy ? '' : (env.API_BASE_URL ?? '')),
+      __OFFLINE_SAMPLE__: JSON.stringify(mode !== 'production'),
     },
     server: { proxy: devProxy ? { '/api': env.API_BASE_URL! } : undefined },
     test: {

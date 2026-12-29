@@ -4,8 +4,9 @@ import { closeDb, STORES, transaction, request } from '../core/offline/db'
 
 /** An empty browser: no database, and Web Locks, which jsdom lacks. */
 export async function resetOfflineStore() {
-  await closeDb()
+  // The new browser first: an app left mounted by an earlier test must not reopen the old database.
   globalThis.indexedDB = new IDBFactory()
+  await closeDb()
   Object.defineProperty(navigator, 'locks', { configurable: true, value: fakeLocks() })
 }
 
