@@ -66,8 +66,9 @@ async function submit() {
 </template>
 
 <style scoped>
-/* Vuetify cuts long field labels with "…"; the Tamil username label must be readable in full. */
-.login-page :deep(.v-field-label) {
+/* Vuetify cuts long field labels with "…"; the Tamil username label must be readable in full.
+   Only the resting label wraps: a wrapped floating label would sit on the typed text. */
+.login-page :deep(.v-field-label:not(.v-field-label--floating)) {
   white-space: normal;
 }
 </style>
