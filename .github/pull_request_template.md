@@ -8,7 +8,7 @@
 
 ## Evidence
 
-<!-- What proves it works: test names and results, build and lint output, screenshots for UI changes. "Looks right" is not evidence. -->
+<!-- What proves it works: test names and results, build and lint output, the browser check result for UI changes (no images). "Looks right" is not evidence. -->
 
 ## Gaps
 

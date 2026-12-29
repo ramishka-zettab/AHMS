@@ -5,6 +5,7 @@ All notable changes to this project are recorded here.
 ## [Unreleased]
 
 ### Added
+- Browser check rule in `CLAUDE.md`: Claude checks UI changes itself in Chrome with temporary screenshots, so screens are verified without storing images. Unattended runner runs skip it and say so in the PR.
 - AHMS-72: stock engine tables for the pharmacy counter, Store 1 and Store 2 (items and units, lots, one append-only ledger, on hand, transfers, counts), so stock changes only through the ledger and never goes below zero. No screens or API yet. The `medicine_form` list starts empty (`V024`). [Plan](docs/superpowers/plans/2026-12-29-ahms-72-stock-engine-schema.md)
 - AHMS-58: project skills `ahms-frontend-screen` and `ahms-i18n-print` (`.claude/skills/`) and a draft glossary (`docs/i18n/glossary.md`), so every screen is built with three real languages, a permission and a stated offline behaviour, and prints use embedded Sinhala and Tamil fonts.
 - AHMS-137: user administration at `/admin/users` (needs `user.manage`), so an admin adds staff with a one-time link to hand over, changes roles with a reason, resets passwords, and disables or enables accounts. An admin cannot disable themselves or leave no administrator, and only someone with `role.manage` can give or touch a role that manages roles. New users sign in with their work email. Enabling removes the old password. The disable reasons are now Left the hospital, Long leave, Suspected misuse and Contract ended. See [docs/api/users.md](docs/api/users.md).
