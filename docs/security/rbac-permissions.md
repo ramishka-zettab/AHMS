@@ -8,7 +8,7 @@ Source: the system plan, "Permissions" matrix (AHMS-118, [plan](../superpowers/p
 - **Scope rule:** a limited grant is narrowed by the role's row in [data-scope.md](data-scope.md). A limited grant passes the permission check (`AhmsPermissionEvaluator`) and is then narrowed in code by `DataScope` and `ScopeSql` (see [data-scope.md](data-scope.md#how-it-is-enforced)). A full grant has no extra narrowing beyond the role's data scope. Across roles, a full grant beats a limited one for the same key.
 - **A new key for a role that already exists** is granted by a versioned migration, because the role script grants only to roles it creates (`V016` grants `settings.clinical.approve` to an existing DOCTOR role, AHMS-144).
 - **Admin can change grants** (and add roles) afterwards. The defaults are inserted only once: a role is created, with its default grants, only if its code is missing. Re-running the script never puts back a grant that admin removed. A default role that admin deleted is created again, with its default grants, the next time this script's file is edited (a role added to the file later must still get its defaults); to retire a role, disable its users or remove its grants instead of deleting it. The key catalogue itself is refreshed on every change to its script (new keys, description, area) and keys are never deleted.
-- Keys from the [V10] prototype's role builder are not in this catalogue yet. They are follow-up AHMS-235.
+- The [V10] prototype's role builder adds no keys; its areas are mapped in [[V10] role builder](#v10-role-builder).
 
 ## Keys
 
@@ -68,6 +68,51 @@ Roles: ADM Admin, REC Receptionist, DOC Doctor, NUR Nurse, THE Therapist, PHA Ph
 | `conflict.resolve` | Resolve a sync conflict | sync | ADM F, PHA L, CSH L, ST1 L, ST2 L |
 
 Scope notes for limited grants, from the plan: Admin on `store1.*`, `store2.*`, `recipe.manage` and `production.record` is read-only unless Admin also holds the store role. Nurse sees only admitted patients in their own ward. Therapist sees only their own assigned sessions. The plan does not define the other limited grants beyond the role's data scope. Full rules per role: [data-scope.md](data-scope.md).
+
+## [V10] role builder
+
+Read on 2026-12-30 from the [V10] prototype, screen "Roles and permissions" (AHMS-235). It defines **no permission keys**: it is a grid of 16 areas by 10 roles, each cell Full, Limited ("own patients or read-only") or None. So AHMS-235 added no key and changed no grant; every area is mapped to existing keys below. Where the grid and the system plan differ, the plan defaults above stand.
+
+Role codes as in the key table, plus GOV Clinical governance (not seeded: Release 2, AHMS-114). The "Grid" column lists the cells that are not None.
+
+| [V10] area | Grid | Keys |
+|---|---|---|
+| Patient registration | REC F, DOC L, NUR L, THE L, CSH L, ADM L | `patient.view`, `patient.create`, `duplicate.review` |
+| Appointments and queue | REC F, DOC L, THE L, CSH L, ADM L | `appointment.manage` |
+| Consultation and prescribing | DOC L, PHA F, GOV L | `consultation.view`, `diagnosis.edit`, `prescription.enter`, `prescription.verify` |
+| Ward, rounds and MAR | DOC F, NUR F, PHA L, GOV L | `admission.create`, `discharge.authorize`, `bed.allocate`, `nursing.note`, `mar.administer`, `vitals.record` |
+| Therapy and Panchakarma | REC L, DOC F, NUR L, THE F, GOV L | `therapy.session.record` |
+| Pharmacy and stock | DOC L, NUR L, PHA F, ADM L | `pharmacy.dispense`, `inventory.view`, `inventory.receive`, `inventory.adjust`, `catalogue.manage` |
+| Store 1 · Head Office products | ADM L, ST1 F | `store1.view`, `store1.receive`, `store1.issue`, `store1.count` |
+| Store 2 · raw materials and production | ADM L, ST2 F | `store2.view`, `store2.receive`, `store2.issue`, `store2.count`, `qc.approve`, `recipe.manage`, `production.record` |
+| Store transfers | PHA L, ADM L, ST1 F, ST2 F | `transfer.request`, `transfer.issue`, `transfer.receive` |
+| Billing and payments | REC L, PHA L, CSH F, ADM L | `invoice.create`, `invoice.finalize`, `payment.receive`, `refund.request` |
+| Discount and refund approval | ADM F | `invoice.discount`, `refund.approve` |
+| Reports | DOC L, PHA L, CSH L, ADM F, GOV L, ST1 L, ST2 L | `report.financial` |
+| End-of-day print | REC L, NUR L, PHA L, CSH L, ADM F, ST1 L, ST2 L | `dayprint.print` |
+| Users and settings | ADM F | `user.manage`, `role.manage`, `user.scope.assign`, `settings.edit` |
+| Audit log | ADM F, GOV L | `audit.view` |
+| Clinical templates | DOC L, THE L, PHA L, GOV F | `settings.clinical.approve` |
+
+`sync.status.view` and `conflict.resolve` have no area in the grid.
+
+- **Clinical templates** covers writing and signing off templates and consent wording. Only the sign-off has a key (`settings.clinical.approve`). No template editor exists yet; the feature that adds one adds its key.
+
+**Differences from the seeded defaults**, by area (GOV left out). A role is listed when the grid and the defaults disagree about whether it has any access to the area:
+
+| [V10] area | In the grid, no default key | Default key, None in the grid |
+|---|---|---|
+| Patient registration | - | PHA |
+| Appointments and queue | DOC, THE, CSH, ADM | - |
+| Consultation and prescribing | - | NUR, THE |
+| Ward, rounds and MAR | PHA | REC |
+| Therapy and Panchakarma | REC, NUR | - |
+| Pharmacy and stock | DOC, NUR, ADM | - |
+| Store transfers | ADM | - |
+| Billing and payments | REC, PHA, ADM | - |
+| Discount and refund approval | - | CSH |
+| Reports | DOC, ST1, ST2 | - |
+| Clinical templates | THE, PHA | - |
 
 ## Plan matrix names not in the R1 catalogue
 
