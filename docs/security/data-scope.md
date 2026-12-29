@@ -39,6 +39,10 @@ A refusal returns 403 in the standard error shape (`FORBIDDEN`, `error.http.403`
 
 Owner decision 2026-12-22: search, profile, edits and the registration duplicate preview (AHMS-253) need a full `patient.view` grant. A limited grant (Admin, Therapist, Pharmacist, Cashier by default) sees no patient until a rule is defined. This is stricter than the Admin and Pharmacist rows above. A nurse holds a full grant and is not yet narrowed to their ward (needs admissions, AHMS-73).
 
+### Clinical history (AHMS-112)
+
+`GET /api/v1/patients/{id}/history` needs a full `consultation.view` grant and a full `patient.view` grant, so by default only the Doctor reads it. Admin holds no `consultation.view` by default and is refused, although the table above says Admin sees everything; an admin can grant it. Every view is audited. See [patient-history](../api/patient-history.md).
+
 ### Reports, exports and prints
 
 Every list, search, report, export and print that reads scoped data must filter with `ScopeSql` (`storeIn` for store locations, `ownedBy` for own records). It adds bound parameters only and returns `1 = 0` when the user may see nothing, never all rows. Checking scope only in the screen is not enough.
