@@ -70,6 +70,10 @@ springdoc:
     enabled: false
   paths-to-match: /api/v1/**
 
+# AHMS-146: an engineering limit, not a hospital value. A file with more rows is refused, never cut.
+ahms.reports:
+  max-rows: 5000
+
 # AHMS-80: engineering limits of the catalogue import (not hospital values). The upload size is under spring.servlet.
 ahms.catalogue.import:
   max-rows: 2000

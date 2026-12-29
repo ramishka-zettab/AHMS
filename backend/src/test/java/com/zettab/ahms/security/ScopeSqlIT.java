@@ -65,6 +65,21 @@ class ScopeSqlIT extends PostgresIntegrationTest {
     }
 
     @Test
+    void storeReadInNeedsBothTheStoreLevelAndItsViewKey() {
+        Map<String, String> keys = Map.of("S1", "store1.view", "S2", "store2.view");
+        DataScope both = DataScope.of(new AhmsPrincipal("u1", Map.of("store1.view", true, "store2.view", false),
+            Map.of("S1", ScopeLevel.VIEW, "S2", ScopeLevel.FULL), Set.of()));
+        DataScope keyWithoutLevel = DataScope.of(new AhmsPrincipal("u1", Map.of("store1.view", false),
+            Map.of("S1", ScopeLevel.NONE), Set.of()));
+        DataScope levelWithoutKey = DataScope.of(new AhmsPrincipal("u1", Map.of("store2.view", false),
+            Map.of("S1", ScopeLevel.FULL), Set.of()));
+
+        assertThat(ScopeSql.storeReadIn("location_code", both, keys).params()).containsExactly("S1", "S2");
+        assertThat(ScopeSql.storeReadIn("location_code", keyWithoutLevel, keys).sql()).isEqualTo("1 = 0");
+        assertThat(ScopeSql.storeReadIn("location_code", levelWithoutKey, keys).sql()).isEqualTo("1 = 0");
+    }
+
+    @Test
     void ownedByNarrowsToTheUser() {
         withProbeRows(j -> {
             DataScope limited = DataScope.of(new AhmsPrincipal("u1", Map.of("therapy.record", true), Map.of(), Set.of()));

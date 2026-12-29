@@ -630,8 +630,20 @@ erDiagram
         char prev_hash
         char hash UK
     }
+    PRINT_LOG {
+        bigint id PK
+        bigint audit_event_id UK "the audit row of the same action; no FK, see V038"
+        timestamptz at
+        varchar user_id
+        varchar document_code
+        varchar output "PDF, CSV, PRINT"
+        varchar language "en, si, ta"
+        date from_date
+        date to_date
+        int row_count
+    }
 ```
-Built (`V002`). Hash rules are in [modules/audit.md](modules/audit.md).
+Built: `AUDIT_EVENT` (`V002`), `PRINT_LOG` (`V038`, AHMS-146). Hash rules are in [modules/audit.md](modules/audit.md).
 
 ## 3. Database-level integrity rules
 
@@ -681,6 +693,7 @@ not map rules to tasks, so keys were chosen from the task titles and each owner 
 | 38 | A raw material is stored in g or ml; its reorder level is not negative | **Built** (`V030`). Trigger and CHECK on `pharmacy.raw_material` | AHMS-21 |
 | 39 | A lot is retired only when every movement on it is reversed and it is not blocked or rejected; a retired lot never changes and takes no movement | **Built** (`V031`). Triggers; `CHECK` for who, when and why | AHMS-268 |
 | 40 | A medicine's cost is above zero, its selling price is not below cost, its name is unique ignoring case, a reorder level is not negative, and the form cannot change once stock or a transfer refers to the item | **Built** (`V032`). `CHECK`, unique index, trigger | AHMS-80 |
+| 41 | Every export and print of a report is logged, and the log cannot be changed | **Built (V038, AHMS-146):** append-only triggers and `CHECK`s on `audit.print_log`; written in one transaction with the audit row | AHMS-146 |
 
 Rule 14 and rule 15 meet offline dispensing, where two computers may dispense the last units. Stock never goes below
 zero: `StockService` refuses the second upload as `INSUFFICIENT`, and the module that uploads it keeps both versions as

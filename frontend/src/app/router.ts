@@ -10,6 +10,7 @@ import VisitsPage from '../modules/opd/VisitsPage.vue'
 import WalkInPage from '../modules/opd/WalkInPage.vue'
 import QueueBoardPage from '../modules/queue/QueueBoardPage.vue'
 import QueueDisplayPage from '../modules/queue/QueueDisplayPage.vue'
+import ReportsPage from '../modules/reports/ReportsPage.vue'
 import StockAlertsPage from '../modules/stock/StockAlertsPage.vue'
 import StockLedgerPage from '../modules/stock/StockLedgerPage.vue'
 import RolesPage from '../modules/roles/RolesPage.vue'
@@ -55,6 +56,7 @@ const NEEDS_CONNECTION = [
   'stock-ledger',
   'stock-alerts',
   'medicines',
+  'reports',
 ]
 
 // Screens whose module is not built yet. Same permission as their menu entry.
@@ -201,6 +203,12 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         name: 'stock-alerts',
         component: StockAlertsPage,
         meta: { permission: 'inventory.view' },
+      },
+      {
+        path: '/reports',
+        name: 'reports',
+        component: ReportsPage,
+        meta: { permission: 'report.view' },
       },
       {
         path: '/admin/this-computer',

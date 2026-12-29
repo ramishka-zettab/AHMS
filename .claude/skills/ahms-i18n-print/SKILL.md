@@ -30,17 +30,17 @@ Check with `npx vitest run src/locales` (same keys, no empty text, same placehol
 
 ## Printing
 
-Browser print is used for the queue token slip (`modules/queue/TokenTicket.vue`); its labels are ordinary locale keys. Documents made on the server are to use JasperReports 7.0.8. Its jars are still `test` scope in `backend/pom.xml`, so main code cannot use it until AHMS-146 moves them. As tested in [ADR-0003](../../../docs/decisions/ADR-0003-pdf.md) (**Accepted** 2026-12-29). Start from the spike in `backend/src/test/resources/pdf-spike/` (`sample-report.jrxml`, `fonts.xml`).
+Browser print is used for the queue token slip (`modules/queue/TokenTicket.vue`); its labels are ordinary locale keys. Documents made on the server use JasperReports 7.0.8 ([ADR-0003](../../../docs/decisions/ADR-0003-pdf.md), **Accepted**). A tabular report goes through the report framework: read [M13 · Reports](../../../docs/modules/M13-reports.md) for how to add one, with its words in `backend/src/main/resources/reports/messages/reports_{en,si,ta}.properties` and its template beside them.
 
 | Rule | Why |
 |---|---|
-| `fontName` on every text element: `Noto Sans`, `Noto Sans Sinhala` or `Noto Sans Tamil` | The default font prints no Sinhala or Tamil |
+| Every text element uses the `base` style (report framework), or names `Noto Sans`, `Noto Sans Sinhala` or `Noto Sans Tamil` | The default font prints no Sinhala or Tamil |
 | One script per field; pick the font by the language of the value | A field has one font; mixed scripts are untested |
-| Fonts come from the repo's `fonts.xml`: `Identity-H`, `pdfEmbedded=true`, Regular and Bold | The PDF must look the same on any computer |
+| Fonts come from the repo's `reports/fonts.xml`: `Identity-H`, `pdfEmbedded=true`, Regular and Bold | The PDF must look the same on any computer |
 | Never an operating system font | The server does not have yours |
 | Money is `BigDecimal` with pattern `#,##0.00`; dates are shown in Asia/Colombo | Same as the screens |
-| Fixed labels come from message keys or bundles in three languages, not `staticText` | The spike's English `staticText` headings are test content; do not copy them. Bundles are not tried yet (AHMS-146) |
-| One AHMS `jasperreports_extension.properties` in our resources (the Jasper jars ship their own) | AHMS-146 replaces the spike's test one, not adds a second |
+| Fixed labels come from message keys or bundles in three languages, not `staticText` | The spike's English `staticText` headings are test content; do not copy them |
+| One AHMS `jasperreports_extension.properties`, in main resources (the Jasper jars ship their own) | Never add a second one |
 
 On Linux, `PdfSpikeTest` runs and passes in CI (`ubuntu-latest`: fonts embedded, words extract back); how the Linux pages look was not checked. Wrapped paragraphs, bold Sinhala or Tamil and multi-page tables are **not verified**. A print change that relies on them needs its own test and a rendered page to look at. Copy `PdfSpikeTest`: fonts embedded, and the words extract back.
 

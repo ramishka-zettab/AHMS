@@ -20,6 +20,15 @@ export type TokenRefresher = () => Promise<string | null>
 
 const UNAUTHORIZED = 401
 
+/** The error body of a file request arrives as a Blob; null when it is not JSON. */
+async function readJson(blob: Blob): Promise<unknown> {
+  try {
+    return JSON.parse(await blob.text())
+  } catch {
+    return null
+  }
+}
+
 export function createHttpClient(
   baseURL: string,
   getAccessToken: AccessTokenProvider = () => null,
@@ -62,7 +71,8 @@ export function createHttpClient(
           return client.request(config)
         }
       }
-      throw new ApiRequestError(status, isApiError(data) ? data : UNKNOWN_ERROR)
+      const body: unknown = data instanceof Blob ? await readJson(data) : data
+      throw new ApiRequestError(status, isApiError(body) ? body : UNKNOWN_ERROR)
     },
   )
 

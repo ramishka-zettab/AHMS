@@ -51,6 +51,8 @@ Owner decision 2026-12-22: search, profile, edits and the registration duplicate
 
 Every list, search, report, export and print that reads scoped data must filter with `ScopeSql` (`storeIn` for store locations, `ownedBy` for own records). It adds bound parameters only and returns `1 = 0` when the user may see nothing, never all rows. Checking scope only in the screen is not enough.
 
+The report framework (AHMS-146) applies this itself: a report only describes its query, and `ReportRunner` puts `ScopeSql` around it. For store reports a store counts only with the store level **and** its view key (`ScopeSql.storeReadIn`); a limited grant is enough to read. See [M13](../modules/M13-reports.md).
+
 ### Ward assignment
 
 Added by AHMS-240. The nurse rule ("own ward only") uses `core.user_ward` (user, `ward_code`), one row per ward a user is assigned to. `PrincipalLoader` puts the codes into `AhmsPrincipal.wardIds()`, and `DataScope.requireWard` refuses any ward not in that set. A user with no rows sees no ward, so the default is the safe direction. The table holds no seed data: an admin assigns wards.
