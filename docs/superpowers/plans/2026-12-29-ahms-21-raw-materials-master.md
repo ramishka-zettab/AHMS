@@ -15,7 +15,7 @@ Source: AHMS-21 (Jira); system plan, Stores units table. Q21 (AHMS-210) and Q22 
 ## Steps
 
 1. `CsvTest`, `RawMaterialIT` → verify: fail before the code exists.
-2. `V026`, seeds, service, import, controller → verify: tests pass.
+2. `V030` (planned as `V026`, renumbered when `dev` took it), seeds, service, import, controller → verify: tests pass.
 3. Docs and changelog → verify: read through.
 4. `./mvnw clean verify`, security review, review rounds, PR into `dev`.
 

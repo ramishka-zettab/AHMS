@@ -1,14 +1,31 @@
 # M04 · OPD (visits)
 
 - **Jira epic:** AHMS-5 (M04 · OPD)
-- **Built so far:** AHMS-84 (schema, visit service, consultation charge), AHMS-89 (queue)
+- **Built so far:** AHMS-84 (schema, visit service, consultation charge), AHMS-89 (queue), AHMS-100 (walk-in check-in and today's visits, online only)
 
 ## Purpose
 An appointment is not a visit. Every attended encounter, booked or walk-in, is one visit, and each visit is paying or
 non-paying (Q10, standard default, not yet approved by the hospital).
 
 ## Screens and API
-The queue (below) is the first screen. Appointments (AHMS-96) and walk-in registration (AHMS-100) are not built.
+Queue, walk-in check-in and today's visits. Appointments (AHMS-96) are not built.
+
+### Walk-in check-in and today's visits (AHMS-100)
+Screens `/walk-in` and `/visits`. Every endpoint needs `appointment.manage`; finding a patient on the walk-in screen
+also needs `patient.view`, and quick registration `patient.create`.
+
+| Endpoint (under `/api/v1/opd`) | What it does |
+|---|---|
+| `GET /doctors` | active doctors with today's session hours, `onDuty`, waiting count and estimated wait |
+| `POST /walk-ins` | body `{patientId, doctorId, visitType?, reason?, complaint?}`; creates the visit and its `W` token; 400 if the doctor is not on duty, 409 on a second open visit |
+| `GET /visits/today` | today's visits with four figures: visits, paying, non-paying, not yet billed |
+
+- **On duty:** an active weekly session today and no leave covering today. The time of day is not checked. Doctors and
+  sessions have no screen yet (AHMS-93), so without them nobody can be chosen.
+- **Estimated wait:** patients waiting ahead times `limits.token_slot`. The plan gives no formula.
+- **Billing state:** non-paying is "no charge"; paying is open, to bill (completed) or billed. "Not yet billed" counts
+  the visits to bill.
+- **Offline:** not built; both screens say so.
 
 ### Queue (AHMS-89)
 One queue per doctor, restarting each day. Every endpoint needs `appointment.manage`.
@@ -69,4 +86,4 @@ Schema `opd`, migration `V017` ([database](../database.md)). Visit number: `VISI
 `IN_CONSULTATION` is set by the queue (AHMS-89). `queue_token` holds each token's doctor, status (`WAITING`, `CALLED`, `SEEN`) and times (`V019`); one token per doctor can be `CALLED`.
 
 ## Offline mode
-Not built. Offline walk-in is part of AHMS-100.
+Not built. Offline walk-in (the rest of AHMS-100) waits for the local store and outbox (AHMS-156) and AHMS-260.
