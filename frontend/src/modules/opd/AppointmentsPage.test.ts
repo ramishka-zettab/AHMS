@@ -267,6 +267,45 @@ describe('appointment calendar', () => {
     expect(find('no-show').exists()).toBe(false)
   })
 
+  it.each(['reschedule', 'cancel'])(
+    'closes the %s form when the appointment can no longer change',
+    async (name) => {
+      const done = calendar({ columns: [column({ appointments: [entry({ status: 'ARRIVED' })] })] })
+      const api = fakeApi({
+        calendar: vi.fn().mockResolvedValueOnce(calendar()).mockResolvedValue(done),
+        noShow: vi.fn().mockRejectedValue(failure(409)),
+      })
+      const { find, click } = await open({ api })
+
+      await click('appointment-31')
+      await click(name)
+      await click('no-show')
+
+      expect(find('move-form').exists()).toBe(false)
+      expect(find('cancel-form').exists()).toBe(false)
+    },
+  )
+
+  it('drops a chosen time that has been taken meanwhile', async () => {
+    const api = fakeApi({
+      slots: vi
+        .fn()
+        .mockResolvedValueOnce(['09:00:00', '09:20:00'])
+        .mockResolvedValue(['09:00:00']),
+      book: vi.fn().mockRejectedValue(failure(400, [{ field: 'time', messageKey: 'x' }])),
+    })
+    const { find, click, submit } = await open({ api })
+
+    await click(`free-5-${TODAY}-09:20`)
+    await find('query').find('input').setValue('Sample')
+    await submit('search-form')
+    await click('patient-7')
+    await submit('booking-form')
+
+    const button = find('booking-form').find('button[type="submit"]')
+    expect(button.attributes('disabled')).toBeDefined()
+  })
+
   it('closes the panel of an appointment that has left the calendar', async () => {
     const moved = calendar({ columns: [column({ appointments: [] })] })
     const api = fakeApi({

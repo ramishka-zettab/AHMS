@@ -193,7 +193,10 @@ async function loadSlots() {
   if (doctor === null || !on) return
   try {
     const free = await api.slots(doctor, on)
-    if (seq === slotSeq) freeTimes.value = free
+    if (seq !== slotSeq) return
+    freeTimes.value = free
+    // Taken by another computer since it was chosen.
+    if (slot.value.time !== null && !free.includes(slot.value.time)) slot.value.time = null
   } catch (e) {
     if (seq === slotSeq) error.value = message(e)
   }
@@ -259,6 +262,8 @@ function refreshSelected() {
     const entry = column.appointments.find((a) => a.id === id)
     if (entry) {
       selected.value = { entry, column }
+      // A form for a change that is no longer possible goes with the old state.
+      if (entry.status !== 'BOOKED') action.value = null
       return
     }
   }
