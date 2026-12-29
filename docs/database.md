@@ -424,7 +424,11 @@ in use, so a retired lot frees its number. A retired lot never changes and takes
 `raw_material` (`V030`, AHMS-21) adds a kind and a reorder level (base unit) to an item of the manufacturing store. The
 average weight of a bundle or piece is that item's unit conversion.
 
-`V032` (AHMS-105) adds `transfer.request_key` (a retried request adds nothing), a trigger that keeps finished transfers
+**Added** (`V032`, AHMS-80): the medicine catalogue. A medicine is an `item` with a `form_code`. `cost_price` and
+`sale_price` are LKR per dispensing unit (a reference figure, not the average-cost valuation); `item_reorder_level`
+is in base units, one row per item and location (the catalogue writes `PH` only).
+
+`V034` (AHMS-105) adds `transfer.request_key` (a retried request adds nothing), a trigger that keeps finished transfers
 unchanged and their places fixed, and the append-only `transfer_variance` (short and damaged quantities per drawn lot).
 
 ```mermaid
@@ -448,6 +452,8 @@ erDiagram
     STOCK_LOCATION ||--o{ STOCK_COUNT : "is counted by"
     STOCK_COUNT ||--o{ STOCK_COUNT_LINE : lists
     LOT ||--o{ STOCK_COUNT_LINE : "is counted as"
+    ITEM ||--o{ ITEM_REORDER_LEVEL : "is reordered at"
+    STOCK_LOCATION ||--o{ ITEM_REORDER_LEVEL : "keeps"
     ITEM {
         bigint id PK
         varchar code UK
@@ -650,7 +656,7 @@ not map rules to tasks, so keys were chosen from the task titles and each owner 
 | 13 | A typed prescription cannot be dispensed until it is checked against the paper | Status column and check in the dispensing transaction | AHMS-116, AHMS-121 |
 | 14 | Stock is never edited as a number; it changes only by ledger transactions against a batch or lot with an expiry date | **Built (V024)** for the ledger and balance: append-only triggers, `on_hand` written only by the ledger trigger, `CHECK` not below zero. **Built (V026, AHMS-75):** `StockService` is the only writer, with a test that says so | AHMS-72, AHMS-75 |
 | 15 | Dispensing, the stock reduction and the charge are one transaction; an expired or unavailable batch cannot be dispensed, even by override | Transaction; `CHECK`/service on expiry. **Built (AHMS-75):** `StockService` refuses an expired or held lot, with no override; the charge is AHMS-121 | AHMS-121, AHMS-75 |
-| 16 | Stock moves between locations only by a transfer document, sent then confirmed; transfers balance between locations | **Built (V032, AHMS-105):** `TRANSFER_OUT` at issue, `TRANSFER_IN` at receipt; what did not arrive usable is on `transfer_variance`; finished transfers cannot change | AHMS-105 |
+| 16 | Stock moves between locations only by a transfer document, sent then confirmed; transfers balance between locations | **Built (V034, AHMS-105):** `TRANSFER_OUT` at issue, `TRANSFER_IN` at receipt; what did not arrive usable is on `transfer_variance`; finished transfers cannot change | AHMS-105 |
 | 17 | Count adjustments need approval before they change stock | Status on the count; approved adjustment posts a ledger entry | AHMS-109 |
 | 18 | A raw-material lot is unusable in production until approved; oldest approved lot first | Status `CHECK` on the lot; FEFO query | AHMS-27, AHMS-35 |
 | 19 | A production batch above the recipe's allowed loss needs a reason and a supervisor's review | `CHECK` on review fields | AHMS-32, AHMS-35 |
@@ -674,6 +680,7 @@ not map rules to tasks, so keys were chosen from the task titles and each owner 
 | 37 | A session is unlocked, locked or a waiting-room session | **Built** (`V025`). CHECK constraint on `core.auth_session.lock_state` | AHMS-257 |
 | 38 | A raw material is stored in g or ml; its reorder level is not negative | **Built** (`V030`). Trigger and CHECK on `pharmacy.raw_material` | AHMS-21 |
 | 39 | A lot is retired only when every movement on it is reversed and it is not blocked or rejected; a retired lot never changes and takes no movement | **Built** (`V031`). Triggers; `CHECK` for who, when and why | AHMS-268 |
+| 40 | A medicine's cost is above zero, its selling price is not below cost, its name is unique ignoring case, a reorder level is not negative, and the form cannot change once stock or a transfer refers to the item | **Built** (`V032`). `CHECK`, unique index, trigger | AHMS-80 |
 
 Rule 14 and rule 15 meet offline dispensing, where two computers may dispense the last units. Stock never goes below
 zero: `StockService` refuses the second upload as `INSUFFICIENT`, and the module that uploads it keeps both versions as

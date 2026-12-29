@@ -11,6 +11,7 @@ import WalkInPage from '../modules/opd/WalkInPage.vue'
 import QueueBoardPage from '../modules/queue/QueueBoardPage.vue'
 import QueueDisplayPage from '../modules/queue/QueueDisplayPage.vue'
 import RolesPage from '../modules/roles/RolesPage.vue'
+import MedicinesPage from '../modules/medicines/MedicinesPage.vue'
 import UsersPage from '../modules/users/UsersPage.vue'
 import RegistrationPage from '../modules/registration/RegistrationPage.vue'
 import ClinicalSettingsPage from '../modules/settings/ClinicalSettingsPage.vue'
@@ -49,6 +50,7 @@ const NEEDS_CONNECTION = [
   'users',
   'this-computer',
   'clashes',
+  'medicines',
 ]
 
 // Screens whose module is not built yet. Same permission as their menu entry.
@@ -114,6 +116,12 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         name: 'clinicalSettings',
         component: ClinicalSettingsPage,
         meta: { permission: 'settings.clinical.approve' },
+      },
+      {
+        path: '/pharmacy/medicines',
+        name: 'medicines',
+        component: MedicinesPage,
+        meta: { permission: 'catalogue.manage' },
       },
       {
         path: '/admin/users',
