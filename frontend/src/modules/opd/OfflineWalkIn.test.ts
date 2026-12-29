@@ -145,6 +145,8 @@ describe('walk-in without a connection', () => {
     vi.useRealTimers()
     vi.restoreAllMocks()
     api.walkIn.mockReset()
+    api.doctors.mockReset().mockRejectedValue(new Error('no connection'))
+    patientsApi.search.mockReset()
     document.body.innerHTML = ''
   })
 
@@ -205,5 +207,66 @@ describe('walk-in without a connection', () => {
 
     expect(wrapper.find('[data-test="error"]').exists()).toBe(true)
     expect(await queued()).toHaveLength(1)
+  })
+
+  describe('when the connection or the screen changes', () => {
+    const online = {
+      doctorId: 5,
+      name: 'Doctor 5',
+      title: null,
+      room: '2',
+      from: '08:00:00',
+      to: '12:00:00',
+      onDuty: true,
+      waiting: 0,
+      estimatedWaitMinutes: 0,
+    }
+    const listed = { id: 3, pid: 'PID-T3', name: 'Sample Three', patientType: 'NON_PAYING' }
+
+    beforeEach(() => {
+      setOnline(true)
+      api.doctors.mockResolvedValue([online])
+      patientsApi.search.mockResolvedValue({ items: [listed], totalItems: 1 })
+    })
+
+    it('keeps the chosen doctor through an idle lock', async () => {
+      const wrapper = await open()
+      await wrapper.find('[data-test="doctor-5"] input').setValue(true)
+      api.doctors.mockClear()
+
+      useAuthStore().locked = true
+      await settle()
+      useAuthStore().locked = false
+      await settle()
+
+      const input = wrapper.find('[data-test="doctor-5"] input').element as HTMLInputElement
+      expect(input.checked).toBe(true)
+      expect(api.doctors).not.toHaveBeenCalled()
+    })
+
+    it('refuses a second token online while the offline one still waits', async () => {
+      await addEntry({ entity: 'visit', type: 'opd.walk-in', payload: { pid: 'PID-T3' } })
+      const wrapper = await open()
+
+      await find(wrapper, 'three')
+      await issue(wrapper, '3')
+
+      expect(wrapper.find('[data-test="error"]').exists()).toBe(true)
+      expect(api.walkIn).not.toHaveBeenCalled()
+    })
+
+    it('drops a server search that answers after the connection is gone', async () => {
+      let answer!: (page: unknown) => void
+      patientsApi.search.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+      const wrapper = await open()
+      await find(wrapper, 'three')
+
+      setOnline(false)
+      await settle()
+      answer({ items: [listed], totalItems: 1 })
+      await settle()
+
+      expect(wrapper.find('[data-test="patient-3"]').exists()).toBe(false)
+    })
   })
 })

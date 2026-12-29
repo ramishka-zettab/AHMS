@@ -88,7 +88,8 @@ Schema `opd`, migration `V017` ([database](../database.md)). Visit number: `VISI
 ## Offline mode
 On a computer that is set up for offline work, the walk-in screen saves without a connection. It searches the patients
 kept on the computer and those registered there and not yet uploaded, lists doctors from the pulled `opdDoctors` list,
-and gives the token itself. A second walk-in for a patient whose first is still waiting to upload is refused. Quick
+and gives the token itself. A second walk-in for a patient whose first is still waiting to upload is refused. That check covers only the signed-in
+user's own waiting entries (another user's are encrypted); the server refuses the rest at upload. Quick
 registration and the queue board need a connection; so does Today's visits. The walk-in uploads as change type
 `opd.walk-in` (needs `appointment.manage`).
 

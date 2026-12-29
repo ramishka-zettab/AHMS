@@ -95,13 +95,21 @@ const types = computed(() =>
   PATIENT_TYPES.map((value) => ({ value, title: t(`queue.visitType.${value}`) })),
 )
 
+/** Counts doctor loads; an answer to an older one is dropped. */
+let doctorSeq = 0
+
 async function loadDoctors() {
+  const seq = ++doctorSeq
   try {
-    if (!offline.value) doctors.value = await api.doctors()
     // With nothing stored for this user there is no one to choose.
-    else doctors.value = outbox.allowed.value ? await storedDoctors() : []
+    const list = !offline.value
+      ? await api.doctors()
+      : outbox.allowed.value
+        ? await storedDoctors()
+        : []
+    if (seq === doctorSeq) doctors.value = list
   } catch (e) {
-    error.value = t(errorKey(e))
+    if (seq === doctorSeq) error.value = t(errorKey(e))
   }
 }
 
@@ -155,10 +163,6 @@ async function queueForUpload(visit: {
 }) {
   const { pid } = patient.value!
   if (!device.value || !outbox.allowed.value) return
-  if (await hasWaitingWalkIn(pid)) {
-    error.value = t('walkIn.openVisit')
-    return
-  }
   const doctor = doctors.value.find((d) => d.doctorId === doctorId.value)!
   const tokenNo = await nextOfflineToken(device.value.shortName)
   const saved = await outbox.run({ pid, doctorId: doctor.doctorId, ...visit, tokenNo })
@@ -187,8 +191,10 @@ async function issue() {
   }
   try {
     // A patient with only a temporary number is not on the server yet, connection or not.
-    const id = patient.value!.id
-    if (offline.value || id === undefined) await queueForUpload(visit)
+    const { id, pid } = patient.value!
+    // A walk-in still waiting to upload has already given this patient a token.
+    if (outbox.allowed.value && (await hasWaitingWalkIn(pid))) error.value = t('walkIn.openVisit')
+    else if (offline.value || id === undefined) await queueForUpload(visit)
     else result.value = await api.walkIn({ patientId: id, doctorId: doctorId.value!, ...visit })
   } catch (e) {
     const status = e instanceof ApiRequestError ? e.status : 0
@@ -237,13 +243,19 @@ async function preselect() {
   }
 }
 
-// The list shown is the server's or this computer's, whichever can be trusted now.
+// The list shown is the server's or this computer's, whichever can be trusted now. A lock keeps what was chosen.
+watch(offline, () => {
+  searchSeq++
+  found.value = null
+  doctorId.value = null
+  error.value = null
+  void loadDoctors()
+})
+// The computer's own list can be read only once its store is open.
 watch(
-  () => [offline.value, outbox.allowed.value] as const,
-  () => {
-    found.value = null
-    doctorId.value = null
-    void loadDoctors()
+  () => outbox.allowed.value,
+  (allowed) => {
+    if (allowed && offline.value) void loadDoctors()
   },
 )
 
