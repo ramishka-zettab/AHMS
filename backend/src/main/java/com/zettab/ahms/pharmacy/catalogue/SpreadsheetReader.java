@@ -15,17 +15,21 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 import org.apache.poi.openxml4j.opc.OPCPackage;
+import org.apache.poi.openxml4j.opc.PackagePart;
 import org.apache.poi.ss.usermodel.DateUtil;
 import org.apache.poi.util.XMLHelper;
 import org.apache.poi.xssf.eventusermodel.ReadOnlySharedStringsTable;
 import org.apache.poi.xssf.eventusermodel.XSSFReader;
 import org.apache.poi.xssf.model.StylesTable;
+import org.apache.poi.xssf.usermodel.XSSFRelation;
 import org.apache.poi.xssf.usermodel.XSSFCellStyle;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -47,6 +51,10 @@ class SpreadsheetReader {
     private static final int MAX_ZIP_ENTRIES = 100;
     /** The longest number format a spreadsheet program allows. */
     private static final int MAX_FORMAT_LENGTH = 255;
+    /** A real workbook nests about a dozen elements deep. */
+    private static final int MAX_XML_DEPTH = 64;
+    /** A shared string, a row and a cell. POI and this reader redo work, and keep copies, for each one nested. */
+    private static final Set<String> NEVER_NESTED = Set.of("si", "row", "c");
     private static final String RELATIONSHIPS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
     /** {@code error}: a spreadsheet error value such as #N/A, which is not something anyone typed. */
@@ -187,6 +195,14 @@ class SpreadsheetReader {
             if (visible.size() != 1) {
                 throw refused("fileSheets");
             }
+            // POI reads these whole by itself, so their shape is checked before it does.
+            for (XSSFRelation relation : List.of(XSSFRelation.SHARED_STRINGS, XSSFRelation.STYLES)) {
+                for (PackagePart part : pack.getPartsByContentType(relation.getContentType())) {
+                    try (InputStream xml = part.getInputStream()) {
+                        parse(xml, new DefaultHandler());
+                    }
+                }
+            }
             SheetHandler handler = new SheetHandler(new ReadOnlySharedStringsTable(pack), reader.getStylesTable(),
                 from1904[0]);
             try (InputStream sheet = reader.getSheet(visible.get(0))) {
@@ -237,8 +253,40 @@ class SpreadsheetReader {
     private static void parse(InputStream xml, DefaultHandler handler) throws Exception {
         // POI's reader refuses document type declarations and external entities.
         XMLReader parser = XMLHelper.newXMLReader();
-        parser.setContentHandler(handler);
+        parser.setContentHandler(new Shape(handler));
         parser.parse(new InputSource(xml));
+    }
+
+    /** Passes a document on to its handler, refusing one nested as no spreadsheet program writes it. */
+    private static final class Shape extends DefaultHandler {
+
+        private final DefaultHandler target;
+        private final Set<String> open = new HashSet<>();
+        private int depth;
+
+        Shape(DefaultHandler target) {
+            this.target = target;
+        }
+
+        @Override
+        public void startElement(String uri, String local, String name, Attributes attributes) throws SAXException {
+            if (++depth > MAX_XML_DEPTH || NEVER_NESTED.contains(local) && !open.add(local)) {
+                throw refused("fileFormat");
+            }
+            target.startElement(uri, local, name, attributes);
+        }
+
+        @Override
+        public void characters(char[] chars, int start, int length) throws SAXException {
+            target.characters(chars, start, length);
+        }
+
+        @Override
+        public void endElement(String uri, String local, String name) throws SAXException {
+            depth--;
+            open.remove(local);
+            target.endElement(uri, local, name);
+        }
     }
 
     private final class SheetHandler extends DefaultHandler {

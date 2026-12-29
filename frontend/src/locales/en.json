@@ -861,7 +861,7 @@
     },
     "openingStock": {
       "title": "Opening stock",
-      "hint": "Stock already at the pharmacy counter, for medicines already listed: a CSV or XLSX file with these column headings. Check it first; only good rows are added, at the medicine’s cost price. Dates are yyyy-mm-dd.",
+      "hint": "Stock already at the pharmacy counter, for medicines already listed: a CSV or XLSX file with these column headings. Check it first; only good rows are added, at the medicine’s cost price. Dates are yyyy-mm-dd. unit is one of the medicine’s own units, for example BOTTLE or ML.",
       "imported": "Stock batches added: {count}"
     }
   }

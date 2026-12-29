@@ -179,6 +179,17 @@ class OpeningStockApiIT extends PostgresIntegrationTest {
     }
 
     @Test
+    void invisibleSpacesDoNotMakeABatchNumber() throws Exception {
+        String name = medicine();
+        assertThat(upload(PATH + "/import", HEADER, name + ",B1,2031-05-31,3,BOTTLE").body())
+            .contains("\"imported\":1");
+        HttpResponse<String> response = upload(PATH + "/import", HEADER,
+            name + ",\u00a0,2031-05-31,3,BOTTLE", name + ",B1\u00a0,2031-05-31,3,BOTTLE");
+        assertThat(response.body()).contains("\"imported\":0", "validation.NotBlank", "validation.lotExists");
+        assertThat(lots(name)).isEqualTo(1);
+    }
+
+    @Test
     void anUnknownColumnStopsTheWholeFile() throws Exception {
         String name = medicine();
         HttpResponse<String> response = upload(PATH + "/import", HEADER + ",cost", name + ",B-1,2031-05-31,3,BOTTLE,9");

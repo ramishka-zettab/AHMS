@@ -133,14 +133,34 @@ class SpreadsheetReaderTest {
         refused(withSheetText(file, "r=\"B1\"", "r=\"A1\""), "fileFormat");
     }
 
+    /** Elements inside their own kind are read again and again: seconds of work, or all the memory. */
+    @Test
+    void rowsCellsAndSharedStringsInsideThemselvesRefuseTheFile() throws IOException {
+        byte[] file = workbook(book -> book.createSheet("s").createRow(0).createCell(0).setCellValue("x"));
+        String sheet = "xl/worksheets/sheet1.xml";
+        refused(withPartText(withPartText(file, sheet, "<row ", "<row r=\"1\"><row "), sheet, "</row>", "</row></row>"),
+            "fileFormat");
+        refused(withPartText(withPartText(file, sheet, "<c ", "<c r=\"A1\"><c "), sheet, "</c>", "</c></c>"),
+            "fileFormat");
+        String strings = "xl/sharedStrings.xml";
+        refused(withPartText(withPartText(file, strings, "<si>", "<si><si>"), strings, "</si>", "</si></si>"),
+            "fileFormat");
+        refused(withPartText(withPartText(file, strings, "<si>", "<si>" + "<r>".repeat(100)), strings, "</si>",
+            "</r>".repeat(100) + "</si>"), "fileFormat");
+    }
+
     /** The same workbook with a piece of its first sheet's XML replaced. */
     private static byte[] withSheetText(byte[] file, String from, String to) throws IOException {
+        return withPartText(file, "xl/worksheets/sheet1.xml", from, to);
+    }
+
+    private static byte[] withPartText(byte[] file, String part, String from, String to) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         try (ZipInputStream in = new ZipInputStream(new ByteArrayInputStream(file));
                 ZipOutputStream zip = new ZipOutputStream(out)) {
             for (ZipEntry entry = in.getNextEntry(); entry != null; entry = in.getNextEntry()) {
                 byte[] content = in.readAllBytes();
-                if (entry.getName().equals("xl/worksheets/sheet1.xml")) {
+                if (entry.getName().equals(part)) {
                     String xml = new String(content, StandardCharsets.UTF_8);
                     assertThat(xml).contains(from);
                     content = utf8(xml.replace(from, to));

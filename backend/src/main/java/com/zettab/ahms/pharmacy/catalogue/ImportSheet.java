@@ -48,7 +48,9 @@ record ImportSheet(SpreadsheetReader.Row header, List<SpreadsheetReader.Row> dat
         Map<String, String> values = new HashMap<>();
         columns.forEach((name, column) -> {
             SpreadsheetReader.Cell cell = row.cell(column);
-            String text = cell.text().strip();
+            // Tidied, so that an invisible non-breaking space is neither a value nor part of one.
+            String tidy = ItemValidator.tidy(cell.text());
+            String text = tidy == null ? "" : tidy;
             // A text starting like a formula could run when the list is later exported to a spreadsheet.
             boolean looksLikeFormula = textColumns.contains(name) && !text.isEmpty()
                 && "=+-@".indexOf(text.charAt(0)) >= 0;

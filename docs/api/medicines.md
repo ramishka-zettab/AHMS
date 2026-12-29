@@ -40,7 +40,8 @@ dispensed_factor`.
 - Rows are added, never changed: a row whose name exists is rejected. Two rows with the same name are both rejected.
 - Cells holding an error such as `#N/A`, formula cells, and names starting with `=`, `+`, `-` or `@`, are rejected.
 - Limits: 2 MB (`spring.servlet.multipart`), 2,000 rows and 20 MB unpacked (`ahms.catalogue.import`), 30 columns,
-  500 characters in a cell, cells in column order. The file is read in memory and never stored.
+  500 characters in a cell, cells in column order, XML nested
+  no deeper than a spreadsheet program writes it. The file is read in memory and never stored.
 - Excel can turn Sinhala and Tamil into `?` when saving as CSV; use XLSX for those.
 
 A reverse proxy in front of the app must allow a 3 MB request body (nginx defaults to 1 MB; AHMS-45).

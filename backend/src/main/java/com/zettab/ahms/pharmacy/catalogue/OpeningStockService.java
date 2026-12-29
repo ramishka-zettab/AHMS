@@ -148,8 +148,7 @@ class OpeningStockService {
 
         Medicine medicine = null;
         if (values.containsKey("name_en")) {
-            // Spaces are tidied as the catalogue tidied them when it saved the name.
-            medicine = find(ItemValidator.tidy(values.get("name_en")));
+            medicine = find(values.get("name_en"));
             if (medicine == null) {
                 issues.add(FieldIssue.of("nameEn", "unknownMedicine"));
             } else if (!medicine.active()) {
