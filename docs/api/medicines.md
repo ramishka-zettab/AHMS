@@ -63,6 +63,8 @@ Columns, all required: `name_en, batch_no, expiry_date, quantity, unit`. The sam
   `Dec-27` or `28-Jun` is rejected: the spreadsheet filled in the missing part by itself). A date that has passed is rejected.
 - In both files, a cell the spreadsheet shows as a date or time is rejected in every column but `expiry_date`: typing
   `MAR27` as a batch, or `1/2` as a quantity, makes the spreadsheet store a day count instead.
+- In both files a hidden or filtered-out row is rejected, and so is a name or `batch_no` held as a number that may be
+  shown differently (a number format other than General or Text, or more than 11 digits): use a text cell.
 - `quantity` is above zero and comes to at most three decimals in the base unit.
 - A batch the counter already has is rejected, so importing a file again adds nothing. So are two rows with the same
   medicine and batch: add them up into one.

@@ -199,6 +199,69 @@ class SpreadsheetReaderTest {
         }
     }
 
+    /** Hidden or filtered-out rows are not on the screen, so nobody means them to be posted. */
+    @Test
+    void aHiddenRowIsRefused() throws IOException {
+        byte[] file = workbook(book -> {
+            var sheet = book.createSheet("s");
+            sheet.createRow(0).createCell(0).setCellValue("batch_no");
+            sheet.createRow(1).createCell(0).setCellValue("B1");
+            var hidden = sheet.createRow(2);
+            hidden.createCell(0).setCellValue("B2");
+            hidden.setZeroHeight(true);
+        });
+        ImportSheet sheet = ImportSheet.of(READER.read(file), List.of("batch_no"), List.of());
+        List<FieldIssue> shown = new ArrayList<>();
+        sheet.values(sheet.data().get(0), Set.of("batch_no"), shown);
+        assertThat(shown).isEmpty();
+        List<FieldIssue> hidden = new ArrayList<>();
+        sheet.values(sheet.data().get(1), Set.of("batch_no"), hidden);
+        assertThat(hidden).containsExactly(FieldIssue.of("row", "hiddenRow"));
+    }
+
+    /** "000123" kept by a number format is stored as 123, and "2E10" as 20000000000. */
+    @Test
+    void aNumberShownDifferentlyIsRefusedWhereTextBelongs() throws IOException {
+        byte[] file = workbook(book -> {
+            var sheet = book.createSheet("s");
+            var header = sheet.createRow(0);
+            header.createCell(0).setCellValue("batch_no");
+            header.createCell(1).setCellValue("quantity");
+            var zeros = book.createCellStyle();
+            zeros.setDataFormat(book.createDataFormat().getFormat("000000"));
+            var scientific = book.createCellStyle();
+            scientific.setDataFormat((short) 11);
+            var text = book.createCellStyle();
+            text.setDataFormat((short) 49);
+            double[] stored = {123, 2e10, 123456789012345678d, 12345, 678};
+            var styles = new org.apache.poi.ss.usermodel.CellStyle[] {zeros, scientific, null, null, text};
+            for (int r = 0; r < stored.length; r++) {
+                var row = sheet.createRow(r + 1);
+                var batch = row.createCell(0);
+                batch.setCellValue(stored[r]);
+                if (styles[r] != null) {
+                    batch.setCellStyle(styles[r]);
+                }
+                // The same formats are no concern where a number belongs.
+                var quantity = row.createCell(1);
+                quantity.setCellValue(3);
+                quantity.setCellStyle(zeros);
+            }
+        });
+        ImportSheet sheet = ImportSheet.of(new SpreadsheetReader(10, 1024 * 1024).read(file),
+            List.of("batch_no", "quantity"), List.of());
+        for (int r = 0; r < 5; r++) {
+            List<FieldIssue> issues = new ArrayList<>();
+            var values = sheet.values(sheet.data().get(r), Set.of("batch_no"), issues);
+            assertThat(values).containsEntry("quantity", "3");
+            if (r < 3) {
+                assertThat(issues).as("row " + r).containsExactly(FieldIssue.of("batchNo", "numberNotText"));
+            } else {
+                assertThat(issues).as("row " + r).isEmpty();
+            }
+        }
+    }
+
     /** Scanning a format costs its length, so one longer than a spreadsheet allows is not looked at. */
     @Test
     void anOverlongNumberFormatIsNotTakenForADate() throws IOException {

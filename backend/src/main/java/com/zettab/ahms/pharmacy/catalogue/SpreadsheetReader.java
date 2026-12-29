@@ -66,16 +66,20 @@ class SpreadsheetReader {
     /**
      * {@code error}: a spreadsheet error value such as #N/A, which is not something anyone typed. {@code date}: a
      * number the spreadsheet shows as a date or time, so what was typed may not be what the file holds.
+     * {@code reformatted}: a number that may be shown otherwise than it is stored, as "000123" or "2E+10".
      */
-    record Cell(String text, boolean formula, boolean error, boolean date) {
-        static final Cell EMPTY = new Cell("", false, false, false);
+    record Cell(String text, boolean formula, boolean error, boolean date, boolean reformatted) {
+        static final Cell EMPTY = new Cell("", false, false, false, false);
     }
 
     /** Whether a number format shows a date or time, and then whether it shows the day and the year. */
     private enum DateKind { NONE, PARTIAL, FULL }
 
+    /** A spreadsheet shows no more digits than this of a number with no format of its own. */
+    private static final int MAX_SHOWN_DIGITS = 11;
+
     /** {@code number} is the row number a spreadsheet shows, so a rejected row can be found. */
-    record Row(int number, List<Cell> cells) {
+    record Row(int number, List<Cell> cells, boolean hidden) {
         Cell cell(int column) {
             return column < cells.size() ? cells.get(column) : Cell.EMPTY;
         }
@@ -104,14 +108,14 @@ class SpreadsheetReader {
         return new InvalidInputException(List.of(FieldIssue.of("file", reason)));
     }
 
-    private void add(List<Row> rows, int number, List<Cell> cells) {
+    private void add(List<Row> rows, int number, List<Cell> cells, boolean hidden) {
         if (cells.stream().allMatch(c -> c.text().isBlank() && !c.formula())) {
             return;
         }
         if (rows.size() > maxRows) {
             throw refused("fileTooManyRows");
         }
-        rows.add(new Row(number, List.copyOf(cells)));
+        rows.add(new Row(number, List.copyOf(cells), hidden));
     }
 
     // --- CSV: comma separated, UTF-8, fields may be quoted.
@@ -153,7 +157,7 @@ class SpreadsheetReader {
                 endField(cells, field);
             } else if (c == '\n') {
                 endField(cells, field);
-                add(rows, line++, cells);
+                add(rows, line++, cells, false);
                 cells.clear();
             } else if (c != '\r') {
                 append(field, c);
@@ -163,7 +167,7 @@ class SpreadsheetReader {
             throw refused("fileFormat");
         }
         endField(cells, field);
-        add(rows, line, cells);
+        add(rows, line, cells, false);
         return rows;
     }
 
@@ -178,7 +182,7 @@ class SpreadsheetReader {
         if (cells.size() >= MAX_COLUMNS) {
             throw refused("fileTooManyColumns");
         }
-        cells.add(new Cell(field.toString(), false, false, false));
+        cells.add(new Cell(field.toString(), false, false, false, false));
         field.setLength(0);
     }
 
@@ -310,6 +314,7 @@ class SpreadsheetReader {
         private final List<Cell> cells = new ArrayList<>();
         private final StringBuilder text = new StringBuilder();
         private int rowNumber;
+        private boolean rowHidden;
         private int column = -1;
         private String type;
         private boolean formula;
@@ -318,6 +323,7 @@ class SpreadsheetReader {
         private final StylesTable styles;
         private final boolean from1904;
         private String style;
+        private final Map<String, Boolean> plainStyles = new HashMap<>();
         /** Per style, so a file cannot make each of its cells pay for reading a format again. */
         private final Map<String, DateKind> dateStyles = new HashMap<>();
 
@@ -333,6 +339,9 @@ class SpreadsheetReader {
                 case "row" -> {
                     String r = attributes.getValue("r");
                     rowNumber = r == null ? rowNumber + 1 : Integer.parseInt(r);
+                    // Hidden by hand or by a filter.
+                    String hidden = attributes.getValue("hidden");
+                    rowHidden = "1".equals(hidden) || "true".equals(hidden);
                     cells.clear();
                     column = -1;
                 }
@@ -370,7 +379,7 @@ class SpreadsheetReader {
             switch (local) {
                 case "v", "t" -> reading = false;
                 case "c" -> put();
-                case "row" -> add(rows, rowNumber, cells);
+                case "row" -> add(rows, rowNumber, cells, rowHidden);
                 default -> { }
             }
         }
@@ -388,7 +397,8 @@ class SpreadsheetReader {
             }
             boolean numeric = type == null || type.equals("n");
             cells.set(column, new Cell(value, formula, "e".equals(type),
-                numeric && dateKind(style) != DateKind.NONE));
+                numeric && dateKind(style) != DateKind.NONE,
+                numeric && !shownAsStored(value)));
         }
 
         private String value() {
@@ -429,6 +439,21 @@ class SpreadsheetReader {
             }
             LocalDateTime at = DateUtil.getLocalDateTime(number.doubleValue(), from1904);
             return at == null ? null : at.toLocalDate().toString();
+        }
+
+        /** General or Text format, and short enough not to be shown in scientific notation. */
+        private boolean shownAsStored(String number) {
+            if (number.chars().filter(Character::isDigit).count() > MAX_SHOWN_DIGITS) {
+                return false;
+            }
+            if (style == null || styles == null) {
+                return true;
+            }
+            return plainStyles.computeIfAbsent(style, index -> {
+                var cellStyle = styles.getStyleAt(Integer.parseInt(index));
+                String format = cellStyle == null ? null : cellStyle.getDataFormatString();
+                return format == null || format.equals("@") || format.equalsIgnoreCase("General");
+            });
         }
 
         private DateKind dateKind(String index) {

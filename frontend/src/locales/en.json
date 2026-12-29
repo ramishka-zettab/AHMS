@@ -160,7 +160,9 @@
     "unitNotOfItem": "This medicine does not use this unit.",
     "lotExists": "This batch is already in stock.",
     "duplicateBatch": "The file has this batch more than once. Add the rows up into one.",
-    "dateNotText": "The spreadsheet turned this into a date or time. Format the cell as text or number and type it again."
+    "dateNotText": "The spreadsheet turned this into a date or time. Format the cell as text or number and type it again.",
+    "numberNotText": "The spreadsheet may show this number differently from what it holds. Format the cell as text and type it again.",
+    "hiddenRow": "This row is hidden or filtered out. Show it, or delete it from the file."
   },
   "audit": {
     "title": "Audit log",

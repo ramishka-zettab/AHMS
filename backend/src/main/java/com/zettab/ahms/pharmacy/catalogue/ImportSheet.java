@@ -63,10 +63,16 @@ record ImportSheet(SpreadsheetReader.Row header, List<SpreadsheetReader.Row> dat
             } else if (cell.date() && !name.equals(DATE_COLUMN)) {
                 // What is shown is not what is stored: "1/2" in a quantity is kept as a day count of some 46,000.
                 issues.add(FieldIssue.of(field(name), "dateNotText"));
+            } else if (cell.reformatted() && textColumns.contains(name)) {
+                issues.add(FieldIssue.of(field(name), "numberNotText"));
             } else if (!text.isEmpty()) {
                 values.put(name, text);
             }
         });
+        // Nobody sees a hidden or filtered-out row, so nobody means it to be imported.
+        if (row.hidden()) {
+            issues.add(FieldIssue.of("row", "hiddenRow"));
+        }
         // Cells past the last heading would be dropped in silence: an unquoted "1,000" reads as 1.
         if (row.cells().stream().skip(header.cells().size()).anyMatch(c -> !c.text().isBlank() || c.formula())) {
             issues.add(FieldIssue.of("row", "extraCells"));
