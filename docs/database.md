@@ -420,6 +420,7 @@ ledger only for the foreign key lock) and only SELECT on `stock_balance`. See [s
 
 `V031` (AHMS-268) adds `retired_at`, `retired_by` and `retire_reason` to `lot`. A lot number is unique among the lots
 in use, so a retired lot frees its number. A retired lot never changes and takes no ledger entry.
+
 `raw_material` (`V030`, AHMS-21) adds a kind and a reorder level (base unit) to an item of the manufacturing store. The
 average weight of a bundle or piece is that item's unit conversion.
 
