@@ -5,6 +5,7 @@ All notable changes to this project are recorded here.
 ## [Unreleased]
 
 ### Fixed
+- AHMS-100: the walk-in doctor list shows the title as part of the name, and Today's visits shows patient names as registered instead of in capitals.
 - AHMS-267: opening a patient profile is now recorded in the audit log, as viewing clinical history already was, so access to a patient record can be traced.
 - AHMS-264: on the users screen the row actions now wrap, so they are all visible without sideways scrolling in English, Sinhala and Tamil on 1280 and 1440 px screens. The one-time link field is aligned with its card.
 - AHMS-263: the username label on the sign-in page now wraps instead of being cut off, so it can be read in full in Tamil. No wording changed.
