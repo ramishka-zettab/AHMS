@@ -53,6 +53,7 @@ async function mountPage(
     routes: [
       { path: '/', component: Stub },
       { path: '/patients/:id', name: 'patient-profile', component: Stub },
+      { path: '/walk-in', name: 'walk-in', component: Stub },
     ],
   })
   await router.push('/')
@@ -206,9 +207,7 @@ describe('registration wizard', () => {
     answer({ id: 1, pid: 'PID-T9', quickRegistered: false })
     await flushPromises()
     expect(wrapper.get('[data-test="pid"]').text()).toContain('PID-T9')
-    for (const name of ['token', 'appointment']) {
-      expect(wrapper.get(`[data-test="${name}"]`).attributes('disabled')).toBeDefined()
-    }
+    expect(wrapper.get('[data-test="appointment"]').attributes('disabled')).toBeDefined()
     await click(wrapper, 'another')
     expect(wrapper.find('[data-test="pid"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="next"]').exists()).toBe(true)
@@ -228,6 +227,29 @@ describe('registration wizard', () => {
     await fillToPrivacy(wrapper)
     await click(wrapper, 'save')
     expect(wrapper.get('[data-test="profile"]').attributes('disabled')).toBeDefined()
+  })
+
+  it('opens walk-in for the patient just registered', async () => {
+    const register = vi.fn().mockResolvedValue({ id: 7, pid: 'PID-T9', quickRegistered: false })
+    const wrapper = await mountPage(fakeApi({ register }), referenceApi(), [
+      'patient.create',
+      'patient.view',
+      'appointment.manage',
+    ])
+    await fillToPrivacy(wrapper)
+    await click(wrapper, 'save')
+    await click(wrapper, 'token')
+    expect(wrapper.router.currentRoute.value.fullPath).toBe('/walk-in?patient=7')
+  })
+
+  it.each([
+    ['appointment.manage', ['patient.create', 'patient.view']],
+    ['patient.view', ['patient.create', 'appointment.manage']],
+  ])('keeps the token button disabled without %s', async (_missing, permissions) => {
+    const wrapper = await mountPage(fakeApi(), referenceApi(), permissions)
+    await fillToPrivacy(wrapper)
+    await click(wrapper, 'save')
+    expect(wrapper.get('[data-test="token"]').attributes('disabled')).toBeDefined()
   })
 
   it('goes back to the step the server rejected and names the field', async () => {

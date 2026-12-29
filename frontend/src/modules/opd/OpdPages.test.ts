@@ -74,7 +74,7 @@ const patientsApi = {
 }
 const referenceApi = { getList: vi.fn().mockResolvedValue({ items: [] }) }
 
-async function mountPage(component: Component, props: Record<string, unknown>) {
+async function mountPage(component: Component, props: Record<string, unknown>, location?: string) {
   const pinia = createPinia()
   setActivePinia(pinia)
   useAuthStore().apply({
@@ -82,20 +82,17 @@ async function mountPage(component: Component, props: Record<string, unknown>) {
     refreshToken: 'test-refresh',
     user: testUser({ permissions: ['appointment.manage', 'patient.view', 'patient.create'] }),
   })
+  const router = createAppRouter(createMemoryHistory())
+  if (location) await router.push(location)
   const wrapper = mount(component, {
     props,
     global: {
-      plugins: [
-        pinia,
-        createAppVuetify(),
-        createAppI18n('en'),
-        createAppRouter(createMemoryHistory()),
-      ],
+      plugins: [pinia, createAppVuetify(), createAppI18n('en'), router],
     },
     attachTo: document.body,
   })
   await flushPromises()
-  return wrapper
+  return Object.assign(wrapper, { router })
 }
 
 const walkIn = (api = fakeApi()) =>
@@ -117,6 +114,63 @@ beforeEach(() => sessionStorage.clear())
 afterEach(() => {
   vi.restoreAllMocks()
   document.body.innerHTML = ''
+})
+
+describe('walk-in for a patient passed in the address', () => {
+  const details = {
+    id: 7,
+    pid: 'PID-T7',
+    firstName: 'Sample',
+    lastName: 'Seven',
+    patientType: 'PAYING',
+  }
+  const open = (location: string, get = vi.fn().mockResolvedValue(details)) =>
+    mountPage(
+      WalkInPage,
+      { api: fakeApi(), patientsApi: { ...patientsApi, get }, referenceApi, quickApi: {} },
+      location,
+    )
+
+  it('chooses that patient and takes the id out of the address', async () => {
+    const get = vi.fn().mockResolvedValue(details)
+    const wrapper = await open('/walk-in?patient=7', get)
+    expect(get).toHaveBeenCalledWith(7)
+    const chosen = wrapper.find('[data-test="chosen"]').text()
+    expect(chosen).toContain('Sample Seven')
+    expect(chosen).toContain('PID-T7')
+    await vi.waitFor(() => expect(wrapper.router.currentRoute.value.fullPath).toBe('/walk-in'))
+    wrapper.unmount()
+  })
+
+  it('shows the error and leaves the search open when the patient cannot be loaded', async () => {
+    const get = vi.fn().mockRejectedValue(new ApiRequestError(404, UNKNOWN_ERROR))
+    const wrapper = await open('/walk-in?patient=7', get)
+    expect(wrapper.find('[data-test="error"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="query"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('ignores a value that is not a patient id', async () => {
+    const get = vi.fn()
+    const wrapper = await open('/walk-in?patient=abc', get)
+    expect(get).not.toHaveBeenCalled()
+    expect(wrapper.find('[data-test="query"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('keeps a patient the user picked while the passed one was still loading', async () => {
+    let answer: (value: typeof details) => void = () => {}
+    const get = vi.fn().mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const wrapper = await open('/walk-in?patient=7', get)
+    await wrapper.find('[data-test="query"] input').setValue('Sam')
+    await wrapper.find('[data-test="search-form"]').trigger('submit')
+    await flushPromises()
+    await wrapper.find('[data-test="patient-3"]').trigger('click')
+    answer(details)
+    await flushPromises()
+    expect(wrapper.find('[data-test="chosen"]').text()).toContain('PID-T3')
+    wrapper.unmount()
+  })
 })
 
 describe('walk-in check-in', () => {

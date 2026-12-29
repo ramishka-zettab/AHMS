@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../../core/auth/authStore'
 import { ApiRequestError } from '../../core/http/apiError'
 import { useOnline } from '../../core/useOnline'
@@ -32,6 +33,8 @@ const quickApi = props.quickApi ?? createQuickRegisterApi()
 const { t } = useI18n()
 const online = useOnline()
 const auth = useAuthStore()
+const route = useRoute()
+const router = useRouter()
 
 interface Chosen {
   id: number
@@ -154,7 +157,30 @@ const doctorLine = (d: DoctorOnDuty) =>
 const hours = (d: DoctorOnDuty) =>
   d.from && d.to ? `${d.from.slice(0, 5)}–${d.to.slice(0, 5)}` : ''
 
-onMounted(loadDoctors)
+/** Chooses the patient named in the address, as the registration screen sends them here. */
+async function preselect() {
+  const passed = route.query.patient
+  if (passed === undefined) return
+  // Taken out of the address, so that a reload does not bring the patient back after the token.
+  void router.replace({ query: {} })
+  const id = Number(passed)
+  if (!Number.isSafeInteger(id) || id <= 0) return
+  // What the user has done in the meantime wins over the passed patient.
+  const untouched = () => !patient.value && !registering.value
+  try {
+    const p = await patientsApi.get(id)
+    if (!untouched()) return
+    const name = [p.firstName, p.lastName].filter(Boolean).join(' ')
+    choose({ id: p.id, pid: p.pid, name, patientType: p.patientType })
+  } catch (e) {
+    if (untouched()) error.value = t(errorKey(e))
+  }
+}
+
+onMounted(() => {
+  void loadDoctors()
+  void preselect()
+})
 </script>
 
 <template>
