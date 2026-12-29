@@ -20,7 +20,6 @@ the first reply and checks that the server still holds each patient once.
 |---|---|---|
 | A test server with a **new, empty test** database, reached over HTTPS | The browser only offers encryption and offline support over HTTPS. Patients left by an earlier run would break the "exactly one" check | No issue found yet |
 | The idle lock (`security.idle_timeout`) at 15 minutes, its default, or at least under 20 | Step 10 waits 20 minutes for the lock | Check in the settings screen |
-| That server's web app built with `npm run build -- --mode offline-test` | A normal build leaves out `/dev/offline-sample`, the only screen that saves to the outbox until AHMS-250 | No issue found yet |
 | Device registration switched on for the test server | It is off outside the `local` and `test` profiles | Turning it on is a deployment decision; the credential check is in (AHMS-260) |
 
 ## Rules
@@ -51,34 +50,35 @@ Then do steps 1 to 3 on each computer.
    → verify: "This computer is set up as …". Record any warning that the browser may delete saved work.
 2. Sign out, then sign in as the test user. This first online sign-in is what lets the user sign in offline later.
    → verify: the home screen appears.
-3. Type `/dev/offline-sample` in the address bar. This reloads the page, so the screen locks ("page was reloaded"): type the password.
-   → verify: no warning above the form.
+3. Open **Register patient** from the menu and look through the first step, then leave the tab open.
+   → verify: the gender list offers its choices and no warning is shown above the form.
 
 ## The test
 
 Write every number you see into the [results log](#results-log). Name the patients `Test A1`, `Test A2`, `Test A3`, `Test A4` (and `B1`
-to `B4` on computer B). Give each an invented mobile number of **exactly 10 digits, no spaces or dashes**, all different. The sample page
-accepts any text, but the server refuses a wrong number at upload, and a refused entry cannot be corrected.
+to `B4` on computer B). Give each an invented mobile number of **exactly 10 digits, no spaces or dashes**, all different. Offline the
+server cannot check what is typed, and an entry it later refuses cannot be corrected. Move between screens with the menu; do not reload.
 
 4. Cut the internet at the router. Note the time. It stays off for **at least 60 minutes**.
    → verify: a page on an outside website does not load on either computer.
-5. On each computer save three patients (1, 2 and 3).
-   → verify: each appears in the list with a temporary number like `TMP-TSTA1-0001` and "Waiting to upload".
-6. On computer A, write down the list. Then end the browser from Task Manager (**End task** on every browser process). On computer B, shut
+5. On each computer register three patients (1, 2 and 3) with **Register patient**, pressing **Register another** between them.
+   → verify: each shows "Saved on this computer" with a temporary number like `TMP-TSTA1-0001`, and the header shows 3 waiting at the end.
+6. On computer A, check the three temporary numbers are written down. Then end the browser from Task Manager (**End task** on every browser process). On computer B, shut
    the computer down by holding the power button.
 7. Start both again, still offline, and open the app.
    → verify: the sign-in page opens with no internet. (The browser keeps the app from the set-up, so its data must not be cleared.)
-8. Sign in as the same test user and type `/dev/offline-sample` in the address bar. Offline, a reload ends the session, so the sign-in page
-   comes back: sign in once more.
-   → verify: all three entries are there, in order, with the same temporary numbers.
-9. Save one more patient (4) on each.
-   → verify: it takes the next temporary number (`…-0004`), and there are four entries. No number is used twice.
+8. Sign in as the same test user.
+   → verify: the header still shows 3 waiting.
+9. Register one more patient (4) on each.
+   → verify: the gender and city lists still offer their choices, the temporary number is the next one (`…-0004`), and the header shows 4
+   waiting. No number is used twice.
 10. Leave one computer idle for 20 minutes.
-    → verify: the lock screen appears. Unlock it, still offline: it unlocks and all four entries are still waiting.
+    → verify: the lock screen appears. Unlock it, still offline: it unlocks and the header still shows 4 waiting.
 11. After at least 60 minutes offline, restore the internet. A screen that is not already locked locks by itself once the app reaches the server
     again, normally within a minute. Either way, type the password: this starts a server session, and nothing uploads before it.
-    → verify: within 10 minutes every entry changes to "Uploaded" without anyone re-typing it. Note how long it took. An entry still
-    "Waiting to upload" after 10 minutes, or shown as "Refused", is a fail.
+    → verify: within 10 minutes the header reads "Online", with no waiting count and no "Upload needs attention", without anyone
+    re-typing an entry. Note how long it took. An entry still
+    waiting after 10 minutes is a fail. A refused entry no longer counts as waiting; step 12 catches it as a missing patient.
 
 ## Check the server
 
@@ -108,7 +108,7 @@ Anything else is a **fail**. So is a result nobody wrote down.
 - Do not clear browsing data, delete the profile or set the computer up again: waiting entries would be lost.
 - Take a photo of the list and of any message, note the time, and leave the computer as it is for a developer.
 - A refused entry: record it. It is a fail even if the entry is later fixed by hand.
-- The sample page does not say why an entry is still waiting (for example a revoked computer). A developer has to look.
+- The header does not say why an entry is still waiting (for example a revoked computer). A developer has to look.
 
 ## Results log
 

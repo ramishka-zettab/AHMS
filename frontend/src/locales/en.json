@@ -381,6 +381,9 @@
     "listsFailed": "Some lists could not be loaded.",
     "retry": "Try again",
     "offline": "You are offline. A patient cannot be saved until the connection is back.",
+    "offlineQueue": "You are offline. The patient is saved on this computer and uploaded when the connection is back.",
+    "queued": "Saved on this computer. Temporary number: {number}",
+    "queuedNote": "A permanent patient ID is given when it is uploaded. Write the temporary number on the patient's slip.",
     "back": "Back",
     "next": "Next",
     "save": "Register",
@@ -710,6 +713,8 @@
   "walkIn": {
     "title": "Walk-in check-in",
     "offline": "You are offline. A walk-in cannot be checked in until the connection is back.",
+    "offlineQueue": "You are offline. The walk-in is saved on this computer with its own token and sent later.",
+    "queued": "Saved on this computer. It reaches the doctor queue when it is sent.",
     "patient": "Patient",
     "quickRegister": "Quick register",
     "change": "Change",

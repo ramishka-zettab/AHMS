@@ -42,4 +42,4 @@ A module may keep a short list on every computer (`SyncSnapshot` bean). It is se
 ## On the computer (AHMS-256)
 `frontend/src/core/offline/pull.ts`. A pull follows each upload run (sign-in, unlock, reconnect, after a save); there is no timer, so a computer hears of others' changes at its next such moment. It does not run while the signed-in user has entries waiting. Each page is stored with its cursor in one transaction, encrypted under that user's key; `changedAt` stays readable so old records can be dropped. `reset` and the window drop only pulled records. A failed pull keeps what it has and is tried again at the next of those moments.
 
-Not done: no screen reads the pulled records yet (offline search and forms); only the development sample page lists them.
+The registration screen's dropdowns use the pulled reference data when the server cannot be asked. Not done: no screen reads the other pulled records yet (offline search); only the development sample page lists them.
