@@ -16,6 +16,8 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -68,6 +70,31 @@ public class WalkInService {
             .map(d -> new DoctorOnDuty(d.id(), names.get(d.userId()), d.title(), d.room(), d.from(), d.to(),
                 d.onDuty(), d.waiting(), wait(d.waiting())))
             .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public OfflineDoctors offlineDoctors() {
+        List<Doctor> doctors = doctorRows();
+        Map<Long, String> names = users.names(doctors.stream().map(Doctor::userId).toList());
+        LocalDate today = hospitalToday();
+        Map<Long, List<OfflineDoctors.Session>> sessions = new HashMap<>();
+        jdbc.query("SELECT doctor_id, weekday, start_time, end_time FROM opd.schedule WHERE active "
+            + "ORDER BY weekday, start_time, id", rs -> {
+                sessions.computeIfAbsent(rs.getLong("doctor_id"), id -> new ArrayList<>())
+                    .add(new OfflineDoctors.Session(rs.getInt("weekday"), rs.getTime("start_time").toLocalTime(),
+                        rs.getTime("end_time").toLocalTime()));
+            });
+        Map<Long, List<OfflineDoctors.Leave>> leave = new HashMap<>();
+        jdbc.query("SELECT doctor_id, from_date, to_date FROM opd.leave WHERE to_date >= ? ORDER BY from_date, id",
+            rs -> {
+                leave.computeIfAbsent(rs.getLong("doctor_id"), id -> new ArrayList<>())
+                    .add(new OfflineDoctors.Leave(rs.getDate("from_date").toLocalDate(),
+                        rs.getDate("to_date").toLocalDate()));
+            }, today);
+        return new OfflineDoctors(today, doctors.stream()
+            .map(d -> new OfflineDoctors.Doctor(d.id(), names.get(d.userId()), d.title(), d.room(), d.waiting(),
+                sessions.getOrDefault(d.id(), List.of()), leave.getOrDefault(d.id(), List.of())))
+            .toList());
     }
 
     @Transactional

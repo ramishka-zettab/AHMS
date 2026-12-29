@@ -47,11 +47,12 @@ public class SyncPullService {
     private final Clock clock;
     private final JsonMapper json;
     private final Map<String, SyncRecordFeed> feeds = new TreeMap<>();
+    private final Map<String, SyncSnapshot> moduleSnapshots = new TreeMap<>();
     private final int pageSize;
 
     SyncPullService(JdbcTemplate jdbc, DeviceRegistry devices, SettingsService settings,
             ReferenceDataService refData, AuditService audit, Clock clock, JsonMapper json,
-            List<SyncRecordFeed> feedBeans, @Value("${ahms.sync.pull-page-size}") int pageSize) {
+            List<SyncRecordFeed> feedBeans, List<SyncSnapshot> snapshotBeans, @Value("${ahms.sync.pull-page-size}") int pageSize) {
         this.jdbc = jdbc;
         this.devices = devices;
         this.settings = settings;
@@ -60,6 +61,11 @@ public class SyncPullService {
         this.clock = clock;
         this.json = json;
         this.pageSize = pageSize;
+        for (SyncSnapshot snapshot : snapshotBeans) {
+            if (moduleSnapshots.put(snapshot.name(), snapshot) != null) {
+                throw new IllegalStateException("Two sync snapshots named " + snapshot.name());
+            }
+        }
         for (SyncRecordFeed feed : feedBeans) {
             if (feeds.put(feed.entity(), feed) != null) {
                 throw new IllegalStateException("Two sync feeds for " + feed.entity());
@@ -87,7 +93,9 @@ public class SyncPullService {
             || !previous.token().equals(tokenOf(previous.version())));
         long after = previous == null || reset ? 0 : previous.version();
 
-        Snapshots snapshots = new Snapshots(refData.snapshot(), settings.offlineValues());
+        Map<String, Object> modules = new TreeMap<>();
+        moduleSnapshots.forEach((name, source) -> modules.put(name, source.load(principal)));
+        Snapshots snapshots = new Snapshots(refData.snapshot(), settings.offlineValues(), modules);
         String hash = sha256(json.writeValueAsString(snapshots));
         boolean sendSnapshots = previous == null || reset || !previous.snapshots().equals(hash);
 
