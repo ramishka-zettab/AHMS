@@ -51,6 +51,9 @@ const patient = (first) => ({
 const ACTIONS = [patient('Amara'), patient('Bandu'), patient('Chitra'), patient('Devika')]
 const BEFORE_KILL = 3
 
+/** The uploader waits 5 seconds before it tries again; a resend by the browser itself comes at once. */
+const APP_RETRY_AT_LEAST_MS = 4_000
+
 /** Every upload the backend answered, whether or not the browser got the answer. */
 const uploads = []
 let loseNextUploadReply = false
@@ -70,10 +73,19 @@ async function forward(req, res, path) {
   })
   const body = Buffer.from(await answer.arrayBuffer())
   if (path === '/api/v1/sync/upload') {
-    uploads.push({ status: answer.status, sent: JSON.parse(sent), answer: JSON.parse(body) })
+    uploads.push({
+      at: Date.now(),
+      status: answer.status,
+      sent: JSON.parse(sent),
+      answer: JSON.parse(body),
+    })
     if (loseNextUploadReply) {
       loseNextUploadReply = false
-      res.destroy() // the server has applied the changes, and the computer never hears of it
+      // The server has applied the changes, and the computer never gets the answer. The connection breaks after the
+      // headers: broken before them, Chrome resends by itself and the app's own retry is never used.
+      res.writeHead(answer.status, { 'Content-Length': body.length })
+      res.flushHeaders()
+      res.destroy()
       return
     }
   }
@@ -197,6 +209,8 @@ test('SC3: an outage, a killed browser and a lost reply lose and double nothing'
   await sleep(1000) // time for a wrong further send to show
 
   const [lost, ...again] = uploads
+  assert.equal(again.length, 1, 'sent again once')
+  assert.ok(again[0].at - lost.at > APP_RETRY_AT_LEAST_MS, 'the resend is the app retrying')
   assert.equal(lost.status, 200)
   assert.deepEqual(
     lost.answer.results.map((r) => [r.status, r.replayed]),

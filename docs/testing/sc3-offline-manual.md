@@ -51,7 +51,7 @@ Then do steps 1 to 3 on each computer.
    → verify: "This computer is set up as …". Record any warning that the browser may delete saved work.
 2. Sign out, then sign in as the test user. This first online sign-in is what lets the user sign in offline later.
    → verify: the home screen appears.
-3. Open `/dev/offline-sample`.
+3. Type `/dev/offline-sample` in the address bar. This reloads the page, so the screen locks ("page was reloaded"): type the password.
    → verify: no warning above the form.
 
 ## The test
@@ -68,14 +68,15 @@ accepts any text, but the server refuses a wrong number at upload, and a refused
    the computer down by holding the power button.
 7. Start both again, still offline, and open the app.
    → verify: the sign-in page opens with no internet. (The browser keeps the app from the set-up, so its data must not be cleared.)
-8. Sign in as the same test user and open `/dev/offline-sample`.
+8. Sign in as the same test user and type `/dev/offline-sample` in the address bar. Offline, a reload ends the session, so the sign-in page
+   comes back: sign in once more.
    → verify: all three entries are there, in order, with the same temporary numbers.
 9. Save one more patient (4) on each.
    → verify: it takes the next temporary number (`…-0004`), and there are four entries. No number is used twice.
 10. Leave one computer idle for 20 minutes.
     → verify: the lock screen appears. Unlock it, still offline: it unlocks and all four entries are still waiting.
-11. After at least 60 minutes offline, restore the internet. Each screen locks by itself once the app reaches the server again, normally
-    within a minute. Type the password: this starts a server session, and nothing uploads before it.
+11. After at least 60 minutes offline, restore the internet. A screen that is not already locked locks by itself once the app reaches the server
+    again, normally within a minute. Either way, type the password: this starts a server session, and nothing uploads before it.
     → verify: within 10 minutes every entry changes to "Uploaded" without anyone re-typing it. Note how long it took. An entry still
     "Waiting to upload" after 10 minutes, or shown as "Refused", is a fail.
 
@@ -88,7 +89,7 @@ limited patient access shows no patients, which would look like lost work.
     → verify: each search finds **exactly one** patient, with a permanent number (`PID` followed by digits), and the details typed.
 13. Compare the eight permanent numbers.
     → verify: all different.
-14. On each computer, reload the page and sign in again.
+14. On each computer, reload the page and type the password.
     → verify: nothing is uploaded a second time: step 12 still finds one patient for each name.
 15. Sign in as the admin and open `/sync/clashes` ("Clashes to review").
     → verify: no open clash from this run.
