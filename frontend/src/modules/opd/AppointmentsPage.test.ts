@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createAppVuetify } from '../../app/vuetify'
 import { useAuthStore } from '../../core/auth/authStore'
 import { ApiRequestError, UNKNOWN_ERROR } from '../../core/http/apiError'
-import { createAppI18n } from '../../core/i18n'
+import { createAppI18n, messages } from '../../core/i18n'
 import { mountApp, testUser } from '../../test/mountApp'
 import AppointmentsPage from './AppointmentsPage.vue'
 
@@ -237,6 +237,17 @@ describe('appointment calendar', () => {
 
     for (const action of ['check-in', 'reschedule', 'cancel', 'no-show'])
       expect(find(action).exists()).toBe(false)
+  })
+
+  it('shows its messages in the language chosen afterwards', async () => {
+    const { wrapper, find, click } = await open()
+    await click('appointment-31')
+    await click('no-show')
+
+    ;(wrapper.vm.$i18n as { locale: string }).locale = 'ta'
+    await flushPromises()
+
+    expect(find('notice').text()).toBe(messages.ta.appointments.markedNoShow)
   })
 
   it('says why the calendar cannot show without a slot length', async () => {

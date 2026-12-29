@@ -48,8 +48,10 @@ const view = ref<CalendarSpan>('DAY')
 const doctorId = ref<number | null>(null)
 const calendar = ref<Calendar | null>(null)
 const busy = ref(false)
+/** Kept as keys, so that a message follows a change of language. */
+type Message = { key: string; params?: Record<string, string> }
 const error = ref<string | null>(null)
-const notice = ref<string | null>(null)
+const notice = ref<Message | null>(null)
 
 /** Booking needs a patient, and finding one needs the right to see patients. */
 const canBook = computed(() => auth.has('patient.view'))
@@ -71,6 +73,10 @@ const times = computed(() =>
 const doctors = computed(() => calendar.value?.doctors ?? [])
 const doctorOf = (id: number) => doctors.value.find((d) => d.doctorId === id)
 const doctorName = (d: CalendarDoctor) => [d.title, d.name].filter(Boolean).join(' ')
+const nameOf = (id: number) => {
+  const doctor = doctorOf(id)
+  return doctor ? doctorName(doctor) : ''
+}
 const doctorItems = computed(() =>
   doctors.value.map((d) => ({ value: d.doctorId, title: doctorName(d) })),
 )
@@ -96,10 +102,10 @@ const appointmentsAt = (column: CalendarColumn, time: string) =>
 /** The server's field errors name what was refused; each has its own words here. */
 function message(e: unknown) {
   const fields = e instanceof ApiRequestError ? e.apiError.fieldErrors.map((f) => f.field) : []
-  if (fields.includes('tokenSlot')) return t('appointments.noSlotLength')
-  if (fields.includes('time')) return t('appointments.notFree')
-  if (e instanceof ApiRequestError && e.status === 409) return t('appointments.changed')
-  return t(errorKey(e))
+  if (fields.includes('tokenSlot')) return 'appointments.noSlotLength'
+  if (fields.includes('time')) return 'appointments.notFree'
+  if (e instanceof ApiRequestError && e.status === 409) return 'appointments.changed'
+  return errorKey(e)
 }
 
 /** Counts loads; an answer to an older one is dropped. */
@@ -264,7 +270,7 @@ const open = computed(() => selected.value?.entry.status === 'BOOKED')
 const isToday = computed(() => selected.value?.column.date === calendar.value?.today)
 
 /** Runs one change, then shows the calendar as the server now has it, also after a refusal. */
-async function change(run: () => Promise<string>) {
+async function change(run: () => Promise<Message>) {
   if (busy.value) return
   busy.value = true
   error.value = null
@@ -294,7 +300,7 @@ function book() {
       reason: reason.value.trim() || null,
     })
     date.value = on
-    return t('appointments.booked')
+    return { key: 'appointments.booked' }
   })
 }
 
@@ -305,7 +311,7 @@ function reschedule() {
   void change(async () => {
     await api.reschedule(id, { doctorId: doctor!, date: on, time: time! })
     date.value = on
-    return t('appointments.moved')
+    return { key: 'appointments.moved' }
   })
 }
 
@@ -315,7 +321,7 @@ function cancel() {
   const { id } = selected.value!.entry
   void change(async () => {
     await api.cancel(id, code)
-    return t('appointments.cancelled')
+    return { key: 'appointments.cancelled' }
   })
 }
 
@@ -323,7 +329,7 @@ function noShow() {
   const { id } = selected.value!.entry
   void change(async () => {
     await api.noShow(id)
-    return t('appointments.markedNoShow')
+    return { key: 'appointments.markedNoShow' }
   })
 }
 
@@ -331,7 +337,7 @@ function checkIn() {
   const { id } = selected.value!.entry
   void change(async () => {
     const ticket = await queueApi.checkIn(id)
-    return t('appointments.checkedIn', { token: ticket.tokenNo })
+    return { key: 'appointments.checkedIn', params: { token: ticket.tokenNo } }
   })
 }
 
@@ -346,8 +352,10 @@ onMounted(load)
     }}</v-btn>
   </div>
 
-  <v-alert v-if="error" type="error" class="mb-4" data-test="error">{{ error }}</v-alert>
-  <v-alert v-if="notice" type="success" class="mb-4" data-test="notice">{{ notice }}</v-alert>
+  <v-alert v-if="error" type="error" class="mb-4" data-test="error">{{ t(error) }}</v-alert>
+  <v-alert v-if="notice" type="success" class="mb-4" data-test="notice">{{
+    t(notice.key, notice.params ?? {})
+  }}</v-alert>
 
   <div class="d-flex flex-wrap align-center ga-2 mb-4">
     <v-btn variant="outlined" data-test="previous" @click="step(-1)">{{
@@ -368,6 +376,7 @@ onMounted(load)
       v-for="span in SPANS"
       :key="span"
       :variant="view === span ? 'flat' : 'text'"
+      :color="view === span ? 'primary' : undefined"
       :aria-pressed="view === span"
       :data-test="`view-${span}`"
       @click="setView(span)"
@@ -471,7 +480,7 @@ onMounted(load)
     <h2 class="text-h6 mb-2">{{ selected.entry.patientName }} ({{ selected.entry.pid }})</h2>
     <p>
       {{ day(selected.column.date) }} {{ short(selected.entry.time) }} ·
-      {{ doctorOf(selected.column.doctorId)?.name }}
+      {{ nameOf(selected.column.doctorId) }}
     </p>
     <p>{{ t(`appointments.status.${selected.entry.status}`) }}</p>
     <p>{{ t(`queue.visitType.${selected.entry.visitType}`) }}</p>
@@ -573,7 +582,7 @@ onMounted(load)
           <th scope="col">{{ t('appointments.time') }}</th>
           <th v-for="c in columns" :key="`${c.doctorId}-${c.date}`" scope="col">
             <template v-if="view === 'DAY'">
-              <div>{{ doctorOf(c.doctorId)?.name }}</div>
+              <div>{{ nameOf(c.doctorId) }}</div>
               <div v-if="doctorOf(c.doctorId)?.room" class="text-caption">
                 {{ t('queue.room', { room: doctorOf(c.doctorId)!.room }) }}
               </div>
@@ -608,7 +617,7 @@ onMounted(load)
                 t('appointments.bookAt', {
                   time,
                   date: day(c.date),
-                  doctor: doctorOf(c.doctorId)?.name,
+                  doctor: nameOf(c.doctorId),
                 })
               "
               @click="startBooking(c.doctorId, c.date, freeAt(c, time))"
