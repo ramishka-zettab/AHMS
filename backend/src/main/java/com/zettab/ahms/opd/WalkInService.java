@@ -9,13 +9,18 @@ import com.zettab.ahms.settings.SettingKeys;
 import com.zettab.ahms.settings.SettingsService;
 import com.zettab.ahms.shared.error.FieldIssue;
 import com.zettab.ahms.shared.error.InvalidInputException;
+import com.zettab.ahms.sync.ChangeRejectedException;
 import java.sql.Time;
 import java.sql.Timestamp;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,6 +41,9 @@ public class WalkInService {
         + "FROM opd.doctor_profile d LEFT JOIN (SELECT doctor_id, min(start_time) AS from_time, "
         + "max(end_time) AS to_time FROM opd.schedule WHERE active AND weekday = ? GROUP BY doctor_id) s "
         + "ON s.doctor_id = d.id WHERE d.active ORDER BY d.room NULLS LAST, d.id";
+
+    private static final String OFFLINE_TOKEN_PREFIX = "W-";
+    private static final Pattern OFFLINE_TOKEN_COUNT = Pattern.compile("\\d{3,6}");
 
     private final JdbcTemplate jdbc;
     private final QueueService queue;
@@ -64,6 +72,31 @@ public class WalkInService {
             .toList();
     }
 
+    @Transactional(readOnly = true)
+    public OfflineDoctors offlineDoctors() {
+        List<Doctor> doctors = doctorRows();
+        Map<Long, String> names = users.names(doctors.stream().map(Doctor::userId).toList());
+        LocalDate today = hospitalToday();
+        Map<Long, List<OfflineDoctors.Session>> sessions = new HashMap<>();
+        jdbc.query("SELECT doctor_id, weekday, start_time, end_time FROM opd.schedule WHERE active "
+            + "ORDER BY weekday, start_time, id", rs -> {
+                sessions.computeIfAbsent(rs.getLong("doctor_id"), id -> new ArrayList<>())
+                    .add(new OfflineDoctors.Session(rs.getInt("weekday"), rs.getTime("start_time").toLocalTime(),
+                        rs.getTime("end_time").toLocalTime()));
+            });
+        Map<Long, List<OfflineDoctors.Leave>> leave = new HashMap<>();
+        jdbc.query("SELECT doctor_id, from_date, to_date FROM opd.leave WHERE to_date >= ? ORDER BY from_date, id",
+            rs -> {
+                leave.computeIfAbsent(rs.getLong("doctor_id"), id -> new ArrayList<>())
+                    .add(new OfflineDoctors.Leave(rs.getDate("from_date").toLocalDate(),
+                        rs.getDate("to_date").toLocalDate()));
+            }, today);
+        return new OfflineDoctors(today, doctors.stream()
+            .map(d -> new OfflineDoctors.Doctor(d.id(), names.get(d.userId()), d.title(), d.room(), d.waiting(),
+                sessions.getOrDefault(d.id(), List.of()), leave.getOrDefault(d.id(), List.of())))
+            .toList());
+    }
+
     @Transactional
     public WalkInResult walkIn(WalkInRequest request, String userId) {
         Doctor doctor = doctorRows().stream()
@@ -72,12 +105,52 @@ public class WalkInService {
             .orElseThrow(() -> new InvalidInputException(List.of(FieldIssue.of("doctorId", "NotOnDuty"))));
         QueueTicket ticket = queue.walkIn(request.patientId(), request.doctorId(), request.visitType(),
             request.reason(), userId);
-        if (request.complaint() != null && !request.complaint().isBlank()) {
-            jdbc.update("UPDATE opd.visit SET complaint = ? WHERE id = "
-                + "(SELECT visit_id FROM opd.queue_token WHERE id = ?)", request.complaint().strip(),
-                ticket.tokenId());
-        }
+        storeComplaint(ticket, request.complaint());
         return new WalkInResult(ticket, doctor.waiting(), wait(doctor.waiting()));
+    }
+
+    /**
+     * A walk-in entered on a computer while offline. Whether the doctor was on duty is not checked again: the patient
+     * has already been given the token, so only a doctor who is no longer active refuses it.
+     *
+     * @throws ChangeRejectedException {@code UNKNOWN_PATIENT}, {@code TOKEN_ALREADY_USED} or
+     *                                 {@code OPEN_VISIT_EXISTS}
+     * @throws InvalidInputException   a token number that is not this computer's, or an unusable visit
+     */
+    @Transactional
+    public long recordOffline(String pid, long doctorId, PayerType type, String reason, String complaint,
+            String tokenNo, String deviceId, Instant arrivedAt, String userId) {
+        if (!isOfflineToken(tokenNo, deviceId)) {
+            throw new InvalidInputException(List.of(FieldIssue.of("tokenNo", "invalid")));
+        }
+        long patientId = patients.idOfPid(pid).orElseThrow(() -> new ChangeRejectedException("UNKNOWN_PATIENT"));
+        Boolean used = jdbc.queryForObject(
+            "SELECT EXISTS (SELECT 1 FROM opd.queue_token WHERE token_date = ? AND token_no = ?)", Boolean.class,
+            LocalDate.ofInstant(arrivedAt, NumberSequenceService.HOSPITAL_ZONE), tokenNo);
+        if (Boolean.TRUE.equals(used)) {
+            throw new ChangeRejectedException("TOKEN_ALREADY_USED");
+        }
+        try {
+            QueueTicket ticket = queue.walkInOffline(patientId, doctorId, type, reason, tokenNo, arrivedAt, userId);
+            storeComplaint(ticket, complaint);
+            return ticket.tokenId();
+        } catch (VisitConflictException e) {
+            throw new ChangeRejectedException("OPEN_VISIT_EXISTS");
+        }
+    }
+
+    /** {@code W-REC1-001}: its own series per computer, so two computers offline never give the same number. */
+    private static boolean isOfflineToken(String tokenNo, String deviceId) {
+        String prefix = OFFLINE_TOKEN_PREFIX + deviceId + "-";
+        return tokenNo != null && tokenNo.startsWith(prefix)
+            && OFFLINE_TOKEN_COUNT.matcher(tokenNo.substring(prefix.length())).matches();
+    }
+
+    private void storeComplaint(QueueTicket ticket, String complaint) {
+        if (complaint != null && !complaint.isBlank()) {
+            jdbc.update("UPDATE opd.visit SET complaint = ? WHERE id = "
+                + "(SELECT visit_id FROM opd.queue_token WHERE id = ?)", complaint.strip(), ticket.tokenId());
+        }
     }
 
     @Transactional(readOnly = true)

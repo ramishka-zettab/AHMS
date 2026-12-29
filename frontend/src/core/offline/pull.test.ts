@@ -64,6 +64,19 @@ describe('pull', () => {
     expect(await dumpDatabase()).not.toContain('Secretname')
   })
 
+  it('stores each module’s list, and empties it when the server no longer allows it', async () => {
+    const snapshots = (opdDoctors: unknown) => ({
+      referenceData: {},
+      settings: [],
+      modules: { opdDoctors },
+    })
+    await pull(page({ snapshots: snapshots({ doctors: [{ doctorId: 1 }] }) }))
+    expect(await getRecord('snapshot', 'opdDoctors')).toEqual({ doctors: [{ doctorId: 1 }] })
+
+    await pull(page({ cursor: 'c2', snapshots: snapshots(null) }))
+    expect(await getRecord('snapshot', 'opdDoctors')).toBeNull()
+  })
+
   it('follows the cursor until there is no more, and sends it on the next pull', async () => {
     await pull(
       page({ cursor: 'c1', hasMore: true, changes: [patient(1, 'One')] }),
