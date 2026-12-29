@@ -1,9 +1,9 @@
 # ADR-0003: PDF reporting for Sinhala and Tamil
 
-- **Status:** Proposed (not approved). The native-reader check (step 2 of AHMS-102) is **not done**, see "Not verified".
-- **Jira:** AHMS-102 (spike). Decisions: Q7 (translation sign-off by the hospital).
+- **Status:** Accepted (2026-12-29)
+- **Jira:** AHMS-102 (spike), AHMS-224 (native-reader check and approval). Decisions: Q7 (translation sign-off by the hospital).
 - **Date:** 2026-12-17
-- **Approver:** team lead (pending)
+- **Approver:** Ramishka Madhushan, team lead (approved 2026-12-29)
 
 ## Context
 
@@ -44,7 +44,7 @@ Fonts were downloaded from the `notofonts` GitHub releases (NotoSansSinhala v3.0
 | B. HTML to PDF with headless Chromium | Also shapes correctly; templates are plain HTML and CSS | A browser on every server (size, updates, security patches); PDF text extraction of Sinhala was weaker; no Jasper tooling or data adapters (speed was not measured) |
 | C. JasperReports 7.1.1 | Newer | Not tested here; ADR-0001 keeps the 7.0.x line |
 
-## Decision (proposed)
+## Decision
 
 Use **option A**: JasperReports 7.0.8 with Noto Sans, Noto Sans Sinhala and Noto Sans Tamil (Regular and Bold) embedded, registered through a `jasperreports_extension.properties` and `fonts.xml` with `pdfEncoding=Identity-H` and `pdfEmbedded=true`, as in the spike. Chromium stays a documented fallback, not a dependency. The jar versions stay at test scope until the report framework (AHMS-146) moves them into the application.
 
@@ -55,16 +55,20 @@ Use **option A**: JasperReports 7.0.8 with Noto Sans, Noto Sans Sinhala and Noto
 - The three font families add about 2 MB to the repository.
 - `jasperreports_extension.properties` and `fonts.xml` live in the test resources and apply to every test in the module. AHMS-146 must replace them with its own files under the application resources, not add a second `jasperreports_extension.properties` next to them.
 
+## Native-reader check
+
+On 2026-12-29 the team lead reported that native readers of Sinhala and Tamil had checked the words and found all of them correct (AHMS-224). The readers' names, the date of their check, per-word results and annotated screenshots were not recorded, so this repository holds the team lead's report and not the readers' own record.
+
 ## Not verified (open)
 
-1. **Native reader (AHMS-224 step 1).** The 40 words were chosen by the spike author and judged by eye. Nobody who reads Sinhala or Tamil has checked them. A ready-to-fill [check sheet](ADR-0003-pdf/native-reader-check-sheet.md) (words, code points, what to check, sign-off block) was prepared in AHMS-224, but it is **empty**: no reader has used it yet. The hospital's sign-off (Q7) is also still open. Until a reader confirms both languages and the team lead approves, this ADR stays Proposed. If any word is wrong, the Chromium route is tested again and the decision updated (AHMS-224 step 2).
+1. **Hospital sign-off (Q7).** The hospital's approval of the translations is still open.
 2. **Linux server.** `PdfSpikeTest` passes in CI on `ubuntu-latest` (fonts embedded, words extract back; seen on PR #87, 2026-12-29). How pages rendered on Linux look, and a real server, are not checked.
 3. **Not tested:** wrapped paragraphs and line breaking, bold in Sinhala or Tamil, multi-page tables, mixed scripts in one field, PDF/A, speed and memory with large reports.
 4. The Chromium test is skipped where no browser is found, so it is evidence for this spike, not a permanent CI gate.
 
 ## Evidence
 
-In [`ADR-0003-pdf/`](ADR-0003-pdf/): [`native-reader-check-sheet.md`](ADR-0003-pdf/native-reader-check-sheet.md) (blank, for the native readers), [`jasper.pdf`](ADR-0003-pdf/jasper.pdf), [`chromium.pdf`](ADR-0003-pdf/chromium.pdf), [`jasper-page.png`](ADR-0003-pdf/jasper-page.png), and the side-by-side images [`compare-words-1-10.png`](ADR-0003-pdf/compare-words-1-10.png) and [`compare-words-11-20.png`](ADR-0003-pdf/compare-words-11-20.png) (columns: JasperReports Sinhala, Chromium Sinhala, JasperReports Tamil, Chromium Tamil).
+In [`ADR-0003-pdf/`](ADR-0003-pdf/): [`native-reader-check-sheet.md`](ADR-0003-pdf/native-reader-check-sheet.md) (word list and sign-off, filled from the team lead's report), [`jasper.pdf`](ADR-0003-pdf/jasper.pdf), [`chromium.pdf`](ADR-0003-pdf/chromium.pdf), [`jasper-page.png`](ADR-0003-pdf/jasper-page.png), and the side-by-side images [`compare-words-1-10.png`](ADR-0003-pdf/compare-words-1-10.png) and [`compare-words-11-20.png`](ADR-0003-pdf/compare-words-11-20.png) (columns: JasperReports Sinhala, Chromium Sinhala, JasperReports Tamil, Chromium Tamil).
 
 Tests in `backend/src/test/java/com/zettab/ahms/spike/`: `PdfSpikeTest` (asserts page, fonts, text and that all 40 words extract back) and `ChromiumPdfSpikeTest` (writes the Chromium extraction count to `target/pdf-spike/chromium-extraction.txt`, which gave `sinhala 11/20, tamil 20/20`).
 
