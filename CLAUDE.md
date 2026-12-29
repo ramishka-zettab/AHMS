@@ -69,12 +69,24 @@ bash scripts/tests/test-dev-scripts.sh                           # check the scr
 | 4 | **Plan** | `superpowers:writing-plans` | A step-by-step plan exists, each step with a check (`step → verify: check`) |
 | 5 | **Implement with tests** | `superpowers:test-driven-development` + `karpathy-guidelines` | Failing test first, then minimum code to pass. Every changed line traces to the request |
 | 6 | **Debug (if something breaks)** | `superpowers:systematic-debugging` | The root cause is found and proven before any fix |
-| 7 | **Verify** | `superpowers:verification-before-completion` | Tests, lint and build were actually run and their output read. No "should work" |
+| 7 | **Verify** | `superpowers:verification-before-completion` | Tests, lint and build were actually run and their output read. For UI changes, the [browser check](#browser-check-ui-changes) too. No "should work" |
 | 8 | **Document** | (see [Documentation](#documentation)) | `CHANGELOG.md` has an entry and affected docs are updated, in the same branch as the code |
 | 9 | **Review** | `superpowers:requesting-code-review`, then `superpowers:receiving-code-review` | Run the [Review-fix loop](#review-fix-loop): the last review round finds no real findings |
 | 10 | **Finish** | `superpowers:finishing-a-development-branch` | PR opened into `dev`. After a clean review, Claude merges it into `dev` under the [merge conditions](#review-fix-loop). Never into `main` |
 
 For larger plans with independent tasks, step 5 can run through `superpowers:subagent-driven-development` or `superpowers:executing-plans`.
+
+### Browser check (UI changes)
+
+Part of step 7, for any change that affects what a screen shows or does. After tests, lint and build pass, Claude does this itself, without being asked:
+
+1. Run the app locally and use the Claude in Chrome extension to open the changed screens in a new tab, on `localhost` only, with invented test data.
+2. Try the main actions, take screenshots, and check them against the acceptance criteria.
+3. If something is wrong, fix it and check again before merging.
+4. Screenshots are temporary: never commit or upload them, and delete any saved files after checking.
+5. In the PR, write what was checked (screen, role, steps) and the result, without images.
+
+If the check cannot be run (no browser, or the app does not start), say so in the PR. Never report it as verified. **Unattended runs of the automation runner skip this check** and note in the PR that it was not done.
 
 ## Jira workflow
 
@@ -152,7 +164,7 @@ Keep docs short and factual: what was done, why, and how to use it. No duplicate
 
 Every PR review (by Claude or a human) answers these three headings:
 
-1. **Evidence:** what proves it works? Test names and results, build/lint output, screenshots for UI changes. "Looks right" is not evidence.
+1. **Evidence:** what proves it works? Test names and results, build/lint output, the [browser check](#browser-check-ui-changes) result for UI changes. "Looks right" is not evidence.
 2. **Gaps:** what is missing, untested, or risky? Edge cases, error handling, security (see [Security](#security)), hard-coded values (see [No hard-coding](#no-hard-coding)), missing docs or changelog entry.
 3. **Criteria check:** each acceptance criterion from the spec or plan, marked met / not met, with where it is met.
 
