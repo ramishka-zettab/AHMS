@@ -33,7 +33,9 @@
     "registerPatient": "Register patient",
     "clinicalSettings": "Clinical settings",
     "queue": "Queue",
-    "clashes": "Clashes to review"
+    "clashes": "Clashes to review",
+    "walkIn": "Walk-in check-in",
+    "visits": "Today's visits"
   },
   "home": {
     "subtitle": "Hospital management system",
@@ -599,5 +601,64 @@
       "emergencyPhone": "Emergency phone"
     },
     "atClash": "On the server at the clash"
+  },
+  "walkIn": {
+    "title": "Walk-in check-in",
+    "offline": "You are offline. A walk-in cannot be checked in until the connection is back.",
+    "patient": "Patient",
+    "quickRegister": "Quick register",
+    "change": "Change",
+    "cancel": "Cancel",
+    "registerFailed": "The patient could not be registered. Search first, then try again.",
+    "visit": "Visit",
+    "reason": "Reason for changing the patient type",
+    "complaint": "Main complaint (optional)",
+    "doctor": "Doctor",
+    "noDoctors": "No doctors are set up.",
+    "offDuty": "Not in clinic today",
+    "waiting": "Waiting: {count}",
+    "estimate": "Estimated wait: {minutes} min",
+    "issue": "Issue walk-in token",
+    "ahead": "Patients ahead: {count}",
+    "openQueue": "Queue board",
+    "next": "Next walk-in",
+    "openVisit": "This patient already has an open visit today.",
+    "refused": "The token could not be issued. Check the patient, the doctor and the reason.",
+    "moreMatches": "More patients match than are shown. Type more to narrow the search before registering anyone."
+  },
+  "visits": {
+    "title": "Today's visits",
+    "offline": "You are offline. This list may be old.",
+    "refresh": "Refresh",
+    "search": "Patient, visit number or token",
+    "statusLabel": "Status",
+    "empty": "No visits to show.",
+    "kpi": {
+      "visits": "Visits today",
+      "paying": "Paying",
+      "nonPaying": "Non-paying",
+      "notBilled": "Not yet billed"
+    },
+    "column": {
+      "visit": "Visit",
+      "arrived": "Arrived",
+      "token": "Token",
+      "patient": "Patient",
+      "doctor": "Doctor",
+      "type": "Type",
+      "status": "Status",
+      "billing": "Billing"
+    },
+    "status": {
+      "WAITING": "Waiting",
+      "IN_CONSULTATION": "In consultation",
+      "COMPLETED": "Completed"
+    },
+    "billing": {
+      "NO_CHARGE": "No charge",
+      "OPEN": "Open",
+      "TO_BILL": "To bill",
+      "BILLED": "Billed"
+    }
   }
 }
