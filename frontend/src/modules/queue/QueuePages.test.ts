@@ -226,7 +226,9 @@ describe('waiting-room display', () => {
         permissions: [],
       },
     })
+    const lock = vi.spyOn(auth, 'lock')
     const wrapper = mountWith(QueueDisplayPage, fakeApi(), pinia)
+    expect(lock).toHaveBeenCalledWith(true)
     expect(auth.locked).toBe(true)
     wrapper.unmount()
     expect(auth.locked).toBe(true)
@@ -245,6 +247,22 @@ describe('waiting-room display', () => {
     await vi.advanceTimersByTimeAsync(REFRESH_MS)
 
     expect(clear).toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('signs out when its session was locked by the idle lock, which cannot read the queue', async () => {
+    const api = fakeApi()
+    const pinia = createPinia()
+    const auth = useAuthStore(pinia)
+    const wrapper = mountWith(QueueDisplayPage, api, pinia)
+    await flushPromises()
+    const logout = vi.spyOn(auth, 'logout')
+
+    auth.lockState = 'LOCKED'
+    vi.mocked(api.display).mockRejectedValue(new ApiRequestError(401, UNKNOWN_ERROR))
+    await vi.advanceTimersByTimeAsync(REFRESH_MS)
+
+    expect(logout).toHaveBeenCalled()
     wrapper.unmount()
   })
 

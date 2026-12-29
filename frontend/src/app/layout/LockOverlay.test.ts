@@ -4,6 +4,7 @@ import * as authApi from '../../core/auth/authApi'
 import { ApiRequestError } from '../../core/http/apiError'
 import { messages } from '../../core/i18n'
 import { mountApp, testUser } from '../../test/mountApp'
+import NoAccessPage from '../pages/NoAccessPage.vue'
 
 vi.mock('../../core/auth/authApi')
 
@@ -41,6 +42,60 @@ describe('idle lock overlay', () => {
     expect(auth.locked).toBe(false)
     vi.advanceTimersByTime(1)
     expect(auth.locked).toBe(true)
+  })
+
+  it('opens the page only after the unlock when it was reloaded while locked', async () => {
+    const user = testUser()
+    sessionStorage.setItem('ahms.refreshToken', 'saved')
+    vi.mocked(authApi.refresh).mockResolvedValue({
+      accessToken: 'a',
+      refreshToken: 'r',
+      user,
+      lock: 'LOCKED',
+    })
+    const { wrapper, auth } = await mountApp('/no-access', null)
+    expect(overlay()).not.toBeNull()
+    expect(wrapper.findComponent(NoAccessPage).exists()).toBe(false)
+
+    vi.mocked(authApi.login).mockResolvedValue({ accessToken: 'a2', refreshToken: 'r2', user })
+    await auth.unlock('pw')
+    await flushPromises()
+
+    expect(wrapper.findComponent(NoAccessPage).exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('keeps the page under an ordinary idle lock, with its unsaved work', async () => {
+    const { wrapper, auth } = await mountApp('/no-access')
+    auth.lock()
+    await flushPromises()
+    expect(wrapper.findComponent(NoAccessPage).exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('opens a page reached while locked only after the unlock', async () => {
+    const user = testUser()
+    const { wrapper, router, auth } = await mountApp('/', user)
+    auth.lock()
+    await router.push('/no-access')
+    await flushPromises()
+    expect(wrapper.findComponent(NoAccessPage).exists()).toBe(false)
+
+    vi.mocked(authApi.login).mockResolvedValue({ accessToken: 'a2', refreshToken: 'r2', user })
+    await auth.unlock('pw')
+    await flushPromises()
+
+    expect(wrapper.findComponent(NoAccessPage).exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('keeps the open page when only the query changes while locked', async () => {
+    const { wrapper, router, auth } = await mountApp('/no-access')
+    auth.lock()
+    await router.push('/no-access?tab=1')
+    await flushPromises()
+    expect(wrapper.findComponent(NoAccessPage).exists()).toBe(true)
+    wrapper.unmount()
   })
 
   it('unlocks with the right password and stays locked with a wrong one', async () => {

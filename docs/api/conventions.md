@@ -46,9 +46,10 @@ Built in AHMS-123; rules, errors and the password reset calls are in [auth.md](a
 |---|---|---|
 | `POST /api/v1/auth/login` | `{ "username", "password" }` | a session (below); wrong credentials `401` in the standard error shape |
 | `POST /api/v1/auth/refresh` | `{ "refreshToken" }` | a new session with a rotated refresh token; `401` when it is unknown, already used, or its session is idle or ended |
+| `POST /api/v1/auth/lock` | `{ "refreshToken", "waitingRoom"? }` | `204`; locks the session ([rules](auth.md#rules)) |
 | `POST /api/v1/auth/logout` | `{ "refreshToken" }` | `204`; ends the session |
 
-A session is `{ "accessToken", "refreshToken", "user": { "id", "username", "displayName", "roles": [{ "code", "name" }], "permissions": ["patient.view", ...], "idleTimeoutSeconds", "mfaRequired" } }`. `permissions` are the permission keys the user holds through all roles; `idleTimeoutSeconds` is the idle-lock setting (`security.idle_timeout`). Calls send `Authorization: Bearer <accessToken>`; on a `401` the client refreshes once and retries. The access token and password are held in memory only; the refresh token is kept in `sessionStorage`.
+A session is `{ "accessToken", "refreshToken", "user": { "id", "username", "displayName", "roles": [{ "code", "name" }], "permissions": ["patient.view", ...], "idleTimeoutSeconds", "mfaRequired" }, "lock" }`. `lock` is `null`, or `LOCKED` or `DISPLAY` for a locked session, whose access token is refused (`DISPLAY`: except for the waiting-room screen). `permissions` are the permission keys the user holds through all roles; `idleTimeoutSeconds` is the idle-lock setting (`security.idle_timeout`). Calls send `Authorization: Bearer <accessToken>`; on a `401` the client refreshes once and retries. The access token and password are held in memory only; the refresh token is kept in `sessionStorage`.
 
 ## Configuration
 Database settings come from the environment only (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`). Profiles: `local` (reads the repo-root `.env`), `test`, `staging`, `prod`.

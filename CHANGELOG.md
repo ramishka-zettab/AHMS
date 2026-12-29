@@ -4,6 +4,9 @@ All notable changes to this project are recorded here.
 
 ## [Unreleased]
 
+### Fixed
+- AHMS-257: the idle lock now holds on the server, so reloading a locked screen and removing the lock in the browser no longer gets in without the password. A locked session is refused everywhere; unlocking signs in again. The waiting-room screen keeps a session that can only read the queue display. Adds `POST /api/v1/auth/lock` and `V025`. [API](docs/api/auth.md), [plan](docs/superpowers/plans/2026-12-29-ahms-257-server-idle-lock.md)
+
 ### Added
 - Browser check rule in `CLAUDE.md`: Claude checks UI changes itself in Chrome with temporary screenshots, so screens are verified without storing images. Unattended runner runs skip it and say so in the PR.
 - AHMS-72: stock engine tables for the pharmacy counter, Store 1 and Store 2 (items and units, lots, one append-only ledger, on hand, transfers, counts), so stock changes only through the ledger and never goes below zero. No screens or API yet. The `medicine_form` list starts empty (`V024`). [Plan](docs/superpowers/plans/2026-12-29-ahms-72-stock-engine-schema.md)
