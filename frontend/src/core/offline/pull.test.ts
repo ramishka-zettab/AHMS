@@ -127,6 +127,20 @@ describe('pull', () => {
     expect(await names()).toEqual([])
   })
 
+  it('lets only one pull run at a time, also from another tab', async () => {
+    let answer!: (value: PullPage) => void
+    fetchPage.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+    const otherTab = createPuller({ fetch: fetchPage, session: () => 'u1', online: () => true })
+    const first = puller.run()
+    await vi.waitFor(() => expect(fetchPage).toHaveBeenCalledTimes(1))
+    const second = otherTab.run()
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(fetchPage).toHaveBeenCalledTimes(1)
+    answer(page({ cursor: 'c1' }))
+    await Promise.all([first, second])
+    expect(fetchPage).toHaveBeenLastCalledWith('u1', 'REC1', 'c1')
+  })
+
   it('does nothing offline or without a server session', async () => {
     online = false
     await puller.run()

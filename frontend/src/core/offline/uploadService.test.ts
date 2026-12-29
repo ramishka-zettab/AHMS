@@ -1,17 +1,20 @@
-import { flushPromises } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 import { kickUpload } from './uploadService'
 
 const calls = vi.hoisted(() => [] as string[])
 vi.mock('./uploader', () => ({
-  createUploader: () => ({ run: async () => void calls.push('upload') }),
+  createUploader: ({ drained }: { drained: () => void }) => ({
+    run: async () => {
+      calls.push('upload')
+      drained()
+    },
+  }),
 }))
 vi.mock('./pull', () => ({ createPuller: () => ({ run: async () => void calls.push('pull') }) }))
 
 describe('upload service', () => {
-  it('pulls after the upload run', async () => {
+  it('pulls when an upload run ends', () => {
     kickUpload()
-    await flushPromises()
     expect(calls).toEqual(['upload', 'pull'])
   })
 })

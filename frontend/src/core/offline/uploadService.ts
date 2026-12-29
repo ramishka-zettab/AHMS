@@ -4,21 +4,24 @@ import { fetchChanges, sendChanges, sessionUserId } from './uploadApi'
 import { createUploader } from './uploader'
 import { openUserId } from './vault'
 
-/** The app's one uploader. It retries by itself; these calls say there may be new reason to upload. */
-const uploader = createUploader({
-  send: sendChanges,
-  session: sessionUserId,
-  online: () => navigator.onLine,
-})
-
 const puller = createPuller({
   fetch: (userId, deviceId, since) => fetchChanges(userId, deviceId, since),
   session: sessionUserId,
   online: () => navigator.onLine,
 })
 
-/** Uploads, then pulls what others changed (the puller holds back while own entries are still waiting). */
-export const kickUpload = () => void uploader.run().then(puller.run)
+/**
+ * The app's one uploader. It retries by itself; these calls say there may be new reason to upload. What others
+ * changed is pulled after every run, and the puller holds back while own entries are still waiting.
+ */
+const uploader = createUploader({
+  send: sendChanges,
+  session: sessionUserId,
+  online: () => navigator.onLine,
+  drained: () => void puller.run(),
+})
+
+export const kickUpload = () => void uploader.run()
 
 /** Syncs after sign-in and unlock, and when the connection returns. Saving calls {@link kickUpload} itself. */
 export function useUploadTriggers() {

@@ -306,6 +306,13 @@ class SyncPullIT extends PostgresIntegrationTest {
             "V-" + UUID.randomUUID(), seen, doctor);
 
         assertThat(a.sync()).containsExactly(booked, seen);
+
+        age(booked, 20);
+        age(seen, 20);
+        jdbc.update("UPDATE opd.appointment SET status = 'ARRIVED' WHERE patient_id = ?", booked);
+        jdbc.update("UPDATE opd.visit SET status = 'IN_CONSULTATION' WHERE patient_id = ?", seen);
+
+        assertThat(a.sync()).containsExactly(booked, seen);
     }
 
     private long newDoctor() {
