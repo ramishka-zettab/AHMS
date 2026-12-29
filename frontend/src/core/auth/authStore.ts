@@ -44,6 +44,8 @@ export const useAuthStore = defineStore('auth', {
     locked: false,
     /** The lock the server holds on this session, as last reported by it. */
     lockState: null as LockState | null,
+    /** Reloaded while locked: the page cannot load its data until the unlock, so it is not opened before that. */
+    pageHeld: false,
     /** The server refused to renew the session while the screen was locked. */
     refused: false,
     /** When the request that gave the current session was sent. */
@@ -76,6 +78,7 @@ export const useAuthStore = defineStore('auth', {
       this.permissions = []
       this.locked = false
       this.lockState = null
+      this.pageHeld = false
       this.refused = false
       this.renewedAt = 0
       savedSession.clear()
@@ -89,6 +92,7 @@ export const useAuthStore = defineStore('auth', {
       sessionGeneration += 1 // a renewal of the session being replaced must not overwrite this one
       this.apply(session, sentAt)
       this.locked = false
+      this.pageHeld = false
       savedSession.saveLocked(false)
     },
 
@@ -130,6 +134,7 @@ export const useAuthStore = defineStore('auth', {
       const waitingRoom = savedSession.waitingRoom()
       if ((await this.refresh()) === null) return false
       if (wasLocked) this.lock(waitingRoom)
+      this.pageHeld = this.locked
       return true
     },
 
