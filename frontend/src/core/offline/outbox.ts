@@ -18,6 +18,8 @@ export interface EntryHeader {
   status: EntryStatus
   /** Why the server refused it. */
   code?: string
+  /** When it was saved here, readable without a key for the overdue warning (AHMS-31). */
+  savedAt?: string
 }
 interface EntryRow extends EntryHeader {
   body: Sealed
@@ -72,6 +74,7 @@ async function append(entry: NewEntry): Promise<Entry> {
       idempotencyKey,
       userId,
       status: 'PENDING',
+      savedAt: createdAt,
     }
     // Encrypted before the transaction opens, so the number is checked again inside it.
     const sealed = await encryptJson(key, body, place(header))
