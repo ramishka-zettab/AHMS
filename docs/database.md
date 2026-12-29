@@ -672,7 +672,6 @@ not map rules to tasks, so keys were chosen from the task titles and each owner 
 | 17 | Count adjustments need approval before they change stock | Status on the count; approved adjustment posts a ledger entry | AHMS-109 |
 | 18 | A raw-material lot is unusable in production until approved; oldest approved lot first | Status `CHECK` on the lot; FEFO query | AHMS-27, AHMS-35 |
 | 19 | A production batch above the recipe's allowed loss needs a reason and a supervisor's review | `CHECK` on review fields | AHMS-32, AHMS-35 |
-| 20 | Every export and print of a report is logged, and the log cannot be changed | **Built (V038, AHMS-146):** append-only triggers and `CHECK`s on `audit.print_log`; written in one transaction with the audit row | AHMS-146 |
 | 20 | A charge is unique per source module, source record and idempotency key; a retry never bills twice | **Built** (`V005`). Unique on (source module, source id, key) and on the key alone, so a key reused for another source is a conflict; `ChargeService.emit` returns the existing row | AHMS-154 |
 | 21 | Finalised invoices and payments are never edited; corrections are refunds, reversals, credit notes | Status `CHECK`; no update path; separate tables | AHMS-115, AHMS-119, AHMS-135 |
 | 22 | A payment's allocations never exceed the payment; an advance stays a liability until allocated | Transaction; `CHECK` on the allocated total | AHMS-119, AHMS-122 |
@@ -694,6 +693,7 @@ not map rules to tasks, so keys were chosen from the task titles and each owner 
 | 38 | A raw material is stored in g or ml; its reorder level is not negative | **Built** (`V030`). Trigger and CHECK on `pharmacy.raw_material` | AHMS-21 |
 | 39 | A lot is retired only when every movement on it is reversed and it is not blocked or rejected; a retired lot never changes and takes no movement | **Built** (`V031`). Triggers; `CHECK` for who, when and why | AHMS-268 |
 | 40 | A medicine's cost is above zero, its selling price is not below cost, its name is unique ignoring case, a reorder level is not negative, and the form cannot change once stock or a transfer refers to the item | **Built** (`V032`). `CHECK`, unique index, trigger | AHMS-80 |
+| 41 | Every export and print of a report is logged, and the log cannot be changed | **Built (V038, AHMS-146):** append-only triggers and `CHECK`s on `audit.print_log`; written in one transaction with the audit row | AHMS-146 |
 
 Rule 14 and rule 15 meet offline dispensing, where two computers may dispense the last units. Stock never goes below
 zero: `StockService` refuses the second upload as `INSUFFICIENT`, and the module that uploads it keeps both versions as

@@ -48,7 +48,7 @@ class ReportPeriodTest {
         refused("range", "NotNull", null, null, null);
         refused("from", "NotNull", "CUSTOM", null, TODAY);
         refused("to", "NotNull", "CUSTOM", TODAY, null);
-        refused("to", "Min", "CUSTOM", TODAY, TODAY.minusDays(1));
+        refused("to", "DateOrder", "CUSTOM", TODAY, TODAY.minusDays(1));
         refused("from", "Null", "LAST_7_DAYS", TODAY, null);
         refused("from", "Size", "CUSTOM", LocalDate.of(1000, 1, 1), TODAY);
     }

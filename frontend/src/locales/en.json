@@ -86,6 +86,7 @@
     }
   },
   "validation": {
+    "DateOrder": "The end date cannot be before the start date.",
     "TooManyRows": "Too many rows for one file. Choose a shorter period.",
     "invalid": "Invalid value",
     "NumberFormatLength": "The format must be 1 to 60 characters long.",

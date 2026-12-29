@@ -28,7 +28,7 @@ public record ReportPeriod(LocalDate from, LocalDate to) {
             checkDate(issues, "from", from);
             checkDate(issues, "to", to);
             if (issues.isEmpty() && to.isBefore(from)) {
-                issues.add(FieldIssue.of("to", "Min"));
+                issues.add(FieldIssue.of("to", "DateOrder"));
             }
         } else if (days == null) {
             issues.add(FieldIssue.of("range", range == null ? "NotNull" : "Unknown"));

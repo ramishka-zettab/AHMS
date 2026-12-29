@@ -127,6 +127,27 @@ describe('reports page', () => {
     expect(printer).toHaveBeenCalledTimes(1)
   })
 
+  it('says when a custom range ends before it starts', async () => {
+    const api = fakeApi({
+      view: vi.fn().mockRejectedValue(
+        new ApiRequestError(400, {
+          ...UNKNOWN_ERROR,
+          fieldErrors: [{ field: 'to', messageKey: 'validation.DateOrder' }],
+        }),
+      ),
+    })
+    const { wrapper } = await mountPage(api)
+    const select = wrapper
+      .findAllComponents({ name: 'VSelect' })
+      .find((s) => s.attributes('data-test') === 'range')!
+    select.vm.$emit('update:modelValue', 'CUSTOM')
+    await flushPromises()
+    await wrapper.find('[data-test="from"] input').setValue('2027-01-07')
+    await wrapper.find('[data-test="to"] input').setValue('2027-01-01')
+    await show(wrapper)
+    expect(wrapper.text()).toContain(messages.en.validation.DateOrder)
+  })
+
   it('says why the server refused', async () => {
     const api = fakeApi({
       exportFile: vi.fn().mockRejectedValue(
