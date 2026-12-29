@@ -14,7 +14,8 @@
     "lint": "oxlint && eslint . && prettier --check .",
     "format": "prettier --write .",
     "test": "vitest run",
-    "test:offline": "node --test offline-e2e/kill-restart.test.mjs"
+    "test:offline": "node --test offline-e2e/kill-restart.test.mjs",
+    "test:sc3": "node --test offline-e2e/sc3.test.mjs"
   },
   "dependencies": {
     "@fontsource/noto-sans-sinhala": "5.3.1",

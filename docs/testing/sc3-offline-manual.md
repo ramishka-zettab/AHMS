@@ -2,7 +2,7 @@
 
 AHMS-42, step 2. SC3: **work offline, reconnect, and nothing is lost or doubled.**
 
-- **Status:** draft, not yet runnable and never run. See [Before this can be run](#before-this-can-be-run).
+- **Status:** never run on hospital computers (AHMS-33 runs it). See [Before this can be run](#before-this-can-be-run).
 - **Owner:** tester from the development team, with one hospital staff member at the computers.
 - **Based on:** system plan, "Try it: an hour without internet"; prototype v10, walkthrough "A morning without internet".
 
@@ -11,21 +11,17 @@ patient registration can be saved offline so far, so the three actions here are 
 (see [Adding a module](#adding-a-module)).
 
 **Not covered:** this run does not force a change to be sent twice (a reply lost during upload), because a tester cannot time that
-reliably. That half of "nothing doubled" rests on the automated tests (`SyncUploadIT` on the server, and the uploader's tests in
-AHMS-156), and on the automated SC3 scenario once it exists.
+reliably. The automated scenario does: [`sc3.test.mjs`](../../frontend/offline-e2e/sc3.test.mjs) (`npm run test:sc3`, run in CI) drops
+the first reply and checks that the server still holds each patient once.
 
 ## Before this can be run
 
 | Needed | Why | Tracked in |
 |---|---|---|
-| Signing in and opening the app while offline | Steps 7 to 9 restart the computer with no internet | AHMS-156, second PR |
 | A test server with a **new, empty test** database, reached over HTTPS | The browser only offers encryption and offline support over HTTPS. Patients left by an earlier run would break the "exactly one" check | No issue found yet |
 | The idle lock (`security.idle_timeout`) at 15 minutes, its default, or at least under 20 | Step 10 waits 20 minutes for the lock | Check in the settings screen |
 | That server's web app built with `npm run build -- --mode offline-test` | A normal build leaves out `/dev/offline-sample`, the only screen that saves to the outbox until AHMS-250 | No issue found yet |
 | Device registration switched on for the test server | It is off outside the `local` and `test` profiles | AHMS-260 covers the change it waits for |
-
-The set-up and save screens are merged (AHMS-156, part 1). Offline sign-in and opening the app offline are not, so check steps 7 to 11
-against the screens before the first run.
 
 ## Rules
 
@@ -71,15 +67,15 @@ accepts any text, but the server refuses a wrong number at upload, and a refused
 6. On computer A, write down the list. Then end the browser from Task Manager (**End task** on every browser process). On computer B, shut
    the computer down by holding the power button.
 7. Start both again, still offline, and open the app.
-   → verify: the sign-in page opens with no internet.
+   → verify: the sign-in page opens with no internet. (The browser keeps the app from the set-up, so its data must not be cleared.)
 8. Sign in as the same test user and open `/dev/offline-sample`.
    → verify: all three entries are there, in order, with the same temporary numbers.
 9. Save one more patient (4) on each.
    → verify: it takes the next temporary number (`…-0004`), and there are four entries. No number is used twice.
 10. Leave one computer idle for 20 minutes.
     → verify: the lock screen appears. Unlock it, still offline: it unlocks and all four entries are still waiting.
-11. After at least 60 minutes offline, restore the internet. When each screen locks, type the password: this starts a server session, and
-    nothing uploads while the screen is locked.
+11. After at least 60 minutes offline, restore the internet. Each screen locks by itself once the app reaches the server again, normally
+    within a minute. Type the password: this starts a server session, and nothing uploads before it.
     → verify: within 10 minutes every entry changes to "Uploaded" without anyone re-typing it. Note how long it took. An entry still
     "Waiting to upload" after 10 minutes, or shown as "Refused", is a fail.
 
