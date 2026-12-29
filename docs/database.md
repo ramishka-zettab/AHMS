@@ -418,6 +418,9 @@ first), and on each ledger entry the `unit_cost` it was posted at and the `posti
 safe. The application's role needs SELECT, INSERT and UPDATE on `lot`, `stock_cost` and `stock_ledger` (UPDATE on the
 ledger only for the foreign key lock) and only SELECT on `stock_balance`. See [stock service](modules/M05-stock.md).
 
+`raw_material` (`V030`, AHMS-21) adds a kind and a reorder level (base unit) to an item of the manufacturing store. The
+average weight of a bundle or piece is that item's unit conversion.
+
 ```mermaid
 erDiagram
     STOCK_LOCATION ||--o{ LOT : holds
@@ -426,6 +429,7 @@ erDiagram
     ITEM ||--o{ LOT : "arrives as"
     ITEM ||--o{ ITEM_UNIT_CONVERSION : "is measured by"
     UNIT ||--o{ ITEM_UNIT_CONVERSION : "used in"
+    ITEM ||--o| RAW_MATERIAL : "may be"
     LOT ||--|| STOCK_BALANCE : "has on hand"
     LOT ||--o{ STOCK_LEDGER : "moves by"
     STOCK_LEDGER |o--o| STOCK_LEDGER : "is reversed by"
@@ -658,6 +662,7 @@ not map rules to tasks, so keys were chosen from the task titles and each owner 
 | 35 | A work email is unique ignoring case; a disable reason only on a disabled user; role-change history cannot be changed or deleted | **Built** (`V022`). Unique index, CHECK constraint, trigger | AHMS-137 |
 | 36 | An item's base unit and code never change; every default unit has a factor and the base unit's is 1. A lot's item, location, number, expiry and source never change | **Built** (`V024`). Triggers, deferred foreign keys, `CHECK` | AHMS-72 |
 | 37 | A session is unlocked, locked or a waiting-room session | **Built** (`V025`). CHECK constraint on `core.auth_session.lock_state` | AHMS-257 |
+| 38 | A raw material is stored in g or ml; its reorder level is not negative | **Built** (`V030`). Trigger and CHECK on `pharmacy.raw_material` | AHMS-21 |
 
 Rule 14 and rule 15 meet offline dispensing, where two computers may dispense the last units. Stock never goes below
 zero: `StockService` refuses the second upload as `INSUFFICIENT`, and the module that uploads it keeps both versions as

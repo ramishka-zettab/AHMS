@@ -26,12 +26,23 @@ VALUES
     ('city', 'Cities', 'Patient contact; city ref (AHMS-46); items from the hospital'),
     ('allergy_type', 'Allergy types', 'Patient allergies (AHMS-46); items from the hospital, pending clinical sign-off'),
     ('allergy_severity', 'Allergy severities', 'Patient allergies (AHMS-46); items from the hospital, pending clinical sign-off'),
-    ('medicine_form', 'Medicine forms', 'Stock engine (AHMS-72); items from the hospital')
+    ('medicine_form', 'Medicine forms', 'Stock engine (AHMS-72); items from the hospital'),
+    ('raw_material_kind', 'Raw material kinds', 'Raw materials master (AHMS-21)')
 ON CONFLICT (list_key) DO NOTHING;
 
 INSERT INTO core.ref_item (list_id, code, label_en, sort_order)
 SELECT l.id, v.code, v.label_en, v.sort_order
 FROM (VALUES
+    ('raw_material_kind', 'BARK', 'Bark', 10),
+    ('raw_material_kind', 'ROOTS', 'Roots', 20),
+    ('raw_material_kind', 'SEEDS', 'Seeds', 30),
+    ('raw_material_kind', 'POWDER', 'Powder', 40),
+    ('raw_material_kind', 'OIL', 'Oil', 50),
+    ('raw_material_kind', 'MILK', 'Milk', 60),
+    ('raw_material_kind', 'GHEE', 'Ghee', 70),
+    ('raw_material_kind', 'RESIN', 'Resin', 80),
+    ('raw_material_kind', 'BINDER', 'Binder', 90),
+    ('raw_material_kind', 'FRESH_LEAVES', 'Fresh leaves', 100),
     ('title', 'MR', 'Mr', 10),
     ('title', 'MRS', 'Mrs', 20),
     ('title', 'MISS', 'Miss', 30),
