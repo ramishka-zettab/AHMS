@@ -17,7 +17,7 @@ function asSession(data: SessionResponse): SessionResponse {
   throw new ApiRequestError(0, NETWORK_ERROR)
 }
 
-/** After this long a sign-in counts as unanswered, so a server that hangs does not keep people out. */
+/** After this long a sign-in or renewal counts as unanswered, so a server that hangs does not keep people out. */
 export const LOGIN_TIMEOUT_MS = 15_000
 
 export async function login(username: string, password: string): Promise<SessionResponse> {
@@ -43,7 +43,7 @@ export async function refresh(refreshToken: string): Promise<SessionResponse> {
   const { data } = await http().post<SessionResponse>(
     '/api/v1/auth/refresh',
     { refreshToken },
-    AUTH_CALL,
+    { ...AUTH_CALL, timeout: LOGIN_TIMEOUT_MS },
   )
   return asSession(data)
 }

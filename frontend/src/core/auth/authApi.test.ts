@@ -18,6 +18,17 @@ describe('auth calls', () => {
     expect(authApi.LOGIN_TIMEOUT_MS).toBeGreaterThan(0)
   })
 
+  // Without this a reload against a hung server would leave the page blank.
+  it('gives up on a renewal that gets no answer', async () => {
+    const session = { accessToken: 'a', refreshToken: 'r', user: {} }
+    const post = vi.fn().mockResolvedValue({ data: session })
+    vi.mocked(createHttpClient).mockReturnValue({ post } as never)
+
+    await authApi.refresh('r')
+
+    expect(post.mock.calls[0]![2]).toMatchObject({ timeout: authApi.LOGIN_TIMEOUT_MS })
+  })
+
   it('probes with a call that carries no session', async () => {
     const get = vi.fn().mockResolvedValue({ data: {} })
     vi.mocked(createHttpClient).mockReturnValue({ get } as never)

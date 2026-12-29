@@ -28,6 +28,8 @@ Know before relying on it:
 - Clearing the browser's data deletes waiting entries, and the computer must then be registered under a new name.
 - One user's waiting entry holds up that computer's queue until they sign in there (also a disabled user's). AHMS-260 changes this.
 - A password changed elsewhere (an administrator's reset link) needs the previous one once.
+- After a password change, offline sign-in needs the **previous** password until the previous-password prompt has been completed online. If it
+  was forgotten while entries are waiting, that user cannot sign in offline on that computer at all.
 - **A forgotten previous password with entries waiting stops uploading from that computer for good.** Those entries stay `PENDING` and
   unreadable, and because upload is in order, nothing queued after them there, by anyone, is ever uploaded. The only way out today is to clear
   the browser's data, which deletes **everyone's** waiting entries on it, and to register it again under a new name. Recovery belongs to AHMS-260.
