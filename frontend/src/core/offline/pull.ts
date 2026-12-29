@@ -12,7 +12,12 @@ export interface PullPage {
   hasMore: boolean
   window: { historyMonths: number | null; from: string | null }
   changes: { entity: string; id: number; changedAt: string; data: unknown }[]
-  snapshots: { referenceData: unknown; settings: unknown } | null
+  snapshots: {
+    referenceData: unknown
+    settings: unknown
+    /** Lists a module keeps on computers, by name; null when this user may not hold it. */
+    modules?: Record<string, unknown>
+  } | null
 }
 
 /** One pull at a time per computer, also across tabs, so an older page never overwrites a newer one. */
@@ -41,6 +46,9 @@ function toStore(page: PullPage): Pulled {
     const { referenceData, settings } = page.snapshots
     records.push({ entity: 'snapshot', id: 'referenceData', value: referenceData })
     records.push({ entity: 'snapshot', id: 'settings', value: settings })
+    for (const [name, value] of Object.entries(page.snapshots.modules ?? {})) {
+      records.push({ entity: 'snapshot', id: name, value })
+    }
   }
   records.push({ entity: CURSOR[0], id: CURSOR[1], value: page.cursor })
   // Looking through all records for old ones is done once per pull, on its last page.
