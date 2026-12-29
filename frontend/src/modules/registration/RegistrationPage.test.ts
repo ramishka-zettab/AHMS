@@ -354,6 +354,17 @@ describe('registration wizard', () => {
       ])
     })
 
+    it('queues in an offline session even when the browser says it is online', async () => {
+      const api = fakeApi()
+      const wrapper = await mountPage(api)
+      await fillToPrivacy(wrapper)
+      useAuthStore().applyOffline(testUser({ permissions: ['patient.create'] }))
+      await flushPromises()
+      await saveAndWait(wrapper)
+      expect(api.register).not.toHaveBeenCalled()
+      expect(await queuedPayloads()).toHaveLength(1)
+    })
+
     it.each([0, 502, 503, 504])('queues when the server gives no answer (%i)', async (status) => {
       const wrapper = await mountPage(fakeApi({ register: noAnswer(status) }))
       await fillToPrivacy(wrapper)

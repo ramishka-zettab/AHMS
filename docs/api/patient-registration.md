@@ -55,7 +55,9 @@ text). Offline rows carry the device id.
 
 ## Not done
 
-Photo (file upload), a settings screen for the registration rules, offline save from the registration form (AHMS-250).
+Photo (file upload), a settings screen for the registration rules.
+
+When the server cannot be reached, the registration screen on a set-up computer queues the registration as a `patient.register` change ([sync upload](sync-upload.md)) and shows a temporary number.
 
 ## Preview likely duplicates
 

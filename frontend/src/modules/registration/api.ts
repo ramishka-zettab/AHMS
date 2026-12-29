@@ -3,6 +3,8 @@ import { createAppHttpClient } from '../../core/config'
 import type { PreviewRequest, RegisterRequest } from './form'
 
 const BASE = '/api/v1/patients'
+/** A dead line can leave a request open for minutes; after this it counts as no answer, and the wizard queues. */
+const SAVE_TIMEOUT_MS = 15_000
 
 export interface DuplicateMatch {
   pid: string
@@ -25,7 +27,8 @@ export function createRegistrationApi(client: AxiosInstance = createAppHttpClien
       return (await client.post<DuplicateMatch[]>(`${BASE}/duplicates/preview`, body)).data
     },
     async register(body: RegisterRequest): Promise<Registration> {
-      return (await client.post<Registration>(BASE, body)).data
+      const options = { timeout: SAVE_TIMEOUT_MS }
+      return (await client.post<Registration>(BASE, body, options)).data
     },
   }
 }

@@ -76,7 +76,8 @@ server cannot check what is typed, and an entry it later refuses cannot be corre
     → verify: the lock screen appears. Unlock it, still offline: it unlocks and the header still shows 4 waiting.
 11. After at least 60 minutes offline, restore the internet. A screen that is not already locked locks by itself once the app reaches the server
     again, normally within a minute. Either way, type the password: this starts a server session, and nothing uploads before it.
-    → verify: within 10 minutes the header shows nothing waiting, without anyone re-typing an entry. Note how long it took. An entry still
+    → verify: within 10 minutes the header reads "Online", with no waiting count and no "Upload needs attention", without anyone
+    re-typing an entry. Note how long it took. An entry still
     waiting after 10 minutes is a fail. A refused entry no longer counts as waiting; step 12 catches it as a missing patient.
 
 ## Check the server
