@@ -1,10 +1,12 @@
 package com.zettab.ahms.opd;
 
 import com.zettab.ahms.numbering.NumberSequenceService;
+import com.zettab.ahms.sync.ChangeMarks;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
+import java.util.List;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -19,10 +21,13 @@ public class TodaysAppointmentsSyncJob {
 
     private final JdbcTemplate jdbc;
 
+    private final ChangeMarks changes;
+
     private final Clock clock;
 
-    TodaysAppointmentsSyncJob(JdbcTemplate jdbc, Clock clock) {
+    TodaysAppointmentsSyncJob(JdbcTemplate jdbc, ChangeMarks changes, Clock clock) {
         this.jdbc = jdbc;
+        this.changes = changes;
         this.clock = clock;
     }
 
@@ -30,13 +35,9 @@ public class TodaysAppointmentsSyncJob {
     public void run() {
         ZonedDateTime start = LocalDate.now(clock.withZone(NumberSequenceService.HOSPITAL_ZONE))
             .atStartOfDay(NumberSequenceService.HOSPITAL_ZONE);
-        Timestamp from = Timestamp.from(start.toInstant());
-        Timestamp to = Timestamp.from(start.plusDays(1).toInstant());
-        jdbc.query("SELECT sync.mark_change('patient', due.patient_id) FROM ("
-            + "SELECT DISTINCT a.patient_id FROM opd.appointment a "
-            + "JOIN sync.change_mark m ON m.entity = 'patient' AND m.entity_id = a.patient_id "
-            + "WHERE a.starts_at >= ? AND a.starts_at < ? AND a.status <> 'CANCELLED' AND m.changed_at < ? "
-            + "ORDER BY a.patient_id) due", rs -> {
-            }, from, to, from);
+        List<Long> patients = jdbc.queryForList("SELECT DISTINCT patient_id FROM opd.appointment "
+            + "WHERE starts_at >= ? AND starts_at < ? AND status <> 'CANCELLED'", Long.class,
+            Timestamp.from(start.toInstant()), Timestamp.from(start.plusDays(1).toInstant()));
+        changes.markIfUnchangedSince("patient", patients, start.toInstant());
     }
 }
