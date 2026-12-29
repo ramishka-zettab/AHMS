@@ -124,7 +124,6 @@ export const MENU: readonly MenuItem[] = [
     path: '/sync',
     labelKey: 'menu.sync',
     permission: 'sync.status.view',
-    placeholder: true,
   },
   {
     name: 'clashes',
@@ -166,6 +165,12 @@ export const MENU: readonly MenuItem[] = [
     name: 'number-sequences-admin',
     path: '/admin/number-sequences',
     labelKey: 'menu.numberSequences',
+    permission: 'settings.edit',
+  },
+  {
+    name: 'this-computer',
+    path: '/admin/this-computer',
+    labelKey: 'menu.thisComputer',
     permission: 'settings.edit',
   },
 ]
