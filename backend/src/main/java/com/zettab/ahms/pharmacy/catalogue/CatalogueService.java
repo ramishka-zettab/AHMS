@@ -11,7 +11,9 @@ import com.zettab.ahms.shared.error.FieldIssue;
 import com.zettab.ahms.shared.error.InvalidInputException;
 import com.zettab.ahms.shared.paging.PageQuery;
 import com.zettab.ahms.shared.paging.PageResult;
+import java.lang.reflect.RecordComponent;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.sql.ResultSet;
@@ -23,6 +25,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.dao.DuplicateKeyException;
@@ -165,9 +168,33 @@ public class CatalogueService {
         jdbc.update("DELETE FROM pharmacy.item_unit_conversion WHERE item_id = ? AND unit_code NOT IN (?, ?, ?)",
             id, item.boughtUnit(), item.baseUnit(), item.dispensedUnit());
         saveReorderLevel(id, item.reorderLevel());
+        ItemView after = get(id);
+        // Every financial action is logged with hashes of the record before and after (system plan, Audit).
         audit.record(new AuditEvent(actor, null, ip, "MEDICINE_CHANGED", ENTITY, String.valueOf(id),
-            null, null, Map.of("code", before.code())));
-        return get(id);
+            sha256(before.toString().getBytes(StandardCharsets.UTF_8)),
+            sha256(after.toString().getBytes(StandardCharsets.UTF_8)),
+            Map.of("code", before.code(), "fields", changedFields(before, after))));
+        return after;
+    }
+
+    /** The names of the fields that differ, never their values. */
+    private static String changedFields(ItemView before, ItemView after) {
+        List<String> changed = new ArrayList<>();
+        for (RecordComponent field : ItemView.class.getRecordComponents()) {
+            if (field.getName().equals("lockVersion")) {
+                continue;
+            }
+            try {
+                Object was = field.getAccessor().invoke(before);
+                Object is = field.getAccessor().invoke(after);
+                if (!Objects.equals(was, is)) {
+                    changed.add(field.getName());
+                }
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+        return String.join(",", changed);
     }
 
     /** What the file would do. Writes nothing. */
@@ -270,6 +297,8 @@ public class CatalogueService {
             boolean looksLikeFormula = TEXT_COLUMNS.contains(name) && !text.isEmpty() && "=+-@".indexOf(text.charAt(0)) >= 0;
             if (cell.formula() || looksLikeFormula) {
                 issues.add(FieldIssue.of(field(name), "formulaNotAllowed"));
+            } else if (cell.error()) {
+                issues.add(FieldIssue.of(field(name), "cellError"));
             } else if (!text.isEmpty()) {
                 values.put(name, text);
             }

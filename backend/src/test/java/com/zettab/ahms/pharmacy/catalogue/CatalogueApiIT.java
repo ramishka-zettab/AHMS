@@ -168,8 +168,16 @@ class CatalogueApiIT extends PostgresIntegrationTest {
         String name = unique("Locked");
         String id = value(json("POST", PATH, item(name, "IT_SYRUP", "")).body(), "id");
         String change = item(name, "IT_OIL", ",\"active\":true,\"lockVersion\":0");
-        HttpResponse<String> changed = json("PUT", PATH + "/" + id, change);
+        HttpResponse<String> changed = json("PUT", PATH + "/" + id, change.replace("\"salePrice\":120", "\"salePrice\":150"));
         assertThat(changed.statusCode()).as(changed.body()).isEqualTo(200);
+        // The audit row shows that the record changed, and which fields, but holds no values.
+        assertThat(jdbc.queryForMap("SELECT before_hash, after_hash, details->>'fields' AS fields FROM audit.audit_event "
+            + "WHERE action = 'MEDICINE_CHANGED' AND entity_id = ?", id))
+            .satisfies(row -> {
+                assertThat((String) row.get("before_hash")).hasSize(64).isNotEqualTo(row.get("after_hash"));
+                assertThat((String) row.get("after_hash")).hasSize(64);
+                assertThat(row.get("fields")).isEqualTo("formCode,salePrice");
+            });
         assertThat(value(changed.body(), "formCode")).isEqualTo("IT_OIL");
         assertThat(json("PUT", PATH + "/" + id, change).statusCode()).isEqualTo(409);
 

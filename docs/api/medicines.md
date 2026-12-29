@@ -37,7 +37,7 @@ dispensed_factor`.
 - Any other column (a quantity, batch or expiry, say) means nothing is imported, and the column is named.
 - A row with cells past the last heading is rejected (quote a value that contains a comma).
 - Rows are added, never changed: a row whose name exists is rejected. Two rows with the same name are both rejected.
-- Formula cells, and names starting with `=`, `+`, `-` or `@`, are rejected.
+- Cells holding an error such as `#N/A`, formula cells, and names starting with `=`, `+`, `-` or `@`, are rejected.
 - Limits: 2 MB (`spring.servlet.multipart`), 2,000 rows and 20 MB unpacked (`ahms.catalogue.import`), 30 columns,
   500 characters in a cell. The file is read in memory and never stored.
 - Excel can turn Sinhala and Tamil into `?` when saving as CSV; use XLSX for those.

@@ -129,7 +129,8 @@
     "fileEncoding": "The file is not UTF-8 text. Save it as XLSX or as UTF-8 CSV.",
     "fileFormat": "The file cannot be read.",
     "fileSheets": "The workbook must have one visible sheet.",
-    "extraCells": "The row has more cells than the header. Quote a value that contains a comma."
+    "extraCells": "The row has more cells than the header. Quote a value that contains a comma.",
+    "cellError": "The cell holds a spreadsheet error such as #N/A."
   },
   "audit": {
     "title": "Audit log",

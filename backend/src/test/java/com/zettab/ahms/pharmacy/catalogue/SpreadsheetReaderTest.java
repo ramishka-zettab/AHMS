@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.function.Consumer;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
+import org.apache.poi.ss.usermodel.FormulaError;
 import org.apache.poi.ss.usermodel.SheetVisibility;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
@@ -70,6 +71,18 @@ class SpreadsheetReaderTest {
         assertThat(texts(rows.get(1)).subList(0, 2)).containsExactly("0.3", "YES");
         assertThat(rows.get(1).cell(2).formula()).isTrue();
         assertThat(rows.get(1).cell(0).formula()).isFalse();
+    }
+
+    @Test
+    void anErrorValueIsMarkedSoThatItIsNotTakenForText() throws IOException {
+        byte[] file = workbook(book -> {
+            var row = book.createSheet("s").createRow(0);
+            row.createCell(0).setCellErrorValue(FormulaError.NA.getCode());
+            row.createCell(1).setCellValue("#N/A");
+        });
+        SpreadsheetReader.Row row = READER.read(file).get(0);
+        assertThat(row.cell(0).error()).isTrue();
+        assertThat(row.cell(1).error()).isFalse();
     }
 
     @Test
