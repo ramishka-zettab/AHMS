@@ -43,6 +43,7 @@ JOIN (VALUES
     ('ADMIN', 'recipe.manage', true),
     ('ADMIN', 'production.record', true),
     ('ADMIN', 'dayprint.print', false),
+    ('ADMIN', 'report.view', false),
     ('ADMIN', 'sync.status.view', false),
     ('ADMIN', 'conflict.resolve', false),
     ('ADMIN', 'user.scope.assign', false),
@@ -89,6 +90,7 @@ JOIN (VALUES
     ('PHARMACIST', 'transfer.issue', true),
     ('PHARMACIST', 'transfer.receive', true),
     ('PHARMACIST', 'dayprint.print', false),
+    ('PHARMACIST', 'report.view', false),
     ('PHARMACIST', 'sync.status.view', true),
     ('PHARMACIST', 'conflict.resolve', true),
 
@@ -100,6 +102,7 @@ JOIN (VALUES
     ('CASHIER', 'refund.request', false),
     ('CASHIER', 'report.financial', true),
     ('CASHIER', 'dayprint.print', false),
+    ('CASHIER', 'report.view', false),
     ('CASHIER', 'sync.status.view', true),
     ('CASHIER', 'conflict.resolve', true),
 
@@ -110,6 +113,7 @@ JOIN (VALUES
     ('STORE1_KEEPER', 'store1.issue', false),
     ('STORE1_KEEPER', 'store1.count', false),
     ('STORE1_KEEPER', 'dayprint.print', false),
+    ('STORE1_KEEPER', 'report.view', false),
     ('STORE1_KEEPER', 'sync.status.view', true),
     ('STORE1_KEEPER', 'conflict.resolve', true),
 
@@ -123,6 +127,7 @@ JOIN (VALUES
     ('STORE2_KEEPER', 'recipe.manage', false),
     ('STORE2_KEEPER', 'production.record', false),
     ('STORE2_KEEPER', 'dayprint.print', false),
+    ('STORE2_KEEPER', 'report.view', false),
     ('STORE2_KEEPER', 'sync.status.view', true),
     ('STORE2_KEEPER', 'conflict.resolve', true)
 ) AS g (role_code, permission_key, limited) ON g.role_code = r.code

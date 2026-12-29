@@ -6,6 +6,7 @@ All notable changes to this project are recorded here.
 
 ### Changed
 
+- AHMS-146: the API reads and writes JSON only; the report library would otherwise have let every endpoint answer in XML.
 - AHMS-272 (part): a patient with an appointment today is now kept for offline use even when it was booked longer ago than the window, through an hourly job.
 - AHMS-251: "Issue walk-in token" on the registration success screen now opens the walk-in screen with the new patient already chosen (needs `appointment.manage` and `patient.view`), so reception does not have to search for the person again. Booking an appointment stays disabled until the appointment screen exists ([plan](docs/superpowers/plans/2026-12-29-ahms-251-walk-in-token-button.md)).
 - AHMS-256: a registered computer now pulls what others changed after it uploads, and keeps it encrypted for offline use (patients, reference data, settings). A patient booked or seen recently stays in the offline window even if their record has not changed (`V036`). No screen reads this copy yet. [Plan](docs/superpowers/plans/2026-12-29-ahms-256-apply-pulled-changes.md), [API](docs/api/sync-pull.md)
@@ -25,6 +26,7 @@ All notable changes to this project are recorded here.
 
 ### Added
 - AHMS-235: record how the [V10] role builder's 14 permission keys and 16-area grid map to the existing permission keys, and where the grid differs from the defaults, so no new key or grant was needed.
+- AHMS-146: report framework and a Reports screen, so reports, exports and prints apply the same store scope as screens and every export and print is logged. The first report is store stock movements (screen, PDF and CSV in English, Sinhala and Tamil). Opening reports needs the new `report.view` permission (Admin, Pharmacist, Cashier and the store keepers by default). ([plan](docs/superpowers/plans/2026-12-30-ahms-146-report-framework.md), [how to add a report](docs/modules/M13-reports.md))
 - AHMS-250: a patient can be registered while the server cannot be reached. On a computer set up for offline work, the registration screen saves to the computer, shows a temporary number and uploads later; dropdowns use the lists last pulled. While the server answers, saving works as before. [Plan](docs/superpowers/plans/2026-12-30-ahms-250-offline-registration.md)
 
 - AHMS-100: reception can check in a walk-in with no connection on a set-up computer: the screen finds patients kept there, gives a `W-REC1-001` token and slip, and sends the walk-in to the doctor queue when the connection returns. [Plan](docs/superpowers/plans/2026-12-30-ahms-100-offline-walkin-screen.md)

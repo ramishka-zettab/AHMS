@@ -57,6 +57,7 @@ Roles: ADM Admin, REC Receptionist, DOC Doctor, NUR Nurse, THE Therapist, PHA Ph
 | `refund.request` | Request a refund | billing | CSH F |
 | `refund.approve` | Approve a refund | billing | ADM F |
 | `report.financial` | View financial reports | reports | ADM F, PHA L, CSH L |
+| `report.view` | Open the reports area; each report also needs its own permission | reports | ADM F, PHA F, CSH F, ST1 F, ST2 F |
 | `dayprint.print` | Print the end-of-day sheet | reports | ADM F, REC F, NUR F, PHA F, CSH F, ST1 F, ST2 F |
 | `user.manage` | Create, edit, lock and disable users | admin | ADM F |
 | `role.manage` | Create roles and change which permissions a role has | admin | ADM F |
@@ -113,7 +114,7 @@ Role codes as in the key table, plus GOV Clinical governance (not seeded: Releas
 | Store transfers | PHA L, ADM L, ST1 F, ST2 F | `transfer.request`, `transfer.issue`, `transfer.receive` |
 | Billing and payments | REC L, PHA L, CSH F, ADM L | `invoice.create`, `invoice.finalize`, `payment.receive`, `refund.request` |
 | Discount and refund approval | ADM F | `invoice.discount`, `refund.approve` |
-| Reports | DOC L, PHA L, CSH L, ADM F, GOV L, ST1 L, ST2 L | `report.financial` |
+| Reports | DOC L, PHA L, CSH L, ADM F, GOV L, ST1 L, ST2 L | `report.view`, `report.financial` |
 | End-of-day print | REC L, NUR L, PHA L, CSH L, ADM F, ST1 L, ST2 L | `dayprint.print` |
 | Users and settings | ADM F | `user.manage`, `role.manage`, `user.scope.assign`, `settings.edit` |
 | Audit log | ADM F, GOV L | `audit.view` |
@@ -136,7 +137,7 @@ Role codes as in the key table, plus GOV Clinical governance (not seeded: Releas
 | Store transfers | ADM | - |
 | Billing and payments | REC, PHA, ADM | - |
 | Discount and refund approval | - | CSH |
-| Reports | DOC, ST1, ST2 | - |
+| Reports | DOC | - |
 | Clinical templates | THE, PHA | - |
 
 ## Plan matrix names not in the R1 catalogue
