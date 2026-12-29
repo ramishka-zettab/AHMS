@@ -71,6 +71,7 @@ public class SyncUploadService {
     private final Clock clock;
     private final DeviceRegistry devices;
     private final TempNumbers tempNumbers;
+    private final ConflictService conflicts;
     private final List<PostUploadCheck> postUploadChecks;
     private final Map<String, SyncChangeHandler> handlers = new HashMap<>();
     private final int maxBatchSize;
@@ -78,8 +79,8 @@ public class SyncUploadService {
     private final Instant earliestTime;
 
     SyncUploadService(JdbcTemplate jdbc, PlatformTransactionManager txManager, AuditService audit, Clock clock,
-            DeviceRegistry devices, TempNumbers tempNumbers, List<PostUploadCheck> postUploadChecks,
-            List<SyncChangeHandler> handlerBeans,
+            DeviceRegistry devices, TempNumbers tempNumbers, ConflictService conflicts,
+            List<PostUploadCheck> postUploadChecks, List<SyncChangeHandler> handlerBeans,
             @Value("${ahms.sync.max-batch-size}") int maxBatchSize,
             @Value("${ahms.sync.future-tolerance}") Duration futureTolerance,
             @Value("${ahms.sync.earliest-time}") Instant earliestTime) {
@@ -89,6 +90,7 @@ public class SyncUploadService {
         this.clock = clock;
         this.devices = devices;
         this.tempNumbers = tempNumbers;
+        this.conflicts = conflicts;
         this.postUploadChecks = postUploadChecks;
         this.maxBatchSize = maxBatchSize;
         this.futureTolerance = futureTolerance;
@@ -121,12 +123,14 @@ public class SyncUploadService {
             try {
                 Settled settled;
                 try {
-                    settled = tx.execute(s -> settle(principal, ipAddress, request.deviceId(), change, null));
+                    settled = tx.execute(s -> settle(principal, ipAddress, request.deviceId(), change, null, null));
                 } catch (ChangeRejectedException | InvalidInputException | AccessDeniedException e) {
                     // A module refusal is final. Its work was rolled back with that transaction; settle the
                     // refusal in a new one, so it never blocks the changes behind it.
+                    // A clash is stored with the refusal, in the same transaction, so it cannot be lost.
                     String code = refusalCode(e);
-                    settled = tx.execute(s -> settle(principal, ipAddress, request.deviceId(), change, code));
+                    ConflictDraft clash = e instanceof SyncConflictException found ? found.draft() : null;
+                    settled = tx.execute(s -> settle(principal, ipAddress, request.deviceId(), change, code, clash));
                 }
                 results.add(settled.result());
                 stopped = settled.stop();
@@ -150,9 +154,10 @@ public class SyncUploadService {
     /**
      * @param moduleRefusal null on the first try; the module's rejection code when the change is settled again as
      *                      rejected after the module refused it
+     * @param clash         what to keep for a person to decide, when the refusal is a conflict; else null
      */
     private Settled settle(AhmsPrincipal principal, String ip, String deviceId, Change change,
-            String moduleRefusal) {
+            String moduleRefusal, ConflictDraft clash) {
         jdbc.update("INSERT INTO sync.device_cursor (device_id, last_seq, updated_at) VALUES (?, 0, ?) "
             + "ON CONFLICT (device_id) DO NOTHING", deviceId, utc(now()));
         long last = jdbc.queryForObject("SELECT last_seq FROM sync.device_cursor WHERE device_id = ? FOR UPDATE",
@@ -205,6 +210,10 @@ public class SyncUploadService {
 
         Status status = refusal == null ? Status.APPLIED : Status.REJECTED;
         record(principal, ip, deviceId, change, eventAt, enteredAt, hash, status, refusal, entityId);
+        if (clash != null) {
+            conflicts.record(clash, principal.userId(), deviceId, ip, change.idempotencyKey(), change.type(),
+                eventAt);
+        }
         return new Settled(new Result(change.seq(), status, refusal, entityId, false), false);
     }
 

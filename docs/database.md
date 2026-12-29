@@ -499,6 +499,8 @@ Built (V007, AHMS-157): `DEVICE_CURSOR` and `IDEMPOTENCY` back the sync upload A
 `V015` (AHMS-248) lets `event_at` and `entered_at` be NULL only on an `INVALID_TIME` refusal (CHECK `idempotency_time_present_unless_invalid_time`), because a refused time can be beyond what PostgreSQL stores.
 `SYNC_BATCH` and `CHANGE_LOG` stay planned; the upload keeps one row per change instead.
 
+Built (V022, AHMS-28): `sync.conflict` holds both versions of a clash (`device_values`, `server_values` as JSON, which can contain personal data), its kind (`RECORD`, `STOCK`, `MONEY`) and the decision. Rows cannot be deleted, the two versions cannot be rewritten, and a stock or money clash can only be resolved as `CORRECTED` with a correction reference. `sync.device_edit` remembers each computer's own run of offline edits of a record. See [sync-conflicts](api/sync-conflicts.md).
+
 Built (V018, AHMS-19): `sync.change_mark` (one row per record: `entity`, `entity_id`, `version`, `changed_at`; no record contents), the one-row `sync.change_counter` and `sync.change_version` (version and random token, to detect a restore) back the [sync pull API](api/sync-pull.md). `sync.mark_change` takes versions from the counter row, which stays locked until commit, so versions appear in commit order. Call it from a deferred trigger, so the counter is the last lock a transaction takes.
 
 ### audit
@@ -554,7 +556,7 @@ not map rules to tasks, so keys were chosen from the task titles and each owner 
 | 22 | A payment's allocations never exceed the payment; an advance stays a liability until allocated | Transaction; `CHECK` on the allocated total | AHMS-119, AHMS-122 |
 | 23 | A package session is consumed once and reduces the entitlement without creating new revenue | Unique link session to entitlement use | AHMS-53, AHMS-69 |
 | 24 | The cashier session records expected and counted amounts; closing waits for the upload | Columns; service check against pending sync | AHMS-138 |
-| 25 | A change uploaded twice is recorded once; two edits of one record both survive as a conflict; money and stock are never overwritten automatically | **Built for the idempotency key** (primary key `(device_id, idempotency_key)`, AHMS-157); conflict table still planned | AHMS-157, AHMS-28 |
+| 25 | A change uploaded twice is recorded once; two edits of one record both survive as a conflict; money and stock are never overwritten automatically | **Built:** idempotency key (primary key `(device_id, idempotency_key)`, AHMS-157); conflicts (`V022`, AHMS-28): version check on `patient.update`, and CHECK `conflict_money_and_stock_need_a_correction` | AHMS-157, AHMS-28 |
 | 26 | Each device has a registered short name; receipt and temporary numbers carry it so they never clash | **Built** (`V009`). `UNIQUE` short name, kept even after a device is revoked; at most one active ward main computer per department; only a hash of the device credential is stored | AHMS-155 |
 | 27 | Retention periods are settings, and retention jobs act per record type | Settings rows (not seeded yet, added by AHMS-128); scheduled job | AHMS-128 |
 | 28 | A setting is never deleted and its key, type and approval rule never change; only a clinical setting can have a pending value | **Built** (`V016`). Trigger and `CHECK`s on `core.setting` | AHMS-144 |
