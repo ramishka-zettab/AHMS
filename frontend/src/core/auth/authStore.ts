@@ -44,7 +44,7 @@ export const useAuthStore = defineStore('auth', {
     locked: false,
     /** The lock the server holds on this session, as last reported by it. */
     lockState: null as LockState | null,
-    /** Reloaded while locked: the page cannot load its data until the unlock, so it is not opened before that. */
+    /** A page opened while locked cannot load its data, so it is not shown before the unlock. */
     pageHeld: false,
     /** The server refused to renew the session while the screen was locked. */
     refused: false,
