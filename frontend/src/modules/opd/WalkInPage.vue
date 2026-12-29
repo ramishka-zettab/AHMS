@@ -3,7 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../../core/auth/authStore'
-import { ApiRequestError } from '../../core/http/apiError'
+import { ApiRequestError, unanswered } from '../../core/http/apiError'
 import { device } from '../../core/offline/device'
 import { useOfflineAction } from '../../core/offline/useOfflineAction'
 import { useOnline } from '../../core/useOnline'
@@ -95,6 +95,9 @@ const types = computed(() =>
   PATIENT_TYPES.map((value) => ({ value, title: t(`queue.visitType.${value}`) })),
 )
 
+/** Whether a failed call to the server can be answered from this computer instead. */
+const canFallBack = (e: unknown) => unanswered(e) && outbox.allowed.value
+
 /** Counts doctor loads; an answer to an older one is dropped. */
 let doctorSeq = 0
 
@@ -102,11 +105,13 @@ async function loadDoctors() {
   const seq = ++doctorSeq
   try {
     // With nothing stored for this user there is no one to choose.
-    const list = !offline.value
-      ? await api.doctors()
-      : outbox.allowed.value
-        ? await storedDoctors()
-        : []
+    let list: OfflineDoctor[]
+    if (offline.value) list = outbox.allowed.value ? await storedDoctors() : []
+    else
+      list = await api.doctors().catch((e) => {
+        if (canFallBack(e)) return storedDoctors()
+        throw e
+      })
     if (seq === doctorSeq) doctors.value = list
   } catch (e) {
     if (seq === doctorSeq) error.value = t(errorKey(e))
@@ -122,17 +127,17 @@ async function search() {
   if (q.length < MIN_SEARCH_LENGTH) return
   error.value = null
   try {
-    if (offline.value) {
-      const local = await searchLocalPatients(q)
-      if (seq !== searchSeq) return
-      found.value = local
-      moreMatches.value = false
-      return
-    }
-    const page = await patientsApi.search({ q, patientType: null, status: 'ACTIVE', page: 0 })
+    const page = offline.value
+      ? null
+      : await patientsApi.search({ q, patientType: null, status: 'ACTIVE', page: 0 }).catch((e) => {
+          if (canFallBack(e)) return null
+          throw e
+        })
+    // No page means this computer's own patients answer.
+    const items = page ? page.items : await searchLocalPatients(q)
     if (seq !== searchSeq) return
-    found.value = page.items
-    moreMatches.value = page.totalItems > page.items.length
+    found.value = items
+    moreMatches.value = !!page && page.totalItems > page.items.length
   } catch (e) {
     if (seq === searchSeq) error.value = t(errorKey(e))
   }
@@ -195,7 +200,15 @@ async function issue() {
     // A walk-in still waiting to upload has already given this patient a token.
     if (outbox.allowed.value && (await hasWaitingWalkIn(pid))) error.value = t('walkIn.openVisit')
     else if (offline.value || id === undefined) await queueForUpload(visit)
-    else result.value = await api.walkIn({ patientId: id, doctorId: doctorId.value!, ...visit })
+    else {
+      try {
+        result.value = await api.walkIn({ patientId: id, doctorId: doctorId.value!, ...visit })
+      } catch (e) {
+        // A reply lost after the server saved leaves a second entry, which the server refuses on upload.
+        if (!canFallBack(e)) throw e
+        await queueForUpload(visit)
+      }
+    }
   } catch (e) {
     const status = e instanceof ApiRequestError ? e.status : 0
     error.value = t(
@@ -286,7 +299,7 @@ onMounted(() => {
       <v-btn color="primary" data-test="ticket" @click="printing = true">{{
         t('queue.ticket.show')
       }}</v-btn>
-      <v-btn v-if="!offline" :to="{ name: 'queue' }" variant="outlined">{{
+      <v-btn v-if="result.ahead !== null" :to="{ name: 'queue' }" variant="outlined">{{
         t('walkIn.openQueue')
       }}</v-btn>
       <v-btn variant="text" data-test="next" @click="next">{{ t('walkIn.next') }}</v-btn>

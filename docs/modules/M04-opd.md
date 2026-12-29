@@ -86,7 +86,8 @@ Schema `opd`, migration `V017` ([database](../database.md)). Visit number: `VISI
 `IN_CONSULTATION` is set by the queue (AHMS-89). `queue_token` holds each token's doctor, status (`WAITING`, `CALLED`, `SEEN`) and times (`V019`); one token per doctor can be `CALLED`.
 
 ## Offline mode
-On a computer that is set up for offline work, the walk-in screen saves without a connection. It searches the patients
+On a computer that is set up for offline work, the walk-in screen saves without a connection, also when the network is
+up but the server does not answer (a server error is shown, not queued). It searches the patients
 kept on the computer and those registered there and not yet uploaded, lists doctors from the pulled `opdDoctors` list,
 and gives the token itself. A second walk-in for a patient whose first is still waiting to upload is refused. That check covers only the signed-in
 user's own waiting entries (another user's are encrypted); the server refuses the rest at upload. Quick

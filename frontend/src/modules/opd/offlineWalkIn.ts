@@ -100,6 +100,7 @@ export async function searchLocalPatients(query: string): Promise<LocalPatient[]
       firstName?: string
       lastName?: string | null
       mobile?: string | null
+      nic?: string | null
       patientType?: string | null
     }
   }>('patient.register')
@@ -107,7 +108,9 @@ export async function searchLocalPatients(query: string): Promise<LocalPatient[]
   return [
     ...registered
       .map(({ payload }) => payload)
-      .filter((p) => matches(p.tempNumber, fullName(p.registration), p.registration.mobile ?? null))
+      .filter((p) =>
+        matches(p.tempNumber, fullName(p.registration), p.registration.mobile, p.registration.nic),
+      )
       .map((p) => ({
         pid: p.tempNumber,
         name: fullName(p.registration),

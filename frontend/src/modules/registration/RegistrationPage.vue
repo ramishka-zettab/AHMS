@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '../../core/auth/authStore'
-import { ApiRequestError } from '../../core/http/apiError'
+import { ApiRequestError, unanswered } from '../../core/http/apiError'
 import { createIdbCounterStore } from '../../core/offline/counterStore'
 import { device } from '../../core/offline/device'
 import { createTempNumberGenerator, PATIENT_TEMP_SPEC } from '../../core/offline/tempNumber'
@@ -81,9 +81,6 @@ const outbox = useOfflineAction<unknown>({
 })
 /** An offline session has no server token, whatever the browser says about the network. */
 const offline = computed(() => !online.value || auth.offline)
-/** No answer at all, or a proxy saying the server cannot be reached. A server error is shown, never queued. */
-const NO_ANSWER = [0, 502, 503, 504]
-const unanswered = (e: unknown) => e instanceof ApiRequestError && NO_ANSWER.includes(e.status)
 const cannotSave = computed(() => offline.value && !outbox.allowed.value)
 const today = new Date().toLocaleDateString('en-CA') // yyyy-MM-dd in local time
 

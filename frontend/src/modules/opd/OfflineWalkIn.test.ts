@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
 import { createAppRouter } from '../../app/router'
 import { useAuthStore } from '../../core/auth/authStore'
+import { ApiRequestError } from '../../core/http/apiError'
 import { createAppI18n } from '../../core/i18n'
 import { saveDevice } from '../../core/offline/device'
 import { applyPulled } from '../../core/offline/localStore'
@@ -181,12 +182,17 @@ describe('walk-in without a connection', () => {
       type: 'patient.register',
       payload: {
         tempNumber: 'TMP-REC1-0001',
-        registration: { firstName: 'New', lastName: 'Person', patientType: 'PAYING' },
+        registration: {
+          firstName: 'New',
+          lastName: 'Person',
+          nic: '900000000V',
+          patientType: 'PAYING',
+        },
       },
     })
     const wrapper = await open()
 
-    await find(wrapper, 'TMP-REC1')
+    await find(wrapper, '900000000v')
     await issue(wrapper, 'TMP-REC1-0001')
 
     expect((await queued())[1]!.payload).toMatchObject({
@@ -253,6 +259,31 @@ describe('walk-in without a connection', () => {
 
       expect(wrapper.find('[data-test="error"]').exists()).toBe(true)
       expect(api.walkIn).not.toHaveBeenCalled()
+    })
+
+    it('queues the walk-in when the server does not answer although the network is up', async () => {
+      const gone = () => new ApiRequestError(503, { code: 'X' } as never)
+      api.doctors.mockRejectedValue(gone())
+      patientsApi.search.mockRejectedValue(gone())
+      api.walkIn.mockRejectedValue(gone())
+      const wrapper = await open()
+
+      await find(wrapper, 'three')
+      await issue(wrapper, '3')
+
+      expect(wrapper.find('[data-test="done"]').text()).toContain('W-REC1-001')
+      expect(await queued()).toHaveLength(1)
+    })
+
+    it('shows a server error instead of queueing', async () => {
+      api.walkIn.mockRejectedValue(new ApiRequestError(500, { code: 'X' } as never))
+      const wrapper = await open()
+
+      await find(wrapper, 'three')
+      await issue(wrapper, '3')
+
+      expect(wrapper.find('[data-test="error"]').exists()).toBe(true)
+      expect(await queued()).toHaveLength(0)
     })
 
     it('drops a server search that answers after the connection is gone', async () => {
