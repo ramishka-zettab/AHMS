@@ -6,6 +6,8 @@ All notable changes to this project are recorded here.
 
 ### Changed
 
+- AHMS-260 (part 1): offline upload now needs the computer's own credential and names who entered each change, and is refused if that is not the signed-in user, so work is not accepted from an unknown computer or recorded under another name. Recovering waiting entries after a forgotten password is still to do. [Plan](docs/superpowers/plans/2026-12-29-ahms-260-upload-author-credential.md)
+- AHMS-224: ADR-0003 (JasperReports 7.0.8 with embedded Noto fonts for Sinhala and Tamil PDFs) is now Accepted, so report work can build on it. The team lead reported that native readers confirmed all 40 words and approved the ADR; reader names and screenshots were not recorded.
 - AHMS-265: the medicine list import now rejects hidden or filtered-out rows, cells the spreadsheet turned into a date or time, and names held as a number that may show differently, so nothing is saved that was not seen.
 
 ### Fixed

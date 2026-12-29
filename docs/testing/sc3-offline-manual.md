@@ -21,7 +21,7 @@ the first reply and checks that the server still holds each patient once.
 | A test server with a **new, empty test** database, reached over HTTPS | The browser only offers encryption and offline support over HTTPS. Patients left by an earlier run would break the "exactly one" check | No issue found yet |
 | The idle lock (`security.idle_timeout`) at 15 minutes, its default, or at least under 20 | Step 10 waits 20 minutes for the lock | Check in the settings screen |
 | That server's web app built with `npm run build -- --mode offline-test` | A normal build leaves out `/dev/offline-sample`, the only screen that saves to the outbox until AHMS-250 | No issue found yet |
-| Device registration switched on for the test server | It is off outside the `local` and `test` profiles | AHMS-260 covers the change it waits for |
+| Device registration switched on for the test server | It is off outside the `local` and `test` profiles | Turning it on is a deployment decision; the credential check is in (AHMS-260) |
 
 ## Rules
 
