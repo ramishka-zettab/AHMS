@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { isLocaleCode } from '../../core/i18n'
 import { formatLkr } from '../../core/i18n/formats'
@@ -79,9 +79,18 @@ const noForms = computed(
   () => !forms.loading.value && !forms.failed.value && !forms.options.value.length,
 )
 
+const errorBox = useTemplateRef<{ $el: Element }>('errorBox')
+
+/** Save sits far below the message, so a refusal would otherwise look as if nothing happened. */
+async function showErrors(keys: string[]) {
+  errors.value = keys
+  await nextTick()
+  errorBox.value?.$el.scrollIntoView?.({ block: 'center' })
+}
+
 function fail(error: unknown) {
   fieldErrors.value = fieldErrorKeys(error, te)
-  errors.value = [errorKey(error)]
+  return showErrors([errorKey(error)])
 }
 
 async function load(toPage = page.value) {
@@ -149,7 +158,7 @@ async function submit() {
     ]),
   )
   if (Object.keys(fieldErrors.value).length) {
-    errors.value = ['error.validation']
+    await showErrors(['error.validation'])
     return
   }
   busy.value = true
@@ -171,6 +180,12 @@ async function submit() {
   }
 }
 
+function cancel() {
+  open.value = null
+  errors.value = []
+  fieldErrors.value = {}
+}
+
 function startImport() {
   open.value = null
   errors.value = []
@@ -189,7 +204,7 @@ onMounted(() => show(0))
   <v-alert v-if="noForms" type="info" class="mb-4" data-test="no-forms">{{
     t('medicines.noForms')
   }}</v-alert>
-  <v-alert v-if="errors.length" type="error" class="mb-4" data-test="error">
+  <v-alert v-if="errors.length" ref="errorBox" type="error" class="mb-4" data-test="error">
     <p v-for="key in errors" :key="key">{{ t(key) }}</p>
   </v-alert>
 
@@ -282,7 +297,7 @@ onMounted(() => show(0))
         <v-btn type="submit" color="primary" :loading="busy" :disabled="!online" data-test="save">{{
           t('medicines.save')
         }}</v-btn>
-        <v-btn variant="text" :disabled="busy" data-test="cancel" @click="open = null">{{
+        <v-btn variant="text" :disabled="busy" data-test="cancel" @click="cancel">{{
           t('medicines.cancel')
         }}</v-btn>
       </div>

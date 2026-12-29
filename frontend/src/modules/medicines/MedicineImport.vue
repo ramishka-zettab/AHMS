@@ -66,6 +66,10 @@ async function send(save: boolean) {
         base_unit, dispensed_unit, cost_price, sale_price, reorder_level</code
       >
     </p>
+    <p class="mb-2">
+      {{ t('medicines.import.optional') }}
+      <code class="medicines-columns">name_si, name_ta, name_sanskrit, dispensed_factor</code>
+    </p>
     <v-alert v-if="errors.length" type="error" class="mb-2" data-test="import-error">
       <p v-for="key in errors" :key="key">{{ t(key) }}</p>
     </v-alert>

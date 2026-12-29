@@ -156,6 +156,21 @@ describe('medicines page', () => {
     expect((find(wrapper, 'salePrice').element as HTMLInputElement).value).toBe('1')
   })
 
+  it('brings a refused save into view, and Cancel clears the message', async () => {
+    const scrolled = vi.fn()
+    Element.prototype.scrollIntoView = scrolled
+    const refused = new ApiRequestError(400, {
+      ...UNKNOWN_ERROR,
+      fieldErrors: [{ field: 'nameEn', messageKey: 'validation.duplicateName' }],
+    })
+    const wrapper = await mountPage(fakeApi({ change: vi.fn().mockRejectedValue(refused) }))
+    await click(wrapper, 'edit-5')
+    await submit(wrapper)
+    expect(scrolled).toHaveBeenCalled()
+    await click(wrapper, 'cancel')
+    expect(find(wrapper, 'error').exists()).toBe(false)
+  })
+
   it('reloads after a conflict, so the next edit starts from the current record', async () => {
     const conflict = new ApiRequestError(409, UNKNOWN_ERROR)
     const api = fakeApi({ change: vi.fn().mockRejectedValue(conflict) })
@@ -213,6 +228,9 @@ describe('medicines page', () => {
     await click(wrapper, 'check')
     expect(api.checkImport).toHaveBeenCalledWith(file)
     expect(api.importFile).not.toHaveBeenCalled()
+    expect(find(wrapper, 'import').text()).toContain(
+      'name_si, name_ta, name_sanskrit, dispensed_factor',
+    )
     expect(find(wrapper, 'report').text()).toContain('3')
     expect(find(wrapper, 'report').text()).toContain('Another medicine has this name.')
     await click(wrapper, 'confirm-import')

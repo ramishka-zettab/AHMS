@@ -680,7 +680,8 @@
       "missingColumns": "Nothing can be imported. Columns missing: {names}",
       "row": "Row",
       "problems": "Problems",
-      "tooLarge": "The file is too large."
+      "tooLarge": "The file is too large.",
+      "optional": "Optional columns:"
     }
   }
 }
