@@ -1,14 +1,39 @@
 # M04 · OPD (visits)
 
 - **Jira epic:** AHMS-5 (M04 · OPD)
-- **Built so far:** AHMS-84 (schema, visit service, consultation charge), AHMS-89 (queue), AHMS-100 (walk-in check-in and today's visits, online; upload of offline walk-ins)
+- **Built so far:** AHMS-84 (schema, visit service, consultation charge), AHMS-89 (queue), AHMS-93 (doctor profiles, schedules and leave), AHMS-100 (walk-in check-in and today's visits, online; upload of offline walk-ins)
 
 ## Purpose
 An appointment is not a visit. Every attended encounter, booked or walk-in, is one visit, and each visit is paying or
 non-paying (Q10, standard default, not yet approved by the hospital).
 
 ## Screens and API
-Queue, walk-in check-in and today's visits. Appointments (AHMS-96) are not built.
+Doctors, schedules and leave, queue, walk-in check-in and today's visits. Appointments (AHMS-96) are not built.
+
+### Doctor profiles, schedules and leave (AHMS-93)
+Screens `/admin/doctors` (`user.manage`) and `/schedules` (`appointment.manage`). Both need the server.
+
+| Endpoint (under `/api/v1/opd`) | Needs | What it does |
+|---|---|---|
+| `GET /doctor-profiles` | `user.manage` | every profile with the account's name |
+| `GET /doctor-profiles/users` | `user.manage` | accounts that are not disabled and have no profile |
+| `POST /doctor-profiles` | `user.manage` | body `{userId, registrationNumber, title?, room?, genderCode?, active}`; 409 if the user has a profile |
+| `PUT /doctor-profiles/{id}` | `user.manage` | the same body without `userId`, plus the `version` read; the account cannot change; 409 if it changed since |
+| `GET /schedules/week` | `appointment.manage` | this week's sessions, leave and bookings per active doctor, and upcoming leave |
+| `POST /doctors/{id}/sessions` | `appointment.manage` | body `{weekday, start, end}` (1 = Monday); 409 if it overlaps an active session |
+| `DELETE /sessions/{id}` | `appointment.manage` | makes the session inactive |
+| `POST /doctors/{id}/leave` | `appointment.manage` | body `{from, to, reason}`; answers `toMove` |
+| `GET /doctors/{id}/slots?date=` | `appointment.manage` | free start times, for booking (AHMS-96) |
+
+- **Week:** Monday to Sunday of the current week in hospital time; there is no week navigation. "Booked" counts that
+  day's appointments that are not cancelled.
+- **Sessions:** removing one makes it inactive; adding the same weekday and start time again brings it back.
+- **Leave:** cannot start before today; there is no edit or delete. "To move" counts `BOOKED` appointments from now on
+  inside the leave. Moving them is not built.
+- **Slots:** `limits.token_slot` minutes long, inside that weekday's active sessions. None on leave, for an inactive
+  doctor or in the past. An appointment that starts inside a slot, unless cancelled or a no-show, takes it. An unset
+  slot length is refused (400).
+- **Audit:** every change, with ids only; never the leave reason.
 
 ### Walk-in check-in and today's visits (AHMS-100)
 Screens `/walk-in` and `/visits`. Every endpoint needs `appointment.manage`; finding a patient on the walk-in screen
@@ -20,8 +45,8 @@ also needs `patient.view`, and quick registration `patient.create`.
 | `POST /walk-ins` | body `{patientId, doctorId, visitType?, reason?, complaint?}`; creates the visit and its `W` token; 400 if the doctor is not on duty, 409 on a second open visit |
 | `GET /visits/today` | today's visits with four figures: visits, paying, non-paying, not yet billed |
 
-- **On duty:** an active weekly session today and no leave covering today. The time of day is not checked. Doctors and
-  sessions have no screen yet (AHMS-93), so without them nobody can be chosen.
+- **On duty:** an active weekly session today and no leave covering today. The time of day is not checked. Without a doctor
+  profile and a session (AHMS-93), nobody can be chosen.
 - **Estimated wait:** patients waiting ahead times `limits.token_slot`. The plan gives no formula.
 - **Billing state:** non-paying is "no charge"; paying is open, to bill (completed) or billed. "Not yet billed" counts
   the visits to bill.

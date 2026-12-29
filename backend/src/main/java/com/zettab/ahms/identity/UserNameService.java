@@ -30,4 +30,18 @@ public class UserNameService {
             }, ids.toArray());
         return names;
     }
+
+    /** Whether the account exists and is not disabled. */
+    @Transactional(readOnly = true)
+    public boolean isEnabled(long id) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+            "SELECT EXISTS (SELECT 1 FROM core.app_user WHERE id = ? AND status <> 'DISABLED')", Boolean.class, id));
+    }
+
+    /** Every account that is not disabled, by name, for choosing who someone is. */
+    @Transactional(readOnly = true)
+    public List<UserName> enabled() {
+        return jdbc.query("SELECT id, display_name FROM core.app_user WHERE status <> 'DISABLED' "
+            + "ORDER BY display_name, id", (rs, i) -> new UserName(rs.getLong("id"), rs.getString("display_name")));
+    }
 }

@@ -46,6 +46,9 @@ One word for one thing, on screen and on paper. Look here before translating a l
 | Opening stock | ආරම්භක තොගය | ஆரம்பக் கையிருப்பு | `medicines.openingStock.title` |
 | Batch number | කාණ්ඩ අංකය | தொகுதி எண் | `medicines.field.batchNo` |
 | Expiry date | කල් ඉකුත් වන දිනය | காலாவதி தேதி | `medicines.field.expiryDate` |
+| Doctor schedules | වෛද්‍ය කාලසටහන් | மருத்துவர் கால அட்டவணைகள் | `menu.schedules` |
+| Doctors | වෛද්‍යවරුන් | மருத்துவர்கள் | `menu.doctors` |
+| On leave | නිවාඩුවේ | விடுப்பில் | `schedules.onLeave` |
 
 ## Unsettled: a second translation is in use
 

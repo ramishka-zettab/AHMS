@@ -6,6 +6,8 @@ import NumberSequencesPage from '../modules/number-sequences/NumberSequencesPage
 import ReferenceDataAdminPage from '../modules/reference-data/ReferenceDataAdminPage.vue'
 import PatientListPage from '../modules/patients/PatientListPage.vue'
 import PatientProfilePage from '../modules/patients/PatientProfilePage.vue'
+import DoctorsPage from '../modules/opd/DoctorsPage.vue'
+import SchedulesPage from '../modules/opd/SchedulesPage.vue'
 import VisitsPage from '../modules/opd/VisitsPage.vue'
 import WalkInPage from '../modules/opd/WalkInPage.vue'
 import QueueBoardPage from '../modules/queue/QueueBoardPage.vue'
@@ -56,6 +58,8 @@ const NEEDS_CONNECTION = [
   'stock-ledger',
   'stock-alerts',
   'medicines',
+  'schedules',
+  'doctors',
   'reports',
 ]
 
@@ -176,6 +180,18 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         name: 'visits',
         component: VisitsPage,
         meta: { permission: 'appointment.manage' },
+      },
+      {
+        path: '/schedules',
+        name: 'schedules',
+        component: SchedulesPage,
+        meta: { permission: 'appointment.manage' },
+      },
+      {
+        path: '/admin/doctors',
+        name: 'doctors',
+        component: DoctorsPage,
+        meta: { permission: 'user.manage' },
       },
       {
         path: '/queue',

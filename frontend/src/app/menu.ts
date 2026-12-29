@@ -65,6 +65,12 @@ export const MENU: readonly MenuItem[] = [
     permission: 'appointment.manage',
   },
   {
+    name: 'schedules',
+    path: '/schedules',
+    labelKey: 'menu.schedules',
+    permission: 'appointment.manage',
+  },
+  {
     name: 'consultations',
     path: '/consultations',
     labelKey: 'menu.consultations',
@@ -152,6 +158,12 @@ export const MENU: readonly MenuItem[] = [
     name: 'users',
     path: '/admin/users',
     labelKey: 'menu.users',
+    permission: 'user.manage',
+  },
+  {
+    name: 'doctors',
+    path: '/admin/doctors',
+    labelKey: 'menu.doctors',
     permission: 'user.manage',
   },
   {
