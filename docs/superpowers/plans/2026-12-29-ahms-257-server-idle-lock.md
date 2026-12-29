@@ -19,3 +19,10 @@
 5. API, database and changelog docs.
 
 **Not covered.** Reloading a page before the lock comes up still renews the session.
+
+## What changed from the plan
+
+- A page opened while locked (reload, browser Back, leaving the waiting-room screen) could not load its data and stayed
+  empty after the unlock. It is now opened only after the unlock: `pageHeld` in the auth store, set on restore and by a
+  `router.afterEach` hook, honoured by `AppShell.vue`. The page already open under an idle lock stays.
+- The migration is `V024`, because AHMS-28 took `V023` first.
