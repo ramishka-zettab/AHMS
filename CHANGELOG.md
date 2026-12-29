@@ -6,6 +6,7 @@ All notable changes to this project are recorded here.
 
 ### Changed
 
+- AHMS-272 (part): a patient with an appointment today is now kept for offline use even when it was booked longer ago than the window, through an hourly job.
 - AHMS-251: "Issue walk-in token" on the registration success screen now opens the walk-in screen with the new patient already chosen (needs `appointment.manage` and `patient.view`), so reception does not have to search for the person again. Booking an appointment stays disabled until the appointment screen exists ([plan](docs/superpowers/plans/2026-12-29-ahms-251-walk-in-token-button.md)).
 - AHMS-256: a registered computer now pulls what others changed after it uploads, and keeps it encrypted for offline use (patients, reference data, settings). A patient booked or seen recently stays in the offline window even if their record has not changed (`V036`). No screen reads this copy yet. [Plan](docs/superpowers/plans/2026-12-29-ahms-256-apply-pulled-changes.md), [API](docs/api/sync-pull.md)
 - AHMS-260 (part 1): offline upload now needs the computer's own credential and names who entered each change, and is refused if that is not the signed-in user, so work is not accepted from an unknown computer or recorded under another name. Recovering waiting entries after a forgotten password is still to do. [Plan](docs/superpowers/plans/2026-12-29-ahms-260-upload-author-credential.md)

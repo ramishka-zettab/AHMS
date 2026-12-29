@@ -6,6 +6,7 @@ ahms:
       enabled: true
   sync:
     pull-page-size: 2             # small, so paging is exercised
+    todays-appointments-cron: "-" # tests run the job themselves
     device:
       api:
         enabled: true
