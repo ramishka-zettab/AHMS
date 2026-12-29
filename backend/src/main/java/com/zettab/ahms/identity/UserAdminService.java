@@ -43,8 +43,6 @@ public class UserAdminService {
     private static final String SCOPE_ASSIGN = "user.scope.assign";
     private static final String DISABLED = "DISABLED";
     private static final String DISABLE_REASONS = "user_disable_reason";
-    /** Key of the advisory lock that makes user changes take turns. */
-    private static final long LOCK_KEY = 1_370_001L;
 
     private static final String HAS_PASSWORD =
         "EXISTS (SELECT 1 FROM core.user_credential c WHERE c.user_id = u.id)";
@@ -131,7 +129,7 @@ public class UserAdminService {
             throw invalid("name", "Pattern");
         }
         String email = request.email().toLowerCase(Locale.ROOT);
-        lockUserChanges();
+        UserChanges.lock(jdbc);
         requireMayAssign(actor, request.roleIds());
         Long id;
         try {
@@ -155,7 +153,7 @@ public class UserAdminService {
         if (reason.indexOf('\0') >= 0) {
             throw invalid("reason", "Pattern");
         }
-        lockUserChanges();
+        UserChanges.lock(jdbc);
         String status = lock(id);
         requireMayTouch(actor, id);
         requireMayAssign(actor, request.roleIds());
@@ -191,7 +189,7 @@ public class UserAdminService {
         if (!known) {
             throw invalid("reason", "UnknownCode");
         }
-        lockUserChanges();
+        UserChanges.lock(jdbc);
         String status = lock(id);
         requireMayTouch(actor, id);
         if (String.valueOf(id).equals(actor.userId())) {
@@ -217,7 +215,7 @@ public class UserAdminService {
     /** The old password goes too, so the user has to set a new one with the link. */
     @Transactional
     public InvitedUserView enable(long id, AhmsPrincipal actor, String ip) {
-        lockUserChanges();
+        UserChanges.lock(jdbc);
         String status = lock(id);
         requireMayTouch(actor, id);
         if (!DISABLED.equals(status)) {
@@ -228,10 +226,6 @@ public class UserAdminService {
         record("USER_ENABLED", id, actor, ip, null);
         ResetLinkView link = resets.createLink(id, actor, ip);
         return new InvitedUserView(find(id), link);
-    }
-
-    private void lockUserChanges() {
-        jdbc.query("SELECT pg_advisory_xact_lock(?)", rs -> { }, LOCK_KEY);
     }
 
     /** The user's status with the row locked, as sign-in locks it; 404 when there is no such user. */
