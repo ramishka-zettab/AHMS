@@ -32,16 +32,26 @@ class OpdDoctorsPullIT extends PostgresIntegrationTest {
     @Autowired
     DeviceService devices;
 
-    private JsonNode doctors(String grants) throws Exception {
+    private String device() {
         String device = "D" + UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase();
         devices.register(device, "Reception", false, "doctors-it");
+        return device;
+    }
+
+    private JsonNode pull(String device, String user, String grants, String cursor) throws Exception {
+        String since = cursor == null ? "" : "&since=" + cursor;
         HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port
-                + "/api/v1/sync/changes?deviceId=" + device))
-            .header("X-Test-User", String.valueOf(OpdFixtures.user(jdbc))).header("X-Test-Grants", grants)
+                + "/api/v1/sync/changes?deviceId=" + device + since))
+            .header("X-Test-User", user).header("X-Test-Grants", grants)
             .build();
         HttpResponse<String> response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
         assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
-        JsonNode modules = JSON.readTree(response.body()).get("snapshots").get("modules");
+        return JSON.readTree(response.body());
+    }
+
+    private JsonNode doctors(String grants) throws Exception {
+        JsonNode modules = pull(device(), String.valueOf(OpdFixtures.user(jdbc)), grants, null)
+            .get("snapshots").get("modules");
         assertThat(modules.has("opdDoctors")).isTrue();
         return modules.get("opdDoctors");
     }
@@ -78,6 +88,25 @@ class OpdDoctorsPullIT extends PostgresIntegrationTest {
         assertThat(found.get("leave").toString()).isEqualTo(
             "[{\"from\":\"" + today.plusDays(1) + "\",\"to\":\"" + today.plusDays(2) + "\"}]");
         assertThat(found.toString()).doesNotContain("private");
+    }
+
+    @Test
+    void theListIsSentAgainOnlyWhenItChanges() throws Exception {
+        long doctor = OpdFixtures.doctor(jdbc, true);
+        String device = device();
+        String user = String.valueOf(OpdFixtures.user(jdbc));
+        String grants = "appointment.manage:F";
+        JsonNode first = pull(device, user, grants, null);
+
+        JsonNode unchanged = pull(device, user, grants, first.get("cursor").asString());
+        assertThat(unchanged.get("snapshots").isNull()).isTrue();
+
+        LocalDate today = LocalDate.now(NumberSequenceService.HOSPITAL_ZONE);
+        jdbc.update("INSERT INTO opd.leave (doctor_id, from_date, to_date, reason) VALUES (?, ?, ?, 'it')",
+            doctor, today, today);
+        JsonNode changed = pull(device, user, grants, unchanged.get("cursor").asString());
+        assertThat(find(changed.get("snapshots").get("modules").get("opdDoctors").get("doctors"), doctor)
+            .get("leave").size()).isEqualTo(1);
     }
 
     @Test
