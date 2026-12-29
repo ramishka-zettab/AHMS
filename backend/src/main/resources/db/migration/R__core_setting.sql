@@ -175,5 +175,11 @@ VALUES
      false, NULL, NULL, 'Proposed default (AHMS-144), to be confirmed in AHMS-50'),
     ('offline.history_months', 'OFFLINE', 30, 'INTEGER', '12', NULL, 1, 120, NULL,
      'Months of patient history each computer keeps', 'සෑම පරිගණකයකම තබාගන්නා රෝගී ඉතිහාස මාස ගණන', 'ஒவ்வொரு கணினியும் வைத்திருக்கும் நோயாளர் வரலாற்று மாதங்கள்',
-     false, NULL, NULL, 'Q3 standard default, to be confirmed in AHMS-161')
+     false, NULL, NULL, 'Q3 standard default, to be confirmed in AHMS-161'),
+    ('limits.medicine_conversion_max', 'LIMITS', 210, 'INTEGER', '500', NULL, 1, 100000, NULL,
+     'Largest number of base units in one bought unit of a medicine', 'ඖෂධයක මිලදී ගන්නා එක් ඒකකයක තිබිය හැකි උපරිම මූලික ඒකක ගණන', 'ஒரு மருந்தின் ஒரு கொள்முதல் அலகில் இருக்கக்கூடிய அதிகபட்ச அடிப்படை அலகுகள்',
+     false, NULL, NULL, 'Default given in AHMS-80'),
+    ('limits.household_measures_in_orders', 'LIMITS', 220, 'CHOICE', 'NO', NULL, NULL, NULL, 'YES,NO',
+     'Show household measures on orders', 'නියෝගවල ගෘහස්ථ මිනුම් පෙන්වන්න', 'ஆணைகளில் வீட்டு அளவுகளைக் காட்டு',
+     true, NULL, NULL, 'Off until the hospital confirms metric equivalents (AHMS-80)')
 ON CONFLICT (setting_key) DO NOTHING;
