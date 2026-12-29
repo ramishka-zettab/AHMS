@@ -50,11 +50,14 @@ public class StockService {
     private static final int REF_TYPE_MAX = 50;
     private static final int TEXT_MAX = 100;
     private static final int LOT_NO_MAX = 60;
+    private static final int REASON_MAX = 500;
     /** Reversal entries use keys that start with this, so post refuses it: the two can never clash. */
     private static final String REVERSAL_KEY_PREFIX = "reversal-of-";
     private static final String LEDGER_COLUMNS = "id, lot_id, movement_type, qty, unit_cost, ref_type, ref_id, "
         + "reverses_id";
     private static final String LEDGER_COLUMNS_OF_S = "s." + LEDGER_COLUMNS.replace(", ", ", s.");
+
+    private static final String LOT_COLUMNS = "id, expiry_date, state, retired_at IS NOT NULL AS retired";
 
     private static final RowMapper<Entry> ENTRY = StockService::entry;
 
@@ -72,7 +75,7 @@ public class StockService {
 
     /**
      * Writes all the movements or none. The same key with the same lines returns what was written the first time.
-     * A lot that is not the earliest to expire is accepted: {@link #pick} only suggests.
+     * A lot that is not the earliest to expire is accepted: {@link #pick} only suggests. A retired lot takes nothing.
      *
      * @return one entry per line, in the order of the lines
      * @throws InvalidInputException when the posting is incomplete or names an unknown item, location, lot or unit, or
@@ -112,6 +115,9 @@ public class StockService {
                 : StockMath.costPerBase(line.unitCost(), factor).orElseThrow(invalid(i, "unitCost", "Digits"));
 
             Lot lot = line.lotId() != null ? lot(line.lotId()) : intoLot(line.newLot(), given, posting);
+            if (lot.retired()) {
+                throw new StockRefusedException(Reason.NOT_AVAILABLE);
+            }
             if (qty.signum() < 0 && line.type().usableWhenTaken()) {
                 requireUsable(lot, day);
             }
@@ -230,6 +236,41 @@ public class StockService {
         return List.copyOf(reversals);
     }
 
+    /**
+     * Takes a lot out of use for good, so its number can be received again: the correction for a wrong expiry date,
+     * after reversing what was posted to it. Nothing posted to the lot changes. Retiring it again does nothing.
+     *
+     * @param reason why, kept on the lot; no patient or other personal details
+     * @throws InvalidInputException when the lot is unknown, or a text is blank or too long
+     * @throws StockRefusedException when a movement of the lot is not reversed, or it is blocked or rejected
+     */
+    @Transactional
+    public void retireLot(long lotId, String reason, String userId) {
+        List<FieldIssue> issues = new ArrayList<>();
+        requireText(issues, "reason", reason, REASON_MAX);
+        requireText(issues, "userId", userId, TEXT_MAX);
+        throwIfAny(issues);
+
+        lockCost(placeOfLot(lotId).orElseThrow(() -> invalid("lotId", "Unknown")));
+        lockLot(lotId);
+        Lot lot = lot(lotId);
+        if (lot.retired()) {
+            return;
+        }
+        if (lot.state() == LotState.BLOCKED || lot.state() == LotState.REJECTED) {
+            throw new StockRefusedException(Reason.NOT_AVAILABLE);
+        }
+        if (exists("SELECT count(*) FROM pharmacy.stock_ledger s WHERE s.lot_id = ? AND s.reverses_id IS NULL "
+                + "AND NOT EXISTS (SELECT 1 FROM pharmacy.stock_ledger r WHERE r.reverses_id = s.id)", lotId)) {
+            throw new StockRefusedException(Reason.LOT_IN_USE);
+        }
+        jdbc.update("UPDATE pharmacy.lot SET retired_at = ?, retired_by = ?, retire_reason = ? WHERE id = ?",
+            Timestamp.from(clock.instant()), userId, reason, lotId);
+        // The reason stays on the lot: audit details hold references only.
+        audit.record(new AuditEvent(userId, null, null, "STOCK_LOT_RETIRED", "lot", String.valueOf(lotId), null, null,
+            null));
+    }
+
     private Entry reversible(long ledgerId) {
         Entry entry = jdbc.query("SELECT " + LEDGER_COLUMNS + " FROM pharmacy.stock_ledger WHERE id = ?", ENTRY,
             ledgerId).stream().findFirst().orElseThrow(() -> invalid("ledgerId", "Unknown"));
@@ -338,14 +379,14 @@ public class StockService {
     }
 
     private Lot lot(long lotId) {
-        return jdbc.queryForObject("SELECT id, expiry_date, state FROM pharmacy.lot WHERE id = ?", StockService::lot,
+        return jdbc.queryForObject("SELECT " + LOT_COLUMNS + " FROM pharmacy.lot WHERE id = ?", StockService::lot,
             lotId);
     }
 
     private Optional<Lot> findLot(NewLot lot) {
-        return jdbc.query("SELECT id, expiry_date, state FROM pharmacy.lot WHERE item_id = ? AND location_code = ? "
-            + "AND lower(lot_no) = lower(?)", StockService::lot, lot.itemId(), lot.locationCode(), lot.lotNo())
-            .stream().findFirst();
+        return jdbc.query("SELECT " + LOT_COLUMNS + " FROM pharmacy.lot WHERE item_id = ? AND location_code = ? "
+            + "AND lower(lot_no) = lower(?) AND retired_at IS NULL", StockService::lot, lot.itemId(),
+            lot.locationCode(), lot.lotNo()).stream().findFirst();
     }
 
     /** The lot incoming goods join, created when the location does not have it yet. */
@@ -356,7 +397,7 @@ public class StockService {
                 + "state, unit_cost, source_type, source_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
                 Long.class, wanted.itemId(), wanted.locationCode(), wanted.lotNo(), wanted.expiryDate(),
                 wanted.state().name(), unitCost, posting.refType(), posting.refId());
-            return new Lot(id, wanted.expiryDate(), wanted.state());
+            return new Lot(id, wanted.expiryDate(), wanted.state(), false);
         }
         Lot lot = found.get();
         boolean releasesUncheckedGoods = lot.state() == LotState.AVAILABLE && wanted.state() != LotState.AVAILABLE;
@@ -432,13 +473,11 @@ public class StockService {
     }
 
     private boolean matches(Entry stored, StockPosting posting, StockLine line) {
-        Long lotId = line.lotId();
-        if (lotId == null) {
-            // The expiry never changes for a lot, so a retry with another one is another request. The state may.
-            lotId = findLot(line.newLot()).filter(lot -> lot.expiry().equals(line.newLot().expiryDate()))
-                .map(Lot::id).orElse(null);
+        if (line.lotId() != null ? line.lotId() != stored.lotId() : !isLot(stored.lotId(), line.newLot())) {
+            return false;
         }
-        if (lotId == null || lotId != stored.lotId() || line.type() != stored.type()
+        long lotId = stored.lotId();
+        if (line.type() != stored.type()
                 || !posting.refType().equals(stored.refType()) || !posting.refId().equals(stored.refId())) {
             return false;
         }
@@ -452,6 +491,16 @@ public class StockService {
             : StockMath.costPerBase(line.unitCost(), factor).orElse(null);
         return cost == null ? line.unitCost() == null && stored.unitCost() == null
             : stored.unitCost() != null && cost.compareTo(stored.unitCost()) == 0;
+    }
+
+    /**
+     * Whether the lot is the one named. It is checked against the stored lot, not looked up by number, because the lot
+     * may have been retired and its number received again. The expiry never changes, so another one is another request.
+     */
+    private boolean isLot(long lotId, NewLot named) {
+        return jdbc.queryForObject("SELECT count(*) FROM pharmacy.lot WHERE id = ? AND item_id = ? "
+            + "AND location_code = ? AND lower(lot_no) = lower(?) AND expiry_date = ?", Integer.class, lotId,
+            named.itemId(), named.locationCode(), named.lotNo(), named.expiryDate()) == 1;
     }
 
     // --- input
@@ -531,7 +580,7 @@ public class StockService {
 
     private static Lot lot(ResultSet rs, int n) throws SQLException {
         return new Lot(rs.getLong("id"), rs.getObject("expiry_date", LocalDate.class),
-            LotState.valueOf(rs.getString("state")));
+            LotState.valueOf(rs.getString("state")), rs.getBoolean("retired"));
     }
 
     private static Entry entry(ResultSet rs, int n) throws SQLException {
@@ -551,7 +600,7 @@ public class StockService {
         }
     }
 
-    private record Lot(long id, LocalDate expiry, LotState state) {
+    private record Lot(long id, LocalDate expiry, LotState state, boolean retired) {
     }
 
     private record Entry(long id, long lotId, MovementType type, BigDecimal qty, BigDecimal unitCost, String refType,
