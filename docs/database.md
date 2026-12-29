@@ -31,7 +31,7 @@ already do. "Built" below means "in a migration on `dev`"; everything else is pl
 ### Foreign keys and constraints
 - Every relationship between tables of the same schema is a declared foreign key. Columns are `NOT NULL` unless a
   missing value has a meaning (for example `audit_event.device_id`).
-- Join tables (`user_role`, `role_permission`, `user_store_scope`, `user_ward`) use `ON DELETE CASCADE` toward the rows they
+- Join tables (`user_role`, `role_permission`, `user_store_scope`, `role_store_scope`, `user_ward`) use `ON DELETE CASCADE` toward the rows they
   join, so removing a role or user removes its grants. Other tables keep the default (no cascade), so history cannot
   vanish by deleting a parent. (The default for new tables is proposed; V003 only has the join-table case.)
 - A foreign key column that is not the first column of a key gets an index (`user_role_role_id_idx`,
@@ -146,7 +146,15 @@ erDiagram
         varchar code UK
         varchar name
         text description
+        text can_see "data scope shown to the admin"
+        text cannot_see
+        bigint lock_version
         timestamptz created_at
+    }
+    ROLE_STORE_SCOPE {
+        bigint role_id PK, FK
+        varchar location_code PK "no FK until AHMS-72"
+        varchar level "VIEW, FULL"
     }
     PERMISSION {
         bigint id PK
@@ -196,6 +204,7 @@ erDiagram
     ROLE ||--o{ ROLE_PERMISSION : grants
     PERMISSION ||--o{ ROLE_PERMISSION : "granted by"
     APP_USER ||--o{ USER_STORE_SCOPE : "may use"
+    ROLE ||--o{ ROLE_STORE_SCOPE : "may give"
     USER_CREDENTIAL {
         bigint user_id PK "FK"
         varchar password_hash "Argon2id"
@@ -554,6 +563,7 @@ not map rules to tasks, so keys were chosen from the task titles and each owner 
 | 31 | A patient has one open visit per day; a visit is never deleted and a finished one is not edited | **Built** (`V017`). Partial unique index and trigger on `opd.visit` | AHMS-84 |
 | 32 | A doctor has one called patient at a time | **Built** (`V019`). Partial unique index on `opd.queue_token` | AHMS-89 |
 | 33 | A user has one open password reset link; tokens are stored only as unique SHA-256 hashes; an ended session has a reason; a user with sign-in rows cannot be deleted | **Built** (`V020`). Partial unique index, unique and CHECK constraints, foreign keys without cascade | AHMS-123 |
+| 34 | Role names are unique ignoring case; a role gives VIEW or FULL per store, once | **Built** (`V021`). Unique index on `lower(name)`, primary key and CHECK on `core.role_store_scope` | AHMS-141 |
 
 Rule 14 and rule 15 meet an open point: offline, two computers may dispense the last units, and the plan flags the
 shortfall on upload. A strict "stock never below zero" constraint would reject that second upload. See section 5.

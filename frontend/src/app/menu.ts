@@ -126,7 +126,6 @@ export const MENU: readonly MenuItem[] = [
     path: '/admin/roles',
     labelKey: 'menu.roles',
     permission: 'role.manage',
-    placeholder: true,
   },
   {
     name: 'audit',

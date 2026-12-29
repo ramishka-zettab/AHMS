@@ -8,6 +8,7 @@ import PatientListPage from '../modules/patients/PatientListPage.vue'
 import PatientProfilePage from '../modules/patients/PatientProfilePage.vue'
 import QueueBoardPage from '../modules/queue/QueueBoardPage.vue'
 import QueueDisplayPage from '../modules/queue/QueueDisplayPage.vue'
+import RolesPage from '../modules/roles/RolesPage.vue'
 import RegistrationPage from '../modules/registration/RegistrationPage.vue'
 import ClinicalSettingsPage from '../modules/settings/ClinicalSettingsPage.vue'
 import SettingsPage from '../modules/settings/SettingsPage.vue'
@@ -91,6 +92,12 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         name: 'clinicalSettings',
         component: ClinicalSettingsPage,
         meta: { permission: 'settings.clinical.approve' },
+      },
+      {
+        path: '/admin/roles',
+        name: 'roles',
+        component: RolesPage,
+        meta: { permission: 'role.manage' },
       },
       {
         path: '/admin/reference-data',

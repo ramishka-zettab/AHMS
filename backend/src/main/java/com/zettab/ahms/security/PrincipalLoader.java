@@ -39,8 +39,14 @@ public class PrincipalLoader {
                 + "WHERE ur.user_id = ? GROUP BY p.key",
             rs -> { grants.put(rs.getString("key"), rs.getBoolean("limited")); }, userId);
         Map<String, ScopeLevel> scope = new HashMap<>();
-        jdbc.query("SELECT location_code, level FROM core.user_store_scope WHERE user_id = ?",
-            rs -> { scope.put(rs.getString("location_code"), ScopeLevel.valueOf(rs.getString("level"))); }, userId);
+        // The user's own level and each role's level: the highest wins (AHMS-141).
+        jdbc.query("SELECT location_code, level FROM core.user_store_scope WHERE user_id = ? "
+            + "UNION ALL SELECT s.location_code, s.level FROM core.user_role ur "
+            + "JOIN core.role_store_scope s ON s.role_id = ur.role_id WHERE ur.user_id = ?",
+            rs -> {
+                scope.merge(rs.getString("location_code"), ScopeLevel.valueOf(rs.getString("level")),
+                    ScopeLevel::higher);
+            }, userId, userId);
         Set<String> wards = new HashSet<>();
         jdbc.query("SELECT ward_code FROM core.user_ward WHERE user_id = ?",
             rs -> { wards.add(rs.getString("ward_code")); }, userId);

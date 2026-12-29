@@ -96,7 +96,11 @@
     "SettingNotEditable": "This setting cannot be changed here.",
     "PasswordTooShort": "The password is too short.",
     "ResetLinkInvalid": "This link is not valid any more. Ask an administrator for a new one.",
-    "DuplicateThreshold": "No two records can score this many points, so no duplicate would be flagged. Lower the threshold or raise the points."
+    "DuplicateThreshold": "No two records can score this many points, so no duplicate would be flagged. Lower the threshold or raise the points.",
+    "UnknownPermission": "A chosen permission does not exist. Reload the page.",
+    "UnknownStore": "A chosen store does not exist. Reload the page.",
+    "AdminMustKeep": "The Admin role must keep managing roles, users and store access in full.",
+    "NameTaken": "This name is already used."
   },
   "audit": {
     "title": "Audit log",
@@ -442,5 +446,46 @@
     },
     "checkInRefused": "This patient already has an open visit today, or the booking has changed.",
     "checkInUnavailable": "Cannot check in: the patient or the doctor is not active."
+  },
+  "roles": {
+    "title": "Roles and permissions",
+    "name": "Role name",
+    "newRole": "New role",
+    "role": "Role",
+    "create": "Create role",
+    "save": "Save changes",
+    "saved": "Saved.",
+    "applies": "A change applies from each user's next request. It is recorded in the audit log.",
+    "offline": "You are offline. Roles and store access cannot be changed until the connection is back.",
+    "dataScope": "Data scope by role",
+    "canSee": "Can see",
+    "cannotSee": "Cannot see",
+    "userScope": "Store access per user",
+    "userScopeHint": "The higher of the user's own level and the level from their roles applies. A change is saved at once.",
+    "user": "User",
+    "fromRole": "From role: {level}",
+    "previous": "Previous",
+    "next": "Next",
+    "stores": {
+      "S1": "Store 1 · Head Office",
+      "S2": "Store 2 · Manufacturing"
+    },
+    "levels": {
+      "NONE": "None",
+      "VIEW": "View",
+      "FULL": "Full",
+      "LIMITED": "Limited"
+    },
+    "areas": {
+      "admin": "Administration",
+      "billing": "Billing",
+      "clinical": "Clinical",
+      "inpatient": "Inpatient",
+      "patient": "Patients",
+      "pharmacy": "Pharmacy",
+      "reports": "Reports",
+      "stores": "Stores",
+      "sync": "Sync"
+    }
   }
 }
