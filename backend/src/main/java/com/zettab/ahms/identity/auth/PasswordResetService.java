@@ -69,7 +69,8 @@ public class PasswordResetService {
             if (roleManagerTarget && !creator.holds(ROLE_MANAGE)) {
                 throw new AccessDeniedException("role.manage is needed for this user");
             }
-            if (lostSinceRequestStarted(actor, roleManagerTarget ? ROLE_MANAGE : USER_MANAGE)) {
+            if (lostSinceRequestStarted(actor, USER_MANAGE)
+                    || roleManagerTarget && lostSinceRequestStarted(actor, ROLE_MANAGE)) {
                 throw new AccessDeniedException("the permission was taken away");
             }
             if (DISABLED.equals(userStatus)) {

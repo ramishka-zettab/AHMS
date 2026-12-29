@@ -346,6 +346,23 @@ class UserAdminIT extends PostgresIntegrationTest {
     }
 
     @Test
+    void aLinkToARoleManagerAlsoNeedsTheMakerToStillManageUsers() throws Exception {
+        long maker = add("NURSE");
+        long target = add("ADMIN");
+        Long rolesOnly = jdbc.queryForObject("INSERT INTO core.role (code, name) VALUES (?, ?) RETURNING id",
+            Long.class, "CUSTOM_ROLES_ONLY", "Roles only " + UUID.randomUUID());
+        jdbc.update("INSERT INTO core.role_permission (role_id, permission_id) SELECT ?, id FROM core.permission "
+            + "WHERE key = 'role.manage'", rolesOnly);
+        jdbc.update("INSERT INTO core.user_role (user_id, role_id) VALUES (?, ?)", maker, rolesOnly);
+        try {
+            assertThat(send("POST", USERS + "/" + target + "/password-reset", String.valueOf(maker), ADMIN, null)
+                .statusCode()).isEqualTo(403);
+        } finally {
+            jdbc.update("DELETE FROM core.role WHERE id = ?", rolesOnly);
+        }
+    }
+
+    @Test
     void makingALinkWaitsForAUserChangeInProgress() throws Exception {
         long target = add("CASHIER");
         ExecutorService pool = Executors.newSingleThreadExecutor();
