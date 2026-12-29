@@ -8,6 +8,7 @@ spring:
     multipart:
       max-file-size: 2MB            # AHMS-80 catalogue import; the only upload so far
       max-request-size: 3MB
+      file-size-threshold: 2MB      # kept in memory, never written to a temporary file
   datasource:
     url: jdbc:postgresql://${DB_HOST}:${DB_PORT}/${DB_NAME}
     username: ${DB_USER}

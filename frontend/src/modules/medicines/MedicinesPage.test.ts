@@ -156,6 +156,28 @@ describe('medicines page', () => {
     expect((find(wrapper, 'salePrice').element as HTMLInputElement).value).toBe('1')
   })
 
+  it('reloads after a conflict, so the next edit starts from the current record', async () => {
+    const conflict = new ApiRequestError(409, UNKNOWN_ERROR)
+    const api = fakeApi({ change: vi.fn().mockRejectedValue(conflict) })
+    const wrapper = await mountPage(api)
+    await click(wrapper, 'edit-5')
+    await submit(wrapper)
+    expect(api.list).toHaveBeenCalledTimes(2)
+    expect(find(wrapper, 'medicine-form').exists()).toBe(false)
+    expect(find(wrapper, 'error').text()).toContain('Someone else changed this.')
+  })
+
+  it('still shows a form or unit that has since been deactivated', async () => {
+    const old = { ...syrup, formCode: 'OLD_FORM', baseUnit: 'OLD_UNIT' }
+    const api = fakeApi({
+      list: vi.fn().mockResolvedValue({ items: [old], page: 0, totalPages: 1 }),
+    })
+    const wrapper = await mountPage(api)
+    await click(wrapper, 'edit-5')
+    expect((find(wrapper, 'formCode').element as HTMLSelectElement).value).toBe('OLD_FORM')
+    expect((find(wrapper, 'baseUnit').element as HTMLSelectElement).value).toBe('OLD_UNIT')
+  })
+
   it('does not send a number that is not a number', async () => {
     const api = fakeApi()
     const wrapper = await mountPage(api)

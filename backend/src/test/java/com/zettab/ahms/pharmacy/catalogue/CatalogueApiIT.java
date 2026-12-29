@@ -3,6 +3,7 @@ package com.zettab.ahms.pharmacy.catalogue;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.zettab.ahms.refdata.NewRefItem;
+import com.zettab.ahms.refdata.RefItemChange;
 import com.zettab.ahms.refdata.RefLabels;
 import com.zettab.ahms.refdata.ReferenceDataService;
 import com.zettab.ahms.support.PostgresIntegrationTest;
@@ -261,6 +262,38 @@ class CatalogueApiIT extends PostgresIntegrationTest {
     void aMissingColumnIsNamed() throws Exception {
         HttpResponse<String> response = upload(PATH + "/import/check", csv("name_en", "x"));
         assertThat(response.body()).contains("\"missingColumns\":[\"form\"");
+    }
+
+    @Test
+    void aMedicineStaysEditableAfterItsFormAndUnitsAreDeactivated() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+        String form = "IT_OLDFORM_" + suffix;
+        String unit = "IT_OLDUNIT_" + suffix;
+        referenceData.addItem("medicine_form", new NewRefItem(form, new RefLabels(form, null, null), null), "tester", null);
+        referenceData.addItem("stock_unit", new NewRefItem(unit, new RefLabels(unit, null, null), null), "tester", null);
+        String name = unique("Old codes");
+        String body = item(name, form, ",\"active\":true,\"lockVersion\":0").replace("BOTTLE", unit);
+        String id = value(json("POST", PATH, body).body(), "id");
+        referenceData.updateItem("medicine_form", form, new RefItemChange(new RefLabels(form, null, null), 10, false),
+            "tester", null);
+        referenceData.updateItem("stock_unit", unit, new RefItemChange(new RefLabels(unit, null, null), 10, false),
+            "tester", null);
+
+        HttpResponse<String> changed = json("PUT", PATH + "/" + id, body.replace("\"salePrice\":120", "\"salePrice\":130"));
+        assertThat(changed.statusCode()).as(changed.body()).isEqualTo(200);
+        // A new medicine still cannot use them.
+        assertThat(json("POST", PATH, body.replace(name, unique("New on old"))).body()).contains("validation.UnknownCode");
+    }
+
+    @Test
+    void aRowWithMoreCellsThanTheHeaderIsRejected() throws Exception {
+        String name = unique("Thousands");
+        // An unquoted thousands separator: 1,000 becomes two cells.
+        HttpResponse<String> response = upload(PATH + "/import",
+            csv(HEADER, name + ",IT_SYRUP,NO,NO,NO,NO,CARTON,12,BOTTLE,BOTTLE,100,120,1,000"));
+        assertThat(response.body()).contains("validation.extraCells");
+        assertThat(value(response.body(), "imported")).isEqualTo("0");
+        assertThat(count(name)).isZero();
     }
 
     @Test

@@ -18,6 +18,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
@@ -129,7 +130,9 @@ public class CatalogueService {
         if (request.lockVersion() == null || request.lockVersion() != before.lockVersion()) {
             throw new ItemConflictException();
         }
-        ItemValidator.Result result = validator().check(request.data());
+        // What the medicine already uses stays valid for it after an admin deactivates it.
+        ItemValidator.Result result = validator(List.of(before.boughtUnit(), before.baseUnit(), before.dispensedUnit()),
+            Set.of(before.formCode())).check(request.data());
         ItemData item = result.item();
         List<FieldIssue> issues = new ArrayList<>(result.issues());
         if (item.nameEn() != null && nameTaken(item.nameEn(), id)) {
@@ -222,6 +225,10 @@ public class CatalogueService {
         for (SpreadsheetReader.Row row : data) {
             List<FieldIssue> issues = new ArrayList<>();
             ItemData item = parse(row, columns, validator, issues);
+            // Cells past the last heading would be dropped in silence: an unquoted "1,000" reads as 1.
+            if (row.cells().stream().skip(header.cells().size()).anyMatch(c -> !c.text().isBlank() || c.formula())) {
+                issues.add(FieldIssue.of("row", "extraCells"));
+            }
             parsed.add(item);
             problems.add(issues);
             if (item.nameEn() != null) {
@@ -330,10 +337,18 @@ public class CatalogueService {
     }
 
     private ItemValidator validator() {
+        return validator(List.of(), Set.of());
+    }
+
+    private ItemValidator validator(List<String> unitsInUse, Set<String> formsInUse) {
         int maxConversion = settings.integer(SettingKeys.LIMITS_MEDICINE_CONVERSION_MAX)
             // Unset means no factor above one is accepted, rather than any.
             .orElse(1);
-        return new ItemValidator(activeCodes("stock_unit"), activeCodes("medicine_form"), maxConversion);
+        Set<String> units = new HashSet<>(activeCodes("stock_unit"));
+        units.addAll(unitsInUse);
+        Set<String> forms = new HashSet<>(activeCodes("medicine_form"));
+        forms.addAll(formsInUse);
+        return new ItemValidator(units, forms, maxConversion);
     }
 
     private Set<String> activeCodes(String list) {

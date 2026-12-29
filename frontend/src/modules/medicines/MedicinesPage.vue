@@ -6,7 +6,7 @@ import { formatLkr } from '../../core/i18n/formats'
 import { useOnline } from '../../core/useOnline'
 import { createReferenceDataApi, type ReferenceDataApi } from '../reference-data/api'
 import { useReferenceList } from '../reference-data/useReferenceList'
-import { errorKey, fieldErrorKeys } from '../settings/formatError'
+import { errorKey, fieldErrorKeys, isConflict } from '../settings/formatError'
 import { createMedicinesApi, type MedicinesApi } from './api'
 import MedicineImport from './MedicineImport.vue'
 import type { Medicine, MedicineInput } from './types'
@@ -65,6 +65,12 @@ const emptyForm = () => ({
 })
 const form = reactive(emptyForm())
 
+/** A list's choices, with the value an edited medicine already has even after it was deactivated. */
+function choices(options: { value: string; title: string }[], current?: string) {
+  return current && !options.some((o) => o.value === current)
+    ? [...options, { value: current, title: current }]
+    : options
+}
 const money = (amount: number) =>
   formatLkr(amount, isLocaleCode(locale.value) ? locale.value : 'en')
 const unitName = (code: string) => units.options.value.find((o) => o.value === code)?.title ?? code
@@ -154,8 +160,12 @@ async function submit() {
     open.value = null
     await load()
   } catch (error) {
-    // What was typed stays; a conflict is explained above the form.
     fail(error)
+    if (isConflict(error)) {
+      // Saving what was typed over someone else's change would undo it: show the current record instead.
+      open.value = null
+      await load().catch(() => {})
+    }
   } finally {
     busy.value = false
   }
@@ -216,7 +226,11 @@ onMounted(() => show(0))
             data-test="formCode"
           >
             <option value="">{{ t('medicines.choose') }}</option>
-            <option v-for="o in forms.options.value" :key="o.value" :value="o.value">
+            <option
+              v-for="o in choices(forms.options.value, open.item?.formCode)"
+              :key="o.value"
+              :value="o.value"
+            >
               {{ o.title }}
             </option>
           </select>
@@ -234,7 +248,11 @@ onMounted(() => show(0))
             :data-test="key"
           >
             <option value="">{{ t('medicines.choose') }}</option>
-            <option v-for="o in units.options.value" :key="o.value" :value="o.value">
+            <option
+              v-for="o in choices(units.options.value, open.item?.[key])"
+              :key="o.value"
+              :value="o.value"
+            >
               {{ o.title }}
             </option>
           </select>

@@ -128,7 +128,8 @@
     "fileCellTooLong": "A cell in the file has too much text.",
     "fileEncoding": "The file is not UTF-8 text. Save it as XLSX or as UTF-8 CSV.",
     "fileFormat": "The file cannot be read.",
-    "fileSheets": "The workbook must have one visible sheet."
+    "fileSheets": "The workbook must have one visible sheet.",
+    "extraCells": "The row has more cells than the header. Quote a value that contains a comma."
   },
   "audit": {
     "title": "Audit log",
@@ -663,7 +664,8 @@
       "dispensedFactor": "Stored units in one dispensed unit",
       "costPrice": "Cost (LKR)",
       "salePrice": "Selling price (LKR)",
-      "reorderLevel": "Reorder level (stored units)"
+      "reorderLevel": "Reorder level (stored units)",
+      "row": "Row"
     },
     "import": {
       "title": "Import list",

@@ -35,6 +35,7 @@ dispensed_factor`.
 
 - Flags are `YES` or `NO`. Numbers are plain decimals (no thousands separator).
 - Any other column (a quantity, batch or expiry, say) means nothing is imported, and the column is named.
+- A row with cells past the last heading is rejected (quote a value that contains a comma).
 - Rows are added, never changed: a row whose name exists is rejected. Two rows with the same name are both rejected.
 - Formula cells, and names starting with `=`, `+`, `-` or `@`, are rejected.
 - Limits: 2 MB (`spring.servlet.multipart`), 2,000 rows and 20 MB unpacked (`ahms.catalogue.import`), 30 columns,
