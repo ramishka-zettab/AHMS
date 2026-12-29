@@ -30,6 +30,8 @@ class UserAdminIT extends PostgresIntegrationTest {
     private static final String MANAGER = "user.manage:F,user.scope.assign:F";
     private static final String ADMIN = "user.manage:F,user.scope.assign:F,role.manage:F";
     private static final String DOMAIN = "@ahms137.test";
+    /** A caller of the test sign-in who has no account. */
+    private static final long NOT_STORED = 999_999_999L;
     private final ObjectMapper json = new ObjectMapper();
 
     @Value("${local.server.port}")
@@ -308,14 +310,15 @@ class UserAdminIT extends PostgresIntegrationTest {
 
     @Test
     void aRoleChangeCancelsLinksForTheUserAndLinksTheyMade() throws Exception {
-        long promoted = add("NURSE");
+        long changed = add("ADMIN");
         long other = add("CASHIER");
-        linkFor(promoted, 1);
-        linkFor(other, promoted);
+        givePassword(add("ADMIN"));
+        linkFor(changed, NOT_STORED);
+        linkFor(other, changed);
 
-        assertThat(changeRoles(promoted, ADMIN, "Now in charge", "ADMIN").statusCode()).isEqualTo(200);
+        assertThat(changeRoles(changed, ADMIN, "Back to the ward", "NURSE").statusCode()).isEqualTo(200);
 
-        assertThat(openLinks(promoted)).isZero();
+        assertThat(openLinks(changed)).isZero();
         assertThat(openLinks(other)).isZero();
     }
 
@@ -328,6 +331,41 @@ class UserAdminIT extends PostgresIntegrationTest {
         assertThat(disable(leaver, ADMIN, "SUSPECTED_MISUSE").statusCode()).isEqualTo(200);
 
         assertThat(openLinks(other)).isZero();
+    }
+
+    @Test
+    void aLinkIsRefusedWhenItsMakerHasSinceLostTheAccess() throws Exception {
+        long noLongerAllowed = add("NURSE");
+        long target = add("CASHIER");
+
+        // The request still carries the permission it was let in with.
+        HttpResponse<String> response = send("POST", USERS + "/" + target + "/password-reset",
+            String.valueOf(noLongerAllowed), ADMIN, null);
+
+        assertThat(response.statusCode()).isEqualTo(403);
+    }
+
+    @Test
+    void makingALinkWaitsForAUserChangeInProgress() throws Exception {
+        long target = add("CASHIER");
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            Future<HttpResponse<String>> call = transactions.execute(status -> {
+                jdbc.query("SELECT pg_advisory_xact_lock(1370001)", rs -> { });
+                Future<HttpResponse<String>> running = pool.submit(
+                    () -> send("POST", USERS + "/" + target + "/password-reset", ADMIN, null));
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+                while (jdbc.queryForObject("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted "
+                        + "AND objid = 1370001", Integer.class) < 1) {
+                    assertThat(running.isDone() || System.nanoTime() > deadline).as("the call waits").isFalse();
+                    Thread.onSpinWait();
+                }
+                return running;
+            });
+            assertThat(call.get(10, TimeUnit.SECONDS).statusCode()).isEqualTo(201);
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     @Test

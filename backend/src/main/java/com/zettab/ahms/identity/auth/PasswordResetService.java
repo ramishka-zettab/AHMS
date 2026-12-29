@@ -2,6 +2,7 @@ package com.zettab.ahms.identity.auth;
 
 import com.zettab.ahms.audit.AuditEvent;
 import com.zettab.ahms.audit.AuditService;
+import com.zettab.ahms.identity.UserChanges;
 import com.zettab.ahms.security.AhmsPrincipal;
 import com.zettab.ahms.shared.error.FieldIssue;
 import com.zettab.ahms.shared.error.InvalidInputException;
@@ -31,6 +32,7 @@ public class PasswordResetService {
     static final String PASSWORD_RESET = "PASSWORD_RESET";
     private static final String DISABLED = "DISABLED";
     private static final String ROLE_MANAGE = "role.manage";
+    private static final String USER_MANAGE = "user.manage";
 
     private final JdbcTemplate jdbc;
     private final AuditService audit;
@@ -57,12 +59,18 @@ public class PasswordResetService {
         String actor = creator.userId();
         String token = SecretTokens.create();
         return tx.execute(status -> {
+            // So a change to what the maker or the user may do is either seen here or cancels this link.
+            UserChanges.lock(jdbc);
             String userStatus = lockUser(userId);
             if (userStatus == null) {
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND);
             }
-            if (!creator.holds(ROLE_MANAGE) && managesRoles(userId)) {
+            boolean roleManagerTarget = managesRoles(userId);
+            if (roleManagerTarget && !creator.holds(ROLE_MANAGE)) {
                 throw new AccessDeniedException("role.manage is needed for this user");
+            }
+            if (lostSinceRequestStarted(actor, roleManagerTarget ? ROLE_MANAGE : USER_MANAGE)) {
+                throw new AccessDeniedException("the permission was taken away");
             }
             if (DISABLED.equals(userStatus)) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT);
@@ -144,6 +152,18 @@ public class PasswordResetService {
             + "JOIN core.role_permission rp ON rp.role_id = ur.role_id "
             + "JOIN core.permission p ON p.id = rp.permission_id "
             + "WHERE ur.user_id = ? AND p.key = ?)", Boolean.class, userId, ROLE_MANAGE));
+    }
+
+    /**
+     * The request's grants were read before the lock, so the maker's account is asked again. A caller without an account
+     * (test sign-in) has nothing to lose.
+     */
+    private boolean lostSinceRequestStarted(String creatorId, String permission) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM core.app_user u "
+            + "WHERE u.id::text = ? AND (u.status <> 'ACTIVE' OR NOT EXISTS (SELECT 1 FROM core.user_role ur "
+            + "JOIN core.role_permission rp ON rp.role_id = ur.role_id "
+            + "JOIN core.permission p ON p.id = rp.permission_id WHERE ur.user_id = u.id AND p.key = ?)))",
+            Boolean.class, creatorId, permission));
     }
 
     private String lockUser(long userId) {
