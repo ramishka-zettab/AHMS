@@ -2,6 +2,7 @@ package com.zettab.ahms.sync;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.zettab.ahms.opd.TodaysAppointmentsSyncJob;
 import com.zettab.ahms.settings.SettingsService;
 import com.zettab.ahms.support.PostgresIntegrationTest;
 import java.net.URI;
@@ -52,6 +53,9 @@ class SyncPullIT extends PostgresIntegrationTest {
 
     @Autowired
     SettingsService settingsService;
+
+    @Autowired
+    TodaysAppointmentsSyncJob todaysAppointments;
 
     private String user;
     private String deviceA;
@@ -321,6 +325,34 @@ class SyncPullIT extends PostgresIntegrationTest {
             Long.class, "doctor-" + UUID.randomUUID());
         return jdbc.queryForObject("INSERT INTO opd.doctor_profile (user_id, registration_number) VALUES (?, 'R1') "
             + "RETURNING id", Long.class, account);
+    }
+
+    @Test
+    void anAppointmentTodayKeepsAPatientWhoBookedBeforeTheWindow() throws Exception {
+        long today = newPatient("Today");
+        long cancelled = newPatient("Cancelled");
+        long later = newPatient("Later");
+        long doctor = newDoctor();
+        book(today, doctor, 0, "BOOKED", null);
+        book(cancelled, doctor, 0, "CANCELLED", "OTHER");
+        book(later, doctor, 3, "BOOKED", null);
+        for (long id : new long[] {today, cancelled, later}) {
+            age(id, 20);
+        }
+        Replica a = new Replica(deviceA, FULL);
+        assertThat(a.sync()).doesNotContain(today, cancelled, later);
+
+        todaysAppointments.run();
+
+        assertThat(a.sync()).containsExactly(today);
+        todaysAppointments.run();
+        assertThat(a.sync()).as("marked once a day").isEmpty();
+    }
+
+    private void book(long patient, long doctor, int daysAhead, String status, String cancelReason) {
+        jdbc.update("INSERT INTO opd.appointment (patient_id, doctor_id, starts_at, status, cancel_reason_code, "
+            + "created_by) VALUES (?, ?, now() + make_interval(days => ?), ?, ?, 'sync-pull-it')", patient, doctor,
+            daysAhead, status, cancelReason);
     }
 
     @Test
