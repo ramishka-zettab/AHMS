@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../../core/auth/authStore'
 import { ApiRequestError } from '../../core/http/apiError'
+import { device } from '../../core/offline/device'
+import { useOfflineAction } from '../../core/offline/useOfflineAction'
 import { useOnline } from '../../core/useOnline'
 import { createPatientsApi, type PatientsApi } from '../patients/api'
 import TokenTicket from '../queue/TokenTicket.vue'
@@ -14,11 +16,19 @@ import { errorKey } from '../settings/formatError'
 import {
   createOpdApi,
   createQuickRegisterApi,
-  type DoctorOnDuty,
   type OpdApi,
   type QuickRegisterApi,
   type WalkInResult,
 } from './api'
+import {
+  hasWaitingWalkIn,
+  nextOfflineToken,
+  hospitalDate,
+  searchLocalPatients,
+  storedDoctors,
+  type LocalPatient,
+  type OfflineDoctor,
+} from './offlineWalkIn'
 import QuickRegisterForm from './QuickRegisterForm.vue'
 
 const props = defineProps<{
@@ -36,12 +46,19 @@ const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
 
-interface Chosen {
-  id: number
-  pid: string
-  name: string
-  patientType: string
-}
+type Chosen = LocalPatient
+
+/** Saved here or by the server. Without a connection the number ahead is not known. */
+type Done = Pick<WalkInResult, 'ticket' | 'estimatedWaitMinutes'> & { ahead: number | null }
+
+const outbox = useOfflineAction<unknown>({
+  mode: 'OFFLINE_OK',
+  entity: 'visit',
+  type: 'opd.walk-in',
+})
+/** An offline session has no server token, whatever the browser says about the network. */
+const offline = computed(() => !online.value || auth.offline)
+const cannotSave = computed(() => offline.value && !outbox.allowed.value)
 
 /** A search starts at this many characters, as in the prototype. */
 const MIN_SEARCH_LENGTH = 2
@@ -57,17 +74,20 @@ const patient = ref<Chosen | null>(null)
 const visitType = ref<VisitType | null>(null)
 const reason = ref('')
 const complaint = ref('')
-const doctors = ref<DoctorOnDuty[]>([])
+const doctors = ref<OfflineDoctor[]>([])
 const doctorId = ref<number | null>(null)
-const result = ref<WalkInResult | null>(null)
+const result = ref<Done | null>(null)
 const printing = ref(false)
 const busy = ref(false)
 const error = ref<string | null>(null)
 
-const typeChanged = computed(() => !!patient.value && visitType.value !== patient.value.patientType)
+const typeChanged = computed(
+  () => !!patient.value?.patientType && visitType.value !== patient.value.patientType,
+)
 const ready = computed(
   () =>
     !!patient.value &&
+    visitType.value !== null &&
     doctorId.value !== null &&
     (!typeChanged.value || reason.value.trim() !== ''),
 )
@@ -77,7 +97,9 @@ const types = computed(() =>
 
 async function loadDoctors() {
   try {
-    doctors.value = await api.doctors()
+    if (!offline.value) doctors.value = await api.doctors()
+    // With nothing stored for this user there is no one to choose.
+    else doctors.value = outbox.allowed.value ? await storedDoctors() : []
   } catch (e) {
     error.value = t(errorKey(e))
   }
@@ -92,6 +114,13 @@ async function search() {
   if (q.length < MIN_SEARCH_LENGTH) return
   error.value = null
   try {
+    if (offline.value) {
+      const local = await searchLocalPatients(q)
+      if (seq !== searchSeq) return
+      found.value = local
+      moreMatches.value = false
+      return
+    }
     const page = await patientsApi.search({ q, patientType: null, status: 'ACTIVE', page: 0 })
     if (seq !== searchSeq) return
     found.value = page.items
@@ -118,18 +147,49 @@ function change() {
   error.value = null
 }
 
+/** Saves the walk-in on this computer with its own token, to be uploaded later. */
+async function queueForUpload(visit: {
+  visitType: VisitType
+  reason: string | null
+  complaint: string | null
+}) {
+  const { pid } = patient.value!
+  if (!device.value || !outbox.allowed.value) return
+  if (await hasWaitingWalkIn(pid)) {
+    error.value = t('walkIn.openVisit')
+    return
+  }
+  const doctor = doctors.value.find((d) => d.doctorId === doctorId.value)!
+  const tokenNo = await nextOfflineToken(device.value.shortName)
+  const saved = await outbox.run({ pid, doctorId: doctor.doctorId, ...visit, tokenNo })
+  if (!saved) return
+  result.value = {
+    ticket: {
+      tokenId: 0,
+      tokenNo,
+      room: doctor.room,
+      date: hospitalDate(),
+      issuedAt: new Date().toISOString(),
+    },
+    ahead: null,
+    estimatedWaitMinutes: null,
+  }
+}
+
 async function issue() {
-  if (busy.value || !ready.value || !online.value) return
+  if (busy.value || !ready.value || cannotSave.value) return
   busy.value = true
   error.value = null
+  const visit = {
+    visitType: visitType.value!,
+    reason: typeChanged.value ? reason.value.trim() : null,
+    complaint: complaint.value.trim() || null,
+  }
   try {
-    result.value = await api.walkIn({
-      patientId: patient.value!.id,
-      doctorId: doctorId.value!,
-      visitType: visitType.value!,
-      reason: typeChanged.value ? reason.value.trim() : null,
-      complaint: complaint.value.trim() || null,
-    })
+    // A patient with only a temporary number is not on the server yet, connection or not.
+    const id = patient.value!.id
+    if (offline.value || id === undefined) await queueForUpload(visit)
+    else result.value = await api.walkIn({ patientId: id, doctorId: doctorId.value!, ...visit })
   } catch (e) {
     const status = e instanceof ApiRequestError ? e.status : 0
     error.value = t(
@@ -150,11 +210,11 @@ function next() {
   void loadDoctors()
 }
 
-const doctorLine = (d: DoctorOnDuty) =>
+const doctorLine = (d: OfflineDoctor) =>
   [[d.title, d.name].filter(Boolean).join(' '), d.room ? t('queue.room', { room: d.room }) : null]
     .filter(Boolean)
     .join(' · ')
-const hours = (d: DoctorOnDuty) =>
+const hours = (d: OfflineDoctor) =>
   d.from && d.to ? `${d.from.slice(0, 5)}–${d.to.slice(0, 5)}` : ''
 
 /** Chooses the patient named in the address, as the registration screen sends them here. */
@@ -177,6 +237,16 @@ async function preselect() {
   }
 }
 
+// The list shown is the server's or this computer's, whichever can be trusted now.
+watch(
+  () => [offline.value, outbox.allowed.value] as const,
+  () => {
+    found.value = null
+    doctorId.value = null
+    void loadDoctors()
+  },
+)
+
 onMounted(() => {
   void loadDoctors()
   void preselect()
@@ -185,15 +255,18 @@ onMounted(() => {
 
 <template>
   <h1 class="text-h4 mb-4">{{ t('walkIn.title') }}</h1>
-  <v-alert v-if="!online" type="warning" class="mb-4" data-test="offline">{{
-    t('walkIn.offline')
+  <v-alert v-if="offline" type="warning" class="mb-4" data-test="offline">{{
+    t(cannotSave ? 'walkIn.offline' : 'walkIn.offlineQueue')
   }}</v-alert>
   <v-alert v-if="error" type="error" class="mb-4" data-test="error">{{ error }}</v-alert>
 
   <v-card v-if="result" class="pa-4" data-test="done">
     <p class="text-h4 mb-2">{{ result.ticket.tokenNo }}</p>
     <p class="mb-1">{{ patient?.name }} ({{ patient?.pid }})</p>
-    <p class="mb-1">{{ t('walkIn.ahead', { count: result.ahead }) }}</p>
+    <p v-if="result.ahead !== null" class="mb-1">
+      {{ t('walkIn.ahead', { count: result.ahead }) }}
+    </p>
+    <p v-else class="mb-3" data-test="queued">{{ t('walkIn.queued') }}</p>
     <p v-if="result.estimatedWaitMinutes !== null" class="mb-3">
       {{ t('walkIn.estimate', { minutes: result.estimatedWaitMinutes }) }}
     </p>
@@ -201,7 +274,9 @@ onMounted(() => {
       <v-btn color="primary" data-test="ticket" @click="printing = true">{{
         t('queue.ticket.show')
       }}</v-btn>
-      <v-btn :to="{ name: 'queue' }" variant="outlined">{{ t('walkIn.openQueue') }}</v-btn>
+      <v-btn v-if="!offline" :to="{ name: 'queue' }" variant="outlined">{{
+        t('walkIn.openQueue')
+      }}</v-btn>
       <v-btn variant="text" data-test="next" @click="next">{{ t('walkIn.next') }}</v-btn>
     </div>
   </v-card>
@@ -220,7 +295,7 @@ onMounted(() => {
         v-else-if="registering"
         :api="quickApi"
         :reference-api="referenceApi"
-        :disabled="!online"
+        :disabled="offline"
         @registered="choose"
         @cancel="registering = false"
       />
@@ -236,10 +311,13 @@ onMounted(() => {
             :label="t('patients.search')"
             style="min-width: 240px"
           />
-          <v-btn type="submit" data-test="find" :disabled="!online">{{ t('patients.find') }}</v-btn>
+          <v-btn type="submit" data-test="find" :disabled="cannotSave">{{
+            t('patients.find')
+          }}</v-btn>
           <v-btn
             v-if="auth.has('patient.create')"
             variant="outlined"
+            :disabled="offline"
             data-test="quick"
             @click="registering = true"
             >{{ t('walkIn.quickRegister') }}</v-btn
@@ -252,8 +330,8 @@ onMounted(() => {
         <v-list v-else-if="found">
           <v-list-item
             v-for="p in found"
-            :key="p.id"
-            :data-test="`patient-${p.id}`"
+            :key="p.pid"
+            :data-test="`patient-${p.id ?? p.pid}`"
             @click="choose(p)"
           >
             {{ p.name }} ({{ p.pid }})
@@ -303,7 +381,10 @@ onMounted(() => {
               <div>
                 <strong>{{ doctorLine(d) }}</strong>
                 <div v-if="d.onDuty">
-                  {{ hours(d) }} · {{ t('walkIn.waiting', { count: d.waiting }) }}
+                  {{ hours(d) }}
+                  <template v-if="d.waiting !== null">
+                    · {{ t('walkIn.waiting', { count: d.waiting }) }}
+                  </template>
                   <template v-if="d.estimatedWaitMinutes !== null">
                     · {{ t('walkIn.estimate', { minutes: d.estimatedWaitMinutes }) }}
                   </template>
@@ -319,7 +400,7 @@ onMounted(() => {
         type="submit"
         color="primary"
         data-test="issue"
-        :disabled="!ready || busy || !online"
+        :disabled="!ready || busy || cannotSave"
         >{{ t('walkIn.issue') }}</v-btn
       >
     </form>

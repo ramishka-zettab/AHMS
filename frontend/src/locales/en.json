@@ -708,6 +708,8 @@
   "walkIn": {
     "title": "Walk-in check-in",
     "offline": "You are offline. A walk-in cannot be checked in until the connection is back.",
+    "offlineQueue": "You are offline. The walk-in is saved on this computer with its own token and sent later.",
+    "queued": "Saved on this computer. It reaches the doctor queue when it is sent.",
     "patient": "Patient",
     "quickRegister": "Quick register",
     "change": "Change",
