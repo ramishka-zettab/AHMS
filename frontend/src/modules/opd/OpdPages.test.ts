@@ -77,8 +77,10 @@ const referenceApi = { getList: vi.fn().mockResolvedValue({ items: [] }) }
 async function mountPage(component: Component, props: Record<string, unknown>) {
   const pinia = createPinia()
   setActivePinia(pinia)
-  useAuthStore().user = testUser({
-    permissions: ['appointment.manage', 'patient.view', 'patient.create'],
+  useAuthStore().apply({
+    accessToken: 'test-access',
+    refreshToken: 'test-refresh',
+    user: testUser({ permissions: ['appointment.manage', 'patient.view', 'patient.create'] }),
   })
   const wrapper = mount(component, {
     props,
@@ -124,6 +126,13 @@ describe('walk-in check-in', () => {
     expect(wrapper.find('[data-test="doctor-6"] input').attributes('disabled')).toBeDefined()
     await pickPatientAndDoctor(wrapper)
     expect(issueDisabled(wrapper)).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('writes the title with the doctor name, not as a separate item', async () => {
+    const api = fakeApi({ doctors: vi.fn().mockResolvedValue([{ ...doctor(5), title: 'Dr.' }]) })
+    const wrapper = await walkIn(api)
+    expect(wrapper.find('[data-test="doctor-5"]').text()).toContain('Dr. Doctor 5 · ')
     wrapper.unmount()
   })
 
@@ -179,6 +188,14 @@ describe("today's visits", () => {
     await wrapper.find('[data-test="search"] input').setValue('w-002')
     expect(wrapper.find('[data-test="visit-1"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="visit-2"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+})
+
+describe("today's visits, patient link", () => {
+  it('keeps the patient name as it was registered, not in button capitals', async () => {
+    const wrapper = await mountPage(VisitsPage, { api: fakeApi() })
+    expect(wrapper.find('[data-test="visit-1"] .v-btn').classes()).toContain('text-none')
     wrapper.unmount()
   })
 })
