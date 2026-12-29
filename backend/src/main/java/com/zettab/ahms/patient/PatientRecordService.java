@@ -120,6 +120,12 @@ public class PatientRecordService {
         return names;
     }
 
+    /** The record id behind a patient number, for callers that only know the PID (an uploaded offline change). */
+    public Optional<Long> idOfPid(String pid) {
+        return jdbc.queryForList("SELECT id FROM patient.patient WHERE pid = ?", Long.class, pid).stream()
+            .findFirst();
+    }
+
     /**
      * For a module that opens a visit: the patient's default type, {@code PAYING} or {@code NON_PAYING}. Empty when
      * no active patient has the id.

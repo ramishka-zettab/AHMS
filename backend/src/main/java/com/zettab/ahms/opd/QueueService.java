@@ -65,6 +65,17 @@ public class QueueService {
         return issue(visits.walkIn(patientId, doctorId, type, reason, userId), userId);
     }
 
+    /**
+     * A walk-in entered offline: the visit and token keep the time it happened and the token number the computer
+     * printed. The caller checks that the number is that computer's and still free.
+     */
+    @Transactional
+    public QueueTicket walkInOffline(long patientId, long doctorId, PayerType type, String reason, String tokenNo,
+            Instant arrivedAt, String userId) {
+        LocalDate day = LocalDate.ofInstant(arrivedAt, NumberSequenceService.HOSPITAL_ZONE);
+        return issue(visits.walkInOn(day, patientId, doctorId, type, reason, userId), tokenNo, arrivedAt, userId);
+    }
+
     /** Checks in today's booked appointment with the patient's usual type and issues an A token. */
     @Transactional
     public QueueTicket checkIn(long appointmentId, String userId) {
@@ -148,15 +159,18 @@ public class QueueService {
     }
 
     private QueueTicket issue(Visit visit, String userId) {
-        Instant now = clock.instant();
+        String tokenNo = numbers.next(visit.source() == VisitSource.APPOINTMENT ? "APPOINTMENT_TOKEN"
+            : "WALKIN_TOKEN");
+        return issue(visit, tokenNo, clock.instant(), userId);
+    }
+
+    private QueueTicket issue(Visit visit, String tokenNo, Instant arrivedAt, String userId) {
         Instant slot = visit.appointmentId() == null ? null
             : jdbc.queryForObject("SELECT starts_at FROM opd.appointment WHERE id = ?", Timestamp.class,
                 visit.appointmentId()).toInstant();
-        String tokenNo = numbers.next(visit.source() == VisitSource.APPOINTMENT ? "APPOINTMENT_TOKEN"
-            : "WALKIN_TOKEN");
         Long id = jdbc.queryForObject("INSERT INTO opd.queue_token (visit_id, doctor_id, token_no, token_date, "
                 + "arrived_at, slot_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id", Long.class,
-            visit.id(), visit.doctorId(), tokenNo, visit.visitDate(), Timestamp.from(now),
+            visit.id(), visit.doctorId(), tokenNo, visit.visitDate(), Timestamp.from(arrivedAt),
             slot == null ? null : Timestamp.from(slot));
         record(userId, "QUEUE_TOKEN_ISSUED", id, tokenNo);
         return ticket(id);
