@@ -37,8 +37,9 @@ The table above shows one of them. The reviewer (AHMS-37) picks; until then do n
 |---|---|---|---|
 | Billing | Tamil | கட்டணம் | `roles.areas.billing` |
 | Sync | Sinhala | සමමුහුර්තකරණය | `roles.areas.sync` |
+| Users | Sinhala | පරිශීලකයින් | `users.title` |
 | Audit log | Sinhala | විගණන ලොගය | `audit.title` |
 | Non-paying | Tamil | கட்டணமில்லாதவர் | `queue.visitType.NON_PAYING` |
-| Cancel | Tamil | ரத்து செய் | `referenceData.cancel`, `numberSequences.cancel` |
+| Cancel | Tamil | ரத்து செய் | `referenceData.cancel`, `numberSequences.cancel`, `users.cancel` |
 
 To add a term: use it in the locale files first, then add the row here in the same PR. If the same English word already has two translations in the locale files, do not pick silently: say so in the PR.

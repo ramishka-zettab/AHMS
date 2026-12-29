@@ -41,7 +41,7 @@ Every value below is a **proposal** from the system plan or a typical value; non
 | `payment_method` | Payment methods | System plan, cashier screen (cash, card, transfer) | CASH, CARD, TRANSFER |
 | `stock_unit` | Stock units of measure | System plan, Stores units table | G, KG, ML, L, PIECE, BUNDLE, CARTON, BOTTLE, JAR, PACK |
 | `appointment_cancel_reason` | Appointment cancel reasons | Appointments (proposed) | PATIENT_REQUEST, DOCTOR_UNAVAILABLE, RESCHEDULED, DUPLICATE, OTHER |
-| `user_disable_reason` | User disable reasons | Admin, users (proposed) | LEFT_ORGANISATION, ROLE_CHANGE, SECURITY, OTHER |
+| `user_disable_reason` | User disable reasons | Admin, users (proposed) | LEFT_HOSPITAL, LONG_LEAVE, SUSPECTED_MISUSE, CONTRACT_ENDED |
 | `stock_write_off_reason` | Stock write-off reasons | Stores and pharmacy adjustments (proposed) | EXPIRED, DAMAGED, SPILLAGE, THEFT_LOSS, COUNT_VARIANCE, OTHER |
 | `stock_return_reason` | Stock return reasons | System plan Q19 default (Return to Head Office), pharmacy additions proposed | DAMAGED, NEAR_EXPIRY, RECALLED, WRONG_ITEM, PATIENT_RETURN, ISSUED_IN_ERROR |
 | `round_missed_reason` | Missed nurse round reasons | Ward rounds, "Missed needs a reason" (values proposed) | PATIENT_AWAY_AT_THERAPY, PATIENT_REFUSED, PATIENT_SLEEPING, STAFF_SHORTAGE, OTHER |
