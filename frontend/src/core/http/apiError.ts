@@ -48,3 +48,10 @@ export class ApiRequestError extends Error {
     this.apiError = apiError
   }
 }
+
+/** No answer at all, or a proxy saying the server cannot be reached. A server error is an answer. */
+const NO_ANSWER = [0, 502, 503, 504]
+
+/** Whether work that can be done offline should be saved here instead. */
+export const unanswered = (e: unknown) =>
+  e instanceof ApiRequestError && NO_ANSWER.includes(e.status)
