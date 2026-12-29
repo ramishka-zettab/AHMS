@@ -40,6 +40,7 @@ public class UserAdminService {
     private static final String ENTITY = "user";
     private static final String ADMIN_CODE = "ADMIN";
     private static final String ROLE_MANAGE = "role.manage";
+    private static final String SCOPE_ASSIGN = "user.scope.assign";
     private static final String DISABLED = "DISABLED";
     private static final String DISABLE_REASONS = "user_disable_reason";
     /** Key of the advisory lock that makes user changes take turns. */
@@ -131,7 +132,7 @@ public class UserAdminService {
         }
         String email = request.email().toLowerCase(Locale.ROOT);
         lockUserChanges();
-        requireMayGive(actor, request.roleIds());
+        requireMayAssign(actor, request.roleIds());
         Long id;
         try {
             id = jdbc.queryForObject("INSERT INTO core.app_user (username, display_name, email) VALUES (?, ?, ?) "
@@ -157,7 +158,10 @@ public class UserAdminService {
         lockUserChanges();
         String status = lock(id);
         requireMayTouch(actor, id);
-        requireMayGive(actor, request.roleIds());
+        requireMayAssign(actor, request.roleIds());
+        if (String.valueOf(id).equals(actor.userId()) && !actor.holds(ROLE_MANAGE)) {
+            throw new AccessDeniedException("role.manage is needed to change your own roles");
+        }
         if (DISABLED.equals(status)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT);
         }
@@ -172,6 +176,7 @@ public class UserAdminService {
         }
         jdbc.update("DELETE FROM core.user_role WHERE user_id = ?", id);
         saveRoles(id, request.roleIds());
+        resets.cancelOpenLinks(id);
         Long change = jdbc.queryForObject("INSERT INTO core.user_role_change (user_id, reason, changed_by) "
             + "VALUES (?, ?, ?) RETURNING id", Long.class, id, reason, actor.userId());
         record("USER_ROLES_CHANGED", id, actor, ip, Map.of("before", describe(before),
@@ -201,8 +206,7 @@ public class UserAdminService {
             requireAnotherAdmin(id);
         }
         jdbc.update("UPDATE core.app_user SET status = 'DISABLED', disabled_reason = ? WHERE id = ?", reason, id);
-        jdbc.update("UPDATE core.password_reset SET cancelled_at = now() WHERE user_id = ? AND used_at IS NULL "
-            + "AND cancelled_at IS NULL", id);
+        resets.cancelOpenLinks(id);
         // Ended, not only refused: enabling must not bring an old session back.
         int ended = jdbc.update("UPDATE core.auth_session SET ended_at = now(), end_reason = 'USER_DISABLED' "
             + "WHERE user_id = ? AND ended_at IS NULL", id);
@@ -254,6 +258,14 @@ public class UserAdminService {
         if (roleIds.stream().anyMatch(restricted::contains)) {
             throw new AccessDeniedException("role.manage is needed for this user or role");
         }
+    }
+
+    /** Giving roles is assigning access, which has its own permission. */
+    private void requireMayAssign(AhmsPrincipal actor, Set<Long> roleIds) {
+        if (!actor.holds(SCOPE_ASSIGN)) {
+            throw new AccessDeniedException("user.scope.assign is needed to give roles");
+        }
+        requireMayGive(actor, roleIds);
     }
 
     private void requireAnotherAdmin(long userId) {

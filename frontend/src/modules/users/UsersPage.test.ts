@@ -62,7 +62,10 @@ const refApi = {
   }),
 } as unknown as ReferenceDataApi
 
-async function mountPage(api: UsersApi, granted = ['user.manage', 'role.manage']) {
+async function mountPage(
+  api: UsersApi,
+  granted = ['user.manage', 'user.scope.assign', 'role.manage'],
+) {
   const pinia = createPinia()
   const auth = useAuthStore(pinia)
   auth.permissions = granted
@@ -178,12 +181,19 @@ describe('users page', () => {
 
   it('leaves role managers alone without role.manage', async () => {
     const api = fakeApi({}, [user({ roles: [adminRole] })])
-    const wrapper = await mountPage(api, ['user.manage'])
+    const wrapper = await mountPage(api, ['user.manage', 'user.scope.assign'])
     for (const action of ['roles-7', 'reset-7', 'disable-7'])
       expect(find(wrapper, action).exists()).toBe(false)
     await click(wrapper, 'add')
     expect(find(wrapper, 'give-1').attributes('disabled')).toBeDefined()
     expect(find(wrapper, 'give-3').attributes('disabled')).toBeUndefined()
+  })
+
+  it('offers no role choice without the permission to assign roles', async () => {
+    const wrapper = await mountPage(fakeApi(), ['user.manage'])
+    expect(find(wrapper, 'add').exists()).toBe(false)
+    expect(find(wrapper, 'roles-7').exists()).toBe(false)
+    expect(find(wrapper, 'disable-7').exists()).toBe(true)
   })
 
   it('cannot change anything while offline', async () => {

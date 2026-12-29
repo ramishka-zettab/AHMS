@@ -271,4 +271,20 @@ class RoleAdminIT extends PostgresIntegrationTest {
         assertThat(send("GET", SCOPES, "role.manage:F", null).statusCode()).isEqualTo(403);
         assertThat(send("PATCH", SCOPES + "/1", "role.manage:F", "{\"stores\":{}}").statusCode()).isEqualTo(403);
     }
+
+    @Test
+    void makingARoleManageRolesCancelsOpenLinksForItsUsers() throws Exception {
+        String name = unique();
+        long id = create(name, "\"audit.view\":\"FULL\"", "").get("id").asLong();
+        long user = newUser(id);
+        jdbc.update("INSERT INTO core.password_reset (user_id, token_hash, created_by, created_at, expires_at) "
+            + "VALUES (?, ?, 'someone', now(), now() + interval '1 hour')", user,
+            (UUID.randomUUID().toString() + UUID.randomUUID()).replace("-", "").substring(0, 64));
+
+        assertThat(send("PUT", ROLES + "/" + id, ADMIN,
+            body(name, "\"role.manage\":\"FULL\"", "", 0)).statusCode()).isEqualTo(200);
+
+        assertThat(jdbc.queryForObject("SELECT cancelled_at IS NOT NULL FROM core.password_reset WHERE user_id = ?",
+            Boolean.class, user)).isTrue();
+    }
 }

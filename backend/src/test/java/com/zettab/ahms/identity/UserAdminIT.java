@@ -10,11 +10,16 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -22,8 +27,8 @@ import tools.jackson.databind.ObjectMapper;
 class UserAdminIT extends PostgresIntegrationTest {
 
     private static final String USERS = "/api/v1/admin/users";
-    private static final String MANAGER = "user.manage:F";
-    private static final String ADMIN = "user.manage:F,role.manage:F";
+    private static final String MANAGER = "user.manage:F,user.scope.assign:F";
+    private static final String ADMIN = "user.manage:F,user.scope.assign:F,role.manage:F";
     private static final String DOMAIN = "@ahms137.test";
     private final ObjectMapper json = new ObjectMapper();
 
@@ -32,6 +37,9 @@ class UserAdminIT extends PostgresIntegrationTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    TransactionTemplate transactions;
 
     /** Users stay (their history cannot be deleted), but no test admin may stay an admin for other tests. */
     @AfterEach
@@ -283,6 +291,99 @@ class UserAdminIT extends PostgresIntegrationTest {
         assertThat(disable(admin, MANAGER, "LONG_LEAVE").statusCode()).isEqualTo(403);
         disable(admin, ADMIN, "LONG_LEAVE");
         assertThat(send("POST", USERS + "/" + admin + "/enable", MANAGER, null).statusCode()).isEqualTo(403);
+    }
+
+    /** A link for {@code userId}, made by {@code maker}; true while it can still be used. */
+    private String linkFor(long userId, long maker) throws Exception {
+        HttpResponse<String> response = send("POST", USERS + "/" + userId + "/password-reset", String.valueOf(maker),
+            ADMIN, null);
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+        return json.readTree(response.body()).get("token").asString();
+    }
+
+    private int openLinks(long userId) {
+        return jdbc.queryForObject("SELECT count(*) FROM core.password_reset WHERE user_id = ? AND used_at IS NULL "
+            + "AND cancelled_at IS NULL", Integer.class, userId);
+    }
+
+    @Test
+    void aRoleChangeCancelsLinksForTheUserAndLinksTheyMade() throws Exception {
+        long promoted = add("NURSE");
+        long other = add("CASHIER");
+        linkFor(promoted, 1);
+        linkFor(other, promoted);
+
+        assertThat(changeRoles(promoted, ADMIN, "Now in charge", "ADMIN").statusCode()).isEqualTo(200);
+
+        assertThat(openLinks(promoted)).isZero();
+        assertThat(openLinks(other)).isZero();
+    }
+
+    @Test
+    void disablingCancelsTheLinksThatUserMade() throws Exception {
+        long leaver = add("ADMIN");
+        long other = add("ADMIN");
+        linkFor(other, leaver);
+
+        assertThat(disable(leaver, ADMIN, "SUSPECTED_MISUSE").statusCode()).isEqualTo(200);
+
+        assertThat(openLinks(other)).isZero();
+    }
+
+    @Test
+    void givingRolesNeedsTheAssignPermission() throws Exception {
+        long nurse = add("NURSE");
+
+        assertThat(send("POST", USERS, "user.manage:F", newUser("Nimal Perera", email(), roleId("NURSE")))
+            .statusCode()).isEqualTo(403);
+        assertThat(changeRoles(nurse, "user.manage:F", "Moved desk", "CASHIER").statusCode()).isEqualTo(403);
+        assertThat(disable(nurse, "user.manage:F", "LONG_LEAVE").statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void onlyARoleManagerChangesTheirOwnRoles() throws Exception {
+        long self = add("NURSE");
+
+        HttpResponse<String> response = send("PUT", USERS + "/" + self + "/roles", String.valueOf(self), MANAGER,
+            "{\"roleIds\":[" + roleId("DOCTOR") + "],\"reason\":\"For myself\"}");
+
+        assertThat(response.statusCode()).isEqualTo(403);
+    }
+
+    @Test
+    void twoAdminsDisablingEachOtherLeaveOne() throws Exception {
+        List<Long> others = jdbc.queryForList("SELECT u.id FROM core.app_user u JOIN core.user_role ur ON "
+            + "ur.user_id = u.id WHERE ur.role_id = ? AND u.status = 'ACTIVE'", Long.class, roleId("ADMIN"));
+        others.forEach(id -> jdbc.update("UPDATE core.app_user SET status = 'LOCKED' WHERE id = ?", id));
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            long first = add("ADMIN");
+            long second = add("ADMIN");
+            givePassword(first);
+            givePassword(second);
+            List<Future<HttpResponse<String>>> calls = transactions.execute(status -> {
+                // Both calls must wait for the same lock before either counts the admins.
+                jdbc.query("SELECT pg_advisory_xact_lock(1370001)", rs -> { });
+                List<Future<HttpResponse<String>>> started = List.of(
+                    pool.submit(() -> send("POST", USERS + "/" + second + "/disable", String.valueOf(first), ADMIN,
+                        "{\"reason\":\"LONG_LEAVE\"}")),
+                    pool.submit(() -> send("POST", USERS + "/" + first + "/disable", String.valueOf(second), ADMIN,
+                        "{\"reason\":\"LONG_LEAVE\"}")));
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+                while (jdbc.queryForObject("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted "
+                        + "AND objid = 1370001", Integer.class) < 2) {
+                    assertThat(System.nanoTime()).as("both calls wait for the lock").isLessThan(deadline);
+                    Thread.onSpinWait();
+                }
+                return started;
+            });
+
+            assertThat(List.of(calls.get(0).get(10, TimeUnit.SECONDS).statusCode(),
+                calls.get(1).get(10, TimeUnit.SECONDS).statusCode())).containsExactlyInAnyOrder(200, 400);
+        } finally {
+            pool.shutdownNow();
+            others.forEach(id -> jdbc.update("UPDATE core.app_user SET status = 'ACTIVE' WHERE id = ?", id));
+        }
     }
 
     @Test

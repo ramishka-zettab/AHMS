@@ -23,3 +23,8 @@ Source: AHMS-137 (Jira), prototype v10 users screen where the issue says nothing
 2. `UserAdminService` / `UserAdminController` under `/api/v1/admin/users` (`user.manage`): list, summary, roles, add, change roles, disable, enable → verify: one test per action and per guard.
 3. Screen `/admin/users`, offline block, EN/SI/TA → verify: `UsersPage.test.ts`.
 4. Docs, changelog, full verify, security review, review rounds.
+
+## What changed from the plan
+
+Review found that a link outlived a promotion or the disabling of its maker, and that `user.manage` alone could assign
+roles. Links are now cancelled on those changes, and giving roles also needs `user.scope.assign`.

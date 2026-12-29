@@ -79,6 +79,15 @@ public class PasswordResetService {
         });
     }
 
+    /**
+     * Cancels the open links for this user and the ones this user made. For when what they may do changes: a link is
+     * only checked against that when it is made.
+     */
+    public void cancelOpenLinks(long userId) {
+        jdbc.update("UPDATE core.password_reset SET cancelled_at = ? WHERE (user_id = ? OR created_by = ?) "
+            + "AND used_at IS NULL AND cancelled_at IS NULL", at(clock.instant()), userId, String.valueOf(userId));
+    }
+
     /** Sets the password. A refused password leaves the link usable. */
     void complete(String token, String newPassword, String ip) {
         // The link is checked before any hashing, so an anonymous caller without one cannot make the server work.

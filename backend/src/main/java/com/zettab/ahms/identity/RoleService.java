@@ -2,6 +2,7 @@ package com.zettab.ahms.identity;
 
 import com.zettab.ahms.audit.AuditEvent;
 import com.zettab.ahms.audit.AuditService;
+import com.zettab.ahms.identity.auth.PasswordResetService;
 import com.zettab.ahms.security.ScopeLevel;
 import com.zettab.ahms.shared.error.FieldIssue;
 import com.zettab.ahms.shared.error.InvalidInputException;
@@ -35,10 +36,12 @@ public class RoleService {
 
     private final JdbcTemplate jdbc;
     private final AuditService audit;
+    private final PasswordResetService resets;
 
-    RoleService(JdbcTemplate jdbc, AuditService audit) {
+    RoleService(JdbcTemplate jdbc, AuditService audit, PasswordResetService resets) {
         this.jdbc = jdbc;
         this.audit = audit;
+        this.resets = resets;
     }
 
     @Transactional(readOnly = true)
@@ -96,6 +99,10 @@ public class RoleService {
         jdbc.update("DELETE FROM core.role_store_scope WHERE role_id = ?", id);
         saveAccess(id, request);
         RoleView updated = find(id);
+        if (ADMIN_MUST_KEEP.stream().anyMatch(key -> old.grants().containsKey(key) != updated.grants().containsKey(key))) {
+            jdbc.queryForList("SELECT user_id FROM core.user_role WHERE role_id = ?", Long.class, id)
+                .forEach(resets::cancelOpenLinks);
+        }
         record("ROLE_CHANGED", updated, old, actor, ip);
         return updated;
     }

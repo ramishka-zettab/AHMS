@@ -62,6 +62,8 @@ const reasonLabel = (code: string) =>
 const restricted = (role: { id: number }) =>
   roles.value.some((r) => r.id === role.id && r.restricted)
 const mayGive = (role: { id: number }) => auth.has('role.manage') || !restricted(role)
+const canAssign = computed(() => auth.has('user.scope.assign'))
+const mayChangeRoles = (user: User) => canAssign.value && (auth.has('role.manage') || !isSelf(user))
 /** The server refuses these; the screen does not offer them. */
 const mayTouch = (user: User) => user.roles.every(mayGive)
 const isSelf = (user: User) => String(user.id) === auth.user?.id
@@ -286,9 +288,14 @@ onMounted(async () => {
         </select>
       </label>
       <v-spacer />
-      <v-btn color="primary" :disabled="!online || busy" data-test="add" @click="start('add')">{{
-        t('users.action.add')
-      }}</v-btn>
+      <v-btn
+        v-if="canAssign"
+        color="primary"
+        :disabled="!online || busy"
+        data-test="add"
+        @click="start('add')"
+        >{{ t('users.action.add') }}</v-btn
+      >
     </div>
     <v-table density="compact">
       <thead>
@@ -319,6 +326,7 @@ onMounted(async () => {
             <template v-if="mayTouch(user)">
               <template v-if="user.status !== 'DISABLED'">
                 <v-btn
+                  v-if="mayChangeRoles(user)"
                   variant="text"
                   size="small"
                   :disabled="!online || busy"

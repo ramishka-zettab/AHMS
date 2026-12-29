@@ -1,6 +1,6 @@
 # User administration API (AHMS-137)
 
-Code: `com.zettab.ahms.identity.UserAdminService`, screen `/admin/users`, tables in `V022`. All calls need `user.manage`.
+Code: `com.zettab.ahms.identity.UserAdminService`, screen `/admin/users`, tables in `V022`. All calls need `user.manage`; adding a user and changing roles also need `user.scope.assign`.
 Errors use the shape in [conventions](conventions.md). Users are never deleted.
 
 | Call | Body | Answer |
@@ -24,8 +24,14 @@ Errors use the shape in [conventions](conventions.md). Users are never deleted.
 - **Link.** No email is sent yet (AHMS-259): the admin copies the one-time link and gives it to the user. It lasts
   `security.reset_link_validity` (30 minutes by default); "Reset password" makes a new one. Whoever holds it can set the
   password.
-- **Who manages roles.** Giving a role that holds `role.manage`, or changing, disabling, enabling or resetting a user who
-  has one, needs `role.manage` (`403`). `user.manage` alone can give any other role.
+- **Who manages roles.** Giving a role that holds `role.manage`, or changing roles of, disabling, enabling or resetting a
+  user who has one, needs `role.manage` (`403`), as does changing your own roles. Ward assignment does not check this.
+  With `user.manage` and `user.scope.assign`, any other role can be given to other users.
+- **Links are cancelled** when a user's roles change or they are disabled, both the links for them and the ones they made;
+  also when a role gains or loses `role.manage`, `user.manage` or `user.scope.assign`.
+- **Promoting an account.** A link that was **already used** is not undone: whoever used it knows the password. Before
+  giving someone's account more access, if another person made their link, press "Reset password" and hand over a new one
+  yourself (AHMS-259 removes this).
 - **Disable** ends the user's sessions and open links at once. **Enable** removes the old password and makes a new link.
 - **Guards** (`400` field errors): `CannotDisableSelf`; `LastAdmin` when no other administrator could sign in, that is,
   no other `ADMIN` user is `ACTIVE` with a password; `EmailTaken`, `Unchanged`, `UnknownCode`, `TooShort`.
