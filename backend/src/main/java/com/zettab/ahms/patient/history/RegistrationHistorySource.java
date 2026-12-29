@@ -7,7 +7,10 @@ import java.util.Set;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
-/** When and how the patient was registered. Demographics are on the profile, not repeated here. */
+/**
+ * When and how the patient was registered. Demographics are on the profile, not repeated here. The time is when the
+ * privacy notice was signed: for an offline registration the patient row is only written at upload.
+ */
 @Component
 class RegistrationHistorySource implements PatientHistorySource {
 
@@ -24,12 +27,13 @@ class RegistrationHistorySource implements PatientHistorySource {
 
     @Override
     public List<HistoryEvent> events(long patientId) {
-        return jdbc.query("SELECT id, pid, quick_registered, referred_by_code, created_at FROM patient.patient "
-            + "WHERE id = ?", (rs, i) -> {
+        return jdbc.query("SELECT p.id, p.pid, p.quick_registered, p.referred_by_code, coalesce((SELECT "
+            + "min(c.signed_at) FROM patient.consent c WHERE c.patient_id = p.id AND c.consent_type = 'PDPA'), "
+            + "p.created_at) AS registered_at FROM patient.patient p WHERE p.id = ?", (rs, i) -> {
                 Map<String, String> details = new HashMap<>();
                 details.put("quickRegistered", String.valueOf(rs.getBoolean("quick_registered")));
                 details.put("referredByCode", rs.getString("referred_by_code"));
-                return new HistoryEvent(HistoryEventType.REGISTRATION, rs.getTimestamp("created_at").toInstant(),
+                return new HistoryEvent(HistoryEventType.REGISTRATION, rs.getTimestamp("registered_at").toInstant(),
                     rs.getString("pid"), rs.getLong("id"), details);
             }, patientId);
     }

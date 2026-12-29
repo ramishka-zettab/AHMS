@@ -1,6 +1,7 @@
 package com.zettab.ahms.patient.history;
 
 import com.zettab.ahms.security.AhmsPrincipal;
+import com.zettab.ahms.security.MissingPermissionException;
 import com.zettab.ahms.security.ScopeViolationException;
 import com.zettab.ahms.shared.error.FieldIssue;
 import com.zettab.ahms.shared.error.InvalidInputException;
@@ -42,7 +43,10 @@ public class PatientHistoryController {
             @RequestParam(required = false) Integer page, @RequestParam(required = false) Integer size,
             @AuthenticationPrincipal AhmsPrincipal principal, HttpServletRequest request) {
         for (String key : FULL_GRANTS) {
-            if (!principal.holds(key) || principal.isLimited(key)) {
+            if (!principal.holds(key)) {
+                throw new MissingPermissionException(key);
+            }
+            if (principal.isLimited(key)) {
                 throw new ScopeViolationException("clinical history needs a full " + key + " grant");
             }
         }

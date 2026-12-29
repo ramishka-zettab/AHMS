@@ -139,6 +139,37 @@ class PatientHistoryIT extends PostgresIntegrationTest {
         assertThat(registration.get("details").get("quickRegistered").asString()).isEqualTo("true");
     }
 
+    /** A patient registered offline: the row is written at upload, the privacy notice keeps the real time. */
+    @Test
+    void anOfflineRegistrationIsDatedWhenItHappenedNotWhenItWasUploaded() throws Exception {
+        jdbc.update("INSERT INTO patient.consent (patient_id, consent_type, signed_by, signed_at) "
+            + "VALUES (?, 'PDPA', 'PATIENT', TIMESTAMPTZ '2025-12-30 04:00Z')", id);
+
+        JsonNode registration = history("?type=REGISTRATION").get("items").get(0);
+
+        assertThat(registration.get("occurredAt").asString()).isEqualTo("2025-12-30T04:00:00Z");
+    }
+
+    @Test
+    void correctedAllergiesStayInTheHistoryWithTheirState() throws Exception {
+        for (String state : List.of("INACTIVE", "ENTERED_IN_ERROR")) {
+            jdbc.update("INSERT INTO patient.allergy (patient_id, substance, state, recorded_by) VALUES (?, ?, ?, ?)",
+                id, "Sample", state, Long.parseLong(user));
+        }
+        List<String> states = new ArrayList<>();
+
+        history("?type=ALLERGY").get("items")
+            .forEach(item -> states.add(item.get("details").get("state").asString()));
+
+        assertThat(states).containsExactlyInAnyOrder("ACTIVE", "INACTIVE", "ENTERED_IN_ERROR");
+    }
+
+    private List<String> refusals() {
+        return jdbc.queryForList("SELECT concat(details->>'reason', ' ', details->>'permission') "
+            + "FROM audit.audit_event WHERE action = 'ACCESS_REFUSED' AND user_id = ? ORDER BY id", String.class,
+            user);
+    }
+
     @Test
     void aVisitShowsNoMoneyAndNoBillingState() throws Exception {
         HttpResponse<String> response = get(id + "/history?type=VISIT", DOCTOR);
@@ -203,8 +234,9 @@ class PatientHistoryIT extends PostgresIntegrationTest {
         }
         assertThat(get(id + "/history", null).statusCode()).isEqualTo(401);
         assertThat(views(id)).isEmpty();
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit.audit_event WHERE action = 'ACCESS_REFUSED' "
-            + "AND user_id = ?", Integer.class, user)).isEqualTo(refused.size());
+        // A key not held at all is a missing permission; a key held only as limited is outside the scope.
+        assertThat(refusals()).containsExactly("MISSING_PERMISSION consultation.view", "OUTSIDE_SCOPE ",
+            "OUTSIDE_SCOPE ", "MISSING_PERMISSION patient.view");
     }
 
     @Test

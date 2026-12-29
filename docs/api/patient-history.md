@@ -17,7 +17,7 @@ Returns a page of events, newest first:
   "page": 0, "size": 20, "totalItems": 1, "totalPages": 1 }
 ```
 
-A key of `details` with no value is left out.
+A key of `details` with no value is left out. `REGISTRATION` is dated when the privacy notice was signed, which for an offline registration is when it happened, not when it was uploaded.
 
 | Type | `reference` | `details` | From |
 |---|---|---|---|
