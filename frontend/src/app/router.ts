@@ -10,6 +10,8 @@ import VisitsPage from '../modules/opd/VisitsPage.vue'
 import WalkInPage from '../modules/opd/WalkInPage.vue'
 import QueueBoardPage from '../modules/queue/QueueBoardPage.vue'
 import QueueDisplayPage from '../modules/queue/QueueDisplayPage.vue'
+import StockAlertsPage from '../modules/stock/StockAlertsPage.vue'
+import StockLedgerPage from '../modules/stock/StockLedgerPage.vue'
 import RolesPage from '../modules/roles/RolesPage.vue'
 import UsersPage from '../modules/users/UsersPage.vue'
 import RegistrationPage from '../modules/registration/RegistrationPage.vue'
@@ -47,6 +49,8 @@ const NEEDS_CONNECTION = [
   'roles',
   'users',
   'clashes',
+  'stock-ledger',
+  'stock-alerts',
 ]
 
 // Screens whose module is not built yet. Same permission as their menu entry.
@@ -172,6 +176,21 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         name: 'queue-display',
         component: QueueDisplayPage,
         meta: { permission: 'appointment.manage', fullScreen: true },
+      },
+      {
+        path: '/pharmacy/stock/:itemId(\\d+)?',
+        name: 'stock-ledger',
+        component: StockLedgerPage,
+        props: (route) => ({
+          itemId: route.params.itemId ? Number(route.params.itemId) : undefined,
+        }),
+        meta: { permission: 'inventory.view' },
+      },
+      {
+        path: '/pharmacy/stock-alerts',
+        name: 'stock-alerts',
+        component: StockAlertsPage,
+        meta: { permission: 'inventory.view' },
       },
       { path: '/no-access', name: 'no-access', component: NoAccessPage },
       { path: '/:pathMatch(.*)*', name: 'not-found', component: NotFoundPage },

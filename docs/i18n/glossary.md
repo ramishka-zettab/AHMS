@@ -28,6 +28,13 @@ One word for one thing, on screen and on paper. Look here before translating a l
 | Search | සොයන්න | தேடு | `audit.search` |
 | Online | සබැඳිව | இணைப்பில் | `shell.online` |
 | Offline | නොබැඳිව | இணைப்பு இல்லை | `shell.offline` |
+| Stock ledger | තොග ලෙජරය | இருப்புப் பேரேடு | `stock.ledger.title` |
+| Stock alerts | තොග අනතුරු ඇඟවීම් | இருப்பு எச்சரிக்கைகள் | `stock.alerts.title` |
+| Batch | කාණ්ඩය | தொகுதி | `stock.column.batch` |
+| On hand | අතැති ප්‍රමාණය | கையிருப்பு | `stock.column.onHand` |
+| Balance | ශේෂය | மீதி | `stock.column.balance` |
+| Write off | තොගයෙන් ඉවත් කරන්න | இருப்பிலிருந்து அகற்று | `stock.writeOff.action` |
+| Expired | කල් ඉකුත් වී ඇත | காலாவதியானது | `stock.expired` |
 
 ## Unsettled: a second translation is in use
 
