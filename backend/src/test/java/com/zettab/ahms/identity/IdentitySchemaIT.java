@@ -164,7 +164,8 @@ class IdentitySchemaIT extends PostgresIntegrationTest {
     @Test
     void allSixTablesExistWithTheirColumns() {
         assertThat(columns("app_user")).containsOnlyKeys(
-                "id", "username", "display_name", "status", "mfa_enabled", "last_sign_in_at", "created_at")
+                "id", "username", "display_name", "status", "mfa_enabled", "last_sign_in_at", "created_at", "email",
+                "disabled_reason")
             .containsEntry("username", "character varying:NO")
             .containsEntry("status", "character varying:NO")
             .containsEntry("mfa_enabled", "boolean:NO")

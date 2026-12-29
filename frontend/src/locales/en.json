@@ -103,7 +103,11 @@
     "UnknownPermission": "A chosen permission does not exist. Reload the page.",
     "UnknownStore": "A chosen store does not exist. Reload the page.",
     "AdminMustKeep": "The Admin role must keep managing roles, users and store access in full.",
-    "NameTaken": "This name is already used."
+    "NameTaken": "This name is already used.",
+    "EmailTaken": "A user with this email already exists.",
+    "Unchanged": "That is already the current choice.",
+    "CannotDisableSelf": "You cannot disable yourself. Ask another administrator.",
+    "LastAdmin": "This is the only administrator. Add another administrator first."
   },
   "audit": {
     "title": "Audit log",
@@ -225,7 +229,7 @@
   "auth": {
     "signIn": "Sign in",
     "signOut": "Sign out",
-    "username": "Username",
+    "username": "Username or work email",
     "password": "Password",
     "error": {
       "invalid": "Wrong username or password, or the account is locked."
@@ -490,6 +494,57 @@
       "reports": "Reports",
       "stores": "Stores",
       "sync": "Sync"
+    }
+  },
+  "users": {
+    "title": "Users",
+    "name": "Full name",
+    "email": "Work email",
+    "signInName": "Signs in as",
+    "roles": "Roles",
+    "role": "Role",
+    "status": "Status",
+    "lastSignIn": "Last sign-in",
+    "twoStep": "Two-step sign-in",
+    "on": "On",
+    "notSetUp": "Not set up",
+    "never": "Never",
+    "all": "All",
+    "choose": "Choose…",
+    "reason": "Reason",
+    "cancel": "Cancel",
+    "previous": "Previous",
+    "next": "Next",
+    "offline": "You are offline. Users cannot be changed until the connection is back.",
+    "neverDeleted": "Users are never deleted, so the audit log always shows who did what.",
+    "linkTitle": "One-time link for {name}",
+    "linkHint": "Give this link only to that person. They sign in as {signIn}. It works once, until {at}, and is not shown again.",
+    "copy": "Copy link",
+    "copied": "Copied",
+    "done": "Done",
+    "kpi": {
+      "active": "Active users",
+      "twoStep": "Two-step sign-in",
+      "disabled": "Disabled",
+      "admins": "Admins"
+    },
+    "statuses": {
+      "ACTIVE": "Active",
+      "INVITED": "Waiting for password",
+      "LOCKED": "Locked",
+      "DISABLED": "Disabled"
+    },
+    "action": {
+      "add": "Add user",
+      "roles": "Change role",
+      "reset": "Reset password",
+      "disable": "Disable",
+      "enable": "Enable"
+    },
+    "confirm": {
+      "disable": "They are signed out at once. Their name stays on every record they made.",
+      "enable": "Their old password is removed. You get a new link for them to set one.",
+      "reset": "You get a one-time link to give them. Their password stays until they use it."
     }
   },
   "clashes": {

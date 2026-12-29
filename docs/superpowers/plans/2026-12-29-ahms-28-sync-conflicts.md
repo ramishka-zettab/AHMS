@@ -10,9 +10,13 @@ Sources: the Jira steps, system plan "Offline" ("both versions are kept and a pe
 - Values are shown only to someone who may see that record (patients: full `patient.view`); others with full `conflict.resolve` see that a clash exists.
 
 ## Steps
-1. Migration `V022` (`sync.conflict`, `sync.device_edit`) → verify: `SyncConflictIT`, database refuses delete and money/stock merge.
+1. Migration `V023` (`sync.conflict`, `sync.device_edit`) → verify: `SyncConflictIT`, database refuses delete and money/stock merge.
 2. Upload records clashes → verify: version mismatch and stock shortfall tests; replay makes one row.
 3. `patient.update` handler → verify: applied when current, clash when stale, own edits chain.
 4. List, detail, resolve API with `conflict.resolve` and audit → verify: negative tests.
 5. Screen "Clashes to review" → verify: `ClashReviewPage.test.ts`.
 6. Docs and changelog.
+
+## What changed from the plan
+- The migration is `V023`: AHMS-137 merged first with `V022`.
+- The screen is also on the needs-a-connection list added by AHMS-31.
