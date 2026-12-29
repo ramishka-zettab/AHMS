@@ -45,7 +45,9 @@
     "thisComputer": "This computer",
     "medicines": "Medicine catalogue",
     "stockLedger": "Stock ledger",
-    "stockAlerts": "Stock alerts"
+    "stockAlerts": "Stock alerts",
+    "schedules": "Doctor schedules",
+    "doctors": "Doctors"
   },
   "home": {
     "subtitle": "Hospital management system",
@@ -164,7 +166,10 @@
     "duplicateBatch": "The file has this batch more than once. Add the rows up into one.",
     "dateNotText": "The spreadsheet turned this into a date or time. Format the cell as text or number and type it again.",
     "numberNotText": "The spreadsheet may show this number differently from what it holds. Format the cell as text and type it again.",
-    "hiddenRow": "This row is hidden or filtered out. Show it, or delete it from the file."
+    "hiddenRow": "This row is hidden or filtered out. Show it, or delete it from the file.",
+    "PastDate": "The date cannot be in the past.",
+    "EndBeforeStart": "The last day cannot be before the first.",
+    "EndNotAfterStart": "The end time must be after the start time."
   },
   "audit": {
     "title": "Audit log",
@@ -949,5 +954,67 @@
       }
     },
     "low": "Low stock"
+  },
+  "doctors": {
+    "title": "Doctors",
+    "add": "Add doctor",
+    "edit": "Edit",
+    "save": "Save",
+    "cancel": "Cancel",
+    "choose": "Choose…",
+    "user": "User account",
+    "name": "Name",
+    "registrationNumber": "Registration number",
+    "doctorTitle": "Title",
+    "room": "Room",
+    "gender": "Gender",
+    "active": "Active",
+    "inactive": "Inactive",
+    "status": "Status",
+    "empty": "No doctors yet.",
+    "duplicate": "This user already has a doctor profile."
+  },
+  "schedules": {
+    "title": "Doctor schedules",
+    "week": "This week",
+    "doctor": "Doctor",
+    "today": "Today",
+    "booked": "{count} booked",
+    "onLeave": "On leave",
+    "noDoctors": "No doctors are set up.",
+    "remove": "Remove",
+    "removeSession": "Remove the {day} session {time} of {name}",
+    "addSession": "Add session",
+    "weekdayLabel": "Weekday",
+    "start": "Start",
+    "end": "End",
+    "choose": "Choose…",
+    "addLeave": "Add leave",
+    "from": "First day",
+    "to": "Last day",
+    "reason": "Reason",
+    "leaveSaved": "Leave saved. {count} to move.",
+    "leaveSavedNone": "Leave saved. No clashes.",
+    "upcoming": "Upcoming leave",
+    "noLeave": "No upcoming leave.",
+    "toMove": "{count} to move",
+    "noClashes": "No clashes",
+    "rooms": "Rooms today",
+    "room": "Room",
+    "name": "Name",
+    "doctorTitle": "Title",
+    "registrationNumber": "Registration number",
+    "hours": "Hours today",
+    "closed": "Closed",
+    "overlap": "This session overlaps another session of the doctor.",
+    "weekday": {
+      "1": "Monday",
+      "2": "Tuesday",
+      "3": "Wednesday",
+      "4": "Thursday",
+      "5": "Friday",
+      "6": "Saturday",
+      "7": "Sunday"
+    }
   }
 }
