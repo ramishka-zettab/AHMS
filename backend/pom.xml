@@ -26,6 +26,7 @@
     <pdfbox.version>3.0.8</pdfbox.version>
     <archunit.version>1.5.1</archunit.version>
     <bouncycastle.version>1.87</bouncycastle.version>
+    <poi.version>6.0.1</poi.version>
   </properties>
 
   <dependencies>
@@ -72,6 +73,12 @@
       <groupId>org.bouncycastle</groupId>
       <artifactId>bcprov-jdk18on</artifactId>
       <version>${bouncycastle.version}</version>
+    </dependency>
+    <!-- AHMS-80: reading XLSX medicine lists for the catalogue import. -->
+    <dependency>
+      <groupId>org.apache.poi</groupId>
+      <artifactId>poi-ooxml</artifactId>
+      <version>${poi.version}</version>
     </dependency>
     <dependency>
       <groupId>org.springdoc</groupId>

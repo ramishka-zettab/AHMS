@@ -1,3 +1,4 @@
+import { ref } from 'vue'
 import { decryptJson, encryptJson, type Sealed } from './crypto'
 import { request, transaction } from './db'
 import { DEVICE_KEY, readDeviceRow } from './device'
@@ -18,6 +19,8 @@ export interface EntryHeader {
   status: EntryStatus
   /** Why the server refused it. */
   code?: string
+  /** When it was saved here, readable without a key for the overdue warning (AHMS-31). */
+  savedAt?: string
 }
 interface EntryRow extends EntryHeader {
   body: Sealed
@@ -42,6 +45,9 @@ export interface NewEntry {
 }
 
 const place = (h: EntryHeader) => ['outbox', h.seq, h.idempotencyKey, h.userId]
+
+/** Goes up with every entry this tab adds, so the shown count does not wait for the uploader. */
+export const addedEntries = ref(0)
 
 let adding: Promise<unknown> = Promise.resolve()
 
@@ -72,6 +78,7 @@ async function append(entry: NewEntry): Promise<Entry> {
       idempotencyKey,
       userId,
       status: 'PENDING',
+      savedAt: createdAt,
     }
     // Encrypted before the transaction opens, so the number is checked again inside it.
     const sealed = await encryptJson(key, body, place(header))
@@ -83,7 +90,10 @@ async function append(entry: NewEntry): Promise<Entry> {
       tx.objectStore('outbox').add({ ...header, body: sealed } satisfies EntryRow)
       return true
     })
-    if (written) return { ...header, ...body }
+    if (written) {
+      addedEntries.value += 1
+      return { ...header, ...body }
+    }
   }
 }
 

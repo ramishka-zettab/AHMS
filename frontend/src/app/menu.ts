@@ -92,6 +92,12 @@ export const MENU: readonly MenuItem[] = [
     placeholder: true,
   },
   {
+    name: 'medicines',
+    path: '/pharmacy/medicines',
+    labelKey: 'menu.medicines',
+    permission: 'catalogue.manage',
+  },
+  {
     name: 'billing',
     path: '/billing',
     labelKey: 'menu.billing',
