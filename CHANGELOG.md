@@ -4,6 +4,10 @@ All notable changes to this project are recorded here.
 
 ## [Unreleased]
 
+### Changed
+
+- AHMS-265: the medicine list import now rejects hidden or filtered-out rows, cells the spreadsheet turned into a date or time, and names held as a number that may show differently, so nothing is saved that was not seen.
+
 ### Fixed
 - AHMS-265: a medicine name pasted with non-breaking spaces at its ends is no longer saved with stray spaces.
 - AHMS-156: after a page reload on a registered computer the lock screen said it was locked for inactivity. It now says the page was reloaded.
