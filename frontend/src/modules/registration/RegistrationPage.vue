@@ -33,6 +33,8 @@ const refApi = props.referenceApi ?? createReferenceDataApi()
 const { t, te } = useI18n()
 const auth = useAuthStore()
 const canViewPatient = computed(() => auth.has('patient.view'))
+// Walk-in loads the patient it is given, so it needs both.
+const canIssueToken = computed(() => canViewPatient.value && auth.has('appointment.manage'))
 
 const lists = {
   title: useReferenceList('title', refApi),
@@ -225,7 +227,12 @@ onBeforeUnmount(() => {
     <p class="text-h6 mb-4" data-test="pid">{{ t('registration.done', { pid: saved.pid }) }}</p>
     <p class="mb-2">{{ t('registration.notYet') }}</p>
     <div class="d-flex flex-wrap ga-2">
-      <v-btn disabled data-test="token">{{ t('registration.issueToken') }}</v-btn>
+      <v-btn
+        :disabled="!canIssueToken"
+        :to="canIssueToken ? { name: 'walk-in', query: { patient: saved.id } } : undefined"
+        data-test="token"
+        >{{ t('registration.issueToken') }}</v-btn
+      >
       <v-btn disabled data-test="appointment">{{ t('registration.bookAppointment') }}</v-btn>
       <v-btn
         :disabled="!canViewPatient"
