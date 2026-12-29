@@ -3,7 +3,7 @@
 **Problem.** The lock lived in the browser only, so a reload renewed the session and the lock could be removed there.
 
 **Design.**
-- `core.auth_session.lock_state` (`V023`): null, `LOCKED` or `DISPLAY`. Never lifted or changed.
+- `core.auth_session.lock_state` (`V024`): null, `LOCKED` or `DISPLAY`. Never lifted or changed.
 - `POST /api/v1/auth/lock {refreshToken, waitingRoom}`. The refresh token is the credential, as for logout.
 - Unlock stays a password sign-in: new session, old one ended.
 - `LOCKED` authenticates no request; `DISPLAY` only `GET /api/v1/opd/queue/display`.

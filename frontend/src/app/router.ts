@@ -13,6 +13,7 @@ import UsersPage from '../modules/users/UsersPage.vue'
 import RegistrationPage from '../modules/registration/RegistrationPage.vue'
 import ClinicalSettingsPage from '../modules/settings/ClinicalSettingsPage.vue'
 import SettingsPage from '../modules/settings/SettingsPage.vue'
+import ClashReviewPage from '../modules/sync/ClashReviewPage.vue'
 import { useAuthStore } from '../core/auth/authStore'
 import { MENU } from './menu'
 import HomePage from './pages/HomePage.vue'
@@ -42,6 +43,7 @@ const NEEDS_CONNECTION = [
   'number-sequences-admin',
   'roles',
   'users',
+  'clashes',
 ]
 
 // Screens whose module is not built yet. Same permission as their menu entry.
@@ -131,6 +133,12 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         name: 'number-sequences-admin',
         component: NumberSequencesPage,
         meta: { permission: 'settings.edit' },
+      },
+      {
+        path: '/sync/clashes',
+        name: 'clashes',
+        component: ClashReviewPage,
+        meta: { permission: 'conflict.resolve' },
       },
       {
         path: '/queue',
