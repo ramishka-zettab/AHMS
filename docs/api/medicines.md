@@ -59,7 +59,8 @@ no store-scope level ([stock](../modules/M05-stock.md)).
 Columns, all required: `name_en, batch_no, expiry_date, quantity, unit`. The same file rules and limits as above apply.
 
 - `name_en` is an active medicine already in the catalogue. `unit` is one of its own units (`BOTTLE`, `ML`).
-- `expiry_date` is `yyyy-mm-dd` or, in XLSX, a date cell. A date that has passed is rejected.
+- `expiry_date` is `yyyy-mm-dd` or, in XLSX, a date cell whose format shows the day and the year (a cell showing
+  `Dec-27` or `28-Jun` is rejected: the spreadsheet filled in the missing part by itself). A date that has passed is rejected.
 - `quantity` is above zero and comes to at most three decimals in the base unit.
 - A batch the counter already has is rejected, so importing a file again adds nothing. So are two rows with the same
   medicine and batch: add them up into one.

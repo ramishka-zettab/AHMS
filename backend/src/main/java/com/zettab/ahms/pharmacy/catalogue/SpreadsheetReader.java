@@ -17,8 +17,10 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
@@ -51,6 +53,10 @@ class SpreadsheetReader {
     private static final int MAX_ZIP_ENTRIES = 100;
     /** The longest number format a spreadsheet program allows. */
     private static final int MAX_FORMAT_LENGTH = 255;
+    /** In a number format: quoted text, a [locale or colour] tag, or an escaped character. */
+    private static final Pattern NOT_DATE_PARTS = Pattern.compile("\"[^\"]*\"|\\[[^\\]]*\\]|\\\\.");
+    /** d or dd; ddd and dddd are the name of the weekday. */
+    private static final Pattern DAY_OF_MONTH = Pattern.compile("(?<!d)d{1,2}(?!d)");
     /** A real workbook nests about a dozen elements deep. */
     private static final int MAX_XML_DEPTH = 64;
     /** A shared string, a row and a cell. POI and this reader redo work, and keep copies, for each one nested. */
@@ -405,7 +411,10 @@ class SpreadsheetReader {
             return raw;
         }
 
-        /** A spreadsheet stores a date as a day count: only its format says so. Null when it is just a number. */
+        /**
+         * A spreadsheet stores a date as a day count: only its format says so. A format without the day or the year
+         * means the program filled that part in by itself, so it is not taken. Null when not a date.
+         */
         private String asDate(BigDecimal number) {
             if (style == null || styles == null || number.compareTo(BigDecimal.ONE) < 0) {
                 return null;
@@ -423,8 +432,12 @@ class SpreadsheetReader {
                 return false;
             }
             String format = cellStyle.getDataFormatString();
-            return format != null && format.length() <= MAX_FORMAT_LENGTH
-                && DateUtil.isADateFormat(cellStyle.getDataFormat(), format);
+            if (format == null || format.length() > MAX_FORMAT_LENGTH
+                    || !DateUtil.isADateFormat(cellStyle.getDataFormat(), format)) {
+                return false;
+            }
+            String shown = NOT_DATE_PARTS.matcher(format.toLowerCase(Locale.ROOT)).replaceAll("");
+            return DAY_OF_MONTH.matcher(shown).find() && shown.indexOf('y') >= 0;
         }
 
         private static int columnOf(String reference) {

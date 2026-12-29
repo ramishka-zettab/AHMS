@@ -17,6 +17,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Random;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
@@ -110,6 +111,31 @@ class SpreadsheetReaderTest {
             SpreadsheetReader.Row row = READER.read(file).get(0);
             assertThat(row.cell(0).text()).isEqualTo("2031-05-17");
             assertThat(row.cell(1).text()).isEqualTo("46000");
+        }
+    }
+
+    /**
+     * "12/2027" typed into a spreadsheet is stored as the 1st, and "6/28" as a day of this year: the missing part was
+     * filled in by the program, so such a cell is not taken for a date.
+     */
+    @Test
+    void aDateCellThatDoesNotShowItsDayAndYearStaysANumber() throws IOException {
+        String[] partial = {"mmm-yy", "d-mmm", "mm/yyyy", "dddd, mmm yyyy", "[$-409]mmm-yy", "\"day\" mmm yyyy"};
+        String[] full = {"d-mmm-yy", "yyyy-mm-dd", "[$-409]d mmmm yyyy", "m/d/yy"};
+        byte[] file = workbook(book -> {
+            var row = book.createSheet("s").createRow(0);
+            int column = 0;
+            for (String format : Stream.concat(Stream.of(partial), Stream.of(full)).toList()) {
+                var style = book.createCellStyle();
+                style.setDataFormat(book.createDataFormat().getFormat(format));
+                var cell = row.createCell(column++);
+                cell.setCellValue(LocalDate.of(2031, 5, 17));
+                cell.setCellStyle(style);
+            }
+        });
+        SpreadsheetReader.Row row = READER.read(file).get(0);
+        for (int c = 0; c < partial.length + full.length; c++) {
+            assertThat(row.cell(c).text()).as("cell " + c).matches(c < partial.length ? "\\d+" : "2031-05-17");
         }
     }
 
