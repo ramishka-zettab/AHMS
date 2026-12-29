@@ -17,6 +17,8 @@ record ImportSheet(SpreadsheetReader.Row header, List<SpreadsheetReader.Row> dat
 
     private static final int MAX_NAMED_COLUMNS = 10;
     private static final int MAX_COLUMN_NAME = 40;
+    /** The one column a date belongs in. */
+    private static final String DATE_COLUMN = "expiry_date";
 
     static ImportSheet of(List<SpreadsheetReader.Row> rows, List<String> required, List<String> optional) {
         SpreadsheetReader.Row header = rows.get(0);
@@ -58,7 +60,8 @@ record ImportSheet(SpreadsheetReader.Row header, List<SpreadsheetReader.Row> dat
                 issues.add(FieldIssue.of(field(name), "formulaNotAllowed"));
             } else if (cell.error()) {
                 issues.add(FieldIssue.of(field(name), "cellError"));
-            } else if (cell.date() && textColumns.contains(name)) {
+            } else if (cell.date() && !name.equals(DATE_COLUMN)) {
+                // What is shown is not what is stored: "1/2" in a quantity is kept as a day count of some 46,000.
                 issues.add(FieldIssue.of(field(name), "dateNotText"));
             } else if (!text.isEmpty()) {
                 values.put(name, text);

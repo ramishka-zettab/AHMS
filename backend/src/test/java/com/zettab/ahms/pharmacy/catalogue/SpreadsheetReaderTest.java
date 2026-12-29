@@ -171,6 +171,34 @@ class SpreadsheetReaderTest {
         }
     }
 
+    /** "1/2" typed for half a bottle is stored as a day count of some 46,000; "1:30" as 0.0625. */
+    @Test
+    void aDateOrTimeWhereANumberBelongsIsRefused() throws IOException {
+        byte[] file = workbook(book -> {
+            var sheet = book.createSheet("s");
+            var header = sheet.createRow(0);
+            header.createCell(0).setCellValue("quantity");
+            header.createCell(1).setCellValue("expiry_date");
+            String[] formats = {"d-mmm", "h:mm", "d-mmm-yy"};
+            double[] stored = {46024, 0.0625, 46024};
+            for (int r = 0; r < formats.length; r++) {
+                var style = book.createCellStyle();
+                style.setDataFormat(book.createDataFormat().getFormat(formats[r]));
+                var row = sheet.createRow(r + 1);
+                var quantity = row.createCell(0);
+                quantity.setCellValue(stored[r]);
+                quantity.setCellStyle(style);
+                row.createCell(1).setCellValue("2031-05-17");
+            }
+        });
+        ImportSheet sheet = ImportSheet.of(READER.read(file), List.of("quantity", "expiry_date"), List.of());
+        for (SpreadsheetReader.Row row : sheet.data()) {
+            List<FieldIssue> issues = new ArrayList<>();
+            assertThat(sheet.values(row, Set.of(), issues)).doesNotContainKey("quantity");
+            assertThat(issues).containsExactly(FieldIssue.of("quantity", "dateNotText"));
+        }
+    }
+
     /** Scanning a format costs its length, so one longer than a spreadsheet allows is not looked at. */
     @Test
     void anOverlongNumberFormatIsNotTakenForADate() throws IOException {

@@ -61,8 +61,8 @@ Columns, all required: `name_en, batch_no, expiry_date, quantity, unit`. The sam
 - `name_en` is an active medicine already in the catalogue. `unit` is one of its own units (`BOTTLE`, `ML`).
 - `expiry_date` is `yyyy-mm-dd` or, in XLSX, a date cell whose format shows the day and the year (a cell showing
   `Dec-27` or `28-Jun` is rejected: the spreadsheet filled in the missing part by itself). A date that has passed is rejected.
-- A name or `batch_no` cell the spreadsheet shows as a date (typing `MAR27` can do that) is rejected: format the
-  column as text. The medicine list treats names the same way.
+- In both files, a cell the spreadsheet shows as a date or time is rejected in every column but `expiry_date`: typing
+  `MAR27` as a batch, or `1/2` as a quantity, makes the spreadsheet store a day count instead.
 - `quantity` is above zero and comes to at most three decimals in the base unit.
 - A batch the counter already has is rejected, so importing a file again adds nothing. So are two rows with the same
   medicine and batch: add them up into one.
