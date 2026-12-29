@@ -130,6 +130,15 @@ public class PatientRecordService {
             String.class, id).stream().findFirst();
     }
 
+    /** A person opening the profile: the same record as {@link #get}, and the view is audited. */
+    @Transactional(isolation = Isolation.REPEATABLE_READ)
+    public PatientDetails view(long id, String userId, String ip) {
+        PatientDetails profile = get(id);
+        audit.record(new AuditEvent(userId, null, ip, "PATIENT_RECORD_VIEWED", ENTITY, String.valueOf(id), null, null,
+            Map.of("view", "profile", "pid", profile.pid())));
+        return profile;
+    }
+
     /** One snapshot, so the version returned always belongs to the contact and allergies returned with it. */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PatientDetails get(long id) {

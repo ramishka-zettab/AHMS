@@ -130,6 +130,26 @@ class PatientRecordIT extends PostgresIntegrationTest {
     }
 
     @Test
+    void viewingAProfileIsAudited() throws Exception {
+        ok(send("GET", "/" + id, RECEPTION, null));
+
+        assertThat(audit("PATIENT_RECORD_VIEWED")).singleElement().asString()
+            .contains("profile", pid)
+            .doesNotContain(first, mobile, nic);
+    }
+
+    @Test
+    void refusedUnknownAndEditRequestsRecordNoView() throws Exception {
+        assertThat(send("GET", "/" + id, "patient.view:L", null).statusCode()).isEqualTo(403);
+        assertThat(send("GET", "/999999999", RECEPTION, null).statusCode()).isEqualTo(404);
+        ok(send("PUT", "/" + id, RECEPTION, edit(0, mobile, "PAYING")));
+
+        assertThat(audit("PATIENT_RECORD_VIEWED")).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit.audit_event "
+            + "WHERE action = 'PATIENT_RECORD_VIEWED' AND entity_id = '999999999'", Integer.class)).isZero();
+    }
+
+    @Test
     void aLimitedViewGrantSeesNoPatient() throws Exception {
         String limited = "patient.view:L,patient.create:F";
 
