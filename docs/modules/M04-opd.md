@@ -18,7 +18,7 @@ Screens `/admin/doctors` (`user.manage`) and `/schedules` (`appointment.manage`)
 | `GET /doctor-profiles` | `user.manage` | every profile with the account's name |
 | `GET /doctor-profiles/users` | `user.manage` | accounts that are not disabled and have no profile |
 | `POST /doctor-profiles` | `user.manage` | body `{userId, registrationNumber, title?, room?, genderCode?, active}`; 409 if the user has a profile |
-| `PUT /doctor-profiles/{id}` | `user.manage` | the same body without `userId`; the account cannot change |
+| `PUT /doctor-profiles/{id}` | `user.manage` | the same body without `userId`, plus the `version` read; the account cannot change; 409 if it changed since |
 | `GET /schedules/week` | `appointment.manage` | this week's sessions, leave and bookings per active doctor, and upcoming leave |
 | `POST /doctors/{id}/sessions` | `appointment.manage` | body `{weekday, start, end}` (1 = Monday); 409 if it overlaps an active session |
 | `DELETE /sessions/{id}` | `appointment.manage` | makes the session inactive |

@@ -24,8 +24,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class DoctorProfileService {
 
     private static final String GENDERS = "gender";
-    private static final String SELECT = "SELECT id, user_id, registration_number, title, room, gender_code, active "
-        + "FROM opd.doctor_profile";
+    private static final String SELECT = "SELECT id, user_id, registration_number, title, room, gender_code, active, "
+        + "lock_version FROM opd.doctor_profile";
 
     private final JdbcTemplate jdbc;
     private final UserNameService users;
@@ -75,6 +75,12 @@ public class DoctorProfileService {
     public DoctorProfileView update(long id, DoctorProfileRequest request, String userId) {
         Row before = jdbc.query(SELECT + " WHERE id = ? FOR NO KEY UPDATE", DoctorProfileService::map, id)
             .stream().findFirst().orElseThrow(DoctorNotFoundException::new);
+        if (request.version() == null) {
+            throw invalid("version", "NotNull");
+        }
+        if (request.version() != before.version()) {
+            throw new DoctorConflictException("The profile was changed by someone else");
+        }
         requireGender(request.genderCode(), before.genderCode());
         jdbc.update("UPDATE opd.doctor_profile SET registration_number = ?, title = ?, room = ?, gender_code = ?, "
                 + "active = ?, lock_version = lock_version + 1 WHERE id = ?", request.registrationNumber().strip(),
@@ -104,7 +110,8 @@ public class DoctorProfileService {
         Map<Long, String> names = users.names(rows.stream().map(Row::userId).toList());
         return rows.stream()
             .map(r -> new DoctorProfileView(r.id(), r.userId(), names.get(r.userId()), r.registrationNumber(),
-                r.title(), r.room(), r.genderCode(), r.active()))
+                r.title(), r.room(), r.genderCode(), r.active(),
+                r.version()))
             .toList();
     }
 
@@ -115,7 +122,8 @@ public class DoctorProfileService {
 
     private static Row map(ResultSet rs, int row) throws SQLException {
         return new Row(rs.getLong("id"), rs.getLong("user_id"), rs.getString("registration_number"),
-            rs.getString("title"), rs.getString("room"), rs.getString("gender_code"), rs.getBoolean("active"));
+            rs.getString("title"), rs.getString("room"), rs.getString("gender_code"), rs.getBoolean("active"),
+            rs.getLong("lock_version"));
     }
 
     private static String clean(String value) {
@@ -127,6 +135,6 @@ public class DoctorProfileService {
     }
 
     private record Row(long id, long userId, String registrationNumber, String title, String room, String genderCode,
-            boolean active) {
+            boolean active, long version) {
     }
 }

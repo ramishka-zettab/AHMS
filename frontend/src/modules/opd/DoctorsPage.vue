@@ -43,7 +43,8 @@ const genderLabel = (code: string | null) =>
 
 function fail(e: unknown) {
   fields.value = fieldErrorKeys(e, te)
-  error.value = isConflict(e) ? 'doctors.duplicate' : errorKey(e)
+  // When adding, a conflict is a second profile; when changing, someone else saved first.
+  error.value = isConflict(e) && open.value === 'new' ? 'doctors.duplicate' : errorKey(e)
 }
 
 async function load() {
@@ -83,7 +84,7 @@ async function submit() {
     if (current === 'new') {
       await api.create({ userId: form.userId ? Number(form.userId) : undefined, ...body })
     } else {
-      await api.update(current.id, body)
+      await api.update(current.id, { ...body, version: current.version })
     }
     open.value = null
     await load()

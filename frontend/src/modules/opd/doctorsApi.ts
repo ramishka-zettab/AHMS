@@ -12,6 +12,7 @@ export interface DoctorProfile {
   room: string | null
   genderCode: string | null
   active: boolean
+  version: number
 }
 
 export interface DoctorUser {
@@ -27,6 +28,8 @@ export interface DoctorProfileRequest {
   room: string | null
   genderCode: string | null
   active: boolean
+  /** The one the profile was read with; only when changing. */
+  version?: number
 }
 
 export function createDoctorsApi(client: AxiosInstance = createAppHttpClient()) {

@@ -16,6 +16,7 @@ const profile = {
   room: '2',
   genderCode: 'FEMALE',
   active: true,
+  version: 2,
 }
 
 const referenceApi = {
@@ -95,6 +96,7 @@ describe('doctor profiles', () => {
       room: '2',
       genderCode: 'FEMALE',
       active: false,
+      version: 2,
     })
     wrapper.unmount()
   })

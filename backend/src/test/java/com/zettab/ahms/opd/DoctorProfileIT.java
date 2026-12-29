@@ -83,7 +83,9 @@ class DoctorProfileIT extends PostgresIntegrationTest {
         assertThat(find(users(), "id", user)).isNull();
 
         HttpResponse<String> changed = call("PUT", "/" + id, GRANT,
-            "{\"registrationNumber\":\"IT-2\",\"title\":\" \",\"active\":false}");
+            "{\"registrationNumber\":\"IT-2\",\"title\":\" \",\"active\":false,\"version\":0}");
+        assertThat(call("PUT", "/" + id, GRANT,
+            "{\"registrationNumber\":\"IT-3\",\"active\":true,\"version\":0}").statusCode()).isEqualTo(409);
         assertThat(changed.statusCode()).isEqualTo(200);
         JsonNode view = json.readTree(changed.body());
         assertThat(view.get("userId").asLong()).isEqualTo(user);
