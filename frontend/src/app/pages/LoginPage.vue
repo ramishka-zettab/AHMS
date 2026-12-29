@@ -64,3 +64,10 @@ async function submit() {
     </v-form>
   </v-container>
 </template>
+
+<style scoped>
+/* Vuetify cuts long field labels with "…"; the Tamil username label must be readable in full. */
+.login-page :deep(.v-field-label) {
+  white-space: normal;
+}
+</style>

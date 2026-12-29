@@ -5,6 +5,7 @@ All notable changes to this project are recorded here.
 ## [Unreleased]
 
 ### Fixed
+- AHMS-263: the username label on the sign-in page now wraps instead of being cut off, so it can be read in full in Tamil. No wording changed.
 - AHMS-257: the idle lock now holds on the server, so reloading a locked screen and removing the lock in the browser no longer gets in without the password. A locked session is refused everywhere; unlocking signs in again. The waiting-room screen keeps a session that can only read the queue display. Adds `POST /api/v1/auth/lock` and `V025`. [API](docs/api/auth.md), [plan](docs/superpowers/plans/2026-12-29-ahms-257-server-idle-lock.md)
 
 ### Added
