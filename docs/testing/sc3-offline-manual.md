@@ -10,13 +10,19 @@ The plan also registers, dispenses and takes a payment while offline, and v10 sh
 registration exists so far, so the three actions here are three registrations. Each later module adds its own action
 (see [Adding a module](#adding-a-module)).
 
+**Not covered:** this run does not force a change to be sent twice (a reply lost during upload), because a tester cannot time that
+reliably. That half of "nothing doubled" rests on the automated tests (`SyncUploadIT` on the server, and the uploader's tests in
+AHMS-156), and on the automated SC3 scenario once it exists.
+
 ## Before this can be run
 
 | Needed | Why | Tracked in |
 |---|---|---|
 | Local store, outbox, "Set up this computer" and the offline sample page merged | The actions are saved on the computer by these | AHMS-156, first PR |
 | Signing in and opening the app while offline | Steps 7 to 9 restart the computer with no internet | AHMS-156, second PR |
-| A test server with a **test** database, reached over HTTPS | The browser only offers encryption and offline support over HTTPS | No issue found yet |
+| A test server with a **new, empty test** database, reached over HTTPS | The browser only offers encryption and offline support over HTTPS. Patients left by an earlier run would break the "exactly one" check | No issue found yet |
+| A way to create users who may register patients | A new database has only the first administrator, and ADMIN has no `patient.create` | AHMS-137 |
+| The idle lock (`security.idle_timeout`) at 15 minutes, its default, or at least under 20 | Step 10 waits 20 minutes for the lock | Check in the settings screen |
 | A build of that server's web app that includes `/dev/offline-sample` | Production builds leave the page out. It is the only screen that saves to the outbox until AHMS-250 | No issue found yet |
 | Device registration switched on for the test server | It is off outside the `local` and `test` profiles | AHMS-260 covers the change it waits for |
 
@@ -51,7 +57,8 @@ Do steps 1 to 3 on each computer.
 ## The test
 
 Write every number you see into the [results log](#results-log). Name the patients `Test A1`, `Test A2`, `Test A3`, `Test A4` (and `B1`
-to `B4` on computer B), with invented mobile numbers, all different.
+to `B4` on computer B). Give each an invented mobile number of **exactly 10 digits, no spaces or dashes**, all different. The sample page
+accepts any text, but the server refuses a wrong number at upload, and a refused entry cannot be corrected.
 
 4. Cut the internet at the router. Note the time. It stays off for **at least 60 minutes**.
    → verify: a page on an outside website does not load on either computer.
@@ -65,10 +72,11 @@ to `B4` on computer B), with invented mobile numbers, all different.
    → verify: all three entries are there, in order, with the same temporary numbers.
 9. Save one more patient (4) on each.
    → verify: it takes the next temporary number (`…-0004`), and there are four entries. No number is used twice.
-10. Leave one computer idle for 20 minutes, so that it locks, then unlock it offline.
-    → verify: it unlocks and all four entries are still waiting.
+10. Leave one computer idle for 20 minutes.
+    → verify: the lock screen appears. Unlock it, still offline: it unlocks and all four entries are still waiting.
 11. After at least 60 minutes offline, restore the internet. Sign in again when the screen locks or asks.
-    → verify: every entry changes to "Uploaded" without anyone re-typing it. Note how long it took.
+    → verify: within 10 minutes every entry changes to "Uploaded" without anyone re-typing it. Note how long it took. An entry still
+    "Waiting to upload" after 10 minutes, or shown as "Refused", is a fail.
 
 ## Check the server
 
@@ -94,7 +102,8 @@ Anything else is a **fail**. So is a result nobody wrote down.
 
 - Do not clear browsing data, delete the profile or set the computer up again: waiting entries would be lost.
 - Take a photo of the list and of any message, note the time, and leave the computer as it is for a developer.
-- "Needs attention" or a refused entry: record the text. It is a fail even if the entry is later fixed by hand.
+- A refused entry: record it. It is a fail even if the entry is later fixed by hand.
+- The sample page does not say why an entry is still waiting (for example a revoked computer). A developer has to look.
 
 ## Results log
 
