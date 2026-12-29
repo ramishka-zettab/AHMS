@@ -13,6 +13,8 @@ import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.Statement;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -283,6 +285,56 @@ class SyncPullIT extends PostgresIntegrationTest {
 
         assertThat(a.sync()).contains(recent, old);
         assertThat(a.resets).containsExactly(true);
+    }
+
+    @Test
+    void aBookingOrAVisitBringsAnOldPatientBackIntoTheWindow() throws Exception {
+        long booked = newPatient("Booked");
+        long seen = newPatient("Seen");
+        long neither = newPatient("Neither");
+        for (long id : new long[] {booked, seen, neither}) {
+            age(id, 20);
+        }
+        Replica a = new Replica(deviceA, FULL);
+        assertThat(a.sync()).doesNotContain(booked, seen, neither);
+        long doctor = newDoctor();
+
+        jdbc.update("INSERT INTO opd.appointment (patient_id, doctor_id, starts_at, created_by) "
+            + "VALUES (?, ?, now(), 'sync-pull-it')", booked, doctor);
+        jdbc.update("INSERT INTO opd.visit (visit_no, patient_id, doctor_id, visit_date, visit_type, source, "
+            + "created_by) VALUES (?, ?, ?, current_date, 'PAYING', 'WALK_IN', 'sync-pull-it')",
+            "V-" + UUID.randomUUID(), seen, doctor);
+
+        assertThat(a.sync()).containsExactly(booked, seen);
+    }
+
+    private long newDoctor() {
+        long account = jdbc.queryForObject(
+            "INSERT INTO core.app_user (username, display_name) VALUES (?, 'Pull doctor') RETURNING id",
+            Long.class, "doctor-" + UUID.randomUUID());
+        return jdbc.queryForObject("INSERT INTO opd.doctor_profile (user_id, registration_number) VALUES (?, 'R1') "
+            + "RETURNING id", Long.class, account);
+    }
+
+    @Test
+    void eachChangeSaysWhenTheRecordChanged() throws Exception {
+        long id = newPatient("Dated");
+        age(id, 2);
+        String cursor = null;
+        JsonNode page;
+        Instant changedAt = null;
+        do {
+            page = pull(deviceA, cursor, FULL);
+            for (JsonNode change : page.get("changes")) {
+                if (change.get("id").asLong() == id) {
+                    changedAt = Instant.parse(change.get("changedAt").asString());
+                }
+            }
+            cursor = page.get("cursor").asString();
+        } while (page.get("hasMore").asBoolean());
+
+        assertThat(changedAt).isBetween(Instant.now().minus(Duration.ofDays(70)),
+            Instant.now().minus(Duration.ofDays(50)));
     }
 
     @Test
