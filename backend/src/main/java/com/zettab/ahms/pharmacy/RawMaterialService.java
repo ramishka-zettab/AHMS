@@ -12,13 +12,19 @@ import com.zettab.ahms.shared.error.InvalidInputException;
 import com.zettab.ahms.shared.paging.PageQuery;
 import com.zettab.ahms.shared.paging.PageResult;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -115,8 +121,11 @@ public class RawMaterialService {
         }
         jdbc.update("UPDATE pharmacy.raw_material SET kind_code = ?, reorder_level = ?::numeric WHERE item_id = ?",
             request.kind(), request.reorderLevel(), id);
-        audit(principal.userId(), ip, "RAW_MATERIAL_CHANGED", id, request);
-        return find(id);
+        RawMaterialView after = find(id);
+        audit.record(new AuditEvent(principal.userId(), null, ip, "RAW_MATERIAL_CHANGED", "raw_material",
+            String.valueOf(id), hash(before), hash(after),
+            Map.of("code", after.code(), "kind", after.kind(), "fields", changedFields(before, after))));
+        return after;
     }
 
     /** What is wrong that the field rules of {@link RawMaterialRequest} cannot say. */
@@ -168,7 +177,8 @@ public class RawMaterialService {
         conversions(id, request);
         jdbc.update("INSERT INTO pharmacy.raw_material (item_id, kind_code, reorder_level) VALUES (?, ?, ?::numeric)",
             id, request.kind(), request.reorderLevel());
-        audit(actor, ip, "RAW_MATERIAL_CREATED", id, request);
+        audit.record(new AuditEvent(actor, null, ip, "RAW_MATERIAL_CREATED", "raw_material", String.valueOf(id), null,
+            hash(find(id)), Map.of("code", request.code(), "kind", request.kind())));
         return id;
     }
 
@@ -217,9 +227,40 @@ public class RawMaterialService {
         return value == null ? null : new BigDecimal(value.stripTrailingZeros().toPlainString());
     }
 
-    private void audit(String actor, String ip, String action, long id, RawMaterialRequest request) {
-        audit.record(new AuditEvent(actor, null, ip, action, "raw_material", String.valueOf(id), null, null,
-            Map.of("code", request.code(), "kind", request.kind())));
+    /** The names of what differs, for the audit details; never the values. */
+    private static String changedFields(RawMaterialView before, RawMaterialView after) {
+        Map<String, Object> old = fields(before);
+        return fields(after).entrySet().stream()
+            .filter(e -> !Objects.equals(e.getValue(), old.get(e.getKey())))
+            .map(Map.Entry::getKey)
+            .collect(Collectors.joining(","));
+    }
+
+    /** What a user can change, in a fixed order. */
+    private static Map<String, Object> fields(RawMaterialView m) {
+        Map<String, Object> fields = new LinkedHashMap<>();
+        fields.put("nameEn", m.nameEn());
+        fields.put("nameSi", m.nameSi());
+        fields.put("kind", m.kind());
+        fields.put("boughtUnit", m.boughtUnit());
+        fields.put("bundleWeight", m.bundleWeight());
+        fields.put("pieceWeight", m.pieceWeight());
+        fields.put("reorderLevel", m.reorderLevel());
+        fields.put("containsMetal", m.containsMetal());
+        fields.put("visha", m.visha());
+        fields.put("externalOnly", m.externalOnly());
+        fields.put("active", m.active());
+        return fields;
+    }
+
+    private static String hash(RawMaterialView material) {
+        String text = fields(material).values().stream().map(String::valueOf).collect(Collectors.joining("\u0001"));
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                .digest(text.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private static String blankToNull(String value) {

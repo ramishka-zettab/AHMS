@@ -171,6 +171,23 @@ class RawMaterialIT extends PostgresIntegrationTest {
         assertThat(json("PUT", BASE + "/999999999", change).statusCode()).isEqualTo(404);
     }
 
+    /** A safety flag or a unit weight must not change without the audit log showing it. */
+    @Test
+    void theAuditLogShowsWhatAChangeTouched() throws Exception {
+        long id = create("AUD", "\"baseUnit\":\"G\",\"boughtUnit\":\"BUNDLE\",\"bundleWeight\":250")
+            .get("id").asLong();
+        String change = body("AUD", "\"baseUnit\":\"G\",\"boughtUnit\":\"BUNDLE\",\"bundleWeight\":2500,"
+            + "\"lockVersion\":0").replace("\"visha\":true", "\"visha\":false");
+
+        assertThat(json("PUT", BASE + "/" + id, change).statusCode()).isEqualTo(200);
+
+        var row = jdbc.queryForMap("SELECT before_hash, after_hash, details ->> 'fields' AS fields "
+            + "FROM audit.audit_event WHERE action = 'RAW_MATERIAL_CHANGED' AND entity_id = ?", String.valueOf(id));
+        assertThat((String) row.get("before_hash")).hasSize(64).isNotEqualTo(row.get("after_hash"));
+        assertThat((String) row.get("after_hash")).hasSize(64);
+        assertThat(row.get("fields")).isEqualTo("bundleWeight,visha");
+    }
+
     @Test
     void theShelfLifeComesFromTheSettingOfTheKind() throws Exception {
         long id = create("LIFE", "\"baseUnit\":\"G\",\"boughtUnit\":\"KG\"").get("id").asLong();
@@ -205,7 +222,15 @@ class RawMaterialIT extends PostgresIntegrationTest {
             .statusCode()).isEqualTo(403);
         assertThat(send("POST", BASE + "/import", "store2.view:F", "S2:FULL", "text/csv",
             csv.getBytes(StandardCharsets.UTF_8)).statusCode()).isEqualTo(403);
+        // The key alone is not enough: the store scope is checked in the service.
+        assertThat(send("POST", BASE + "/import", KEEPER, "S2:VIEW", "text/csv",
+            csv.getBytes(StandardCharsets.UTF_8)).statusCode()).isEqualTo(403);
         assertThat(items()).isZero();
+        long id = create("SCOPE", "\"baseUnit\":\"G\",\"boughtUnit\":\"KG\"").get("id").asLong();
+        assertThat(send("PUT", BASE + "/" + id, KEEPER, "S2:VIEW", "application/json", body).statusCode())
+            .isEqualTo(403);
+        assertThat(send("PUT", BASE + "/" + id, KEEPER, "S1:FULL", "application/json", body).statusCode())
+            .isEqualTo(403);
     }
 
     private String goodRows() {
