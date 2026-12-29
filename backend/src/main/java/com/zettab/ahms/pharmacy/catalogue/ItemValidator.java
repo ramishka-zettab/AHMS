@@ -13,6 +13,7 @@ final class ItemValidator {
     private static final int QUANTITY_SCALE = 3;
     private static final int COST_SCALE = 4;
     private static final int PRICE_SCALE = 2;
+    private static final int MAX_WRITTEN_SCALE = 20;
     // What the columns can hold: numeric(12,3), numeric(14,4) and numeric(14,2).
     private static final BigDecimal QUANTITY_LIMIT = BigDecimal.TEN.pow(9);
     private static final BigDecimal COST_LIMIT = BigDecimal.TEN.pow(10);
@@ -128,7 +129,9 @@ final class ItemValidator {
             issues.add(FieldIssue.of(field, "NotNull"));
             return false;
         }
-        if (value.abs().compareTo(limit) >= 0 || value.stripTrailingZeros().scale() > scale) {
+        // The raw scale matters too: zero written as 0e-999999999 is more than the database accepts.
+        if (value.abs().compareTo(limit) >= 0 || value.stripTrailingZeros().scale() > scale
+                || Math.abs((long) value.scale()) > MAX_WRITTEN_SCALE) {
             issues.add(FieldIssue.of(field, "Digits"));
             return false;
         }

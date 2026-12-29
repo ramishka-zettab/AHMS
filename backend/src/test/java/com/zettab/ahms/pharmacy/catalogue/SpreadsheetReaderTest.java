@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.zettab.ahms.shared.error.InvalidInputException;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.function.Consumer;
@@ -112,5 +114,38 @@ class SpreadsheetReaderTest {
             zip.closeEntry();
         }
         refused(bomb.toByteArray(), "fileTooLarge");
+    }
+
+    /** POI reads zips with a more forgiving parser than the JDK; it must never see more than was counted. */
+    @Test
+    void theSizeLimitCannotBeSidesteppedByAZipThatTwoParsersReadDifferently() throws IOException {
+        byte[] big = workbook(book -> {
+            var sheet = book.createSheet("s");
+            for (int r = 0; r < 3; r++) {
+                var row = sheet.createRow(r);
+                for (int c = 0; c < 20; c++) {
+                    row.createCell(c).setCellValue("x".repeat(400));
+                }
+            }
+        });
+        // Far over this reader's unpacked limit, which the plain file therefore meets.
+        SpreadsheetReader strict = new SpreadsheetReader(3, 5_000);
+        ByteArrayOutputStream marked = new ByteArrayOutputStream();
+        marked.write(new byte[] {'P', 'K', '0', '0'});
+        marked.write(big);
+        ByteArrayOutputStream stored = new ByteArrayOutputStream();
+        stored.write(storedEntryLyingAboutItsSize());
+        stored.write(big);
+        for (byte[] file : List.of(big, marked.toByteArray(), stored.toByteArray())) {
+            assertThatThrownBy(() -> strict.read(file)).isInstanceOf(InvalidInputException.class);
+        }
+    }
+
+    /** A local file header of a STORED entry that declares size 0 but a compressed size of 8. */
+    private static byte[] storedEntryLyingAboutItsSize() {
+        ByteBuffer header = ByteBuffer.allocate(30 + 1 + 8).order(ByteOrder.LITTLE_ENDIAN);
+        header.putInt(0x04034b50).putShort((short) 20).putShort((short) 0).putShort((short) 0).putInt(0);
+        header.putInt(0).putInt(8).putInt(0).putShort((short) 1).putShort((short) 0).put((byte) 'a').put(new byte[8]);
+        return header.array();
     }
 }

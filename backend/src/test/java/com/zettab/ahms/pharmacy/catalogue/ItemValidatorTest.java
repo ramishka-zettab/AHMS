@@ -71,6 +71,8 @@ class ItemValidatorTest {
         assertThat(with(d -> d.sale = "120.001")).containsExactly("salePrice");
         assertThat(with(d -> d.reorder = "-1")).containsExactly("reorderLevel");
         assertThat(with(d -> d.cost = "1e20")).contains("costPrice");
+        // A zero written with an absurd scale is something the database cannot store.
+        assertThat(with(d -> d.reorder = "0e-999999999")).containsExactly("reorderLevel");
     }
 
     @Test

@@ -3,6 +3,7 @@ package com.zettab.ahms.pharmacy.catalogue;
 import com.zettab.ahms.shared.error.FieldIssue;
 import com.zettab.ahms.shared.error.InvalidInputException;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigDecimal;
@@ -15,6 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
+import java.util.zip.ZipOutputStream;
 import org.apache.poi.openxml4j.opc.OPCPackage;
 import org.apache.poi.util.XMLHelper;
 import org.apache.poi.xssf.eventusermodel.ReadOnlySharedStringsTable;
@@ -154,8 +156,7 @@ class SpreadsheetReader {
     // --- XLSX
 
     private List<Row> xlsx(byte[] file) {
-        checkUnpackedSize(file);
-        try (OPCPackage pack = OPCPackage.open(new ByteArrayInputStream(file))) {
+        try (OPCPackage pack = OPCPackage.open(new ByteArrayInputStream(repacked(file)))) {
             XSSFReader reader = new XSSFReader(pack);
             List<String> visible = new ArrayList<>();
             try (InputStream workbook = reader.getWorkbookData()) {
@@ -185,26 +186,37 @@ class SpreadsheetReader {
         }
     }
 
-    /** Counts what actually comes out of the zip, not what its headers claim, before POI opens it. */
-    private void checkUnpackedSize(byte[] file) {
+    /**
+     * The same workbook, rebuilt from what was actually unpacked within the limits. POI gets this and never the
+     * upload: its zip parser reads some crafted files differently from the one that counts, so it could otherwise
+     * unpack far more than was checked.
+     */
+    private byte[] repacked(byte[] file) {
         long total = 0;
         int entries = 0;
         byte[] buffer = new byte[8192];
-        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(file))) {
+        ByteArrayOutputStream clean = new ByteArrayOutputStream();
+        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(file));
+                ZipOutputStream out = new ZipOutputStream(clean)) {
             for (ZipEntry entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
                 if (++entries > MAX_ZIP_ENTRIES) {
                     throw refused("fileTooLarge");
                 }
+                out.putNextEntry(new ZipEntry(entry.getName()));
                 for (int n = zip.read(buffer); n >= 0; n = zip.read(buffer)) {
                     total += n;
                     if (total > maxUnpackedBytes) {
                         throw refused("fileTooLarge");
                     }
+                    out.write(buffer, 0, n);
                 }
+                out.closeEntry();
             }
-        } catch (IOException e) {
+        } catch (IOException | IllegalArgumentException e) {
+            // Damaged, encrypted, a repeated entry name, or a name that is not valid text.
             throw refused("fileFormat");
         }
+        return clean.toByteArray();
     }
 
     private static void parse(InputStream xml, DefaultHandler handler) throws Exception {
