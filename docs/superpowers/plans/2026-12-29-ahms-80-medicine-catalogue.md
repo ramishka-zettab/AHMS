@@ -13,7 +13,7 @@ approved by the hospital).
 | Who maintains | new key `catalogue.manage`, Pharmacist | plan sitemap, v10 menu |
 | First use (form lock) | the item has a lot or a transfer line | to extend when prescriptions exist |
 | XLSX | Apache POI 6.0.1 | project owner, 2026-12-29 |
-| Opening stock | not imported; AHMS-265, blocked by AHMS-75 | no stock posting service yet |
+| Opening stock | not imported; AHMS-265 | the stock posting service (AHMS-75) was not on `dev` when this was built |
 
 ## Steps
 
