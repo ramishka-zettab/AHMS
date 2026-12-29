@@ -127,12 +127,14 @@ async function queueForUpload() {
  */
 async function register() {
   if (!offline.value) {
+    const author = auth.user?.id
     try {
       saved.value = await api.register(toRequest(form.value))
       matches.value = []
       return
     } catch (e) {
-      if (!unanswered(e) || !outbox.allowed.value) throw e
+      // On a shared computer someone else may have signed in meanwhile; this is not theirs to upload.
+      if (!unanswered(e) || !outbox.allowed.value || auth.user?.id !== author) throw e
     }
   }
   await queueForUpload()

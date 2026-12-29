@@ -377,5 +377,20 @@ describe('registration wizard', () => {
       expect(wrapper.find('[data-test="error"]').exists()).toBe(true)
       expect(await listEntries()).toEqual([])
     })
+
+    it('does not queue under another user who signed in while the save was waiting', async () => {
+      let fail: (reason: unknown) => void = () => {}
+      const register = vi.fn(() => new Promise((_, reject) => (fail = reject)))
+      const wrapper = await mountPage(fakeApi({ register }))
+      await fillToPrivacy(wrapper)
+      await click(wrapper, 'save')
+      const other = { ...testUser({ permissions: ['patient.create'] }), id: 'someone-else' }
+      useAuthStore().apply({ accessToken: 'b', refreshToken: 's', user: other })
+      await openVault(other, 'pw2')
+      fail(new ApiRequestError(0, UNKNOWN_ERROR))
+      await flushPromises()
+      await vi.waitFor(() => expect(wrapper.find('[data-test="error"]').exists()).toBe(true))
+      expect(await listEntries()).toEqual([])
+    })
   })
 })
