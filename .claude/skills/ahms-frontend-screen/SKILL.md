@@ -18,7 +18,7 @@ Every screen is trilingual, guarded by a permission and honest about being offli
 
 | What | Where |
 |---|---|
-| Screen, API client, types, tests | `frontend/src/modules/<module>/`: `<Name>Page.vue`, `api.ts`, `types.ts`, `<Name>Page.test.ts` |
+| Screen, API client, types, tests | `frontend/src/modules/<module>/`: `<Name>Page.vue`, `api.ts`, `types.ts` (a small module may keep its types in `api.ts`), `<Name>Page.test.ts` |
 | Route and menu entry | `app/router.ts`, `app/menu.ts` (replace the `placeholder` entry if one exists) |
 | HTTP | `createAppHttpClient()` from `core/config`; never a bare `axios` or a literal URL host |
 | Dates, numbers, money | `core/i18n/formats.ts`; never `toLocaleString()` |
@@ -31,17 +31,17 @@ The page takes its API as an optional prop (`props.api ?? createXApi()`), so tes
 | The screen | Do |
 |---|---|
 | Changes or reads what only the server holds: settings, users, roles, refunds, prices, hospital-wide reports | Add the route name to `NEEDS_CONNECTION` in `router.ts`; `NeedsConnection` blocks it and keeps what was typed |
-| Daily work that will run offline, but has no local store yet | `useOnline()`: show an offline `v-alert` and disable saving, as `RolesPage` and the worked example do |
+| Daily work that will run offline, but has no local store yet | `useOnline()`: show an offline `v-alert` and disable saving, as `QueueBoardPage` and the worked example do |
 | Saves offline (outbox) | Needs an idempotency key and conflict rules; ask first, `ahms-offline-sync` (AHMS-62) is not written yet |
 | Calls no server | Nothing; say so |
 
-The header's `ConnectionPill` is already on every screen; it does not stop a save.
+`ConnectionPill` in the header shows the state (not on public or `fullScreen` routes); it does not stop a save.
 
 ## Forms mirror the API
 
 - Same required fields and lengths as the request record, as named constants, so mistakes show before the round trip. Business rules and admin settings stay on the server: never copy a limit, price or list into the screen.
 - Show the server's answer too: `fieldErrorKeys(error, te)` under each field and `errorKey(error)` above the form (`modules/settings/formatError.ts`).
-- A 409 means someone else changed it: keep the message and reload. Disable the button while saving.
+- A 409 is a conflict: often someone else changed it (reload), but also a state or duplicate clash. `errorKey` words every 409 as "someone else changed this", so map the `messageKey` of other conflicts to their own message. Disable the button while saving.
 - Typed text (names, notes, addresses) is shown exactly as stored.
 
 ## Accessibility and tablet width

@@ -4,6 +4,8 @@ The screen for the API in the [backend worked example](../ahms-backend-module/wo
 
 **Verified (AHMS-58):** every file and edit below was placed in `frontend/`, then `npm run lint`, `npm test` (41 files, 361 tests) and `npm run build` passed; they were then removed. It was not opened in a browser, so the tablet layout and accessibility were not checked by eye. The Sinhala and Tamil are unreviewed drafts.
 
+`recordedBy` is the numeric user id, so the screen does not show it. To show who did something, the API must return a name.
+
 ## 1. `modules/room-cleaning/api.ts`
 
 ```ts
@@ -160,7 +162,6 @@ onMounted(() => load(0))
           <th scope="col">{{ t('roomCleaning.log.recordedAt') }}</th>
           <th scope="col">{{ t('roomCleaning.log.ward') }}</th>
           <th scope="col">{{ t('roomCleaning.log.note') }}</th>
-          <th scope="col">{{ t('roomCleaning.log.recordedBy') }}</th>
         </tr>
       </thead>
       <tbody>
@@ -169,7 +170,6 @@ onMounted(() => load(0))
           <td>{{ row.wardCode }}</td>
           <!-- Typed by staff: shown exactly as stored, never translated. -->
           <td>{{ row.note }}</td>
-          <td>{{ row.recordedBy }}</td>
         </tr>
       </tbody>
     </v-table>
@@ -201,7 +201,7 @@ const row = {
   id: 1,
   wardCode: 'K',
   note: 'වාට්ටුව',
-  recordedBy: 'n.one',
+  recordedBy: '42',
   recordedAt: '2027-01-02T03:00:00Z',
 }
 const fakeApi = (overrides: Partial<RoomCleaningApi> = {}): RoomCleaningApi => ({
@@ -291,7 +291,7 @@ describe('room cleaning page', () => {
 },
 ```
 
-`app/menu.ts` (same name, path and permission):
+`app/menu.ts` (same name, path and permission; insert it **after the `beds` entry**, because menu order is what `roles.test.ts` compares):
 
 ```ts
 {
@@ -323,7 +323,6 @@ describe('room cleaning page', () => {
       "offline": "You are offline. A cleaning cannot be recorded until the connection is back.",
       "empty": "Nothing recorded yet.",
       "recordedAt": "When",
-      "recordedBy": "Recorded by",
       "previous": "Previous",
       "next": "Next"
     }
@@ -348,7 +347,6 @@ describe('room cleaning page', () => {
       "offline": "ඔබ නොබැඳිව සිටී. සම්බන්ධතාවය නැවත ලැබෙන තුරු පිරිසිදු කිරීමක් සටහන් කළ නොහැක.",
       "empty": "තවම කිසිවක් සටහන් කර නැත.",
       "recordedAt": "වේලාව",
-      "recordedBy": "සටහන් කළේ",
       "previous": "පෙර",
       "next": "ඊළඟ"
     }
@@ -373,7 +371,6 @@ describe('room cleaning page', () => {
       "offline": "நீங்கள் இணைப்பில் இல்லை. இணைப்பு திரும்பும் வரை சுத்தம் செய்ததைப் பதிவுசெய்ய முடியாது.",
       "empty": "இதுவரை எதுவும் பதிவாகவில்லை.",
       "recordedAt": "எப்போது",
-      "recordedBy": "பதிவுசெய்தவர்",
       "previous": "முந்தையது",
       "next": "அடுத்தது"
     }

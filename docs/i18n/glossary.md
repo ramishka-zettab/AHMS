@@ -29,4 +29,16 @@ One word for one thing, on screen and on paper. Look here before translating a l
 | Online | සබැඳිව | இணைப்பில் | `shell.online` |
 | Offline | නොබැඳිව | இணைப்பு இல்லை | `shell.offline` |
 
+## Unsettled: a second translation is in use
+
+The table above shows one of them. The reviewer (AHMS-37) picks; until then do not add a third.
+
+| English | Language | Also written | In |
+|---|---|---|---|
+| Billing | Tamil | கட்டணம் | `roles.areas.billing` |
+| Sync | Sinhala | සමමුහුර්තකරණය | `roles.areas.sync` |
+| Audit log | Sinhala | විගණන ලොගය | `audit.title` |
+| Non-paying | Tamil | கட்டணமில்லாதவர் | `queue.visitType.NON_PAYING` |
+| Cancel | Tamil | ரத்து செய் | `referenceData.cancel`, `numberSequences.cancel` |
+
 To add a term: use it in the locale files first, then add the row here in the same PR. If the same English word already has two translations in the locale files, do not pick silently: say so in the PR.

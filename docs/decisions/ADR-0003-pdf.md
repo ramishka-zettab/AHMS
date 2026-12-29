@@ -40,7 +40,7 @@ Fonts were downloaded from the `notofonts` GitHub releases (NotoSansSinhala v3.0
 
 | Option | Reason | Risk |
 |---|---|---|
-| **A. JasperReports 7.0.8 with embedded Noto fonts** | Shapes correctly in the test; matches the plan and ADR-0001; templates are `.jrxml` files; the text in the PDF can be copied and searched; no extra program on the server | Only tested on Windows with Temurin 21; a Linux server and paragraphs that wrap are not tested |
+| **A. JasperReports 7.0.8 with embedded Noto fonts** | Shapes correctly in the test; matches the plan and ADR-0001; templates are `.jrxml` files; the text in the PDF can be copied and searched; no extra program on the server | Looks were only checked on Windows with Temurin 21 (on Linux only the automated test runs); paragraphs that wrap are not tested |
 | B. HTML to PDF with headless Chromium | Also shapes correctly; templates are plain HTML and CSS | A browser on every server (size, updates, security patches); PDF text extraction of Sinhala was weaker; no Jasper tooling or data adapters (speed was not measured) |
 | C. JasperReports 7.1.1 | Newer | Not tested here; ADR-0001 keeps the 7.0.x line |
 
@@ -58,7 +58,7 @@ Use **option A**: JasperReports 7.0.8 with Noto Sans, Noto Sans Sinhala and Noto
 ## Not verified (open)
 
 1. **Native reader (AHMS-224 step 1).** The 40 words were chosen by the spike author and judged by eye. Nobody who reads Sinhala or Tamil has checked them. A ready-to-fill [check sheet](ADR-0003-pdf/native-reader-check-sheet.md) (words, code points, what to check, sign-off block) was prepared in AHMS-224, but it is **empty**: no reader has used it yet. The hospital's sign-off (Q7) is also still open. Until a reader confirms both languages and the team lead approves, this ADR stays Proposed. If any word is wrong, the Chromium route is tested again and the decision updated (AHMS-224 step 2).
-2. **Linux server.** Only run on Windows. The same test should run in CI on Linux before AHMS-146 relies on it.
+2. **Linux server.** `PdfSpikeTest` passes in CI on `ubuntu-latest` (fonts embedded, words extract back; seen on PR #87, 2026-12-29). How pages rendered on Linux look, and a real server, are not checked.
 3. **Not tested:** wrapped paragraphs and line breaking, bold in Sinhala or Tamil, multi-page tables, mixed scripts in one field, PDF/A, speed and memory with large reports.
 4. The Chromium test is skipped where no browser is found, so it is evidence for this spike, not a permanent CI gate.
 
