@@ -7,11 +7,17 @@ import { createAppVuetify } from '../../app/vuetify'
 import { useAuthStore } from '../../core/auth/authStore'
 import { ApiRequestError, UNKNOWN_ERROR } from '../../core/http/apiError'
 import { createAppI18n, messages } from '../../core/i18n'
+import { loadDevice, saveDevice } from '../../core/offline/device'
+import { listEntries, readEntry } from '../../core/offline/outbox'
+import { closeVault, openVault } from '../../core/offline/vault'
+import { resetOfflineStore } from '../../test/offline'
 import { testUser } from '../../test/mountApp'
 import type { ReferenceDataApi } from '../reference-data/api'
 import type { RegistrationApi } from './api'
 import { PREVIEW_DELAY_MS } from './form'
 import RegistrationPage from './RegistrationPage.vue'
+
+vi.mock('../../core/offline/uploadService', () => ({ kickUpload: vi.fn() }))
 
 const t = messages.en.registration
 
@@ -107,7 +113,8 @@ function setOnline(value: boolean) {
   window.dispatchEvent(new Event(value ? 'online' : 'offline'))
 }
 
-beforeEach(() => vi.useFakeTimers())
+// Only the preview delay is faked: the local database runs on the other timer functions.
+beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }))
 
 afterEach(() => {
   vi.useRealTimers()
@@ -299,5 +306,102 @@ describe('registration wizard', () => {
     await click(wrapper, 'retry-lists')
     expect(refApi.getList.mock.calls.length).toBeGreaterThan(calls)
     expect(wrapper.find('[data-test="retry-lists"]').exists()).toBe(false)
+  })
+
+  describe('on a computer set up for offline work', () => {
+    beforeEach(async () => {
+      vi.useRealTimers() // the store works on real timers
+      closeVault()
+      await resetOfflineStore()
+      await saveDevice({ shortName: 'REC1', department: 'Reception', wardMain: false }, 'c')
+      await openVault(testUser({ permissions: [] }), 'pw')
+      await loadDevice()
+    })
+
+    const noAnswer = (status: number) =>
+      vi.fn().mockRejectedValue(new ApiRequestError(status, UNKNOWN_ERROR))
+
+    async function queuedPayloads() {
+      const entries = await Promise.all((await listEntries()).map(readEntry))
+      return entries.map((e) => ({ type: e.type, payload: JSON.parse(e.payload!) }))
+    }
+
+    async function saveAndWait(wrapper: Wrapper) {
+      await click(wrapper, 'save')
+      await vi.waitFor(() => expect(wrapper.find('[data-test="queued"]').exists()).toBe(true))
+    }
+
+    it('queues the registration while offline and shows the temporary number', async () => {
+      const api = fakeApi()
+      const wrapper = await mountPage(api)
+      await fillToPrivacy(wrapper)
+      setOnline(false)
+      await flushPromises()
+      expect(wrapper.get('[data-test="offline"]').text()).toContain(t.offlineQueue)
+      await saveAndWait(wrapper)
+      expect(wrapper.get('[data-test="queued"]').text()).toContain('TMP-REC1-0001')
+      expect(wrapper.find('[data-test="token"]').exists()).toBe(false)
+      expect(api.register).not.toHaveBeenCalled()
+      expect(await queuedPayloads()).toEqual([
+        {
+          type: 'patient.register',
+          payload: {
+            tempNumber: 'TMP-REC1-0001',
+            quick: false,
+            registration: expect.objectContaining({ firstName: 'Ann', mobile: '0700000000' }),
+          },
+        },
+      ])
+    })
+
+    it('queues in an offline session even when the browser says it is online', async () => {
+      const api = fakeApi()
+      const wrapper = await mountPage(api)
+      await fillToPrivacy(wrapper)
+      useAuthStore().applyOffline(testUser({ permissions: ['patient.create'] }))
+      await flushPromises()
+      await saveAndWait(wrapper)
+      expect(api.register).not.toHaveBeenCalled()
+      expect(await queuedPayloads()).toHaveLength(1)
+    })
+
+    it.each([0, 502, 503, 504])('queues when the server gives no answer (%i)', async (status) => {
+      const wrapper = await mountPage(fakeApi({ register: noAnswer(status) }))
+      await fillToPrivacy(wrapper)
+      await saveAndWait(wrapper)
+      expect(await queuedPayloads()).toHaveLength(1)
+    })
+
+    it('saves directly while the server answers, queuing nothing', async () => {
+      const api = fakeApi()
+      const wrapper = await mountPage(api)
+      await fillToPrivacy(wrapper)
+      await click(wrapper, 'save')
+      expect(wrapper.get('[data-test="pid"]').text()).toContain('PID-T9')
+      expect(await listEntries()).toEqual([])
+    })
+
+    it('shows the server error and queues nothing when the server answers with one', async () => {
+      const wrapper = await mountPage(fakeApi({ register: noAnswer(500) }))
+      await fillToPrivacy(wrapper)
+      await click(wrapper, 'save')
+      expect(wrapper.find('[data-test="error"]').exists()).toBe(true)
+      expect(await listEntries()).toEqual([])
+    })
+
+    it('does not queue under another user who signed in while the save was waiting', async () => {
+      let fail: (reason: unknown) => void = () => {}
+      const register = vi.fn(() => new Promise((_, reject) => (fail = reject)))
+      const wrapper = await mountPage(fakeApi({ register }))
+      await fillToPrivacy(wrapper)
+      await click(wrapper, 'save')
+      const other = { ...testUser({ permissions: ['patient.create'] }), id: 'someone-else' }
+      useAuthStore().apply({ accessToken: 'b', refreshToken: 's', user: other })
+      await openVault(other, 'pw2')
+      fail(new ApiRequestError(0, UNKNOWN_ERROR))
+      await flushPromises()
+      await vi.waitFor(() => expect(wrapper.find('[data-test="error"]').exists()).toBe(true))
+      expect(await listEntries()).toEqual([])
+    })
   })
 })
