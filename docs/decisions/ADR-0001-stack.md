@@ -63,6 +63,7 @@ The plan and the lost Phase 0 skeleton disagreed on several choices (conflicts C
 | Testcontainers (Java) | 2.0.5 | managed by the Spring Boot BOM |
 | springdoc-openapi (`springdoc-openapi-starter-webmvc-ui`) | 3.3.0 | Maven Central; its parent is Spring Boot 4.2.0 |
 | JasperReports | 7.0.8 | Maven Central, newest of the 7.0.x line |
+| Apache POI (`poi-ooxml`), added by AHMS-80 for XLSX import, approved by the project owner 2026-12-29 | 6.0.1 | Maven Central |
 | PostgreSQL (server) | 18.7 | postgresql.org release notes |
 | Node | 24.24.0 (24 LTS line) | npm |
 | Vue | 3.5.47 | npm |
