@@ -1,5 +1,6 @@
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
-import { sendChanges, sessionUserId } from './uploadApi'
+import { createPuller } from './pull'
+import { fetchChanges, sendChanges, sessionUserId } from './uploadApi'
 import { createUploader } from './uploader'
 import { openUserId } from './vault'
 
@@ -10,9 +11,16 @@ const uploader = createUploader({
   online: () => navigator.onLine,
 })
 
-export const kickUpload = () => void uploader.run()
+const puller = createPuller({
+  fetch: (userId, deviceId, since) => fetchChanges(userId, deviceId, since),
+  session: sessionUserId,
+  online: () => navigator.onLine,
+})
 
-/** Uploads after sign-in and unlock, and when the connection returns. Saving calls {@link kickUpload} itself. */
+/** Uploads, then pulls what others changed (the puller holds back while own entries are still waiting). */
+export const kickUpload = () => void uploader.run().then(puller.run)
+
+/** Syncs after sign-in and unlock, and when the connection returns. Saving calls {@link kickUpload} itself. */
 export function useUploadTriggers() {
   const ready = computed(() => openUserId.value !== null && openUserId.value === sessionUserId())
   watch(ready, (now) => now && kickUpload(), { immediate: true })

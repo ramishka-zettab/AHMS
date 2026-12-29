@@ -6,6 +6,7 @@ All notable changes to this project are recorded here.
 
 ### Changed
 
+- AHMS-256: a registered computer now pulls what others changed after it uploads, and keeps it encrypted for offline use (patients, reference data, settings). A patient booked or seen recently stays in the offline window even if their record has not changed (`V036`). No screen reads this copy yet. [Plan](docs/superpowers/plans/2026-12-29-ahms-256-apply-pulled-changes.md), [API](docs/api/sync-pull.md)
 - AHMS-265: the medicine list import now rejects hidden or filtered-out rows, cells the spreadsheet turned into a date or time, and names held as a number that may show differently, so nothing is saved that was not seen.
 
 ### Fixed

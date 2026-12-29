@@ -82,6 +82,23 @@ async function handle(req, res) {
   if (path === '/api/v1/auth/logout') return json(204)
   if (path === '/api/v1/auth/lock') return json(204)
   if (path === '/api/v1/devices') return json(201, { device: {}, credential: 'stub-credential' })
+  // Every applied registration is a patient; the cursor is how many of them this computer has.
+  if (path === '/api/v1/sync/changes') {
+    const since = Number(new URL(req.url, 'http://localhost').searchParams.get('since') ?? 0)
+    return json(200, {
+      cursor: String(received.length),
+      reset: false,
+      hasMore: false,
+      window: { historyMonths: 12, from: '2000-01-01T00:00:00Z' },
+      changes: received.slice(since).map((change, index) => ({
+        entity: 'patient',
+        id: since + index + 1,
+        changedAt: change.eventAt,
+        data: { firstName: change.payload.registration.firstName },
+      })),
+      snapshots: null,
+    })
+  }
   if (path === '/api/v1/sync/upload') {
     const { deviceId, changes } = await body(req)
     received.push(...changes.map((change) => ({ deviceId, ...change })))
@@ -313,21 +330,26 @@ async function saveEntry(page, name, count) {
   )
 }
 
+/** Registers the browser of the current profile as a computer and opens the sample screen. */
+async function setUpComputer(shortName) {
+  const page = await startChrome()
+  await page.send('Page.navigate', { url: `${origin}/login` })
+  await signIn(page)
+  await page.goTo('/admin/this-computer')
+  await page.type('shortName', shortName)
+  await page.type('department', 'Reception')
+  await page.submit()
+  await page.wait('the computer to be set up', `document.body.innerText.includes('${shortName},')`)
+  await signIn(page) // the store opens with a password, so sign in again
+  await page.wait('the app to be cached', `navigator.serviceWorker.ready.then(() => true)`)
+  await page.goTo('/dev/offline-sample')
+  await page.wait('the sample screen', `!!document.querySelector('input[name="firstName"]')`)
+  return page
+}
+
 /** Sets the computer up in a browser that has never seen it, goes offline and saves the three entries. */
 async function saveThreeOffline() {
-  chrome = await startChrome()
-  await chrome.send('Page.navigate', { url: `${origin}/login` })
-  await signIn(chrome)
-  await chrome.goTo('/admin/this-computer')
-  await chrome.type('shortName', 'REC1')
-  await chrome.type('department', 'Reception')
-  await chrome.submit()
-  await chrome.wait('the computer to be set up', `document.body.innerText.includes('REC1,')`)
-  await signIn(chrome) // the store opens with a password, so sign in again
-  await chrome.wait('the app to be cached', `navigator.serviceWorker.ready.then(() => true)`)
-
-  await chrome.goTo('/dev/offline-sample')
-  await chrome.wait('the sample screen', `!!document.querySelector('input[name="firstName"]')`)
+  chrome = await setUpComputer('REC1')
   await setOffline(chrome, true)
   await chrome.wait('to be offline', `navigator.onLine === false`)
   for (const [index, name] of NAMES.entries()) await saveEntry(chrome, name, index + 1)
@@ -432,4 +454,30 @@ test('after a restart with no server, a fourth entry is added and all four uploa
     [...NAMES, FOURTH].map((name, index) => ['REC1', index + 1, name]),
   )
   assert.equal(new Set(received.map((change) => change.idempotencyKey)).size, 4)
+})
+
+test('two computers that registered offline end up with the same patients', async () => {
+  await chrome.kill()
+  received.length = 0
+  await newProfile()
+  const first = await setUpComputer('REC1')
+  await newProfile()
+  const second = await setUpComputer('REC2')
+  await setOffline(first, true)
+  await setOffline(second, true)
+  await saveEntry(first, NAMES[0], 1)
+  await saveEntry(second, NAMES[1], 1)
+
+  const names = `[...document.querySelectorAll('.sample-patient')].map((e) => e.innerText.trim()).sort().join()`
+  const both = [NAMES[0], NAMES[1]].sort().join()
+  await setOffline(first, false)
+  await until('the first upload', () => received.length === 1)
+  await setOffline(second, false)
+  await second.wait('the second computer to have both', `${names} === '${both}'`)
+  // The first hears of the second one's patient at its next sync, here the next reconnect.
+  await setOffline(first, true)
+  await setOffline(first, false)
+  await first.wait('the first computer to have both', `${names} === '${both}'`)
+  await first.kill()
+  chrome = second
 })
