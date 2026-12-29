@@ -1,5 +1,7 @@
 import { defineStore } from 'pinia'
 import { ApiRequestError } from '../http/apiError'
+import { isRegistered } from '../offline/device'
+import { closeVault, openVault } from '../offline/vault'
 import * as authApi from './authApi'
 import { savedSession, type SessionResponse, type SessionUser } from './session'
 
@@ -15,6 +17,9 @@ async function dropServerSession(refreshToken: string) {
     // The server drops the session when it goes stale.
   }
 }
+
+/** A computer whose storage cannot be read is treated as not set up: nothing on it can be opened anyway. */
+const onRegisteredComputer = () => isRegistered().catch(() => false)
 
 // A sign-out (or any session change) bumps this, so a refresh that was already running cannot undo it.
 let sessionGeneration = 0
@@ -55,6 +60,7 @@ export const useAuthStore = defineStore('auth', {
 
     clear() {
       sessionGeneration += 1
+      closeVault()
       this.accessToken = null
       this.refreshToken = null
       this.user = null
@@ -71,9 +77,26 @@ export const useAuthStore = defineStore('auth', {
       const session = await authApi.login(username, password)
       if (signOutsBefore !== signOuts) return dropServerSession(session.refreshToken)
       sessionGeneration += 1 // a renewal of the session being replaced must not overwrite this one
+      closeVault()
       this.apply(session, sentAt)
       this.locked = false
       savedSession.saveLocked(false)
+      await this.openStore(password)
+    },
+
+    /**
+     * Opens this user's local store on a registered computer, after the server accepted the password. A failure
+     * here never fails the sign-in: the screens then say the store is locked.
+     */
+    async openStore(password: string) {
+      const generation = sessionGeneration
+      if (!(await onRegisteredComputer())) return
+      if (generation !== sessionGeneration || this.locked || !this.user) return
+      try {
+        await openVault(this.user, password)
+      } catch {
+        closeVault()
+      }
     },
 
     /** Gets a new access token; null when the session cannot be renewed. */
@@ -110,6 +133,9 @@ export const useAuthStore = defineStore('auth', {
       const wasLocked = savedSession.locked()
       if ((await this.refresh()) === null) return false
       this.locked = wasLocked
+      // The data key left memory with the page, and only the password brings it back.
+      const generation = sessionGeneration
+      if ((await onRegisteredComputer()) && generation === sessionGeneration) this.lock()
       return true
     },
 
@@ -123,6 +149,7 @@ export const useAuthStore = defineStore('auth', {
     lock() {
       if (!this.isSignedIn) return
       this.locked = true
+      closeVault()
       savedSession.saveLocked(true)
     },
 
