@@ -26,7 +26,7 @@ The rules are in [CLAUDE.md](../CLAUDE.md#documentation) and are not repeated he
 | [decisions/](decisions/) | Technical decisions (ADRs). Hospital decisions live in `hospital/` because they have different approvers |
 | [decisions/ADR-0001-stack.md](decisions/ADR-0001-stack.md) | Technology stack, versions, package root and dev environment (proposed) |
 | [decisions/ADR-0002-offline.md](decisions/ADR-0002-offline.md) | Offline technology for the desktop PCs (proposed) |
-| [decisions/ADR-0003-pdf.md](decisions/ADR-0003-pdf.md) | PDF reporting for Sinhala and Tamil (proposed) |
+| [decisions/ADR-0003-pdf.md](decisions/ADR-0003-pdf.md) | PDF reporting for Sinhala and Tamil (accepted) |
 | [decisions/ADR-0004-hosting.md](decisions/ADR-0004-hosting.md) | Hosting, environments and region (proposed) |
 | [hospital/](hospital/) | Hospital decisions and answers, which have different approvers from technical decisions |
 | [hospital/hospital-questions.md](hospital/hospital-questions.md) | The hospital questions register (Q1–Q48) with answers, approver, date and the tasks each unblocks |

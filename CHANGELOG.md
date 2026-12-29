@@ -6,6 +6,7 @@ All notable changes to this project are recorded here.
 
 ### Changed
 
+- AHMS-224: ADR-0003 (JasperReports 7.0.8 with embedded Noto fonts for Sinhala and Tamil PDFs) is now Accepted, so report work can build on it. The team lead reported that native readers confirmed all 40 words and approved the ADR; reader names and screenshots were not recorded.
 - AHMS-265: the medicine list import now rejects hidden or filtered-out rows, cells the spreadsheet turned into a date or time, and names held as a number that may show differently, so nothing is saved that was not seen.
 
 ### Fixed

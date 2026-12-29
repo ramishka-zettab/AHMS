@@ -30,7 +30,7 @@ Check with `npx vitest run src/locales` (same keys, no empty text, same placehol
 
 ## Printing
 
-Browser print is used for the queue token slip (`modules/queue/TokenTicket.vue`); its labels are ordinary locale keys. Documents made on the server are to use JasperReports 7.0.8. Its jars are still `test` scope in `backend/pom.xml`, so main code cannot use it until AHMS-146 moves them. As tested in [ADR-0003](../../../docs/decisions/ADR-0003-pdf.md) (**Proposed**: no native reader has checked the output, AHMS-224). Start from the spike in `backend/src/test/resources/pdf-spike/` (`sample-report.jrxml`, `fonts.xml`).
+Browser print is used for the queue token slip (`modules/queue/TokenTicket.vue`); its labels are ordinary locale keys. Documents made on the server are to use JasperReports 7.0.8. Its jars are still `test` scope in `backend/pom.xml`, so main code cannot use it until AHMS-146 moves them. As tested in [ADR-0003](../../../docs/decisions/ADR-0003-pdf.md) (**Accepted** 2026-12-29). Start from the spike in `backend/src/test/resources/pdf-spike/` (`sample-report.jrxml`, `fonts.xml`).
 
 | Rule | Why |
 |---|---|
