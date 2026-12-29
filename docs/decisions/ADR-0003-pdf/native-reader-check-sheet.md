@@ -18,11 +18,6 @@ The words come from `backend/src/test/resources/pdf-spike/words.tsv` (the code p
 
 Please also note whether JasperReports (PDF) and Chromium differ for any word, and which one is right.
 
-## How to record the result
-
-Fill the Result column, save annotated screenshots of any wrong word under `docs/decisions/ADR-0003-pdf/` (for example `reader-sinhala-notes.png`), and fill in the reader block at the end. Then the AHMS-224 steps 2 and 3 can be completed (see `automation/needs-human.md`).
-
-
 ## Sinhala (20 words)
 
 | # | English | Word | Code points | Jasper PDF correct? (OK / Wrong + note) | Chromium differs? |
