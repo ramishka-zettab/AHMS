@@ -1,6 +1,6 @@
 # M05 · Stock (ledger service)
 
-- **Jira:** AHMS-72 (schema), AHMS-75 (service)
+- **Jira:** AHMS-72 (schema), AHMS-75 (service), AHMS-268 (retiring a lot)
 - **Owner:** M1
 
 ## Purpose
@@ -14,6 +14,7 @@ Java only, no HTTP endpoint and no screen yet. **The caller checks the permissio
 - `List<PostedMovement> post(StockPosting)`: all movements or none, in the caller's transaction.
 - `Pick pick(itemId, locationCode, qty, unitCode)`: which lots to take, earliest expiry first. A suggestion only.
 - `List<PostedMovement> reverse(ledgerIds, refType, refId, userId)`: the opposite entries at the same cost, audited.
+- `void retireLot(lotId, reason, userId)`: takes a lot out of use for good, audited.
 
 ## Rules
 1. **One call per document.** All lines of a document go in one `post`, and all entries being corrected in one
@@ -35,6 +36,18 @@ Java only, no HTTP endpoint and no screen yet. **The caller checks the permissio
 
 Movement types are documented on `MovementType`. Refusals are `StockRefusedException` with a `Reason`; bad input is
 `InvalidInputException`.
+
+## Correcting a wrong expiry date
+A lot's expiry never changes. To correct one:
+1. `reverse` every movement posted to the lot.
+2. `retireLot` with the reason (kept on the lot; no patient or other personal details).
+3. `post` the receipt again with the same lot number, the right expiry and a **new** idempotency key. A raw lot goes
+   back in as `QUARANTINE`.
+
+A lot can be retired only when every movement on it is reversed, so a lot that was used up is not enough; if some of it
+was already dispensed, those entries are reversed first. A blocked or rejected lot cannot be retired (the number could
+come back as available). A retired lot takes no movement (`NOT_AVAILABLE`) and cannot be brought back. Lots are per
+location, so goods already transferred are corrected at each place.
 
 ## Average cost
 Moving average per item and location, LKR per base unit, 4 decimals, over everything on hand there (held and expired

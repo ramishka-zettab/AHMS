@@ -532,4 +532,76 @@ class StockSchemaIT extends PostgresIntegrationTest {
         jdbc.execute("GRANT UPDATE ON pharmacy.stock_ledger TO " + role);
         jdbc.execute("SET LOCAL ROLE " + role);
     }
+
+    // --- retiring a lot (AHMS-268)
+
+    private int retire(long lot) {
+        return jdbc.update("UPDATE pharmacy.lot SET retired_at = now(), retired_by = 'tester', "
+            + "retire_reason = 'wrong expiry' WHERE id = ?", lot);
+    }
+
+    @Test
+    void retiringALotNeedsWhenWhoAndWhy() {
+        refused("lot_retired_has_who_and_why", () -> jdbc.update("UPDATE pharmacy.lot SET retired_at = now() "
+            + "WHERE id = ?", lot(item(code()), "PH", "L1")));
+        refused("lot_retired_by_not_blank", () -> jdbc.update("UPDATE pharmacy.lot SET retired_at = now(), "
+            + "retired_by = ' ', retire_reason = 'x' WHERE id = ?", lot(item(code()), "PH", "L1")));
+        refused("lot_retire_reason_not_blank", () -> jdbc.update("UPDATE pharmacy.lot SET retired_at = now(), "
+            + "retired_by = 'x', retire_reason = ' ' WHERE id = ?", lot(item(code()), "PH", "L1")));
+    }
+
+    @Test
+    void onlyALotWithEveryMovementReversedAndNoHoldIsRetired() {
+        refused("not reversed", () -> retire(stockedLot("5")));
+        refused("not reversed", () -> {
+            long lot = stockedLot("5");
+            move(lot, "DISPENSE", "-5");
+            retire(lot);
+        });
+        for (String state : List.of("BLOCKED", "REJECTED")) {
+            refused("cannot be retired", () -> {
+                long lot = lot(item(code()), "PH", "L1");
+                jdbc.update("UPDATE pharmacy.lot SET state = ? WHERE id = ?", state, lot);
+                retire(lot);
+            });
+        }
+        rolledBack(() -> {
+            long lot = lot(item(code()), "PH", "L1");
+            long received = move(lot, "RECEIPT", "5");
+            reverse(received, lot, "RECEIPT", "-5");
+            assertThat(retire(lot)).isEqualTo(1);
+        });
+    }
+
+    @Test
+    void aRetiredLotNeverChangesAndTakesNoMovement() {
+        for (String change : List.of("retired_at = NULL, retired_by = NULL, retire_reason = NULL",
+            "state = 'BLOCKED'", "retire_reason = 'other'")) {
+            refused("a retired lot cannot change", () -> {
+                long lot = lot(item(code()), "PH", "L1");
+                retire(lot);
+                jdbc.update("UPDATE pharmacy.lot SET " + change + " WHERE id = ?", lot);
+            });
+        }
+        refused("is retired", () -> {
+            long lot = lot(item(code()), "PH", "L1");
+            retire(lot);
+            move(lot, "RECEIPT", "1");
+        });
+    }
+
+    @Test
+    void aRetiredLotFreesItsNumber() {
+        rolledBack(() -> {
+            long item = item(code());
+            retire(lot(item, "PH", "abc"));
+            lot(item, "PH", "ABC");
+        });
+        refused("lot_number_key", () -> {
+            long item = item(code());
+            retire(lot(item, "PH", "L1"));
+            lot(item, "PH", "L1");
+            lot(item, "PH", "l1");
+        });
+    }
 }

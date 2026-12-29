@@ -8,6 +8,7 @@ import static com.zettab.ahms.pharmacy.StockTestData.receipt;
 import static com.zettab.ahms.pharmacy.StockTestData.take;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.zettab.ahms.pharmacy.StockRefusedException.Reason;
 import com.zettab.ahms.settings.SettingKeys;
@@ -458,5 +459,128 @@ class StockServiceIT extends PostgresIntegrationTest {
         stock.post(posting(take(MovementType.DISPENSE, in.lotId(), "-1")));
         refused(Reason.INSUFFICIENT, () -> undo("2", in.ledgerId()));
         assertThat(onHand(in.lotId())).isEqualByComparingTo("9");
+    }
+
+    // --- correcting a wrongly dated lot (AHMS-268)
+
+    private static final LocalDate RIGHT = FAR.minusYears(1);
+
+    private int retiredAudits(long lotId) {
+        return jdbc.queryForObject("SELECT count(*) FROM audit.audit_event WHERE action = 'STOCK_LOT_RETIRED' "
+            + "AND entity = 'lot' AND entity_id = ?", Integer.class, String.valueOf(lotId));
+    }
+
+    @Test
+    void aWronglyDatedReceiptIsReversedRetiredAndReceivedAgainWithTheRightExpiry() {
+        long item = item();
+        StockPosting wrong = posting(receipt(item, "L1", FAR, "10", "2"));
+        PostedMovement received = stock.post(wrong).get(0);
+        PostedMovement reversal = undo("2", received.ledgerId()).get(0);
+        refused(Reason.LOT_MISMATCH, () -> stocked(item, "L1", RIGHT, "10"));
+
+        stock.retireLot(received.lotId(), "Wrong expiry entered", "tester");
+        long corrected = stocked(item, "L1", RIGHT, "10");
+
+        assertThat(corrected).isNotEqualTo(received.lotId());
+        assertThat(onHand(corrected)).isEqualByComparingTo("10");
+        assertThat(onHand(received.lotId())).isEqualByComparingTo("0");
+        assertThat(stock.pick(item, "PH", new BigDecimal("20"), "G").lots())
+            .extracting(PickedLot::lotId, PickedLot::expiryDate)
+            .containsExactly(tuple(corrected, RIGHT));
+        assertThat(ledgerRows(item)).isEqualTo(3);
+        assertThat(jdbc.queryForObject("SELECT retire_reason FROM pharmacy.lot WHERE id = ?", String.class,
+            received.lotId())).isEqualTo("Wrong expiry entered");
+        assertThat(retiredAudits(received.lotId())).isEqualTo(1);
+
+        // Retries of what was done to the old lot still answer as they did, and move nothing.
+        assertThat(stock.post(wrong)).containsExactly(received);
+        assertThat(undo("2", received.ledgerId())).containsExactly(reversal);
+        refused(Reason.KEY_REUSED, () -> stock.post(posting(wrong.idempotencyKey(),
+            receipt(item, "L1", RIGHT, "10", "2"))));
+        assertThat(onHand(corrected)).isEqualByComparingTo("10");
+    }
+
+    @Test
+    void aRetriedReceiptIsRecognisedWhenTheNewLotHasTheSameExpiry() {
+        long item = item();
+        StockPosting first = posting(receipt(item, "L1", FAR, "10"));
+        PostedMovement received = stock.post(first).get(0);
+        undo("2", received.ledgerId());
+        stock.retireLot(received.lotId(), "Wrong lot", "tester");
+        stocked(item, "L1", FAR, "7");
+
+        assertThat(stock.post(first)).containsExactly(received);
+    }
+
+    @Test
+    void theCorrectedReceiptAveragesWithTheOtherStandingOnes() {
+        long item = item();
+        PostedMovement wrong = stock.post(posting(receipt(item, "L1", FAR, "10", "9"))).get(0);
+        stock.post(posting(receipt(item, "L2", FAR, "10", "4")));
+        undo("2", wrong.ledgerId());
+        stock.retireLot(wrong.lotId(), "Wrong expiry", "tester");
+        stock.post(posting(receipt(item, "L1", RIGHT, "10", "2")));
+
+        assertThat(average(item, "PH")).isEqualByComparingTo("3");
+    }
+
+    @Test
+    void aRetiredLotTakesNoMovement() {
+        long lot = stocked(item(), "L1", FAR, "10");
+        undo("2", jdbc.queryForObject("SELECT id FROM pharmacy.stock_ledger WHERE lot_id = ?", Long.class, lot));
+        stock.retireLot(lot, "Wrong expiry", "tester");
+
+        for (MovementType type : List.of(MovementType.WRITE_OFF, MovementType.DISPENSE)) {
+            refused(Reason.NOT_AVAILABLE, () -> stock.post(posting(take(type, lot, "-1"))));
+        }
+        refused(Reason.NOT_AVAILABLE, () -> stock.post(posting(take(MovementType.PATIENT_RETURN, lot, "1"))));
+    }
+
+    @Test
+    void retiringAgainChangesNothing() {
+        long lot = stocked(item(), "L1", FAR, "10");
+        undo("2", jdbc.queryForObject("SELECT id FROM pharmacy.stock_ledger WHERE lot_id = ?", Long.class, lot));
+        stock.retireLot(lot, "First reason", "tester");
+        stock.retireLot(lot, "Second reason", "other");
+
+        assertThat(jdbc.queryForObject("SELECT retire_reason || ' by ' || retired_by FROM pharmacy.lot WHERE id = ?",
+            String.class, lot)).isEqualTo("First reason by tester");
+        assertThat(retiredAudits(lot)).isEqualTo(1);
+    }
+
+    @Test
+    void aLotWithStandingMovementsOrAHoldIsNotRetired() {
+        long item = item();
+        long stocked = stocked(item, "L1", FAR, "10");
+        refused(Reason.LOT_IN_USE, () -> stock.retireLot(stocked, "x", "tester"));
+        stock.post(posting(take(MovementType.DISPENSE, stocked, "-10")));
+        refused(Reason.LOT_IN_USE, () -> stock.retireLot(stocked, "x", "tester"));
+        long blocked = stocked(item, "L2", FAR, "10");
+        setState(blocked, LotState.BLOCKED);
+        refused(Reason.NOT_AVAILABLE, () -> stock.retireLot(blocked, "x", "tester"));
+        assertThat(retiredAudits(stocked)).isZero();
+    }
+
+    @Test
+    void retiringNeedsAKnownLotAReasonAndAUser() {
+        long lot = stocked(item(), "L1", FAR, "10");
+        invalid("lotId", () -> stock.retireLot(Long.MAX_VALUE, "x", "tester"));
+        invalid("reason", () -> stock.retireLot(lot, " ", "tester"));
+        invalid("reason", () -> stock.retireLot(lot, "x".repeat(501), "tester"));
+        invalid("userId", () -> stock.retireLot(lot, "x", " "));
+    }
+
+    @Test
+    void aCallersRollbackUndoesTheRetirementAndItsAudit() {
+        long lot = stocked(item(), "L1", FAR, "10");
+        transactions.executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            undo("2", jdbc.queryForObject("SELECT id FROM pharmacy.stock_ledger WHERE lot_id = ?", Long.class, lot));
+            stock.retireLot(lot, "Wrong expiry", "tester");
+        });
+        assertThat(jdbc.queryForObject("SELECT retired_at IS NULL FROM pharmacy.lot WHERE id = ?", Boolean.class,
+            lot)).isTrue();
+        assertThat(retiredAudits(lot)).isZero();
+        assertThat(onHand(lot)).isEqualByComparingTo("10");
     }
 }
