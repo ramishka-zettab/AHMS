@@ -250,6 +250,61 @@ describe('appointment calendar', () => {
     expect(find('notice').text()).toBe(messages.ta.appointments.markedNoShow)
   })
 
+  it('shows the appointment as the server now has it after a refused change', async () => {
+    const cancelled = calendar({
+      columns: [column({ appointments: [entry({ status: 'CANCELLED' })] })],
+    })
+    const api = fakeApi({
+      calendar: vi.fn().mockResolvedValueOnce(calendar()).mockResolvedValue(cancelled),
+      noShow: vi.fn().mockRejectedValue(failure(409)),
+    })
+    const { find, click } = await open({ api })
+
+    await click('appointment-31')
+    await click('no-show')
+
+    expect(find('detail').text()).toContain('Cancelled')
+    expect(find('no-show').exists()).toBe(false)
+  })
+
+  it('closes the panel of an appointment that has left the calendar', async () => {
+    const moved = calendar({ columns: [column({ appointments: [] })] })
+    const api = fakeApi({
+      calendar: vi.fn().mockResolvedValueOnce(calendar()).mockResolvedValue(moved),
+      noShow: vi.fn().mockRejectedValue(failure(409)),
+    })
+    const { find, click } = await open({ api })
+
+    await click('appointment-31')
+    await click('no-show')
+
+    expect(find('detail').exists()).toBe(false)
+  })
+
+  it('cannot move to another panel while a change is being saved', async () => {
+    const api = fakeApi({ noShow: vi.fn().mockReturnValue(new Promise(() => {})) })
+    const { find, click } = await open({ api })
+
+    await click('appointment-31')
+    await click('no-show')
+
+    for (const id of ['appointment-31', `free-5-${TODAY}-09:00`, 'new', 'next', 'view-WEEK'])
+      expect(find(id).attributes('disabled'), id).toBeDefined()
+  })
+
+  it('goes back to today when the date is cleared', async () => {
+    const { api, find, click } = await open()
+
+    const input = find('date').find('input')
+    await input.setValue('')
+    await input.trigger('change')
+    await flushPromises()
+    await click('next')
+
+    const dates = api.calendar.mock.calls.map((call) => call[0])
+    expect(dates.every((d) => /^\d{4}-\d{2}-\d{2}$/.test(d as string))).toBe(true)
+  })
+
   it('says why the calendar cannot show without a slot length', async () => {
     const api = fakeApi({
       calendar: vi

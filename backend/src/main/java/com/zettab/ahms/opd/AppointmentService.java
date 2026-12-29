@@ -133,7 +133,7 @@ public class AppointmentService {
             (rs, i) -> new DoctorRow(rs.getLong("id"), rs.getLong("user_id"), rs.getString("title"),
                 rs.getString("room"), rs.getBoolean("active")));
         List<DoctorRow> listed = all.stream()
-            .filter(d -> d.active() || rows.stream().anyMatch(r -> r.doctorId() == d.id()))
+            .filter(d -> d.active() || Long.valueOf(d.id()).equals(doctorId) || rows.stream().anyMatch(r -> r.doctorId() == d.id()))
             .toList();
         Map<Long, String> names = users.names(listed.stream().map(DoctorRow::userId).toList());
         List<CalendarView.Doctor> doctors = listed.stream()

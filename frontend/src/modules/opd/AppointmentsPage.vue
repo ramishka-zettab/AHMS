@@ -115,7 +115,9 @@ async function load() {
   const seq = ++loadSeq
   try {
     const loaded = await api.calendar(date.value, view.value, doctorId.value)
-    if (seq === loadSeq) calendar.value = loaded
+    if (seq !== loadSeq) return
+    calendar.value = loaded
+    refreshSelected()
   } catch (e) {
     if (seq !== loadSeq) return
     calendar.value = null
@@ -124,6 +126,8 @@ async function load() {
 }
 
 function show() {
+  // A date input can be emptied; there is no calendar without a day.
+  if (!date.value) date.value = hospitalDate()
   error.value = null
   notice.value = null
   closePanel()
@@ -247,6 +251,20 @@ function choose(chosen: PatientSummary) {
   found.value = null
 }
 
+/** The open appointment as the server now has it; its panel closes when it has left the calendar. */
+function refreshSelected() {
+  if (!selected.value) return
+  const { id } = selected.value.entry
+  for (const column of columns.value) {
+    const entry = column.appointments.find((a) => a.id === id)
+    if (entry) {
+      selected.value = { entry, column }
+      return
+    }
+  }
+  closePanel()
+}
+
 function openAppointment(entry: Appointment, column: CalendarColumn) {
   closePanel()
   error.value = null
@@ -347,7 +365,7 @@ onMounted(load)
 <template>
   <div class="d-flex flex-wrap align-center ga-3 mb-4">
     <h1 class="text-h4 flex-grow-1">{{ t('appointments.title') }}</h1>
-    <v-btn v-if="canBook" color="primary" data-test="new" @click="newBooking">{{
+    <v-btn v-if="canBook" color="primary" data-test="new" :disabled="busy" @click="newBooking">{{
       t('appointments.new')
     }}</v-btn>
   </div>
@@ -358,15 +376,20 @@ onMounted(load)
   }}</v-alert>
 
   <div class="d-flex flex-wrap align-center ga-2 mb-4">
-    <v-btn variant="outlined" data-test="previous" @click="step(-1)">{{
+    <v-btn variant="outlined" data-test="previous" :disabled="busy" @click="step(-1)">{{
       t('appointments.previous')
     }}</v-btn>
-    <v-btn variant="outlined" data-test="today" @click="today">{{ t('appointments.today') }}</v-btn>
-    <v-btn variant="outlined" data-test="next" @click="step(1)">{{ t('appointments.next') }}</v-btn>
+    <v-btn variant="outlined" data-test="today" :disabled="busy" @click="today">{{
+      t('appointments.today')
+    }}</v-btn>
+    <v-btn variant="outlined" data-test="next" :disabled="busy" @click="step(1)">{{
+      t('appointments.next')
+    }}</v-btn>
     <v-text-field
       v-model="date"
       type="date"
       data-test="date"
+      :disabled="busy"
       :label="t('appointments.date')"
       hide-details
       style="max-width: 200px"
@@ -379,6 +402,7 @@ onMounted(load)
       :color="view === span ? 'primary' : undefined"
       :aria-pressed="view === span"
       :data-test="`view-${span}`"
+      :disabled="busy"
       @click="setView(span)"
       >{{ t(`appointments.view.${span}`) }}</v-btn
     >
@@ -386,6 +410,7 @@ onMounted(load)
       v-model="doctorId"
       :items="filterItems"
       data-test="doctor-filter"
+      :disabled="busy"
       :label="t('appointments.doctor')"
       hide-details
       style="min-width: 220px; max-width: 320px"
@@ -398,9 +423,14 @@ onMounted(load)
     <div v-if="patient" class="d-flex flex-wrap align-center ga-3 mb-3">
       <strong>{{ patient.name }}</strong>
       <span>{{ patient.pid }}</span>
-      <v-btn size="small" variant="text" data-test="change-patient" @click="patient = null">{{
-        t('walkIn.change')
-      }}</v-btn>
+      <v-btn
+        size="small"
+        variant="text"
+        data-test="change-patient"
+        :disabled="busy"
+        @click="patient = null"
+        >{{ t('walkIn.change') }}</v-btn
+      >
     </div>
     <template v-else>
       <form class="d-flex flex-wrap ga-2" data-test="search-form" @submit.prevent="search">
@@ -471,7 +501,9 @@ onMounted(load)
         <v-btn type="submit" color="primary" :disabled="!canSaveBooking || busy">{{
           t('appointments.book')
         }}</v-btn>
-        <v-btn variant="text" @click="closePanel">{{ t('appointments.close') }}</v-btn>
+        <v-btn variant="text" :disabled="busy" @click="closePanel">{{
+          t('appointments.close')
+        }}</v-btn>
       </div>
     </form>
   </v-card>
@@ -521,7 +553,9 @@ onMounted(load)
         :to="{ name: 'patient-profile', params: { id: selected.entry.patientId } }"
         >{{ t('appointments.openPatient') }}</v-btn
       >
-      <v-btn variant="text" @click="closePanel">{{ t('appointments.close') }}</v-btn>
+      <v-btn variant="text" :disabled="busy" @click="closePanel">{{
+        t('appointments.close')
+      }}</v-btn>
     </div>
 
     <form v-if="action === 'move'" class="mt-3" data-test="move-form" @submit.prevent="reschedule">
@@ -605,6 +639,7 @@ onMounted(load)
               variant="tonal"
               class="d-block my-1 text-none"
               :data-test="`appointment-${a.id}`"
+              :disabled="busy"
               @click="openAppointment(a, c)"
               >{{ a.patientName }} · {{ t(`appointments.status.${a.status}`) }}</v-btn
             >
@@ -613,6 +648,7 @@ onMounted(load)
               variant="text"
               size="small"
               :data-test="`free-${c.doctorId}-${c.date}-${time}`"
+              :disabled="busy"
               :aria-label="
                 t('appointments.bookAt', {
                   time,

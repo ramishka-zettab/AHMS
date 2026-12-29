@@ -51,7 +51,7 @@ with `patient.view`, which patient search needs; `POST` itself takes a patient i
   completed); or `CANCELLED` or `NO_SHOW`. Only a `BOOKED` appointment can change (409). A reschedule stays `BOOKED`.
 - **Visit type:** stored only when it differs from the patient's usual type, with a reason; check-in uses it.
 - **Token:** the `A` token is issued at check-in, not at booking.
-- **Audit:** booked, rescheduled, cancelled (with the reason code), no-show and arrived, with ids only.
+- **Audit:** booked, rescheduled, cancelled (with the reason code), no-show, arrived and completed, with ids only.
 - **Not built:** reminders, online booking, moving appointments in bulk when leave is added.
 
 ### Walk-in check-in and today's visits (AHMS-100)

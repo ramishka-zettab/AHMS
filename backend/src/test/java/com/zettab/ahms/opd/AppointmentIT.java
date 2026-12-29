@@ -8,12 +8,16 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.sql.Connection;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -33,6 +37,12 @@ class AppointmentIT extends PostgresIntegrationTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    VisitService visits;
+
+    @Autowired
+    DataSource dataSource;
 
     private final ObjectMapper json = new ObjectMapper();
     private long doctor;
@@ -174,6 +184,44 @@ class AppointmentIT extends PostgresIntegrationTest {
         assertThat(book(tomorrow, "09:20").statusCode()).isEqualTo(400);
     }
 
+    /** Another computer holds the doctor while it books 09:00: this booking waits, then finds the slot taken. */
+    @Test
+    void twoComputersCannotTakeOneSlot() throws Exception {
+        try (Connection other = dataSource.getConnection()) {
+            other.setAutoCommit(false);
+            try (var statement = other.createStatement()) {
+                statement.execute("SELECT id FROM opd.doctor_profile WHERE id = " + doctor + " FOR NO KEY UPDATE");
+                statement.execute("INSERT INTO opd.appointment (patient_id, doctor_id, starts_at, created_by) "
+                    + "VALUES (" + patient + ", " + doctor + ", (DATE '" + tomorrow + "' + TIME '09:00') "
+                    + "AT TIME ZONE 'Asia/Colombo', 'it')");
+            }
+            CompletableFuture<HttpResponse<String>> booking = CompletableFuture.supplyAsync(() -> {
+                try {
+                    return book(tomorrow, "09:00");
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+            });
+            Thread.sleep(1_000);
+            assertThat(booking).isNotDone();
+            other.commit();
+
+            assertThat(booking.get(10, TimeUnit.SECONDS).statusCode()).isEqualTo(400);
+        }
+    }
+
+    @Test
+    void anInactiveDoctorChosenInTheFilterKeepsTheName() throws Exception {
+        jdbc.update("UPDATE opd.doctor_profile SET active = false WHERE id = ?", doctor);
+
+        HttpResponse<String> response = call("GET", "/appointments/calendar?doctorId=" + doctor + "&date="
+            + tomorrow, GRANT, null);
+
+        List<Long> named = new ArrayList<>();
+        json.readTree(response.body()).get("doctors").forEach(d -> named.add(d.get("doctorId").asLong()));
+        assertThat(named).contains(doctor);
+    }
+
     @Test
     void anUnknownPatientIsRefused() throws Exception {
         patient = OpdFixtures.patient(jdbc, "PAYING", "INACTIVE");
@@ -269,6 +317,12 @@ class AppointmentIT extends PostgresIntegrationTest {
         assertThat(audit(id)).containsExactly("APPOINTMENT_ARRIVED");
         assertThat(jdbc.queryForObject("SELECT visit_type FROM opd.visit WHERE appointment_id = ?", String.class, id))
             .isEqualTo("NON_PAYING");
+
+        visits.complete(jdbc.queryForObject("SELECT id FROM opd.visit WHERE appointment_id = ?", Long.class, id),
+            "it");
+
+        assertThat(status(id)).isEqualTo("COMPLETED");
+        assertThat(audit(id)).containsExactly("APPOINTMENT_ARRIVED", "APPOINTMENT_COMPLETED");
     }
 
     @Test

@@ -141,6 +141,8 @@ public class VisitService {
         if (visit.appointmentId() != null) {
             jdbc.update("UPDATE opd.appointment SET status = 'COMPLETED', lock_version = lock_version + 1 "
                 + "WHERE id = ?", visit.appointmentId());
+            audit.record(new AuditEvent(userId, null, null, "APPOINTMENT_COMPLETED", "appointment",
+                String.valueOf(visit.appointmentId()), null, null, Map.of("visitId", String.valueOf(visitId))));
         }
         record(userId, "VISIT_COMPLETED", visitId, Map.of("visitType", visit.visitType().name()));
         return find(visitId);
