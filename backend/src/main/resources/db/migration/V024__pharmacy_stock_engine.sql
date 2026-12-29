@@ -277,6 +277,9 @@ BEGIN
 END $$;
 CREATE TRIGGER stock_ledger_apply AFTER INSERT ON pharmacy.stock_ledger
     FOR EACH ROW EXECUTE FUNCTION pharmacy.stock_ledger_apply();
+-- Both run as the owner. Without this any role could attach one to a table of its own and write the balance.
+-- The triggers above still fire for a caller without EXECUTE.
+REVOKE EXECUTE ON FUNCTION pharmacy.lot_open_balance(), pharmacy.stock_ledger_apply() FROM PUBLIC;
 
 CREATE FUNCTION pharmacy.stock_ledger_protect() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN

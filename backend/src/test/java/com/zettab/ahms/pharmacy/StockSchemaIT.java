@@ -488,6 +488,13 @@ class StockSchemaIT extends PostgresIntegrationTest {
             actAs(role);
             jdbc.update("UPDATE pharmacy.stock_balance SET on_hand = 99 WHERE lot_id = ?", lot);
         })).hasStackTraceContaining("permission denied for table stock_balance");
+        // Nor may it borrow the owner's rights by hanging the balance writer on a table of its own.
+        assertThatThrownBy(() -> rolledBack(() -> {
+            actAs(role);
+            jdbc.execute("CREATE TEMP TABLE fake (lot_id bigint, qty numeric, reverses_id bigint) ON COMMIT DROP");
+            jdbc.execute("CREATE TRIGGER fake_apply AFTER INSERT ON fake FOR EACH ROW "
+                + "EXECUTE FUNCTION pharmacy.stock_ledger_apply()");
+        })).hasStackTraceContaining("permission denied for function");
     }
 
     /** A new role with no write right on the balance, until the transaction is rolled back. */
