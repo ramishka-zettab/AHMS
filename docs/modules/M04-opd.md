@@ -36,8 +36,8 @@ Screens `/admin/doctors` (`user.manage`) and `/schedules` (`appointment.manage`)
 - **Audit:** every change, with ids only; never the leave reason.
 
 ### Appointment calendar (AHMS-96)
-Screen `/appointments`, needs the server. Every endpoint needs `appointment.manage`; booking also needs `patient.view`
-to find the patient.
+Screen `/appointments`, needs the server. Every endpoint needs `appointment.manage`. The screen offers booking only
+with `patient.view`, which patient search needs; `POST` itself takes a patient id, as walk-in does.
 
 | Endpoint (under `/api/v1/opd/appointments`) | What it does |
 |---|---|
