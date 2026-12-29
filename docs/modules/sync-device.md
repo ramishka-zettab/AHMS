@@ -63,13 +63,14 @@ AHMS-155's criteria and is not built.
 - Rows are never deleted. A revoked device keeps its name, so old offline records stay unambiguous.
 - At most one **active** ward main computer per department (the single-writer rule, Q30 default: the nurses' station
   computer). Revoke it to appoint another.
-- Warning after 4 hours without an upload, alert after 24 hours. A device that never uploaded counts from its
+- A device silent for `offline.upload_warning` hours shows `WARNING`; for `offline.admin_alert` hours, `ALERT`. If the
+  warning time is not below the alert time, only the alert shows. A device that never uploaded counts from its
   registration time; revoked devices show no warning.
 - Registration and revocation are audited (`DEVICE_REGISTERED`, `DEVICE_REVOKED`), never with the credential.
 
 ## Settings used
-`ahms.sync.device.warn-after` (4h) and `ahms.sync.device.alert-after` (24h) in `application.yml`. The settings
-`offline.upload_warning` and `offline.admin_alert` exist (AHMS-144), but changing them has no effect here until AHMS-254.
+`offline.upload_warning` (hours, seeded 4) and `offline.admin_alert` (hours, seeded 24), read each time the list is
+requested, so a change applies without a restart.
 
 ## Offline mode
 Registration and revocation need a connection. A computer keeps working offline with its stored credential; a
