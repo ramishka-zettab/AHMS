@@ -2,8 +2,8 @@ import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { messages } from '../../core/i18n'
 import { saveDevice } from '../../core/offline/device'
-import { listEntries, readEntry } from '../../core/offline/outbox'
-import { closeVault, openVault } from '../../core/offline/vault'
+import { addEntry, listEntries, readEntry, settleEntry } from '../../core/offline/outbox'
+import { closeVault, openVault, replaceVault } from '../../core/offline/vault'
 import { mountApp, testUser } from '../../test/mountApp'
 import { resetOfflineStore } from '../../test/offline'
 
@@ -40,6 +40,23 @@ describe('offline sample', () => {
       registration: { firstName: 'Nimali', mobile: '0771234567', privacyNotice: { signed: true } },
     })
     expect(wrapper.get('input[name="firstName"]').element).toHaveProperty('value', '')
+  })
+
+  it('leaves out rows that only a replaced key can read, and still saves', async () => {
+    await openVault(user(), 'old')
+    await addEntry({ entity: 'patient', type: 'patient.register', payload: {} })
+    await settleEntry(1, { status: 'REJECTED', code: 'VALIDATION_FAILED' })
+    await openVault(user(), 'new')
+    await replaceVault()
+    const { wrapper } = await mountApp('/dev/offline-sample', user())
+    await vi.waitFor(() => expect(wrapper.find('input[name="firstName"]').exists()).toBe(true))
+    await wrapper.get('input[name="firstName"]').setValue('Nimali')
+    await wrapper.get('input[name="mobile"]').setValue('0771234567')
+    await wrapper.get('form').trigger('submit')
+
+    await vi.waitFor(() => expect(wrapper.findAll('.sample-entry')).toHaveLength(1))
+    expect(wrapper.get('.sample-entry').text()).toContain('TMP-REC1-0001')
+    expect(wrapper.text()).not.toContain(messages.en.error.unknown)
   })
 
   it('says why it cannot save while the store is locked', async () => {

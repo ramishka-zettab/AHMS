@@ -26,7 +26,10 @@ the sync-status screen (AHMS-31); it will call the API below.
 Know before relying on it:
 - Clearing the browser's data deletes waiting entries, and the computer must then be registered under a new name.
 - One user's waiting entry holds up that computer's queue until they sign in there (also a disabled user's). AHMS-260 changes this.
-- A password changed elsewhere needs the previous one once. If it is forgotten, that user's waiting entries stay unreadable.
+- A password changed elsewhere (an administrator's reset link) needs the previous one once.
+- **A forgotten previous password with entries waiting stops uploading from that computer for good.** Those entries stay `PENDING` and
+  unreadable, and because upload is in order, nothing queued after them there, by anyone, is ever uploaded. The only way out today is to clear
+  the browser's data, which deletes **everyone's** waiting entries on it, and to register it again under a new name. Recovery belongs to AHMS-260.
 - Encryption protects a copied profile or disk only as far as the password is hard to guess. It does not protect an unlocked screen.
 - Offline sign-in and opening the app without a connection are not built yet (AHMS-156 part 2).
 

@@ -30,14 +30,15 @@ let loadSeq = 0
 async function refresh() {
   const seq = ++loadSeq
   const mine = (await listEntries()).filter((e) => e.userId === openUserId.value)
-  const next = await Promise.all(
-    mine.map(async (row) => {
-      const { payload, status } = await readEntry(row)
-      const tempNumber = payload ? (JSON.parse(payload) as { tempNumber: string }).tempNumber : ''
-      return { seq: row.seq, tempNumber, status }
-    }),
-  )
-  if (seq === loadSeq) rows.value = next
+  const next = await Promise.all(mine.map((row) => toRow(row).catch(() => null)))
+  if (seq === loadSeq) rows.value = next.filter((row) => row !== null)
+}
+
+/** Fails for a finished entry saved under a key that was replaced after a forgotten password. */
+async function toRow(row: Awaited<ReturnType<typeof listEntries>>[number]) {
+  const { payload, status } = await readEntry(row)
+  const tempNumber = payload ? (JSON.parse(payload) as { tempNumber?: string }).tempNumber : ''
+  return { seq: row.seq, tempNumber, status }
 }
 
 async function submit() {
