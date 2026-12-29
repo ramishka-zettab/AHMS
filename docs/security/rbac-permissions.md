@@ -8,7 +8,7 @@ Source: the system plan, "Permissions" matrix (AHMS-118, [plan](../superpowers/p
 - **Scope rule:** a limited grant is narrowed by the role's row in [data-scope.md](data-scope.md). A limited grant passes the permission check (`AhmsPermissionEvaluator`) and is then narrowed in code by `DataScope` and `ScopeSql` (see [data-scope.md](data-scope.md#how-it-is-enforced)). A full grant has no extra narrowing beyond the role's data scope. Across roles, a full grant beats a limited one for the same key.
 - **A new key for a role that already exists** is granted by a versioned migration, because the role script grants only to roles it creates (`V016` grants `settings.clinical.approve` to an existing DOCTOR role, AHMS-144).
 - **Admin can change grants** (and add roles) afterwards. The defaults are inserted only once: a role is created, with its default grants, only if its code is missing. Re-running the script never puts back a grant that admin removed. A default role that admin deleted is created again, with its default grants, the next time this script's file is edited (a role added to the file later must still get its defaults); to retire a role, disable its users or remove its grants instead of deleting it. The key catalogue itself is refreshed on every change to its script (new keys, description, area) and keys are never deleted.
-- The [V10] prototype's role builder adds no keys; its areas are mapped in [[V10] role builder](#v10-role-builder).
+- The [V10] prototype's role builder keys and permission grid need no new keys; both are mapped in [[V10] role builder](#v10-role-builder).
 
 ## Keys
 
@@ -71,7 +71,32 @@ Scope notes for limited grants, from the plan: Admin on `store1.*`, `store2.*`, 
 
 ## [V10] role builder
 
-Read on 2026-12-30 from the [V10] prototype, screen "Roles and permissions" (AHMS-235). It defines **no permission keys**: it is a grid of 16 areas by 10 roles, each cell Full, Limited ("own patients or read-only") or None. So AHMS-235 added no key and changed no grant; every area is mapped to existing keys below. Where the grid and the system plan differ, the plan defaults above stand.
+Read on 2026-12-30 from the [V10] prototype, screen "Roles and permissions" (AHMS-235). The screen has two parts: a form where admin creates a role (14 permission keys, plus Store 1 and Store 2 access), and a grid of default access by area. Every entry in both is mapped to existing keys, so AHMS-235 added no key and changed no grant. Where [V10] and the system plan differ, the plan defaults above stand.
+
+### Role builder keys
+
+| [V10] key | [V10] label | Catalogue keys |
+|---|---|---|
+| `patient.view` | View patients | `patient.view` |
+| `patient.register` | Register patients | `patient.create` |
+| `history.view` | View patient history | `consultation.view`, `patient.view` (both as full grants: what the [history API](../api/patient-history.md) needs) |
+| `rx.enter` | Type paper prescriptions | `prescription.enter` |
+| `rx.check` | Check prescriptions against the paper | `prescription.verify` |
+| `dispense` | Dispense | `pharmacy.dispense` |
+| `store.view` | View store stock | `store1.view`, `store2.view`, for the stores chosen |
+| `store.receive` | Receive into a store | `store1.receive`, `store2.receive`, for the stores chosen |
+| `store.issue` | Issue from a store | `store1.issue`, `store2.issue`, for the stores chosen |
+| `production.record` | Record production | `production.record` |
+| `invoice` | Invoices and payments | `invoice.create`, `invoice.finalize`, `payment.receive` |
+| `refund.approve` | Approve refunds | `refund.approve` |
+| `settings.edit` | Edit settings (prices, rules, taxes, limits) | `settings.edit` |
+| `dayprint` | End-of-day print | `dayprint.print` |
+
+Store 1 and Store 2 access is None, View or Full for each created role. It says which of the `store1.*` and `store2.*` keys the `store.*` entries stand for. The builder has no entry for stock counts (`store1.count`, `store2.count`) or for the pharmacy counter stock (`inventory.*`).
+
+### Default access grid
+
+A grid of 16 areas by 10 roles, each cell Full, Limited ("own patients or read-only") or None.
 
 Role codes as in the key table, plus GOV Clinical governance (not seeded: Release 2, AHMS-114). The "Grid" column lists the cells that are not None.
 
