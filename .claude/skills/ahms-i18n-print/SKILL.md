@@ -10,7 +10,7 @@ Everything the system writes is in English, Sinhala and Tamil. What people type 
 ## Hard rules
 
 1. **All three languages in the same change.** Add the key to `frontend/src/locales/en.json`, `si.json` and `ta.json`, with Sinhala text in Sinhala script and Tamil in Tamil script.
-2. **English copied into `si.json` or `ta.json` is not a translation.** The tests compare keys, not language, so it passes and nobody notices until a patient does. "Translations later", "demo in an hour" and "just a label" change nothing: write a draft now and report it as unreviewed. Wording is reviewed by the hospital's responsible person (Q7, AHMS-37), not skipped until then.
+2. **English copied into `si.json` or `ta.json` is not a translation.** `locales.test.ts` fails a `si` or `ta` value with none of its own script, but it cannot see English mixed into a translated sentence. "Translations later", "demo in an hour" and "just a label" change nothing: write a draft now and report it as unreviewed. Wording is reviewed by the hospital's responsible person (Q7, AHMS-37), not skipped until then.
 3. **Clinical free text is never translated**, by machine or by you: notes, prescriptions, diagnoses, allergy text, reasons typed by staff. Nor are patient names and addresses.
 4. **Errors and statuses come as message keys or codes**, translated here. **Admin-managed lists are not locale keys:** reference data arrives as `{en, si, ta}` labels; show it with `useReferenceList` (`modules/reference-data/`) and never copy its items into the locale files. Some server text (role descriptions) is English only today.
 
@@ -26,7 +26,7 @@ Everything the system writes is in English, Sinhala and Tamil. What people type 
 - Keep the zero-width joiner (U+200D) that Sinhala conjuncts such as ශ්‍රී need. Do not strip or "clean" it, in files, code or the database.
 - Keep product codes, `PID`, `trace ID` and language buttons (`EN`, `සිං`, `தமி`) as they are.
 
-Check with `npx vitest run src/locales` (same keys, no empty text, same placeholders), then read the `si.json` and `ta.json` diff yourself for English.
+Check with `npx vitest run src/locales` (same keys, no empty text, same placeholders, own script), then read the `si.json` and `ta.json` diff yourself for English. A value that is rightly Latin (an abbreviation or symbol) is added by key to `latinOnly` in `locales.test.ts`; never add a key there to put off a translation.
 
 ## Printing
 

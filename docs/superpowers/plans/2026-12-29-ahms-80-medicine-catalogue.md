@@ -17,7 +17,7 @@ approved by the hospital).
 
 ## Steps
 
-1. Schema (`V026`, `V027`) and seeds -> `CatalogueSchemaIT`, `IdentitySchemaIT`, `SettingSchemaIT`.
+1. Schema (`V027`, `V028`) and seeds -> `CatalogueSchemaIT`, `IdentitySchemaIT`, `SettingSchemaIT`.
 2. Rules shared by form and import -> `ItemValidatorTest`.
 3. CSV/XLSX reader with limits -> `SpreadsheetReaderTest`.
 4. Endpoints and import -> `CatalogueApiIT`.
