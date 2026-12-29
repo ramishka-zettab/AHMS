@@ -19,7 +19,9 @@ public class StockRefusedException extends RuntimeException {
         /** The idempotency key was already used for different movements. */
         KEY_REUSED,
         /** A reversal cannot itself be reversed. */
-        NOT_REVERSIBLE
+        NOT_REVERSIBLE,
+        /** The lot has movements that are not reversed, so it cannot be retired. */
+        LOT_IN_USE
     }
 
     private final Reason reason;
