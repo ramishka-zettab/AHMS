@@ -5,10 +5,12 @@ All notable changes to this project are recorded here.
 ## [Unreleased]
 
 ### Fixed
+- AHMS-264: on the users screen the row actions now wrap, so they are all visible without sideways scrolling in English, Sinhala and Tamil on 1280 and 1440 px screens. The one-time link field is aligned with its card.
 - AHMS-263: the username label on the sign-in page now wraps instead of being cut off, so it can be read in full in Tamil. No wording changed.
 - AHMS-257: the idle lock now holds on the server, so reloading a locked screen and removing the lock in the browser no longer gets in without the password. A locked session is refused everywhere; unlocking signs in again. The waiting-room screen keeps a session that can only read the queue display. Adds `POST /api/v1/auth/lock` and `V025`. [API](docs/api/auth.md), [plan](docs/superpowers/plans/2026-12-29-ahms-257-server-idle-lock.md)
 
 ### Added
+- AHMS-112: view-only clinical history API, `GET /api/v1/patients/{id}/history`, so a doctor can see a patient's registration, visits and allergies on one timeline, newest first, filtered by type. It needs full `consultation.view` and `patient.view` grants (by default only the Doctor), carries no money or billing state, and audits every view. Prescriptions, dispensing, admissions and treatments appear when those modules add a `PatientHistorySource`. No screen yet (AHMS-139). [API](docs/api/patient-history.md), [plan](docs/superpowers/plans/2026-12-29-ahms-112-clinical-history-api.md)
 - AHMS-75: the stock ledger service, the one way stock changes. It posts movements all or nothing, picks the earliest valid expiry first, refuses expired or held lots, keeps a moving average cost per location, makes retries safe and corrects mistakes by reversal, so stock can never go below zero or be taken twice ([module](docs/modules/M05-stock.md), [plan](docs/superpowers/plans/2026-12-29-ahms-75-ledger-service.md)).
 - Browser check rule in `CLAUDE.md`: Claude checks UI changes itself in Chrome with temporary screenshots, so screens are verified without storing images. Unattended runner runs skip it and say so in the PR.
 - AHMS-72: stock engine tables for the pharmacy counter, Store 1 and Store 2 (items and units, lots, one append-only ledger, on hand, transfers, counts), so stock changes only through the ledger and never goes below zero. No screens or API yet. The `medicine_form` list starts empty (`V024`). [Plan](docs/superpowers/plans/2026-12-29-ahms-72-stock-engine-schema.md)

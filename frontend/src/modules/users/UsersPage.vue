@@ -297,7 +297,7 @@ onMounted(async () => {
         >{{ t('users.action.add') }}</v-btn
       >
     </div>
-    <v-table density="compact">
+    <v-table density="compact" class="users-table">
       <thead>
         <tr>
           <th>{{ t('users.name') }}</th>
@@ -313,7 +313,7 @@ onMounted(async () => {
         <tr v-for="user in users" :key="user.id" :data-test="`user-${user.id}`">
           <td>{{ user.displayName }}</td>
           <td>{{ user.roles.map((r) => r.name).join(', ') }}</td>
-          <td>{{ user.username }}</td>
+          <td class="users-sign-in">{{ user.username }}</td>
           <td>{{ user.lastSignInAt ? when(user.lastSignInAt) : t('users.never') }}</td>
           <td>{{ t(user.mfaEnabled ? 'users.on' : 'users.notSetUp') }}</td>
           <td>
@@ -322,46 +322,48 @@ onMounted(async () => {
               {{ reasonLabel(user.disabledReason) }}
             </div>
           </td>
-          <td class="text-no-wrap">
-            <template v-if="mayTouch(user)">
-              <template v-if="user.status !== 'DISABLED'">
+          <td>
+            <div class="d-flex flex-wrap">
+              <template v-if="mayTouch(user)">
+                <template v-if="user.status !== 'DISABLED'">
+                  <v-btn
+                    v-if="mayChangeRoles(user)"
+                    variant="text"
+                    size="small"
+                    :disabled="!online || busy"
+                    :data-test="`roles-${user.id}`"
+                    @click="start('roles', user)"
+                    >{{ t('users.action.roles') }}</v-btn
+                  >
+                  <v-btn
+                    variant="text"
+                    size="small"
+                    :disabled="!online || busy"
+                    :data-test="`reset-${user.id}`"
+                    @click="start('reset', user)"
+                    >{{ t('users.action.reset') }}</v-btn
+                  >
+                  <v-btn
+                    v-if="!isSelf(user)"
+                    variant="text"
+                    size="small"
+                    :disabled="!online || busy"
+                    :data-test="`disable-${user.id}`"
+                    @click="start('disable', user)"
+                    >{{ t('users.action.disable') }}</v-btn
+                  >
+                </template>
                 <v-btn
-                  v-if="mayChangeRoles(user)"
+                  v-else
                   variant="text"
                   size="small"
                   :disabled="!online || busy"
-                  :data-test="`roles-${user.id}`"
-                  @click="start('roles', user)"
-                  >{{ t('users.action.roles') }}</v-btn
-                >
-                <v-btn
-                  variant="text"
-                  size="small"
-                  :disabled="!online || busy"
-                  :data-test="`reset-${user.id}`"
-                  @click="start('reset', user)"
-                  >{{ t('users.action.reset') }}</v-btn
-                >
-                <v-btn
-                  v-if="!isSelf(user)"
-                  variant="text"
-                  size="small"
-                  :disabled="!online || busy"
-                  :data-test="`disable-${user.id}`"
-                  @click="start('disable', user)"
-                  >{{ t('users.action.disable') }}</v-btn
+                  :data-test="`enable-${user.id}`"
+                  @click="start('enable', user)"
+                  >{{ t('users.action.enable') }}</v-btn
                 >
               </template>
-              <v-btn
-                v-else
-                variant="text"
-                size="small"
-                :disabled="!online || busy"
-                :data-test="`enable-${user.id}`"
-                @click="start('enable', user)"
-                >{{ t('users.action.enable') }}</v-btn
-              >
-            </template>
+            </div>
           </td>
         </tr>
       </tbody>
@@ -395,6 +397,9 @@ onMounted(async () => {
 .users-link {
   width: 100%;
 }
+.users-input.users-link {
+  margin-left: 0;
+}
 .users-input {
   border: 1px solid rgb(var(--v-border-color), 0.4);
   border-radius: 4px;
@@ -402,5 +407,13 @@ onMounted(async () => {
   margin-left: 8px;
   background: rgb(var(--v-theme-surface));
   color: inherit;
+}
+.users-table :deep(th),
+.users-table :deep(td) {
+  padding-inline: 6px !important;
+}
+.users-sign-in {
+  overflow-wrap: anywhere;
+  min-width: 140px;
 }
 </style>
