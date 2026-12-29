@@ -51,6 +51,7 @@ All notable changes to this project are recorded here.
 - AHMS-238: the runner now deletes a run's worktree (`../ahms-runs/<issue>`) and local branch after its PR is merged, and stale leftover folders there, at start and after runs. It only removes clean worktrees of issues whose latest run merged and that no slot holds. Before, worktrees piled up by hand.
 - AHMS-92: GitHub Actions CI (`.github/workflows/ci.yml`) runs `./mvnw verify` for the backend and `npm ci`, lint, tests and build for the frontend on every pull request into `dev` and `main`, and a pull request template asks for Evidence, Gaps, a Criteria check and the Definition of Done. Before, nothing checked a PR automatically. ([plan](docs/superpowers/plans/2026-12-19-ahms-92-ci-pipeline-pr-template.md))
 
+- AHMS-262: the locale test fails when a Sinhala or Tamil string has none of its own script, so English copied into those files no longer passes.
 ### Fixed
 - AHMS-253: the duplicate preview (`POST /api/v1/patients/duplicates/preview`) now needs a full `patient.view` grant as well as `patient.create`, because its answer names other patients. A user without it gets 403, and the wizard says it could not check for duplicates. No default role is affected.
 - AHMS-252: icons show again across the web app (checkbox boxes, dropdown arrows, clear buttons), by bundling the Material Design Icons font (`@mdi/font` 7.4.47), so staff can see what to tick or open. It ships with the app, so it works offline.
