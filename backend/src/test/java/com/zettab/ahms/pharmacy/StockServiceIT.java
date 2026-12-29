@@ -418,6 +418,31 @@ class StockServiceIT extends PostgresIntegrationTest {
     }
 
     @Test
+    void theRecalculationCountsOnlyStockThatIsThere() {
+        long item = item();
+        PostedMovement wrong = stock.post(posting(receipt(item, "L1", FAR, "10", "200"))).get(0);
+        stock.post(posting(take(MovementType.DISPENSE, wrong.lotId(), "-10")));
+        stock.post(posting(receipt(item, "L1", FAR, "10", "2")));
+        undo("2", wrong.ledgerId());
+        stock.post(posting(receipt(item, "L1", FAR, "10", "4")));
+        PostedMovement issued = stock.post(posting(take(MovementType.DISPENSE, wrong.lotId(), "-1"))).get(0);
+        undo("3", issued.ledgerId());
+        assertThat(average(item, "PH")).isEqualByComparingTo("4");
+    }
+
+    @Test
+    void theRecalculationRoundsAsPostingDid() {
+        long item = item();
+        long lot = stock.post(posting(receipt(item, "L1", FAR, "1000", "2"))).get(0).lotId();
+        stock.post(posting(StockLine.intoLot(MovementType.RECEIPT, lot(item, "L1", FAR), BigDecimal.ONE, "KG",
+            new BigDecimal("2000.05"))));
+        BigDecimal posted = average(item, "PH");
+        PostedMovement issued = stock.post(posting(take(MovementType.DISPENSE, lot, "-1"))).get(0);
+        undo("2", issued.ledgerId());
+        assertThat(average(item, "PH")).isEqualByComparingTo(posted);
+    }
+
+    @Test
     void aReversalThatWouldNotFitTheColumnIsRefused() {
         long item = item();
         long lot = stocked(item, "L1", FAR, "999999999");

@@ -127,8 +127,8 @@ public class StockService {
             BigDecimal cost = average;
             if (line.type().takesCost()) {
                 cost = given;
-                // Valued as entered, so nothing is rounded before it is averaged.
-                BigDecimal value = line.unitCost() == null ? null : line.qty().multiply(line.unitCost());
+                // Valued at the cost the entry stores, so a later recalculation gets the same average.
+                BigDecimal value = given == null ? null : qty.multiply(given);
                 averages.put(place, StockMath.average(totals.get(place), average, qty, value));
             }
             totals.merge(place, qty, BigDecimal::add);
@@ -260,6 +260,8 @@ public class StockService {
      * location, replayed in the order they were written. Null when no standing receipt has a cost.
      */
     private BigDecimal averageWithoutReversed(Place place) {
+        // May be negative part way, where stock of a reversed receipt was used. It is what is really there again
+        // once later entries are counted, so only the weight given to it is floored.
         BigDecimal onHand = BigDecimal.ZERO;
         BigDecimal average = null;
         for (Entry entry : jdbc.query("SELECT " + LEDGER_COLUMNS_OF_S + " FROM pharmacy.stock_ledger s "
@@ -268,10 +270,10 @@ public class StockService {
                 + "AND NOT EXISTS (SELECT 1 FROM pharmacy.stock_ledger r WHERE r.reverses_id = s.id) ORDER BY s.id",
                 ENTRY, place.itemId(), place.locationCode())) {
             if (entry.type().takesCost() && entry.unitCost() != null) {
-                average = StockMath.average(onHand, average, entry.qty(), entry.qty().multiply(entry.unitCost()));
+                average = StockMath.average(onHand.max(BigDecimal.ZERO), average, entry.qty(),
+                    entry.qty().multiply(entry.unitCost()));
             }
-            // Without a reversed receipt, what was taken from it can exceed what is left.
-            onHand = onHand.add(entry.qty()).max(BigDecimal.ZERO);
+            onHand = onHand.add(entry.qty());
         }
         return average;
     }
