@@ -40,14 +40,20 @@ Movement types are documented on `MovementType`. Refusals are `StockRefusedExcep
 
 ## Correcting a wrong expiry date
 A lot's expiry never changes. To correct one:
-1. `reverse` every movement posted to the lot, **newest first** (the entries are undone in the order given, so a receipt
-   cannot be taken back while some of it is still out).
+1. `reverse` every movement posted to the lot that is not reversed yet, **those that took stock out first, then those
+   that brought it in**. The entries are undone in the order given, and this order never takes the lot below zero.
 2. `retireLot` with the reason (kept on the lot; no patient or other personal details).
 3. `post` the receipt again with the same lot number, the right expiry and a **new** idempotency key. A raw lot goes
    back in as `QUARANTINE`.
 4. `post` again, against the new lot, every dispense, sale, issue or other movement that really happened. **Skipping
    this leaves stock on the books that is not on the shelf.** Set `eventAt` to the time of the original movement, as
-   recorded, so expiry is judged on that day.
+   recorded, so expiry is judged on that day. A quarantined lot cannot be dispensed, issued, transferred or consumed,
+   so for a raw lot this step waits until it is released again (AHMS-27, not built yet); until then the books show more
+   than the shelf holds.
+
+**The correction can change cost.** A movement posted again takes the average cost of today, not the cost of the
+original entry, so the average and the stock value can differ afterwards. Finance has to decide whether that is
+acceptable (AHMS-269).
 
 A movement made after the right expiry date is refused (`EXPIRED`): expired goods were given out, which a person has to
 follow up. Bring on hand to the shelf quantity with a `COUNT_ADJUSTMENT`. Records that other modules link to the old

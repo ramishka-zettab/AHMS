@@ -608,4 +608,24 @@ class StockServiceIT extends PostgresIntegrationTest {
 
         assertThat(onHand(corrected)).isEqualByComparingTo("6");
     }
+
+    @Test
+    void outflowsReversedBeforeInflowsAlwaysEmptiesALot() {
+        long item = item();
+        PostedMovement first = stock.post(posting(receipt(item, "L1", FAR, "10"))).get(0);
+        long lot = first.lotId();
+        PostedMovement second = stock.post(posting(receipt(item, "L1", FAR, "5"))).get(0);
+        PostedMovement out = stock.post(posting(take(MovementType.DISPENSE, lot, "-12"))).get(0);
+        PostedMovement third = stock.post(posting(receipt(item, "L1", FAR, "10"))).get(0);
+        undo("2", second.ledgerId());
+        // Newest first would leave less than nothing here.
+        transactions.executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            refused(Reason.INSUFFICIENT, () -> undo("3", third.ledgerId(), out.ledgerId(), first.ledgerId()));
+        });
+
+        undo("4", out.ledgerId(), third.ledgerId(), first.ledgerId());
+        stock.retireLot(lot, "Wrong expiry", "tester");
+        assertThat(onHand(lot)).isEqualByComparingTo("0");
+    }
 }
