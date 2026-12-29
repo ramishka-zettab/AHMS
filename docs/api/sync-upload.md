@@ -3,15 +3,18 @@
 `POST /api/v1/sync/upload` takes the changes a computer made while offline (AHMS-157). Source: [PLAN] offline cards and the Q3 answer ("upload in small parts that resume after a drop").
 
 ## Request
+The header `X-Device-Credential` carries the secret the computer got when it was registered (AHMS-260).
+
 ```json
 { "deviceId": "REC1",
   "changes": [
     { "seq": 12, "idempotencyKey": "6f1c...", "type": "patient.register",
-      "eventAt": "2026-12-18T08:00:00Z", "enteredAt": "2026-12-18T08:05:00Z", "payload": { } } ] }
+      "eventAt": "2026-12-18T08:00:00Z", "enteredAt": "2026-12-18T08:05:00Z", "payload": { }, "enteredBy": "7" } ] }
 ```
 - `seq`: the device's own running number, 1, 2, 3 ... never reused. The batch lists changes in increasing `seq`.
 - `idempotencyKey`: a unique key the device makes up per change (at most 100 characters).
 - `eventAt` is when it happened, `enteredAt` when the user entered it. Both reach the module's service and the audit row; the audit row's own `at` is when the server settled it.
+- `enteredBy`: the id of the user who entered the change. It must be the signed-in user, so the permission check and the audit record name the author.
 - At most `ahms.sync.max-batch-size` changes per request (100). A device sends a longer queue in parts.
 
 ## Response (200)
@@ -26,7 +29,7 @@
 
 `ackedSeq` is the highest number settled for the device. **Resume** by sending the changes after it. Sending the whole batch again is also safe: settled changes answer with `replayed: true` and nothing is applied twice.
 
-Malformed batches (empty, too long, numbers not increasing, repeated keys, blank fields) get `400 VALIDATION_FAILED`. No sign-in gives `401`. An unregistered device gives `403`.
+Malformed batches (empty, too long, numbers not increasing, repeated keys, blank fields) get `400 VALIDATION_FAILED`. No sign-in gives `401`. A missing or wrong credential, a credential of another or revoked computer, or any change whose `enteredBy` is not the signed-in user gives `403`, and nothing in the batch is recorded.
 
 ## Rules
 - **Ordered per device:** a change is applied only when its `seq` is the next one after the last settled. The batch stops at the first change that cannot be settled now.
@@ -40,6 +43,6 @@ Malformed batches (empty, too long, numbers not increasing, repeated keys, blank
 - The endpoint is `@PublicEndpoint` for the architecture test only: it still needs a signed-in user, and the permission is per change type.
 
 ## Not done here
-- **Device check (built in AHMS-155):** the device must be registered and active in `sync.device` ([modules/sync-device.md](../modules/sync-device.md)); the id is its short name, exactly as registered. An unknown or revoked device gets `403`. Each processed batch from an active device marks its upload time, which clears the silence warning. The device API is off by default outside local and test (sign-in now exists, so it can be switched on); while it is off, no device can be registered there and uploads are refused. Binding a device to the signed-in user is not built (not in AHMS-155's criteria).
+- **Device check (AHMS-155, AHMS-260):** the credential must be that of the active device named by `deviceId` ([modules/sync-device.md](../modules/sync-device.md)); the id is its short name, exactly as registered. The pull API still checks the name only. Each processed batch from an active device marks its upload time, which clears the silence warning. The device API is off by default outside local and test (sign-in now exists, so it can be switched on); while it is off, no device can be registered there and uploads are refused. Binding a device to the signed-in user is not built (not in AHMS-155's criteria).
 - **Handlers:** `patient.register` and `patient.update` exist; each module issue adds its own. `patient.update` takes `{ "pid", "details": { "version", "mobile", "email", "address", "cityCode", "patientType", "emergencyContact" } }`, where `version` is the one the computer edited. It needs `patient.create` and a full `patient.view`; an unknown PID is `NOT_FOUND`.
 - Migration `V007` was the next free number on `dev` when this was merged; whoever merges second renumbers on rebase, as `docs/database.md` says.

@@ -1,6 +1,7 @@
 import { useAuthStore } from '../auth/authStore'
 import { apiBaseUrl } from '../config'
 import { createHttpClient } from '../http/client'
+import { readCredential } from './device'
 import type { PullPage } from './pull'
 
 /** `POST /api/v1/sync/upload` (docs/api/sync-upload.md). */
@@ -11,6 +12,8 @@ export interface UploadChange {
   eventAt: string
   enteredAt: string
   payload: unknown
+  /** Who entered it. The server refuses the batch unless that is who uploads it. */
+  enteredBy: string
 }
 
 export interface UploadResult {
@@ -37,8 +40,8 @@ export function sessionUserId(): string | null {
 class NotTheAuthor extends Error {}
 
 /**
- * A client that carries this user's own token or nothing, also on the retry after a refresh: the server records an
- * upload under whoever sends it, and a pull gives what the sender may see into the open user's store.
+ * A client that carries this user's own token or nothing, also on the retry after a refresh: the server refuses a
+ * change uploaded by anyone else (AHMS-260), and a pull gives what the sender may see into the open user's store.
  */
 function clientFor(userId: string) {
   const auth = useAuthStore()
@@ -61,7 +64,9 @@ export async function sendChanges(
   changes: UploadChange[],
 ): Promise<UploadResponse> {
   const body = { deviceId, changes }
-  const options = { timeout: SYNC_TIMEOUT_MS }
+  // The computer's credential goes in a header, never in the body (AHMS-260).
+  const headers = { 'X-Device-Credential': await readCredential() }
+  const options = { timeout: SYNC_TIMEOUT_MS, headers }
   const client = clientFor(authorId)
   return (await client.post<UploadResponse>('/api/v1/sync/upload', body, options)).data
 }

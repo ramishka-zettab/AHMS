@@ -8,6 +8,9 @@ public interface DeviceRegistry {
 
     boolean isActive(String deviceId);
 
+    /** True when the credential is the one of the active device with this short name. */
+    boolean accepts(String deviceId, String credential);
+
     /** Called after a batch from an active device was processed (even if some changes were refused), so its
      * silence warnings reset. A failure here never fails the upload. */
     default void recordUpload(String deviceId) {

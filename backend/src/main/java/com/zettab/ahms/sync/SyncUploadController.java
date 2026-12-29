@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -19,6 +20,9 @@ import org.springframework.web.bind.annotation.RestController;
 @PublicEndpoint
 public class SyncUploadController {
 
+    /** The secret a computer got when it was registered; a header so it is never part of a stored body. */
+    static final String DEVICE_CREDENTIAL_HEADER = "X-Device-Credential";
+
     private final SyncUploadService service;
 
     SyncUploadController(SyncUploadService service) {
@@ -27,7 +31,8 @@ public class SyncUploadController {
 
     @PostMapping("/upload")
     public SyncUpload.Response upload(@AuthenticationPrincipal AhmsPrincipal principal,
+            @RequestHeader(name = DEVICE_CREDENTIAL_HEADER, required = false) String credential,
             @RequestBody SyncUpload.Request request, HttpServletRequest http) {
-        return service.upload(principal, http.getRemoteAddr(), request);
+        return service.upload(principal, http.getRemoteAddr(), credential, request);
     }
 }

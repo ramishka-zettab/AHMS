@@ -16,7 +16,7 @@ export interface DeviceRow extends DeviceInfo {
   /** `offline.upload_warning` as last fetched, so the warning also works offline (AHMS-31). */
   warnAfterHours?: number
   credential: Sealed
-  /** Non-extractable, but in the same profile: weak (ADR-0002), accepted while the server ignores the credential. */
+  /** Non-extractable, but in the same profile (ADR-0002): whoever can run code here can use the credential. */
   credentialKey: CryptoKey
 }
 

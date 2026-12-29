@@ -43,11 +43,15 @@ describe('upload API', () => {
   })
   afterEach(() => (axios.defaults.adapter = original))
 
-  it('posts the batch with the author’s token', async () => {
+  it('posts the batch with the author’s token and this computer’s credential', async () => {
+    closeVault()
+    await resetOfflineStore()
+    await saveDevice({ shortName: 'REC1', department: 'Reception', wardMain: false }, 'secret-1')
     signIn('u1')
     await sendChanges('u1', 'REC1', [])
     expect(seen[0]!.url).toBe('/api/v1/sync/upload')
     expect(seen[0]!.headers.Authorization).toBe('Bearer access-u1')
+    expect(seen[0]!.headers['X-Device-Credential']).toBe('secret-1')
     expect(JSON.parse(seen[0]!.data)).toEqual({ deviceId: 'REC1', changes: [] })
   })
 
@@ -106,6 +110,7 @@ describe('upload API', () => {
       await uploader.run()
       uploader.stop()
 
+      expect(JSON.parse(seen[0]!.data).changes).toMatchObject([{ seq: 1, enteredBy: 'u1' }])
       expect(useAuthStore().isSignedIn).toBe(true)
       expect(timers).toHaveBeenCalledWith(expect.any(Function), RETRY_FIRST_MS)
       expect((await listEntries()).map((e) => e.status)).toEqual(['PENDING'])

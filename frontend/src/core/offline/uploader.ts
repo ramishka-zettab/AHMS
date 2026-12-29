@@ -50,6 +50,7 @@ async function toChange(entry: Entry): Promise<UploadChange> {
     eventAt: entry.eventAt,
     enteredAt: entry.createdAt,
     payload: JSON.parse(entry.payload!),
+    enteredBy: entry.userId,
   }
 }
 

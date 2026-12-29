@@ -67,6 +67,7 @@ describe('uploader', () => {
         eventAt: entry.eventAt,
         enteredAt: entry.createdAt,
         payload: JSON.parse(entry.payload!),
+        enteredBy: 'u1',
       },
     ])
     expect(await statuses()).toEqual(['UPLOADED'])
