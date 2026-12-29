@@ -3,7 +3,7 @@
 **Problem.** The lock lived in the browser only, so a reload renewed the session and the lock could be removed there.
 
 **Design.**
-- `core.auth_session.lock_state` (`V024`): null, `LOCKED` or `DISPLAY`. Never lifted or changed.
+- `core.auth_session.lock_state` (`V025`): null, `LOCKED` or `DISPLAY`. Never lifted or changed.
 - `POST /api/v1/auth/lock {refreshToken, waitingRoom}`. The refresh token is the credential, as for logout.
 - Unlock stays a password sign-in: new session, old one ended.
 - `LOCKED` authenticates no request; `DISPLAY` only `GET /api/v1/opd/queue/display`.
@@ -25,4 +25,4 @@
 - A page opened while locked (reload, browser Back, leaving the waiting-room screen) could not load its data and stayed
   empty after the unlock. It is now opened only after the unlock: `pageHeld` in the auth store, set on restore and by a
   `router.afterEach` hook, honoured by `AppShell.vue`. The page already open under an idle lock stays.
-- The migration is `V024`, because AHMS-28 took `V023` first.
+- The migration is `V025`, because AHMS-28 took `V023` and AHMS-72 took `V024` first.
