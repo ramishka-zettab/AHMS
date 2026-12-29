@@ -1,3 +1,4 @@
+import { ref } from 'vue'
 import { decryptJson, encryptJson, type Sealed } from './crypto'
 import { request, transaction } from './db'
 import { DEVICE_KEY, readDeviceRow } from './device'
@@ -45,6 +46,9 @@ export interface NewEntry {
 
 const place = (h: EntryHeader) => ['outbox', h.seq, h.idempotencyKey, h.userId]
 
+/** Goes up with every entry this tab adds, so the shown count does not wait for the uploader. */
+export const addedEntries = ref(0)
+
 let adding: Promise<unknown> = Promise.resolve()
 
 /** Resolves only once the entry is on disk. */
@@ -86,7 +90,10 @@ async function append(entry: NewEntry): Promise<Entry> {
       tx.objectStore('outbox').add({ ...header, body: sealed } satisfies EntryRow)
       return true
     })
-    if (written) return { ...header, ...body }
+    if (written) {
+      addedEntries.value += 1
+      return { ...header, ...body }
+    }
   }
 }
 

@@ -19,7 +19,7 @@ signed-in user's own only), its last upload and what the uploader is waiting for
 upload and warning for a user with `settings.edit`. Registering and revoking have no screen there.
 
 For every signed-in user the header shows `Online`, `Offline`, either with the number waiting, `Uploading`, or that upload
-needs attention. A warning appears on every screen once the oldest waiting change was saved `offline.upload_warning` hours
+needs attention. A warning appears on every screen with that header (not sign-in or the full-screen queue display) once the oldest waiting change was saved `offline.upload_warning` hours
 ago. The computer gets that number from `GET /api/v1/sync/upload-policy` (any signed-in user) and keeps it for offline use;
 until it has been fetched once there is no warning.
 
