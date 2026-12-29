@@ -10,6 +10,7 @@ import ConnectionPill from './ConnectionPill.vue'
 import GlobalSearch from './GlobalSearch.vue'
 import LanguageSwitcher from './LanguageSwitcher.vue'
 import LockOverlay from './LockOverlay.vue'
+import NeedsConnection from './NeedsConnection.vue'
 import UserMenu from './UserMenu.vue'
 
 const { t } = useI18n()
@@ -108,7 +109,12 @@ onBeforeUnmount(() => {
     </v-navigation-drawer>
     <v-main>
       <v-container fluid>
-        <router-view />
+        <router-view v-slot="{ Component, route }">
+          <NeedsConnection v-if="route.meta.needsConnection" :key="String(route.name)">
+            <component :is="Component" />
+          </NeedsConnection>
+          <component :is="Component" v-else />
+        </router-view>
       </v-container>
     </v-main>
     <LockOverlay />

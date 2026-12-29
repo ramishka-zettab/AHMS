@@ -4,10 +4,10 @@ import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '../../core/auth/authStore'
 import { isLocaleCode } from '../../core/i18n'
 import { formatDateTime } from '../../core/i18n/formats'
+import { useOnline } from '../../core/useOnline'
 import { createReferenceDataApi, type ReferenceDataApi } from '../reference-data/api'
 import { useReferenceList } from '../reference-data/useReferenceList'
 import { errorKey, fieldErrorKeys } from '../settings/formatError'
-import { useOnline } from '../settings/useOnline'
 import { createUsersApi, type UsersApi } from './api'
 import {
   STATUSES,

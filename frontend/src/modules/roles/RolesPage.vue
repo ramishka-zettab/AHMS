@@ -3,7 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '../../core/auth/authStore'
 import { errorKey, fieldErrorKeys, isConflict } from '../settings/formatError'
-import { useOnline } from '../settings/useOnline'
+import { useOnline } from '../../core/useOnline'
 import { createRolesApi, type RolesApi } from './api'
 import {
   LEVELS,

@@ -27,8 +27,21 @@ declare module 'vue-router' {
     titleKey?: string
     /** Shown without the menu, the header and the idle lock (the waiting-room screen). */
     fullScreen?: boolean
+    /** The screen is blocked while offline. */
+    needsConnection?: boolean
   }
 }
+
+// Screens that change or read what only the server holds (Q3), by route name. Refunds, price list and
+// discounts join this list when their screens are built.
+const NEEDS_CONNECTION = [
+  'settings',
+  'clinicalSettings',
+  'reference-data-admin',
+  'number-sequences-admin',
+  'roles',
+  'users',
+]
 
 // Screens whose module is not built yet. Same permission as their menu entry.
 const placeholderRoutes: RouteRecordRaw[] = MENU.filter((item) => item.placeholder).map((item) => ({
@@ -133,6 +146,9 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
       { path: '/no-access', name: 'no-access', component: NoAccessPage },
       { path: '/:pathMatch(.*)*', name: 'not-found', component: NotFoundPage },
     ],
+  })
+  router.beforeEach((to) => {
+    to.meta.needsConnection = NEEDS_CONNECTION.includes(String(to.name))
   })
   router.beforeEach(permissionGuard)
   return router
