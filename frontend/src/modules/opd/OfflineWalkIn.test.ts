@@ -80,6 +80,8 @@ const api = {
 }
 const patientsApi = { search: vi.fn(), get: vi.fn() }
 
+const quickApi = { registerQuick: vi.fn() }
+
 async function open() {
   const pinia = createPinia()
   setActivePinia(pinia)
@@ -89,7 +91,7 @@ async function open() {
     user: testUser({ permissions: ['appointment.manage', 'patient.view', 'patient.create'] }),
   })
   const wrapper = mount(WalkInPage, {
-    props: { api, patientsApi, referenceApi: { getList: vi.fn() }, quickApi: {} } as never,
+    props: { api, patientsApi, referenceApi: { getList: vi.fn() }, quickApi } as never,
     global: {
       plugins: [
         pinia,
@@ -153,6 +155,7 @@ describe('walk-in without a connection', () => {
     api.walkIn.mockReset()
     api.doctors.mockReset().mockRejectedValue(new Error('no connection'))
     patientsApi.search.mockReset()
+    quickApi.registerQuick.mockReset()
     document.body.innerHTML = ''
   })
 
@@ -276,6 +279,47 @@ describe('walk-in without a connection', () => {
     expect(form).toContain(messages.en.validation.PhoneDigits)
     expect(form).toContain(messages.en.validation.GuardianRequired)
     expect(await queued()).toHaveLength(0)
+  })
+
+  it('queues a quick registration the server does not answer', async () => {
+    setOnline(true)
+    quickApi.registerQuick.mockRejectedValue(new ApiRequestError(503, { code: 'X' } as never))
+    const wrapper = await open()
+
+    await quickRegister(wrapper, person, 'PATIENT')
+
+    expect((await queued()).map((e) => e.type)).toEqual(['patient.register'])
+  })
+
+  it('shows a server error on quick registration instead of queueing', async () => {
+    setOnline(true)
+    quickApi.registerQuick.mockRejectedValue(
+      new ApiRequestError(500, { code: 'X', fieldErrors: [] } as never),
+    )
+    const wrapper = await open()
+
+    await quickRegister(wrapper, person, 'PATIENT')
+
+    expect(wrapper.find('[data-test="quick-error"]').exists()).toBe(true)
+    expect(await queued()).toHaveLength(0)
+  })
+
+  it('does not queue under another user who signed in while the save was waiting', async () => {
+    setOnline(true)
+    let fail!: (error: unknown) => void
+    quickApi.registerQuick.mockReturnValue(new Promise((_, reject) => (fail = reject)))
+    const wrapper = await open()
+    await quickRegister(wrapper, person, 'PATIENT')
+
+    const next = testUser({ id: 'u-next', username: 'next.user' })
+    closeVault()
+    await openVault({ id: next.id, username: next.username }, 'pw')
+    useAuthStore().user = next
+    await settle()
+    fail(new ApiRequestError(0, { code: 'X', fieldErrors: [] } as never))
+    await settle()
+
+    expect(await listEntries()).toHaveLength(0)
   })
 
   describe('when the connection or the screen changes', () => {

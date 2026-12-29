@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useAuthStore } from '../../core/auth/authStore'
 import { ApiRequestError, unanswered } from '../../core/http/apiError'
 import { device } from '../../core/offline/device'
 import { useOfflineAction } from '../../core/offline/useOfflineAction'
@@ -24,6 +25,7 @@ const emit = defineEmits<{
   cancel: []
 }>()
 const { t, te } = useI18n()
+const auth = useAuthStore()
 const sexes = useReferenceList('gender', props.referenceApi)
 const outbox = useOfflineAction<unknown>({
   mode: 'OFFLINE_OK',
@@ -59,7 +61,10 @@ const signers = computed(() =>
 const fieldError = (field: string) => (fields.value[field] ? t(fields.value[field]) : '')
 
 /** Saves to the outbox under a temporary number; nothing is saved when the server would refuse it. */
-async function queueForUpload(request: QuickRegisterRequest): Promise<string | null> {
+async function queueForUpload(
+  request: QuickRegisterRequest,
+  author: string | undefined,
+): Promise<string | null> {
   if (!device.value || !outbox.allowed.value) return null
   const problems = await checkQuickRegistration(request)
   if (Object.keys(problems).length) {
@@ -67,20 +72,23 @@ async function queueForUpload(request: QuickRegisterRequest): Promise<string | n
     return null
   }
   const tempNumber = await nextPatientTempNumber(device.value.shortName)
+  // Another user may have signed in while this waited; their store must not take this patient.
+  if (auth.user?.id !== author) return null
   const done = await outbox.run({ tempNumber, quick: true, registration: request })
   return done ? tempNumber : null
 }
 
 /** Null when the registration was not saved. Without an answer from the server it is saved here. */
 async function register(request: QuickRegisterRequest) {
+  const author = auth.user?.id
   if (!props.offline) {
     try {
       return await props.api.registerQuick(request)
     } catch (e) {
-      if (!unanswered(e) || !outbox.allowed.value) throw e
+      if (!unanswered(e) || auth.user?.id !== author || !outbox.allowed.value) throw e
     }
   }
-  const tempNumber = await queueForUpload(request)
+  const tempNumber = await queueForUpload(request, author)
   return tempNumber === null ? null : { id: undefined, pid: tempNumber }
 }
 
