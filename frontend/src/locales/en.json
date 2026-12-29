@@ -9,7 +9,13 @@
     "online": "Online",
     "offline": "Offline",
     "userMenu": "User",
-    "search": "Search patients by name, PID, phone or NIC"
+    "search": "Search patients by name, PID, phone or NIC",
+    "offlineWaiting": "Offline · {count} waiting",
+    "onlineWaiting": "Online · {count} waiting",
+    "uploading": "Uploading",
+    "attention": "Upload needs attention",
+    "uploadOverdue": "Changes saved on this computer have not been uploaded for {hours} hours or more. Keep this computer connected and signed in so that they can upload.",
+    "attentionShort": "Check upload"
   },
   "menu": {
     "home": "Home",
@@ -666,6 +672,25 @@
       "NONE": "None",
       "WARNING": "Upload overdue",
       "ALERT": "Upload long overdue"
+    },
+    "queue": "Changes on this computer",
+    "notSetUp": "This computer is not set up for offline work.",
+    "waitingCount": "Waiting to upload: {count}",
+    "stateUploading": "Uploading now.",
+    "waitingFor": "Waiting for {user} to sign in.",
+    "needsAttention": "Upload has stopped and needs attention. Tell the administrator.",
+    "noChanges": "Nothing is waiting.",
+    "number": "Number",
+    "change": "Change",
+    "saved": "Saved",
+    "otherUser": "Another user’s change",
+    "overdue": "Upload overdue",
+    "changeState": {
+      "PENDING": "Waiting",
+      "REJECTED": "Refused: {code}"
+    },
+    "changeType": {
+      "patient_register": "Patient registration"
     }
   },
   "walkIn": {

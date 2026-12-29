@@ -14,7 +14,14 @@ credential the sync upload API uses to know who is calling, and lets an admin re
 result there (AHMS-156). It can be done once per browser profile. Offline work needs the app to be served over **HTTPS or from
 `localhost`**: on plain HTTP, for example a LAN address, the browser offers no encryption or Web Locks and the screen refuses to set up.
 
-The Sync screen (`/sync`, AHMS-31) lists every computer with its last upload and warning for a user with `settings.edit`. Registering and revoking have no screen there.
+The Sync screen (`/sync`, `sync.status.view`, AHMS-31) shows this computer's waiting and refused changes (the type of the
+signed-in user's own only), its last upload and what the uploader is waiting for. It lists every computer with its last
+upload and warning for a user with `settings.edit`. Registering and revoking have no screen there.
+
+For every signed-in user the header shows `Online`, `Offline`, either with the number waiting, `Uploading`, or that upload
+needs attention. A warning appears on every screen with that header (not sign-in or the full-screen queue display) once the oldest waiting change was saved `offline.upload_warning` hours
+ago. The computer gets that number from `GET /api/v1/sync/upload-policy` (any signed-in user) and keeps it for offline use;
+until it has been fetched once there is no warning.
 
 ## On the computer (`frontend/src/core/offline`)
 | What | How |
