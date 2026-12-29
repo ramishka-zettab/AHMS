@@ -25,6 +25,7 @@ All notable changes to this project are recorded here.
 
 ### Added
 
+- AHMS-100: a computer now pulls the doctors, their weekly sessions and leave dates, so reception can later choose a doctor while offline. The walk-in screen does not use them yet.
 - AHMS-100: the server accepts a walk-in entered on an offline computer, keeping its `W-REC1-001` token and the time the patient arrived, so it can reach the doctor queue after upload. The walk-in screen does not work offline yet. [Plan](docs/superpowers/plans/2026-12-30-ahms-100-offline-walkin-upload.md)
 - AHMS-42: offline acceptance test for SC3 (work offline, reconnect, nothing lost or doubled). `npm run test:sc3` runs the built app in Chrome against a real backend: offline registrations, a killed browser, a lost server reply, then a check that each patient exists once with a permanent number; a new CI job runs it. The browser driver is shared with the AHMS-156 kill test, and a new `ahms-testing` skill says how modules add to it. The [manual script](docs/testing/sc3-offline-manual.md) for the hospital's computers has not been run yet (AHMS-33). [Plan](docs/superpowers/plans/2026-12-29-ahms-42-offline-acceptance.md)
 - AHMS-265: opening stock for the pharmacy counter can be imported from a CSV or XLSX list (medicine name, batch, expiry, quantity, unit), with a check step, so the system starts with what is on the shelves. Every batch is posted through the stock ledger; Excel date cells are now read as dates. [Plan](docs/superpowers/plans/2026-12-29-ahms-265-opening-stock.md)
