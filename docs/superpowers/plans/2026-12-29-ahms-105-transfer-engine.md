@@ -19,6 +19,12 @@ Taken from the plan, Jira and the existing code:
 ## Steps
 
 1. `TransferIT` for states, scope, conversion, variance, retries -> verify: fails (no endpoint).
-2. `V030` (request key, state protection, variance table) and the `TRANSFER` sequence -> verify: stock schema tests pass.
+2. `V031` (request key, state protection, variance table) and the `TRANSFER` sequence -> verify: stock schema tests pass.
 3. `TransferService`, `TransferController`, DTOs -> verify: `TransferIT` passes.
 4. Docs and changelog; `./mvnw verify`; independent review.
+
+## What changed from the plan
+
+- The migration is `V031`: `dev` took `V030` (AHMS-21) while this was in review.
+- Review found that a receipt could be blocked by a lot number clash. The user chose: the goods arrive as a counter
+  lot of their own, `<lot number>/<transfer number>`, in the sender lot's state.

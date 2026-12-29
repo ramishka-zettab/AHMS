@@ -15,6 +15,7 @@ import UsersPage from '../modules/users/UsersPage.vue'
 import RegistrationPage from '../modules/registration/RegistrationPage.vue'
 import ClinicalSettingsPage from '../modules/settings/ClinicalSettingsPage.vue'
 import SettingsPage from '../modules/settings/SettingsPage.vue'
+import DeviceSetupPage from '../modules/sync/DeviceSetupPage.vue'
 import ClashReviewPage from '../modules/sync/ClashReviewPage.vue'
 import SyncStatusPage from '../modules/sync/SyncStatusPage.vue'
 import { useAuthStore } from '../core/auth/authStore'
@@ -46,6 +47,7 @@ const NEEDS_CONNECTION = [
   'number-sequences-admin',
   'roles',
   'users',
+  'this-computer',
   'clashes',
 ]
 
@@ -173,6 +175,23 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         component: QueueDisplayPage,
         meta: { permission: 'appointment.manage', fullScreen: true },
       },
+      {
+        path: '/admin/this-computer',
+        name: 'this-computer',
+        component: DeviceSetupPage,
+        meta: { permission: 'settings.edit' },
+      },
+      // Development only: the whole route and its page are left out of production builds.
+      ...(__OFFLINE_SAMPLE__
+        ? [
+            {
+              path: '/dev/offline-sample',
+              name: 'offline-sample',
+              component: () => import('../modules/sync/OfflineSamplePage.vue'),
+              meta: { permission: 'patient.create' },
+            },
+          ]
+        : []),
       { path: '/no-access', name: 'no-access', component: NoAccessPage },
       { path: '/:pathMatch(.*)*', name: 'not-found', component: NotFoundPage },
     ],

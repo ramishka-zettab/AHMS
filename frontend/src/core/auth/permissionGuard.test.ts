@@ -65,4 +65,11 @@ describe('permission guard', () => {
     })
     expect(await permissionGuard(route('patient.view'))).toBe(true)
   })
+
+  it('tells the restore when the page being loaded is the waiting-room screen', async () => {
+    const restore = vi.spyOn(useAuthStore(), 'restore').mockResolvedValue(false)
+    await permissionGuard(route('appointment.manage', { name: 'queue-display' }))
+    await permissionGuard(route('appointment.manage', { name: 'queue' }))
+    expect(restore.mock.calls).toEqual([[true], [false]])
+  })
 })

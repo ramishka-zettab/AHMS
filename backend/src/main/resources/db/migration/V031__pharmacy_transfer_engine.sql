@@ -67,14 +67,17 @@ CREATE TRIGGER transfer_line_protect AFTER INSERT OR UPDATE OR DELETE ON pharmac
 -- Lots are drawn while the transfer is REQUESTED (the issue). Afterwards only the receipt fills in what arrived.
 CREATE FUNCTION pharmacy.transfer_line_lot_protect() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
-    parent varchar;
+    states varchar[];
 BEGIN
-    SELECT t.status INTO parent FROM pharmacy.transfer t JOIN pharmacy.transfer_line l ON l.transfer_id = t.id
-    WHERE l.id = CASE WHEN TG_OP = 'DELETE' THEN OLD.transfer_line_id ELSE NEW.transfer_line_id END;
-    IF parent = 'REQUESTED' THEN
+    -- Both the line a row leaves and the line it joins, so a drawn lot cannot be moved off an issued transfer.
+    SELECT array_agg(t.status) INTO states FROM pharmacy.transfer t
+    JOIN pharmacy.transfer_line l ON l.transfer_id = t.id
+    WHERE l.id IN (CASE WHEN TG_OP = 'DELETE' THEN OLD.transfer_line_id ELSE NEW.transfer_line_id END,
+                   CASE WHEN TG_OP = 'INSERT' THEN NEW.transfer_line_id ELSE OLD.transfer_line_id END);
+    IF 'REQUESTED' = ALL (states) THEN
         RETURN NULL;
     END IF;
-    IF TG_OP <> 'UPDATE' OR parent NOT IN ('ISSUED', 'PART_ISSUED') THEN
+    IF TG_OP <> 'UPDATE' OR NOT states <@ ARRAY['ISSUED', 'PART_ISSUED']::varchar[] THEN
         RAISE EXCEPTION 'the drawn lots of this transfer cannot change' USING ERRCODE = 'restrict_violation';
     END IF;
     IF (NEW.transfer_line_id, NEW.lot_id, NEW.item_id, NEW.qty_issued)

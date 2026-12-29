@@ -276,6 +276,11 @@ class TransferIT extends PostgresIntegrationTest {
         rejected("drawn lots", "UPDATE pharmacy.transfer_line_lot SET qty_issued = 1 WHERE transfer_line_id = ?", line);
         rejected("drawn lots", "DELETE FROM pharmacy.transfer_line_lot WHERE transfer_line_id = ?", line);
 
+        long open = ok(201, call("POST", "", COUNTER, request("S1", item, "1", "G"))).get("lines").get(0)
+            .get("lineId").asLong();
+        rejected("drawn lots", "UPDATE pharmacy.transfer_line_lot SET transfer_line_id = ? WHERE transfer_line_id = ?",
+            open, line);
+
         ok(200, call("POST", id(issued) + "/receive", COUNTER, receipt(issued, "8", "0")));
         rejected("drawn lots", "UPDATE pharmacy.transfer_line_lot SET qty_received = 10, qty_damaged = 0 "
             + "WHERE transfer_line_id = ?", line);
@@ -321,6 +326,21 @@ class TransferIT extends PostgresIntegrationTest {
 
         String own = "H1/" + received.get("transferNo").asString();
         assertThat(counterLots(item)).containsExactlyInAnyOrder("H1 AVAILABLE 5.000", own + " BLOCKED 10.000");
+    }
+
+    @Test
+    void aClashingLotNumberTooLongForTheSuffixIsCutToFit() throws Exception {
+        long item = StockTestData.item(jdbc);
+        String lotNo = "L".repeat(60);
+        receive(item, "PH", lotNo, FAR, "5", null);
+        receive(item, "S1", lotNo, FAR.minusYears(1), "10", null);
+
+        JsonNode received = sendAndReceive(item, "10", () -> { });
+
+        long senderLot = received.get("lines").get(0).get("lots").get(0).get("lotId").asLong();
+        String suffix = "/" + senderLot + "/" + received.get("transferNo").asString();
+        String own = "L".repeat(60 - suffix.length()) + suffix;
+        assertThat(counterLots(item)).containsExactlyInAnyOrder(lotNo + " AVAILABLE 5.000", own + " AVAILABLE 10.000");
     }
 
     @Test

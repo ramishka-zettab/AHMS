@@ -42,9 +42,12 @@ public class PatientRecordController {
     }
 
     @GetMapping("/{id}")
-    public PatientDetails get(@PathVariable long id, @AuthenticationPrincipal AhmsPrincipal principal) {
+    public PatientDetails get(@PathVariable long id, @AuthenticationPrincipal AhmsPrincipal principal,
+            HttpServletRequest request) {
         requireAllPatients(principal);
-        return service.get(id);
+        PatientDetails profile = service.get(id);
+        service.recordView(profile, principal.userId(), request.getRemoteAddr());
+        return profile;
     }
 
     @PutMapping("/{id}")
