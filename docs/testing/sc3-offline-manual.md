@@ -1,0 +1,134 @@
+# SC3 manual test: an hour without internet
+
+AHMS-42, step 2. SC3: **work offline, reconnect, and nothing is lost or doubled.**
+
+- **Status:** draft, not yet runnable and never run. See [Before this can be run](#before-this-can-be-run).
+- **Owner:** tester from the development team, with one hospital staff member at the computers.
+- **Based on:** system plan, "Try it: an hour without internet"; prototype v10, walkthrough "A morning without internet".
+
+The plan also registers, dispenses and takes a payment while offline, and v10 shows a sync status page and the evening print. Only
+registration exists so far, so the three actions here are three registrations. Each later module adds its own action
+(see [Adding a module](#adding-a-module)).
+
+## Before this can be run
+
+| Needed | Why | Tracked in |
+|---|---|---|
+| Local store, outbox, "Set up this computer" and the offline sample page merged | The actions are saved on the computer by these | AHMS-156, first PR |
+| Signing in and opening the app while offline | Steps 7 to 9 restart the computer with no internet | AHMS-156, second PR |
+| A test server with a **test** database, reached over HTTPS | The browser only offers encryption and offline support over HTTPS | No issue found yet |
+| A build of that server's web app that includes `/dev/offline-sample` | Production builds leave the page out. It is the only screen that saves to the outbox until AHMS-250 | No issue found yet |
+| Device registration switched on for the test server | It is off outside the `local` and `test` profiles | AHMS-260 covers the change it waits for |
+
+The screen names and messages below come from the unmerged AHMS-156 work. Check them against the screens before the first run.
+
+## Rules
+
+- **Invented patients only.** Never type a real person's name or number.
+- Use a browser profile kept for this test. **Never clear its browsing data** while entries are waiting: that deletes them.
+- Keep the computer's clock correct. An entry from a computer more than 5 minutes fast is refused for good.
+- Each computer gets a name that has never been used. A name cannot be used twice, so use a new one for every fresh set-up.
+
+## You need
+
+- Two computers of the type the hospital uses, on the hospital's own internet line. Call them A and B.
+- A supported browser (Edge or Chrome).
+- One user per computer who may register patients. The same person signs in on that computer for the whole test.
+- An admin user for the set-up, and a third device that stays online (a phone on mobile data is enough) to check the server.
+- A way to cut the internet at the router, so both computers lose it together.
+
+## Set-up (online)
+
+Do steps 1 to 3 on each computer.
+
+1. Sign in as the admin and open `/admin/this-computer`. Enter a short name (for example `TSTA1`, `TSTB1`) and the department. Press **Set up**.
+   → verify: "This computer is set up as …". Record any warning that the browser may delete saved work.
+2. Sign out, then sign in as the test user. This first online sign-in is what lets the user sign in offline later.
+   → verify: the home screen appears.
+3. Open `/dev/offline-sample`.
+   → verify: no warning above the form.
+
+## The test
+
+Write every number you see into the [results log](#results-log). Name the patients `Test A1`, `Test A2`, `Test A3`, `Test A4` (and `B1`
+to `B4` on computer B), with invented mobile numbers, all different.
+
+4. Cut the internet at the router. Note the time. It stays off for **at least 60 minutes**.
+   → verify: a page on an outside website does not load on either computer.
+5. On each computer save three patients (1, 2 and 3).
+   → verify: each appears in the list with a temporary number like `TMP-TSTA1-0001` and "Waiting to upload".
+6. On computer A, write down the list. Then end the browser from Task Manager (**End task** on every browser process). On computer B, shut
+   the computer down by holding the power button.
+7. Start both again, still offline, and open the app.
+   → verify: the sign-in page opens with no internet.
+8. Sign in as the same test user and open `/dev/offline-sample`.
+   → verify: all three entries are there, in order, with the same temporary numbers.
+9. Save one more patient (4) on each.
+   → verify: it takes the next temporary number (`…-0004`), and there are four entries. No number is used twice.
+10. Leave one computer idle for 20 minutes, so that it locks, then unlock it offline.
+    → verify: it unlocks and all four entries are still waiting.
+11. After at least 60 minutes offline, restore the internet. Sign in again when the screen locks or asks.
+    → verify: every entry changes to "Uploaded" without anyone re-typing it. Note how long it took.
+
+## Check the server
+
+Do this from the device that stayed online.
+
+12. Open `/patients` and search for each of the eight names, then for each mobile number.
+    → verify: each search finds **exactly one** patient, with a permanent number (`PID` followed by digits), and the details typed.
+13. Compare the eight permanent numbers.
+    → verify: all different.
+14. On each computer, reload the page and sign in again.
+    → verify: nothing is uploaded a second time: step 12 still finds one patient for each name.
+15. Open `/patients/duplicates`.
+    → verify: no pair made of one test entry and a copy of itself. Likely matches between different test names are not a failure; note them.
+
+## Pass or fail
+
+**Pass:** on both computers, all eight patients are on the server exactly once, each with its own permanent number, and no entry was lost,
+typed again, refused or left waiting.
+
+Anything else is a **fail**. So is a result nobody wrote down.
+
+## If it goes wrong
+
+- Do not clear browsing data, delete the profile or set the computer up again: waiting entries would be lost.
+- Take a photo of the list and of any message, note the time, and leave the computer as it is for a developer.
+- "Needs attention" or a refused entry: record the text. It is a fail even if the entry is later fixed by hand.
+
+## Results log
+
+Copy this block for each run. Keep the filled copy in this folder as `sc3-results-YYYY-MM-DD.md`, with no real patient data.
+
+| Field | Computer A | Computer B |
+|---|---|---|
+| Date, tester | | |
+| Computer make and Windows version | | |
+| Browser and version | | |
+| Short name | | |
+| Persistent storage warning shown (yes/no) | | |
+| Internet off / back (times) | | |
+| How the client was ended | Task Manager | power button |
+| Temporary numbers before the restart | | |
+| Temporary numbers after the restart | | |
+| Fourth temporary number | | |
+| Upload time after reconnect | | |
+| Permanent numbers (1 to 4) | | |
+| Result (pass/fail) and notes | | |
+
+## After
+
+Add the result to AHMS-42. A fail gets its own Jira issue. Set the test computers' registrations aside: their names are not reused, and an
+administrator can revoke them.
+
+## Adding a module
+
+A module that works offline adds one action to steps 5 and 9 and one server check after step 12, so the same run covers it:
+
+| Module | Offline action | Server check |
+|---|---|---|
+| Patient | Register a patient | One patient, permanent number |
+| Pharmacy | Type a paper prescription and dispense | One prescription; stock reduced once |
+| Cashier | Take a payment | One receipt; amount counted once |
+
+Only the Patient row can be run today. The others are the plan's intent and are written when their screens exist.

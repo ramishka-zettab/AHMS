@@ -42,6 +42,7 @@ The rules are in [CLAUDE.md](../CLAUDE.md#documentation) and are not repeated he
 | [security/data-scope.md](security/data-scope.md) | What each role can and cannot see |
 | [superpowers/](superpowers/) | Specs (`specs/`) and plans (`plans/`) written before a change |
 | [testing/](testing/) | Test strategy and the acceptance scenarios SC1–SC23 |
+| [testing/sc3-offline-manual.md](testing/sc3-offline-manual.md) | Manual offline acceptance test (SC3) on the hospital's computers (draft) |
 | [testing/negative-test-template.md](testing/negative-test-template.md) | The three negative tests every endpoint needs (no sign-in, missing permission, outside scope) with a copy-paste example |
 | [user-guides/](user-guides/) | One guide per role, written in M14 |
 
