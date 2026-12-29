@@ -146,7 +146,8 @@ class SettingsApiIT extends SettingsItSupport {
             assertThat(response.body()).contains("\"code\":\"VALIDATION_FAILED\"")
                 .contains("\"field\":\"" + c[0] + "\"").contains("\"validation." + c[2] + "\"");
             if (c[1] != null && !c[1].isBlank()) {
-                assertThat(response.body()).doesNotContain(c[1]);
+                // The trace id is random hex and may hold the digits of a rejected value by chance.
+                assertThat(response.body().replaceFirst("\"traceId\":\"[0-9a-f]+\"", "")).doesNotContain(c[1]);
             }
         }
         HttpResponse<String> unknown = send("PUT", PATH, user, ADMIN,
