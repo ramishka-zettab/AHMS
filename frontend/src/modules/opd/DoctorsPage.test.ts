@@ -21,7 +21,10 @@ const profile = {
 
 const referenceApi = {
   getList: vi.fn().mockResolvedValue({
-    items: [{ code: 'FEMALE', labels: { en: 'Female' }, sortOrder: 10, active: true }],
+    items: [
+      { code: 'FEMALE', labels: { en: 'Female' }, sortOrder: 10, active: true },
+      { code: 'OLD', labels: { en: 'Old value' }, sortOrder: 20, active: false },
+    ],
   }),
 } as unknown as ReferenceDataApi
 
@@ -120,6 +123,28 @@ describe('doctor profiles', () => {
     expect(wrapper.find('[data-test="error"]').text()).toContain(messages.en.doctors.duplicate)
     await submit(wrapper)
     expect(wrapper.text()).toContain(messages.en.validation.NotBlank)
+    wrapper.unmount()
+  })
+
+  it('says someone else saved first when a change conflicts', async () => {
+    const api = fakeApi({
+      update: vi.fn().mockRejectedValue(new ApiRequestError(409, UNKNOWN_ERROR)),
+    })
+    const wrapper = await open(api)
+    await wrapper.find('[data-test="edit-5"]').trigger('click')
+    await submit(wrapper)
+    expect(wrapper.find('[data-test="error"]').text()).toContain(messages.en.error.http['409'])
+    wrapper.unmount()
+  })
+
+  it('keeps a retired gender code readable on the profile that has it', async () => {
+    const api = fakeApi({ list: vi.fn().mockResolvedValue([{ ...profile, genderCode: 'OLD' }]) })
+    const wrapper = await open(api)
+    expect(wrapper.find('[data-test="doctor-5"]').text()).toContain('Old value')
+    await wrapper.find('[data-test="edit-5"]').trigger('click')
+    const select = wrapper.find('[data-test="gender"]').element as HTMLSelectElement
+    expect(select.value).toBe('OLD')
+    expect(select.selectedOptions[0]?.textContent?.trim()).toBe('Old value')
     wrapper.unmount()
   })
 

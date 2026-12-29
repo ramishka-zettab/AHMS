@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useOnline } from '../../core/useOnline'
 import { createReferenceDataApi, type ReferenceDataApi } from '../reference-data/api'
+import { labelFor } from '../reference-data/labels'
+import type { LocaleCode } from '../reference-data/types'
 import { useReferenceList } from '../reference-data/useReferenceList'
 import { errorKey, fieldErrorKeys, isConflict } from '../settings/formatError'
 import {
@@ -14,9 +16,12 @@ import {
 
 const props = defineProps<{ api?: DoctorsApi; refApi?: ReferenceDataApi }>()
 const api = props.api ?? createDoctorsApi()
-const { t, te } = useI18n()
+const { t, te, locale } = useI18n()
 const online = useOnline()
-const { options: genders } = useReferenceList('gender', props.refApi ?? createReferenceDataApi())
+const { items: genderItems, options: genders } = useReferenceList(
+  'gender',
+  props.refApi ?? createReferenceDataApi(),
+)
 
 // As the server's request record.
 const MAX = { registrationNumber: 50, title: 100, room: 50 }
@@ -38,8 +43,18 @@ const busy = ref(false)
 const error = ref<string | null>(null)
 const fields = ref<Record<string, string>>({})
 
-const genderLabel = (code: string | null) =>
-  genders.value.find((o) => o.value === code)?.title ?? code ?? ''
+/** Retired items included: a profile may still hold one. */
+const genderLabel = (code: string | null) => {
+  const item = genderItems.value.find((i) => i.code === code)
+  return item ? labelFor(item.labels, locale.value as LocaleCode) : (code ?? '')
+}
+
+/** The active genders, and the retired one the open profile already has. */
+const genderChoices = computed(() => {
+  const code = open.value && open.value !== 'new' ? open.value.genderCode : null
+  if (!code || genders.value.some((o) => o.value === code)) return genders.value
+  return [...genders.value, { value: code, title: genderLabel(code) }]
+})
 
 function fail(e: unknown) {
   fields.value = fieldErrorKeys(e, te)
@@ -148,7 +163,7 @@ onMounted(() => load().catch(fail))
         {{ t('doctors.gender') }}
         <select v-model="form.genderCode" data-test="gender">
           <option value="">{{ t('doctors.choose') }}</option>
-          <option v-for="option in genders" :key="option.value" :value="option.value">
+          <option v-for="option in genderChoices" :key="option.value" :value="option.value">
             {{ option.title }}
           </option>
         </select>

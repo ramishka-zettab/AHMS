@@ -41,5 +41,5 @@ export function useReferenceList(key: string, api: ReferenceDataApi = createRefe
 
   onMounted(load)
   const options = computed(() => toOptions(items.value, locale.value as LocaleCode))
-  return { options, loading, failed, reload: load }
+  return { items, options, loading, failed, reload: load }
 }

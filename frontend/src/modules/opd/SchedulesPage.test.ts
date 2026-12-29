@@ -87,6 +87,18 @@ afterEach(() => {
 })
 
 describe('doctor schedules', () => {
+  it('keeps showing the bookings of a day whose session was removed', async () => {
+    const [first] = week.doctors
+    const api = fakeApi({
+      week: vi
+        .fn()
+        .mockResolvedValue({ ...week, doctors: [{ ...first, days: days({ 3: { booked: 2 } }) }] }),
+    })
+    const wrapper = await open(api)
+    expect(wrapper.text()).toContain('2 booked')
+    wrapper.unmount()
+  })
+
   it('shows sessions with bookings, leave and empty days, with today marked', async () => {
     const wrapper = await open()
     const cell = (doctor: number, day: number) =>

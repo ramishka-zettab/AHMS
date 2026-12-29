@@ -98,7 +98,10 @@ const removeLabel = (doctor: ScheduleDoctor, day: number, s: Session) =>
     time: hours(s),
     name: doctor.name,
   })
-const isEmpty = (day: ScheduleDay) => !day.onLeave && day.sessions.length === 0
+// A removed session can leave bookings behind, which still have to be seen.
+const showsBooked = (day: ScheduleDay) =>
+  !day.onLeave && (day.sessions.length > 0 || day.booked > 0)
+const isEmpty = (day: ScheduleDay) => !day.onLeave && !showsBooked(day)
 
 onMounted(() =>
   load().catch((e) => {
@@ -163,7 +166,7 @@ onMounted(() =>
                   <template v-if="day.onLeave">{{ s.start.slice(0, 5) }}</template></v-btn
                 >
               </div>
-              <div v-if="!day.onLeave && day.sessions.length" class="text-caption">
+              <div v-if="showsBooked(day)" class="text-caption">
                 {{ t('schedules.booked', { count: day.booked }) }}
               </div>
             </td>

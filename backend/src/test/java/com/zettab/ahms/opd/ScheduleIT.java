@@ -1,5 +1,10 @@
 package com.zettab.ahms.opd;
 
+import java.time.Instant;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.CompletableFuture;
+import java.sql.Statement;
+import java.sql.Connection;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.zettab.ahms.numbering.NumberSequenceService;
@@ -155,6 +160,40 @@ class ScheduleIT extends PostgresIntegrationTest {
         assertThat(jdbc.queryForList("SELECT action FROM audit.audit_event WHERE entity = 'schedule' "
                 + "AND entity_id = ? ORDER BY id", String.class, String.valueOf(id)))
             .containsExactly("SCHEDULE_ADDED", "SCHEDULE_REMOVED", "SCHEDULE_ADDED");
+    }
+
+    /** Holds the doctor's row until both requests are waiting, so they overlap for certain. */
+    @Test
+    void twoOverlappingSessionsSavedAtOnceGiveOneSession() throws Exception {
+        CompletableFuture<Integer> first;
+        CompletableFuture<Integer> second;
+        try (Connection holder = jdbc.getDataSource().getConnection();
+                Statement statement = holder.createStatement()) {
+            holder.setAutoCommit(false);
+            statement.execute("SELECT id FROM opd.doctor_profile WHERE id = " + doctor + " FOR UPDATE");
+            first = CompletableFuture.supplyAsync(() -> statusOfAdding("08:00", "12:00"));
+            second = CompletableFuture.supplyAsync(() -> statusOfAdding("09:00", "13:00"));
+            Instant deadline = Instant.now().plusSeconds(10);
+            while (jdbc.queryForObject("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "
+                    + "AND wait_event_type = 'Lock'", Integer.class) < 2) {
+                assertThat(Instant.now()).as("both requests waiting").isBefore(deadline);
+                Thread.sleep(20);
+            }
+            holder.commit();
+        }
+
+        assertThat(List.of(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS)))
+            .containsExactlyInAnyOrder(201, 409);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM opd.schedule WHERE active AND doctor_id = ?",
+            Integer.class, doctor)).isEqualTo(1);
+    }
+
+    private int statusOfAdding(String start, String end) {
+        try {
+            return addSession(1, start, end).statusCode();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     @Test
