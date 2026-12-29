@@ -56,15 +56,17 @@ class PatientUpdateSyncHandler implements SyncChangeHandler {
         PatientUpdateRequest request = details(ctx.payload().get("details"));
         long id = service.lockByPid(pid.asString()).orElseThrow(() -> new ChangeRejectedException("NOT_FOUND"));
         PatientDetails current = service.get(id);
-        List<FieldIssue> issues = service.check(current, request);
+        String entityId = String.valueOf(id);
+        // Staleness first: what the record holds now must not decide whether an out-of-date edit is kept.
+        boolean stale = request.version() != null && !edits.isBasedOn(ctx.deviceId(), PatientConflictHandler.ENTITY,
+            entityId, request.version(), current.version());
+        List<FieldIssue> issues = stale ? service.checkStorable(request) : service.check(current, request);
         if (!issues.isEmpty()) {
             throw new InvalidInputException(issues);
         }
-        String entityId = String.valueOf(id);
-        if (!edits.isBasedOn(ctx.deviceId(), PatientConflictHandler.ENTITY, entityId, request.version(),
-                current.version())) {
+        if (stale) {
             throw new SyncConflictException(new ConflictDraft(ConflictKind.RECORD, PatientConflictHandler.ENTITY,
-                entityId, request.version(), current.version(), PatientFields.of(request, current),
+                entityId, request.version(), current.version(), PatientFields.of(request),
                 PatientFields.of(current)));
         }
         PatientDetails after = service.update(id,

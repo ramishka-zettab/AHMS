@@ -5,6 +5,7 @@ import com.zettab.ahms.shared.error.FieldIssue;
 import com.zettab.ahms.shared.error.InvalidInputException;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 
@@ -14,6 +15,8 @@ public class ConflictTestHandlers {
 
     public static final String STOCK_PERMISSION = "test.stock.write";
     public static final String VALID_CORRECTION = "ADJ-1";
+
+    public static final List<SyncConflictHandler.Clash> VERIFIED = new CopyOnWriteArrayList<>();
 
     @Bean
     SyncChangeHandler dispenseHandler() {
@@ -69,7 +72,8 @@ public class ConflictTestHandlers {
             }
 
             @Override
-            public void verifyCorrection(String entityId, String reference, AhmsPrincipal principal) {
+            public void verifyCorrection(Clash clash, String reference, AhmsPrincipal principal) {
+                VERIFIED.add(clash);
                 if (!VALID_CORRECTION.equals(reference)) {
                     throw new InvalidInputException(List.of(FieldIssue.of("correctionRef", "invalid")));
                 }

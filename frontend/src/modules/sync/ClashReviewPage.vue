@@ -34,13 +34,17 @@ let loadSeq = 0
 let openSeq = 0
 
 const isRecord = computed(() => selected.value?.kind === 'RECORD')
-/** What the device sent against what is on the server now (at the clash, for stock and money). */
+/** An open clash is decided against the record now; a resolved one shows what clashed. */
+const comparesNow = computed(
+  () => selected.value?.status === 'OPEN' && selected.value.currentValues !== null,
+)
+/** Only the fields the device sent: what it did not send it did not change. */
 const fields = computed(() => {
   const clash = selected.value
   const device = clash?.deviceValues
   if (!clash || !device) return []
-  const server = clash.currentValues ?? clash.serverValues ?? {}
-  return Object.keys({ ...server, ...device }).map((key) => ({
+  const server = (comparesNow.value ? clash.currentValues : clash.serverValues) ?? {}
+  return Object.keys(device).map((key) => ({
     key,
     device: device[key] ?? '',
     server: server[key] ?? '',
@@ -212,7 +216,7 @@ onMounted(load)
           <tr>
             <th />
             <th>{{ t('clashes.uploaded', { device: selected.deviceId }) }}</th>
-            <th>{{ t('clashes.onServer') }}</th>
+            <th>{{ t(comparesNow ? 'clashes.onServer' : 'clashes.atClash') }}</th>
           </tr>
         </thead>
         <tbody>

@@ -542,6 +542,7 @@
       "emergencyName": "Emergency contact",
       "emergencyRelationship": "Relationship",
       "emergencyPhone": "Emergency phone"
-    }
+    },
+    "atClash": "On the server at the clash"
   }
 }

@@ -42,6 +42,8 @@ public class PatientRecordService {
     private static final int MIN_SEARCH_DIGITS = 3;
     private static final Pattern DIGITS = Pattern.compile("[0-9]+");
     private static final String ENTITY = "patient";
+    /** The width of the code columns. */
+    private static final int CODE_MAX = 49;
 
     private final JdbcTemplate jdbc;
     private final ReferenceDataService refData;
@@ -200,6 +202,16 @@ public class PatientRecordService {
             issues.add(FieldIssue.of("address", "NotBlank"));
         }
         return issues;
+    }
+
+    /**
+     * What is wrong with a change whatever the record holds now: shape, size and formats. A change that passes can be
+     * stored as a conflict. Codes and the address rule depend on the current record, so they are not judged here; the
+     * resolution applies the change through {@link #update}, which does.
+     */
+    List<FieldIssue> checkStorable(PatientUpdateRequest request) {
+        return PatientRegistrationValidator.validateUpdate(request, loadRules(),
+            (list, code) -> code.length() <= CODE_MAX && code.indexOf('\u0000') < 0);
     }
 
     /** The patient's id, with the row locked until the caller's transaction ends. */

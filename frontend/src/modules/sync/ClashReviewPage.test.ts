@@ -161,6 +161,30 @@ describe('ClashReviewPage', () => {
     expect(wrapper.find('[data-test="keep-server"]').exists()).toBe(false)
   })
 
+  it('leaves out a field the computer did not send', async () => {
+    const wrapper = await open(
+      fakeApi(clash({ currentValues: { mobile: '0700000001', emergencyName: 'Someone' } })),
+    )
+
+    expect(wrapper.find('[data-test="take-emergencyName"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="compare"]').text()).not.toContain('Someone')
+  })
+
+  it('shows the server version of the clash once it is resolved', async () => {
+    const api = fakeApi(
+      clash({
+        status: 'RESOLVED',
+        resolution: 'KEEP_DEVICE',
+        currentValues: { mobile: '0700000002' },
+      }),
+    )
+    const wrapper = await open(api)
+
+    const compare = wrapper.find('[data-test="compare"]').text()
+    expect(compare).toContain('0700000001')
+    expect(compare).toContain(t.atClash)
+  })
+
   it('reloads and says so when the record changed meanwhile', async () => {
     const error = new ApiRequestError(409, UNKNOWN_ERROR)
     const api = fakeApi(clash(), { resolve: vi.fn().mockRejectedValue(error) })

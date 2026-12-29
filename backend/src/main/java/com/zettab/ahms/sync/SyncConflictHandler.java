@@ -1,6 +1,7 @@
 package com.zettab.ahms.sync;
 
 import com.zettab.ahms.security.AhmsPrincipal;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -37,11 +38,18 @@ public interface SyncConflictHandler {
 
     /**
      * Stock and money conflicts only: checks that {@code reference} names a transaction that corrects this conflict.
+     * Two clashes on one record are told apart by {@link Clash#id()}; a module that allows one correction per clash
+     * refuses a reference it already accepted.
      *
      * @throws com.zettab.ahms.shared.error.InvalidInputException when it does not
      */
-    default void verifyCorrection(String entityId, String reference, AhmsPrincipal principal) {
+    default void verifyCorrection(Clash clash, String reference, AhmsPrincipal principal) {
         throw new UnsupportedOperationException(entity() + " is not corrected by a transaction");
+    }
+
+    /** The stored clash, as a correction is checked against it. */
+    record Clash(long id, String entityId, OffsetDateTime createdAt, Map<String, String> deviceValues,
+            Map<String, String> serverValues) {
     }
 
     /**

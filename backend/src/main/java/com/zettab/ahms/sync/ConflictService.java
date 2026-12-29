@@ -143,7 +143,8 @@ public class ConflictService {
                     || reference.indexOf('\u0000') >= 0) {
                 throw invalid("correctionRef");
             }
-            handler.verifyCorrection(row.entityId(), reference, principal);
+            handler.verifyCorrection(new SyncConflictHandler.Clash(row.id(), row.entityId(), row.createdAt(),
+                row.deviceValues(), row.serverValues()), reference, principal);
         } else {
             throw invalid("choice");
         }

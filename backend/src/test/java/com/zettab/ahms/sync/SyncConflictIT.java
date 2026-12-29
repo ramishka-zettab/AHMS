@@ -3,6 +3,9 @@ package com.zettab.ahms.sync;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.zettab.ahms.refdata.NewRefItem;
+import com.zettab.ahms.refdata.RefLabels;
+import com.zettab.ahms.refdata.ReferenceDataService;
 import com.zettab.ahms.support.PostgresIntegrationTest;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -43,6 +46,11 @@ class SyncConflictIT extends PostgresIntegrationTest {
     @Autowired
     DeviceService devices;
 
+    private static String relationship;
+
+    @Autowired
+    ReferenceDataService refData;
+
     String user;
 
     @BeforeEach
@@ -50,6 +58,11 @@ class SyncConflictIT extends PostgresIntegrationTest {
         user = String.valueOf(jdbc.queryForObject(
             "INSERT INTO core.app_user (username, display_name) VALUES (?, 'Sync conflict test') RETURNING id",
             Long.class, "conflict-" + UUID.randomUUID()));
+        if (relationship == null) {
+            relationship = "Z" + UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase();
+            refData.addItem("relationship",
+                new NewRefItem(relationship, new RefLabels("Test item", null, null), null), "it", null);
+        }
     }
 
     // ---- patient record clashes
@@ -201,6 +214,39 @@ class SyncConflictIT extends PostgresIntegrationTest {
             .isEqualTo(400);
     }
 
+    @Test
+    void aStaleEditIsKeptEvenWhenTheNewerRecordWouldNowRefuseIt() throws Exception {
+        Patient p = patient();
+        Map<String, Object> withAddress = update(p, 0, "0711111111");
+        details(withAddress).put("address", "1 Sample Lane");
+        upload(device(), 1, "patient.update", withAddress, RECEPTION);
+        String device = device();
+
+        JsonNode result = upload(device, 1, "patient.update", update(p, 0, "0722222222"), RECEPTION);
+
+        assertThat(result.get("code").asString()).isEqualTo("VERSION_CONFLICT");
+        assertThat(detail(idOf(device), REVIEWER).get("deviceValues").get("mobile").asString())
+            .isEqualTo("0722222222");
+    }
+
+    @Test
+    void aContactTheComputerDidNotSendIsNeverWrittenBack() throws Exception {
+        Patient p = patient();
+        upload(device(), 1, "patient.update", withContact(update(p, 0, "0711111111"), "First Contact"), RECEPTION);
+        String device = device();
+        upload(device, 1, "patient.update", update(p, 0, "0722222222"), RECEPTION);
+        upload(device(), 1, "patient.update", withContact(update(p, 1, "0711111111"), "Newer Contact"), RECEPTION);
+
+        assertThat(detail(idOf(device), REVIEWER).get("deviceValues").has("emergencyName")).isFalse();
+        HttpResponse<String> response =
+            resolve(idOf(device), Map.of("choice", "KEEP_DEVICE", "serverVersion", 2), REVIEWER);
+
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        assertThat(mobile(p)).isEqualTo("0722222222");
+        assertThat(jdbc.queryForObject("SELECT name FROM patient.emergency_contact WHERE patient_id = ?",
+            String.class, p.id())).isEqualTo("Newer Contact");
+    }
+
     // ---- stock and money
 
     @Test
@@ -233,6 +279,12 @@ class SyncConflictIT extends PostgresIntegrationTest {
                 .statusCode()).isEqualTo(400);
             assertThat(resolve(id, Map.of("choice", "CORRECTED", "correctionRef",
                 ConflictTestHandlers.VALID_CORRECTION), STOCK_REVIEWER).statusCode()).isEqualTo(200);
+            // The module is told which clash the correction is for, not only which record.
+            assertThat(ConflictTestHandlers.VERIFIED).anySatisfy(clash -> {
+                assertThat(clash.id()).isEqualTo(id);
+                assertThat(clash.createdAt()).isNotNull();
+                assertThat(clash.deviceValues()).containsEntry("quantity", "5");
+            });
         }
     }
 
@@ -338,6 +390,17 @@ class SyncConflictIT extends PostgresIntegrationTest {
         details.put("email", email);
         details.put("patientType", "PAYING");
         return Map.of("pid", p.pid(), "details", details);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> details(Map<String, Object> update) {
+        return (Map<String, Object>) update.get("details");
+    }
+
+    private static Map<String, Object> withContact(Map<String, Object> update, String name) {
+        details(update).put("emergencyContact",
+            Map.of("name", name, "relationshipCode", relationship, "phone", "0700000009"));
+        return update;
     }
 
     private String device() {
