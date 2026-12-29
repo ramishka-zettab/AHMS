@@ -28,7 +28,8 @@ public class AccessRefusals {
             String user = auth != null && auth.getName() != null && !auth.getName().isBlank()
                 ? auth.getName() : UNKNOWN_USER;
             boolean scope = cause instanceof ScopeViolationException;
-            Object denied = request.getAttribute(AhmsPermissionEvaluator.DENIED_PERMISSION_ATTRIBUTE);
+            Object denied = cause instanceof MissingPermissionException missing ? missing.key()
+                : request.getAttribute(AhmsPermissionEvaluator.DENIED_PERMISSION_ATTRIBUTE);
             auditor.refused(user,
                 scope ? AccessRefusalAuditor.OUTSIDE_SCOPE : AccessRefusalAuditor.MISSING_PERMISSION,
                 denied == null ? null : denied.toString(), request.getMethod(), request.getRequestURI());
