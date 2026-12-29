@@ -1,11 +1,16 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createAppVuetify } from '../../app/vuetify'
 import { useAuthStore } from '../../core/auth/authStore'
 import { ApiRequestError, UNKNOWN_ERROR } from '../../core/http/apiError'
 import { createAppI18n, messages } from '../../core/i18n'
+import { saveDevice, saveWarnAfterHours } from '../../core/offline/device'
+import { addEntry, settleEntry } from '../../core/offline/outbox'
+import { uploadState } from '../../core/offline/uploader'
+import { closeVault, openVault } from '../../core/offline/vault'
+import { resetOfflineStore } from '../../test/offline'
 import { mountApp, testUser } from '../../test/mountApp'
 import SyncStatusPage from './SyncStatusPage.vue'
 import type { SyncDevice, SyncStatusApi } from './syncStatusApi'
@@ -69,8 +74,71 @@ async function mountPage(api: SyncStatusApi, permissions = ADMIN) {
   return wrapper
 }
 
+const setUp = () => saveDevice({ shortName: 'REC1', department: 'Reception', wardMain: false }, 'c')
+const register = () => addEntry({ entity: 'patient', type: 'patient.register', payload: {} })
+
 describe('sync status page', () => {
-  afterEach(() => vi.restoreAllMocks())
+  beforeEach(async () => {
+    closeVault()
+    await resetOfflineStore()
+    Object.assign(uploadState, { status: 'idle', waitingFor: null })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  it('says so on a computer that is not set up for offline work', async () => {
+    const wrapper = await mountPage(fakeApi())
+    await vi.waitFor(() => expect(wrapper.get('[data-test="queue"]').text()).toContain(t.notSetUp))
+  })
+
+  it('lists what waits or was refused, naming only the signed-in user’s own changes', async () => {
+    await setUp()
+    await openVault({ id: 'u2', username: 'b.silva' }, 'pw')
+    await register()
+    await openVault(testUser(), 'pw')
+    await register()
+    await register()
+    await register()
+    await settleEntry(3, { status: 'REJECTED', code: 'VALIDATION_FAILED' })
+    await settleEntry(4, { status: 'UPLOADED' })
+
+    const wrapper = await mountPage(fakeApi())
+    const row = (seq: number) => wrapper.get(`[data-test="change-${seq}"]`).text()
+    await vi.waitFor(() => expect(row(2)).toContain(t.changeType.patient_register))
+    expect(row(1)).toContain(t.otherUser)
+    expect(row(1)).not.toContain(t.changeType.patient_register)
+    expect(row(2)).toContain(t.changeState.PENDING)
+    expect(row(3)).toContain('VALIDATION_FAILED')
+    expect(wrapper.find('[data-test="change-4"]').exists()).toBe(false)
+    expect(wrapper.get('[data-test="queue"]').text()).toContain(
+      t.waitingCount.replace('{count}', '2'),
+    )
+  })
+
+  it('shows the last upload, who the queue waits for and that it is overdue', async () => {
+    const saved = new Date('2026-03-01T08:00:00Z')
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(saved)
+    await setUp()
+    await openVault(testUser(), 'pw')
+    await saveWarnAfterHours(4)
+    await register()
+    vi.setSystemTime(saved.getTime() + 4 * 3_600_000)
+
+    const wrapper = await mountPage(fakeApi())
+    const queue = () => wrapper.get('[data-test="queue"]').text()
+    await vi.waitFor(() => expect(queue()).toContain(t.overdue))
+    expect(wrapper.get('[data-test="last-upload"]').text()).toContain(t.never)
+
+    Object.assign(uploadState, { status: 'waiting', waitingFor: 'b.silva' })
+    await flushPromises()
+    expect(queue()).toContain(t.waitingFor.replace('{user}', 'b.silva'))
+    uploadState.status = 'attention'
+    await flushPromises()
+    expect(queue()).toContain(t.needsAttention)
+  })
 
   it('lists the computers with their upload warning in words', async () => {
     const wrapper = await mountPage(fakeApi())
