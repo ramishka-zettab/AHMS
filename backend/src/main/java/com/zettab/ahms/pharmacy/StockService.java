@@ -16,14 +16,17 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.stream.Stream;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -136,7 +139,8 @@ public class StockService {
 
     /**
      * Which lots to take for a quantity, earliest expiry first. Expired, held and empty lots are never suggested.
-     * Takes no lock: {@link #post} checks again, and a caller that loses a race picks again.
+     * Takes no lock: {@link #post} checks again, and a caller that loses a race picks again, in a new transaction
+     * (a refusal marks the one it happened in for rollback).
      */
     @Transactional(readOnly = true)
     public Pick pick(long itemId, String locationCode, BigDecimal qty, String unitCode) {
@@ -176,49 +180,100 @@ public class StockService {
     }
 
     /**
-     * Corrects one entry with an opposite one linked to it, at the same cost. Nothing is changed or deleted. It works
-     * on an expired or held lot. Reversing the same entry again returns the same reversal.
+     * Corrects entries, each with an opposite one linked to it at the same cost. Nothing is changed or deleted. It
+     * works on an expired or held lot. Reversing an entry again returns its reversal. Pass all the entries of a
+     * document in one call, so locks are taken in the same order as {@link #post} takes them.
      *
-     * @throws InvalidInputException when the entry does not exist or a text is blank or too long
-     * @throws StockRefusedException when the entry is itself a reversal, or the stock is no longer there to take back
+     * @return one reversal per entry, in the order given, which is also the order they are applied in
+     * @throws InvalidInputException when no entry or an unknown one is given, a text is blank or too long, or the
+     *                               stock would not fit
+     * @throws StockRefusedException when an entry is itself a reversal, or the stock is no longer there to take back
      */
     @Transactional
-    public PostedMovement reverse(long ledgerId, String refType, String refId, String userId) {
+    public List<PostedMovement> reverse(List<Long> ledgerIds, String refType, String refId, String userId) {
         List<FieldIssue> issues = new ArrayList<>();
+        if (ledgerIds == null || ledgerIds.isEmpty() || ledgerIds.stream().anyMatch(Objects::isNull)) {
+            issues.add(FieldIssue.of("ledgerId", "NotEmpty"));
+        }
         requireText(issues, "refType", refType, REF_TYPE_MAX);
         requireText(issues, "refId", refId, TEXT_MAX);
         requireText(issues, "userId", userId, TEXT_MAX);
         throwIfAny(issues);
 
-        Entry original = jdbc.query("SELECT " + LEDGER_COLUMNS + " FROM pharmacy.stock_ledger WHERE id = ?", ENTRY,
+        List<Entry> originals = ledgerIds.stream().map(this::reversible).toList();
+        Map<Long, Place> places = new HashMap<>();
+        originals.forEach(o -> places.put(o.lotId(), placeOfLot(o.lotId()).orElseThrow()));
+        Map<Place, BigDecimal> averages = new HashMap<>();
+        new TreeSet<>(places.values()).forEach(place -> averages.put(place, lockCost(place)));
+        places.keySet().stream().sorted().forEach(this::lockLot);
+
+        List<PostedMovement> reversals = new ArrayList<>();
+        Map<Long, Long> written = new LinkedHashMap<>();
+        for (Entry original : originals) {
+            Optional<Entry> already = jdbc.query("SELECT " + LEDGER_COLUMNS
+                + " FROM pharmacy.stock_ledger WHERE reverses_id = ?", ENTRY, original.id()).stream().findFirst();
+            if (already.isPresent()) {
+                reversals.add(already.get().posted());
+                continue;
+            }
+            Entry reversal = undo(original, places.get(original.lotId()), averages, refType, refId, userId);
+            written.put(original.id(), reversal.id());
+            reversals.add(reversal.posted());
+        }
+        // Last, because the audit log takes a lock of its own that is held until the transaction ends.
+        written.forEach((original, reversal) -> audit.record(new AuditEvent(userId, null, null,
+            "STOCK_MOVEMENT_REVERSED", "stock_ledger", String.valueOf(original), null, null,
+            Map.of("reversalId", String.valueOf(reversal)))));
+        return List.copyOf(reversals);
+    }
+
+    private Entry reversible(long ledgerId) {
+        Entry entry = jdbc.query("SELECT " + LEDGER_COLUMNS + " FROM pharmacy.stock_ledger WHERE id = ?", ENTRY,
             ledgerId).stream().findFirst().orElseThrow(() -> invalid("ledgerId", "Unknown"));
-        if (original.reversesId() != null) {
+        if (entry.reversesId() != null) {
             throw new StockRefusedException(Reason.NOT_REVERSIBLE);
         }
-        Place place = placeOfLot(original.lotId()).orElseThrow();
-        BigDecimal average = lockCost(place);
-        lockLot(original.lotId());
+        return entry;
+    }
 
-        Optional<Entry> already = jdbc.query("SELECT " + LEDGER_COLUMNS
-            + " FROM pharmacy.stock_ledger WHERE reverses_id = ?", ENTRY, ledgerId).stream().findFirst();
-        if (already.isPresent()) {
-            return already.get().posted();
-        }
+    private Entry undo(Entry original, Place place, Map<Place, BigDecimal> averages, String refType, String refId,
+                       String userId) {
         BigDecimal qty = original.qty().negate();
-        if (onHand(original.lotId()).add(qty).signum() < 0) {
+        BigDecimal onHand = onHand(original.lotId()).add(qty);
+        if (onHand.signum() < 0) {
             throw new StockRefusedException(Reason.INSUFFICIENT);
         }
+        if (StockMath.toBase(onHand, BigDecimal.ONE).isEmpty()) {
+            throw invalid("ledgerId", "Digits");
+        }
         BigDecimal value = original.unitCost() == null ? null : qty.multiply(original.unitCost());
-        storeAverage(place, StockMath.average(onHandAt(place), average, qty, value));
+        BigDecimal total = onHandAt(place);
+        BigDecimal average = averages.get(place);
+        // A receipt whose share can no longer be taken out of the average must not leave its cost behind.
+        BigDecimal corrected = original.type().takesCost() && StockMath.cannotBeUndone(total, average, qty, value)
+            ? lastReceiptCost(place, original.id())
+            : StockMath.average(total, average, qty, value);
+        averages.put(place, corrected);
+        storeAverage(place, corrected);
 
-        Entry reversal = jdbc.queryForObject("INSERT INTO pharmacy.stock_ledger (lot_id, movement_type, qty, "
-            + "unit_cost, ref_type, ref_id, reverses_id, user_id, event_at, posting_key, line_no) "
+        return jdbc.queryForObject("INSERT INTO pharmacy.stock_ledger (lot_id, movement_type, qty, unit_cost, "
+            + "ref_type, ref_id, reverses_id, user_id, event_at, posting_key, line_no) "
             + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1) RETURNING " + LEDGER_COLUMNS, ENTRY,
-            original.lotId(), original.type().name(), qty, original.unitCost(), refType, refId, ledgerId, userId,
-            Timestamp.from(clock.instant()), REVERSAL_KEY_PREFIX + ledgerId);
-        audit.record(new AuditEvent(userId, null, null, "STOCK_MOVEMENT_REVERSED", "stock_ledger",
-            String.valueOf(ledgerId), null, null, Map.of("reversalId", String.valueOf(reversal.id()))));
-        return reversal.posted();
+            original.lotId(), original.type().name(), qty, original.unitCost(), refType, refId, original.id(), userId,
+            Timestamp.from(clock.instant()), REVERSAL_KEY_PREFIX + original.id());
+    }
+
+    /** The cost of the latest receipt there that still stands, or null when none has a cost. */
+    private BigDecimal lastReceiptCost(Place place, long excluded) {
+        List<String> costed = Stream.of(MovementType.values()).filter(MovementType::takesCost).map(Enum::name).toList();
+        String marks = String.join(", ", Collections.nCopies(costed.size(), "?"));
+        List<Object> args = new ArrayList<>(List.of(place.itemId(), place.locationCode(), excluded));
+        args.addAll(costed);
+        return jdbc.queryForList("SELECT s.unit_cost FROM pharmacy.stock_ledger s "
+            + "JOIN pharmacy.lot l ON l.id = s.lot_id WHERE l.item_id = ? AND l.location_code = ? AND s.id <> ? "
+            + "AND s.movement_type IN (" + marks + ") AND s.reverses_id IS NULL AND s.unit_cost IS NOT NULL "
+            + "AND NOT EXISTS (SELECT 1 FROM pharmacy.stock_ledger r WHERE r.reverses_id = s.id) "
+            + "ORDER BY s.id DESC LIMIT 1", BigDecimal.class, args.toArray()).stream().findFirst().orElse(null);
     }
 
     // --- locking and reading
@@ -375,7 +430,12 @@ public class StockService {
     }
 
     private boolean matches(Entry stored, StockPosting posting, StockLine line) {
-        Long lotId = line.lotId() != null ? line.lotId() : findLot(line.newLot()).map(Lot::id).orElse(null);
+        Long lotId = line.lotId();
+        if (lotId == null) {
+            // The expiry never changes for a lot, so a retry with another one is another request. The state may.
+            lotId = findLot(line.newLot()).filter(lot -> lot.expiry().equals(line.newLot().expiryDate()))
+                .map(Lot::id).orElse(null);
+        }
         if (lotId == null || lotId != stored.lotId() || line.type() != stored.type()
                 || !posting.refType().equals(stored.refType()) || !posting.refId().equals(stored.refId())) {
             return false;

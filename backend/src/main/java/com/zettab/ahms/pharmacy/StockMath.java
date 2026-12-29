@@ -61,6 +61,14 @@ final class StockMath {
         return result.signum() < 0 ? average : result;
     }
 
+    /** Whether taking {@code qty} and its {@code value} back out leaves nothing to average, or less than nothing. */
+    static boolean cannotBeUndone(BigDecimal onHand, BigDecimal average, BigDecimal qty, BigDecimal value) {
+        if (value == null || average == null) {
+            return false;
+        }
+        return onHand.add(qty).signum() <= 0 || onHand.multiply(average).add(value).signum() < 0;
+    }
+
     private static boolean bounded(BigDecimal value) {
         return integerDigits(value) <= INPUT_DIGITS_LIMIT && value.scale() <= INPUT_DIGITS_LIMIT;
     }

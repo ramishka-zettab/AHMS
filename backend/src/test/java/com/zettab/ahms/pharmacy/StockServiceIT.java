@@ -87,6 +87,10 @@ class StockServiceIT extends PostgresIntegrationTest {
             e -> assertThat(e.issues()).extracting(i -> i.field()).contains(field));
     }
 
+    private List<PostedMovement> undo(String refId, Long... ledgerIds) {
+        return stock.reverse(List.of(ledgerIds), "TEST", refId, "tester");
+    }
+
     private void setState(long lotId, LotState state) {
         jdbc.update("UPDATE pharmacy.lot SET state = ? WHERE id = ?", state.name(), lotId);
     }
@@ -259,12 +263,17 @@ class StockServiceIT extends PostgresIntegrationTest {
         refused(Reason.KEY_REUSED, () -> stock.post(posting(key, take(MovementType.DISPENSE, lot, "-4"),
             take(MovementType.DISPENSE, lot, "-1"))));
 
+        String dated = code();
+        stock.post(posting(dated, receipt(item, "L9", FAR, "5", "2")));
+        refused(Reason.KEY_REUSED,
+            () -> stock.post(posting(dated, receipt(item, "L9", FAR.plusYears(1), "5", "2"))));
+
         String received = code();
         StockPosting receipt = posting(received, receipt(item, "L2", FAR, "5", "2"));
         assertThat(stock.post(receipt)).isEqualTo(stock.post(receipt));
         refused(Reason.KEY_REUSED, () -> stock.post(posting(received, receipt(item, "L3", FAR, "5", "2"))));
         refused(Reason.KEY_REUSED, () -> stock.post(posting(received, receipt(item, "L2", FAR, "5", "3"))));
-        assertThat(ledgerRows(item)).isEqualTo(3);
+        assertThat(ledgerRows(item)).isEqualTo(4);
     }
 
     // --- picking
@@ -334,18 +343,66 @@ class StockServiceIT extends PostgresIntegrationTest {
         PostedMovement second = stock.post(posting(receipt(item, "L1", TODAY, "10", "4"))).get(0);
         clock.set(Instant.parse("2030-03-12T04:30:00Z"));       // corrections work on an expired lot
 
-        PostedMovement reversal = stock.reverse(second.ledgerId(), "TEST", "2", "tester");
+        PostedMovement reversal = undo("2", second.ledgerId()).get(0);
         assertThat(reversal.baseQty()).isEqualByComparingTo("-10");
         assertThat(onHand(lot)).isEqualByComparingTo("10");
         assertThat(average(item, "PH")).isEqualByComparingTo("2");
-        assertThat(stock.reverse(second.ledgerId(), "TEST", "2", "tester")).isEqualTo(reversal);
+        assertThat(undo("2", second.ledgerId())).containsExactly(reversal);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM audit.audit_event WHERE action = "
             + "'STOCK_MOVEMENT_REVERSED' AND entity_id = ?", Integer.class, String.valueOf(second.ledgerId())))
             .isEqualTo(1);
 
-        refused(Reason.NOT_REVERSIBLE, () -> stock.reverse(reversal.ledgerId(), "TEST", "3", "tester"));
-        invalid("ledgerId", () -> stock.reverse(Long.MAX_VALUE, "TEST", "3", "tester"));
-        invalid("userId", () -> stock.reverse(second.ledgerId(), "TEST", "3", " "));
+        refused(Reason.NOT_REVERSIBLE, () -> undo("3", reversal.ledgerId()));
+        invalid("ledgerId", () -> undo("3", Long.MAX_VALUE));
+        invalid("userId", () -> stock.reverse(List.of(second.ledgerId()), "TEST", "3", " "));
+    }
+
+    @Test
+    void theEntriesOfADocumentAreReversedTogetherOrNotAtAll() {
+        long item = item();
+        long first = stocked(item, "L1", FAR, "10");
+        long second = stocked(item, "L2", FAR, "10");
+        List<PostedMovement> taken = stock.post(posting(take(MovementType.DISPENSE, first, "-4"),
+            take(MovementType.DISPENSE, second, "-6")));
+
+        refused(Reason.NOT_REVERSIBLE, () -> undo("2", taken.get(0).ledgerId(),
+            undo("2", taken.get(1).ledgerId()).get(0).ledgerId()));
+        List<PostedMovement> back = undo("2", taken.get(0).ledgerId(), taken.get(1).ledgerId());
+        assertThat(back).extracting(PostedMovement::lotId).containsExactly(first, second);
+        assertThat(onHand(first)).isEqualByComparingTo("10");
+        assertThat(onHand(second)).isEqualByComparingTo("10");
+        invalid("ledgerId", () -> undo("3"));
+    }
+
+    @Test
+    void undoingAWrongReceiptNeverLeavesItsCostBehind() {
+        long emptied = item();
+        long lot = stock.post(posting(receipt(emptied, "L1", FAR, "10", "2"))).get(0).lotId();
+        stock.post(posting(take(MovementType.DISPENSE, lot, "-10")));
+        PostedMovement wrong = stock.post(posting(receipt(emptied, "L1", FAR, "10", "200"))).get(0);
+        undo("2", wrong.ledgerId());
+        assertThat(average(emptied, "PH")).isEqualByComparingTo("2");
+
+        long partlyUsed = item();
+        long first = stock.post(posting(receipt(partlyUsed, "L1", FAR, "10", "2"))).get(0).lotId();
+        PostedMovement mistake = stock.post(posting(receipt(partlyUsed, "L2", FAR, "10", "200"))).get(0);
+        stock.post(posting(take(MovementType.DISPENSE, first, "-5")));
+        undo("2", mistake.ledgerId());                       // 5 g left, the sum would go negative
+        assertThat(average(partlyUsed, "PH")).isEqualByComparingTo("2");
+
+        long only = item();
+        PostedMovement sole = stock.post(posting(receipt(only, "L1", FAR, "10", "200"))).get(0);
+        undo("2", sole.ledgerId());
+        assertThat(average(only, "PH")).isNull();
+    }
+
+    @Test
+    void aReversalThatWouldNotFitTheColumnIsRefused() {
+        long item = item();
+        long lot = stocked(item, "L1", FAR, "999999999");
+        PostedMovement taken = stock.post(posting(take(MovementType.DISPENSE, lot, "-10"))).get(0);
+        stocked(item, "L1", FAR, "10");
+        invalid("ledgerId", () -> undo("2", taken.ledgerId()));
     }
 
     @Test
@@ -353,7 +410,7 @@ class StockServiceIT extends PostgresIntegrationTest {
         long item = item();
         PostedMovement in = stock.post(posting(receipt(item, "L1", FAR, "10"))).get(0);
         stock.post(posting(take(MovementType.DISPENSE, in.lotId(), "-1")));
-        refused(Reason.INSUFFICIENT, () -> stock.reverse(in.ledgerId(), "TEST", "2", "tester"));
+        refused(Reason.INSUFFICIENT, () -> undo("2", in.ledgerId()));
         assertThat(onHand(in.lotId())).isEqualByComparingTo("9");
     }
 }

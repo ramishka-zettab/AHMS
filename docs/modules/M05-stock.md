@@ -13,12 +13,14 @@ Java only, no HTTP endpoint and no screen yet. **The caller checks the permissio
 
 - `List<PostedMovement> post(StockPosting)`: all movements or none, in the caller's transaction.
 - `Pick pick(itemId, locationCode, qty, unitCode)`: which lots to take, earliest expiry first. A suggestion only.
-- `PostedMovement reverse(ledgerId, refType, refId, userId)`: the opposite entry at the same cost, audited.
+- `List<PostedMovement> reverse(ledgerIds, refType, refId, userId)`: the opposite entries at the same cost, audited.
 
 ## Rules
-1. **One call per document.** All lines of a document go in one `post`, so locks are taken in one order.
+1. **One call per document.** All lines of a document go in one `post`, and all entries being corrected in one
+   `reverse`, so locks are taken in one order. A transaction that makes several calls (or audits in between) can still
+   meet a deadlock; PostgreSQL then aborts it whole, and retrying with the same key is safe.
 2. **Retries.** The idempotency key covers the whole posting. The same key and lines returns the first result; the same
-   key with anything else is refused (`KEY_REUSED`). Keys starting with `reversal-of-` are reserved.
+   key with another document, lot, expiry, type, quantity or cost is refused (`KEY_REUSED`). Keys starting with `reversal-of-` are reserved.
 3. **Quantities** are converted to the base unit exactly (3 decimals at most), never rounded.
 4. **Expiry.** A lot is usable through its expiry date (Colombo time). `eventAt` is set only when uploading an offline
    action, never from user input: expiry is judged on that day.
@@ -27,7 +29,9 @@ Java only, no HTTP endpoint and no screen yet. **The caller checks the permissio
    count adjustment work on any lot.
 6. **Never below zero.** An offline upload that finds too little stock gets `INSUFFICIENT`; the uploading module keeps
    it as a `STOCK` conflict (AHMS-121).
-7. **Near expiry** follows the setting `limits.expiry_warning`; when it is not set, every lot is flagged.
+7. **A refusal ends the transaction.** It marks the caller's transaction for rollback, so pick again and retry in a
+   new one.
+8. **Near expiry** follows the setting `limits.expiry_warning`; when it is not set, every lot is flagged.
 
 Movement types are documented on `MovementType`. Refusals are `StockRefusedException` with a `Reason`; bad input is
 `InvalidInputException`.
@@ -35,7 +39,9 @@ Movement types are documented on `MovementType`. Refusals are `StockRefusedExcep
 ## Average cost
 Moving average per item and location, LKR per base unit, 4 decimals, over everything on hand there (held and expired
 stock included). Only receipts, transfers in and production output with a cost move it; every entry keeps the cost it
-was posted at. An unknown cost never counts as zero. The finished batch of a production needs the consumed cost, so
+was posted at. An unknown cost never counts as zero. When a reversed receipt can no longer be taken out of the average
+(nothing is left, or the result would be negative), the average becomes the cost of the latest receipt still standing,
+or unknown. The finished batch of a production needs the consumed cost, so
 production posts twice: consume, then produce.
 
 ## Not here

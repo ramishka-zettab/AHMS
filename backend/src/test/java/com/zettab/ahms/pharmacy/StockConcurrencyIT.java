@@ -96,6 +96,22 @@ class StockConcurrencyIT extends PostgresIntegrationTest {
         assertThat(onHand(first)).isEqualByComparingTo("8");
     }
 
+    @RepeatedTest(20)
+    void reversingADocumentWhileTheSameItemsMoveDoesNotDeadlock() throws Exception {
+        long first = stocked(StockTestData.item(jdbc), "L1", "10");
+        long second = stocked(StockTestData.item(jdbc), "L1", "10");
+        List<PostedMovement> taken = stock.post(posting(take(MovementType.DISPENSE, first, "-1"),
+            take(MovementType.DISPENSE, second, "-1")));
+        List<Long> backwards = List.of(taken.get(1).ledgerId(), taken.get(0).ledgerId());
+
+        List<Object> results = together(List.of(
+            () -> stock.reverse(backwards, "TEST", "2", "tester"),
+            () -> stock.post(posting(take(MovementType.DISPENSE, first, "-1"), take(MovementType.DISPENSE, second, "-1")))));
+
+        assertThat(results).allMatch(r -> r instanceof List<?>);
+        assertThat(onHand(first)).isEqualByComparingTo("9");
+    }
+
     @RepeatedTest(10)
     void theSameKeyAtOnceMovesStockOnce() throws Exception {
         long item = StockTestData.item(jdbc);
