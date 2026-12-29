@@ -418,10 +418,13 @@ first), and on each ledger entry the `unit_cost` it was posted at and the `posti
 safe. The application's role needs SELECT, INSERT and UPDATE on `lot`, `stock_cost` and `stock_ledger` (UPDATE on the
 ledger only for the foreign key lock) and only SELECT on `stock_balance`. See [stock service](modules/M05-stock.md).
 
+`V031` (AHMS-268) adds `retired_at`, `retired_by` and `retire_reason` to `lot`. A lot number is unique among the lots
+in use, so a retired lot frees its number. A retired lot never changes and takes no ledger entry.
+
 `raw_material` (`V030`, AHMS-21) adds a kind and a reorder level (base unit) to an item of the manufacturing store. The
 average weight of a bundle or piece is that item's unit conversion.
 
-`V031` (AHMS-105) adds `transfer.request_key` (a retried request adds nothing), a trigger that keeps finished transfers
+`V032` (AHMS-105) adds `transfer.request_key` (a retried request adds nothing), a trigger that keeps finished transfers
 unchanged and their places fixed, and the append-only `transfer_variance` (short and damaged quantities per drawn lot).
 
 ```mermaid
@@ -467,6 +470,9 @@ erDiagram
         numeric unit_cost
         varchar source_type
         varchar source_id
+        timestamptz retired_at
+        varchar retired_by
+        varchar retire_reason
     }
     STOCK_BALANCE {
         bigint lot_id PK
@@ -644,7 +650,7 @@ not map rules to tasks, so keys were chosen from the task titles and each owner 
 | 13 | A typed prescription cannot be dispensed until it is checked against the paper | Status column and check in the dispensing transaction | AHMS-116, AHMS-121 |
 | 14 | Stock is never edited as a number; it changes only by ledger transactions against a batch or lot with an expiry date | **Built (V024)** for the ledger and balance: append-only triggers, `on_hand` written only by the ledger trigger, `CHECK` not below zero. **Built (V026, AHMS-75):** `StockService` is the only writer, with a test that says so | AHMS-72, AHMS-75 |
 | 15 | Dispensing, the stock reduction and the charge are one transaction; an expired or unavailable batch cannot be dispensed, even by override | Transaction; `CHECK`/service on expiry. **Built (AHMS-75):** `StockService` refuses an expired or held lot, with no override; the charge is AHMS-121 | AHMS-121, AHMS-75 |
-| 16 | Stock moves between locations only by a transfer document, sent then confirmed; transfers balance between locations | **Built (V031, AHMS-105):** `TRANSFER_OUT` at issue, `TRANSFER_IN` at receipt; what did not arrive usable is on `transfer_variance`; finished transfers cannot change | AHMS-105 |
+| 16 | Stock moves between locations only by a transfer document, sent then confirmed; transfers balance between locations | **Built (V032, AHMS-105):** `TRANSFER_OUT` at issue, `TRANSFER_IN` at receipt; what did not arrive usable is on `transfer_variance`; finished transfers cannot change | AHMS-105 |
 | 17 | Count adjustments need approval before they change stock | Status on the count; approved adjustment posts a ledger entry | AHMS-109 |
 | 18 | A raw-material lot is unusable in production until approved; oldest approved lot first | Status `CHECK` on the lot; FEFO query | AHMS-27, AHMS-35 |
 | 19 | A production batch above the recipe's allowed loss needs a reason and a supervisor's review | `CHECK` on review fields | AHMS-32, AHMS-35 |
@@ -667,6 +673,7 @@ not map rules to tasks, so keys were chosen from the task titles and each owner 
 | 36 | An item's base unit and code never change; every default unit has a factor and the base unit's is 1. A lot's item, location, number, expiry and source never change | **Built** (`V024`). Triggers, deferred foreign keys, `CHECK` | AHMS-72 |
 | 37 | A session is unlocked, locked or a waiting-room session | **Built** (`V025`). CHECK constraint on `core.auth_session.lock_state` | AHMS-257 |
 | 38 | A raw material is stored in g or ml; its reorder level is not negative | **Built** (`V030`). Trigger and CHECK on `pharmacy.raw_material` | AHMS-21 |
+| 39 | A lot is retired only when every movement on it is reversed and it is not blocked or rejected; a retired lot never changes and takes no movement | **Built** (`V031`). Triggers; `CHECK` for who, when and why | AHMS-268 |
 
 Rule 14 and rule 15 meet offline dispensing, where two computers may dispense the last units. Stock never goes below
 zero: `StockService` refuses the second upload as `INSUFFICIENT`, and the module that uploads it keeps both versions as

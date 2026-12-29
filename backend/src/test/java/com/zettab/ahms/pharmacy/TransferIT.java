@@ -356,7 +356,38 @@ class TransferIT extends PostgresIntegrationTest {
         assertThat(counterLots(item)).containsExactly("M1 AVAILABLE 15.000");
     }
 
+    @Test
+    void aRetiredCounterLotIsNoClash() throws Exception {
+        long item = StockTestData.item(jdbc);
+        receive(item, "PH", "W1", FAR.minusYears(2), "5", null);
+        takeBackAndRetire(item, "PH");
+        receive(item, "S1", "W1", FAR, "10", null);
+
+        sendAndReceive(item, "10", () -> { });
+
+        assertThat(counterLots(item)).containsExactlyInAnyOrder("W1 AVAILABLE 0.000", "W1 AVAILABLE 10.000");
+    }
+
+    @Test
+    void goodsFromALotRetiredSinceIssueArriveBlocked() throws Exception {
+        long item = StockTestData.item(jdbc);
+        receive(item, "S1", "X1", FAR, "10", null);
+
+        sendAndReceive(item, "10", () -> takeBackAndRetire(item, "S1"));
+
+        assertThat(counterLots(item)).containsExactly("X1 BLOCKED 10.000");
+    }
+
     // --- helpers
+
+    /** The correction of a wrong expiry date (AHMS-268): reverse what took stock out first, then retire the lot. */
+    private void takeBackAndRetire(long item, String location) {
+        long lot = jdbc.queryForObject("SELECT id FROM pharmacy.lot WHERE item_id = ? AND location_code = ?",
+            Long.class, item, location);
+        stock.reverse(jdbc.queryForList("SELECT id FROM pharmacy.stock_ledger WHERE lot_id = ? ORDER BY qty",
+            Long.class, lot), "TEST", "1", "tester");
+        stock.retireLot(lot, "wrong expiry", "tester");
+    }
 
     private JsonNode sendAndReceive(long item, String grams, Runnable inTransit) throws Exception {
         JsonNode requested = ok(201, call("POST", "", COUNTER, request("S1", item, grams, "G")));
