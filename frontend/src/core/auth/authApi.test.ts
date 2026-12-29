@@ -16,4 +16,15 @@ describe('auth calls', () => {
     expect(post.mock.calls[0]![2]).toMatchObject({ timeout: authApi.LOGIN_TIMEOUT_MS })
     expect(authApi.LOGIN_TIMEOUT_MS).toBeGreaterThan(0)
   })
+
+  it('probes with a call that carries no session', async () => {
+    const get = vi.fn().mockResolvedValue({ data: {} })
+    vi.mocked(createHttpClient).mockReturnValue({ get } as never)
+
+    await authApi.probe()
+
+    expect(createHttpClient).toHaveBeenLastCalledWith(__API_BASE_URL__)
+    expect(get.mock.calls[0]![0]).toMatch(/^\/api\//)
+    expect(get.mock.calls[0]![1]).toMatchObject({ skipAuthRefresh: true })
+  })
 })

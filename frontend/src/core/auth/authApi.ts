@@ -17,6 +17,16 @@ export async function login(username: string, password: string): Promise<Session
   return data
 }
 
+const PROBE_TIMEOUT_MS = 10_000
+
+/**
+ * Asks whether the server can be reached. No controller serves this path and the call carries no token, so a
+ * reachable server refuses it, and nothing counts as contact for any session.
+ */
+export async function probe(): Promise<void> {
+  await http().get('/api/v1/auth/probe', { ...AUTH_CALL, timeout: PROBE_TIMEOUT_MS })
+}
+
 export async function refresh(refreshToken: string): Promise<SessionResponse> {
   const { data } = await http().post<SessionResponse>(
     '/api/v1/auth/refresh',

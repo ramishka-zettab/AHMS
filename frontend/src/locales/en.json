@@ -252,7 +252,8 @@
       "title": "Session locked",
       "body": "Locked after a period of inactivity, {name}. Enter your password to continue.",
       "unlock": "Unlock",
-      "reload": "{name}, the page was reloaded, so what is saved on this computer is closed. Enter your password to continue."
+      "reload": "{name}, the page was reloaded, so what is saved on this computer is closed. Enter your password to continue.",
+      "reconnect": "{name}, the connection to the server is back. Enter your password to continue, so that what is waiting can upload."
     }
   },
   "placeholder": {

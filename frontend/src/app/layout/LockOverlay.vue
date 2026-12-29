@@ -10,7 +10,11 @@ const auth = useAuthStore()
 const password = ref('')
 const busy = ref(false)
 const errorKey = ref<string | null>(null)
-const BODY_KEYS = { idle: 'auth.lock.body', reload: 'auth.lock.reload' }
+const BODY_KEYS = {
+  idle: 'auth.lock.body',
+  reload: 'auth.lock.reload',
+  reconnect: 'auth.lock.reconnect',
+}
 
 async function unlock() {
   if (busy.value) return
