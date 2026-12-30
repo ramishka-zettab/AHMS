@@ -7,7 +7,7 @@ AHMS-42, step 2. SC3: **work offline, reconnect, and nothing is lost or doubled.
 - **Based on:** system plan, "Try it: an hour without internet"; prototype v10, walkthrough "A morning without internet".
 
 The plan also registers, dispenses and takes a payment while offline, and v10 shows a sync status page and the evening print. Only
-patient registration can be saved offline so far, so the three actions here are three registrations. Each later module adds its own action
+patient registration and walk-in check-in can be saved offline so far, so the actions here are three registrations and one walk-in. Each later module adds its own action
 (see [Adding a module](#adding-a-module)).
 
 **Not covered:** this run does not force a change to be sent twice (a reply lost during upload), because a tester cannot time that
@@ -80,6 +80,27 @@ server cannot check what is typed, and an entry it later refuses cannot be corre
     re-typing an entry. Note how long it took. An entry still
     waiting after 10 minutes is a fail. A refused entry no longer counts as waiting; step 12 catches it as a missing patient.
 
+## Walk-in check-in
+
+The check-in of a new patient without a connection (AHMS-100). Run it on one computer as part of the same outage.
+
+**Set-up (online):** the hospital has a doctor with a doctor profile and a session covering the test's hours today. Before step 4, open
+**Walk-in check-in** as the test user.
+→ verify: the doctor is listed as on duty.
+
+After step 9, still offline:
+
+- **W1.** On **Walk-in check-in** press **Quick register** and register `Test W1` with a mobile number not used elsewhere.
+  → verify: the new patient is chosen, with a temporary number.
+- **W2.** Choose the doctor and press **Issue token**.
+  → verify: a token like `W-TSTA1-001` and "Saved on this computer. It reaches the doctor queue when it is sent." Write the token down.
+
+After step 12:
+
+- **W3.** Open **Queue**.
+  → verify: the doctor's queue holds that token **exactly once**, for `Test W1` with a permanent number. A `/patients` search finds
+  one `Test W1`.
+
 ## Check the server
 
 Do this from the device that stayed online. For steps 12 and 13, sign in as one of the Receptionist users. **Not the admin:** the admin's
@@ -142,8 +163,9 @@ A module that works offline adds one action to steps 5 and 9 and one server chec
 | Module | Offline action | Server check |
 |---|---|---|
 | Patient | Register a patient | One patient, permanent number |
+| OPD | Quick-register a walk-in and issue a token ([above](#walk-in-check-in)) | One patient; the token once in the doctor's queue |
 | Pharmacy | Type a paper prescription and dispense | One prescription; stock reduced once |
 | Cashier | Take a payment | One receipt; amount counted once |
 
-Only the Patient row is written. It can run once the items in [Before this can be run](#before-this-can-be-run) are in place. The others are
+The Patient and OPD rows are written. They can run once the items in [Before this can be run](#before-this-can-be-run) are in place. The others are
 the plan's intent and are written when their screens exist.
