@@ -51,7 +51,7 @@ default? The design assumes yes, with each opening audited.
 ## Plan (each PR safe on its own, test first)
 
 1. Pull requires the device credential.
-2. Server order per author; `V040` for `sync.device_edit`.
+2. Server order per author; a migration for `sync.device_edit` (the next free number at the time: `V040` is taken).
 3. Client sends `previousSeq` and uploads past another user's waiting entry. After this nobody blocks anyone.
 4. Server key, `RecoveryKeys`, `SealedCopy`, upload policy fields, setup scripts.
 5. Server holds entries: `sync.held_change` migration, `HELD` answer, dependents.
