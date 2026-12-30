@@ -15,7 +15,7 @@ Separately, the pull API requires the device credential.
 
 ## Decisions
 
-**Order per author.** Each change carries `previousSeq`, the author's previous number on that computer (or 0). Under the cursor
+**Order per author** (held numbers: changed, see the end). Each change carries `previousSeq`, the author's previous number on that computer (or 0). Under the cursor
 lock the server compares it with that author's last settled or held number: higher is `SEQUENCE_GAP`; lower, or a `seq` already
 used, is `SEQUENCE_ALREADY_USED`; absent keeps today's rule. `device_cursor.last_seq` advances only while the numbers are unbroken, so a huge number cannot push it ahead. `sync.device_edit` gains
 `user_id` and `last_seq`, because `DeviceEdits.isBasedOn` treats one computer's edits as one run: with per-author order an
@@ -78,5 +78,11 @@ that computer while online. An entry the server always fails on still blocks its
 - **An author can hand over their own copy.** A change with a copy and no payload is held even when the sender is the author: after a forgotten previous password the author is signed in but cannot read the entry.
 - **The copy carries `previousSeq`**, with type, payload and both times, so a colleague cannot skip one of the author's entries (which would make the skipped one `SEQUENCE_ALREADY_USED` for good).
 - **The copy is cleared when the author's own upload settles the entry**, also when that upload is refused: the computer still has it.
-- **For PR 6:** a decision must write the `sync.idempotency` row (`user_id` = author) in the same transaction as the held row, under the device cursor lock, and advance the cursor. Replays answer from that row.
 - **For PR 8:** `HELD` is not final; keep the entry and keep offering it readably.
+- **A held row is unverified** (anyone on the computer can seal one in another's name), so it may let numbering continue but never blocks a readable upload. `previousSeq` must be the author's last *settled* number or one of their open held numbers above it, replacing "last settled or held number" above.
+
+### To settle in PR 6
+- A decision writes the `sync.idempotency` row (`user_id` = author) with the held row, under the device cursor lock, and advances the cursor; replays answer from that row.
+- The row's `(device, seq)` may since have been settled by another entry, because readable uploads ignore held rows. Approving it must not fail on the `sync.idempotency` unique constraint.
+- Refused and forged rows stay out of the series: a refusal must not move the author's last settled number. Either write no `sync.idempotency` row for a refusal and answer its replays from the held row, or leave such rows out of the series query. Until then a refused held change has no replay answer.
+- Approving a number moves the author's last settled number past any lower one not yet uploaded, which would then be `SEQUENCE_ALREADY_USED`. Approve in number order, or keep approvals out of the series too. An approved forged row with a high number would block its author.

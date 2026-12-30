@@ -27,6 +27,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -43,7 +44,8 @@ import tools.jackson.databind.JsonNode;
  * change has an idempotency key) and resumable (send the batch again, settled changes just answer again).
  *
  * <p>A change the sender did not enter, or cannot read, comes as a {@link SealedCopy} and is held, not applied
- * ({@link HeldChanges}, AHMS-273).
+ * ({@link HeldChanges}, AHMS-273). Anyone can seal a copy in another's name, so a held change is unverified: it lets
+ * its author's series continue, but never refuses a readable upload.
  *
  * <p>Each change settles in its own transaction, together with its idempotency row, the device cursor and its
  * audit row, so a cut connection or a crash never leaves a change half done. Concurrent uploads from one device
@@ -180,7 +182,10 @@ public class SyncUploadService {
             Long.class, deviceId);
         boolean copy = isCopy(principal.userId(), change);
         HeldChanges.Held held = heldChanges.find(deviceId, change.idempotencyKey()).orElse(null);
-        if (held != null && (held.seq() != change.seq() || !held.authorId().equals(change.enteredBy()))) {
+        // Whether the held row under this key is the same entry: same number and author.
+        boolean sameEntry =
+            held != null && held.seq() == change.seq() && held.authorId().equals(change.enteredBy());
+        if (copy && held != null && !sameEntry) {
             return refusedWithoutRecord(change, CODE_KEY_REUSED);
         }
         String hash = copy ? null : sha256(change.payload().toString());
@@ -206,17 +211,15 @@ public class SyncUploadService {
         if (copy) {
             // A copy never stops the batch: whatever needs this change is refused as a gap by its own number.
             return held != null ? heldAnswer(change, true)
-                : hold(principal, ip, deviceId, change, last, null);
+                : hold(principal, ip, deviceId, change, last, false);
         }
-        // A held change already has its place in the author's series; later ones of theirs may be held too.
-        if (held == null) {
-            String order = orderRefusal(principal.userId(), deviceId, change.seq(), change.previousSeq(), last);
-            if (CODE_SEQUENCE_GAP.equals(order)) {
-                return new Settled(new Result(change.seq(), Status.NOT_PROCESSED, order, null, false), true);
-            }
-            if (order != null) {
-                return refusedWithoutRecord(change, order);
-            }
+        String order =
+            orderRefusal(principal.userId(), deviceId, change.seq(), change.previousSeq(), last, false);
+        if (CODE_SEQUENCE_GAP.equals(order)) {
+            return new Settled(new Result(change.seq(), Status.NOT_PROCESSED, order, null, false), true);
+        }
+        if (order != null) {
+            return refusedWithoutRecord(change, order);
         }
 
         SyncChangeHandler handler = handlers.get(change.type());
@@ -233,15 +236,9 @@ public class SyncUploadService {
             refusal = CODE_UNKNOWN_TYPE;
         } else if (!principal.holds(handler.requiredPermission())) {
             refusal = CODE_FORBIDDEN;
-        } else if (heldChanges.waitsFor(deviceId, change.seq(),
-                TempNumberRewriter.stringValues(change.payload()))) {
+        } else if (waitsForHeld(deviceId, change, handler)) {
             // Its handler would refuse it for good: the record it names does not exist until the held one is decided.
-            if (change.sealed() == null) {
-                return new Settled(
-                    new Result(change.seq(), Status.NOT_PROCESSED, CODE_WAITS_FOR_HELD, null, false), false);
-            }
-            return held != null ? heldAnswer(change, true)
-                : hold(principal, ip, deviceId, change, last, change.previousSeq());
+            return waiting(principal, ip, deviceId, change, last, held, sameEntry);
         } else {
             // A temporary number this device already got a permanent number for is swapped before the module sees
             // the change (unless the handler registers the record and maps the number itself). The idempotency hash above was taken from the payload as sent, so a repeat still matches.
@@ -254,7 +251,8 @@ public class SyncUploadService {
 
         Status status = refusal == null ? Status.APPLIED : Status.REJECTED;
         record(principal, ip, deviceId, change, eventAt, enteredAt, hash, status, refusal, entityId);
-        if (held != null) {
+        if (held != null && HeldChanges.OPEN.equals(held.status())) {
+            // Also a row that is not this entry: the key now has its settled answer.
             heldChanges.settleByAuthor(deviceId, change.idempotencyKey(), principal.userId(), utc(now()), refusal,
                 entityId);
         }
@@ -265,22 +263,47 @@ public class SyncUploadService {
         return new Settled(new Result(change.seq(), status, refusal, entityId, false), false);
     }
 
+    /** Whether the payload names the record of a held registration, other than one this change registers itself. */
+    private boolean waitsForHeld(String deviceId, Change change, SyncChangeHandler handler) {
+        Set<String> values = TempNumberRewriter.stringValues(change.payload());
+        String own = handler.ownTempNumber(change.payload());
+        if (own != null) {
+            values.remove(own);
+        }
+        return heldChanges.waitsFor(deviceId, change.seq(), values);
+    }
+
+    /**
+     * A readable change that uses a held registration: held too when it brings a copy and its number is free. Anything
+     * else stops the batch, so nothing of the author's overtakes it.
+     */
+    private Settled waiting(AhmsPrincipal principal, String ip, String deviceId, Change change, long last,
+            HeldChanges.Held held, boolean sameEntry) {
+        if (sameEntry) {
+            return heldAnswer(change, true);
+        }
+        if (change.sealed() != null && held == null && !isHeld(deviceId, change.seq())) {
+            Settled kept = hold(principal, ip, deviceId, change, last, true);
+            return new Settled(kept.result(), kept.result().status() == Status.NOT_PROCESSED);
+        }
+        return new Settled(new Result(change.seq(), Status.NOT_PROCESSED, CODE_WAITS_FOR_HELD, null, false), true);
+    }
+
     /**
      * Keeps the sealed copy for review. What is stored about it is read from the opened copy, never from the request.
      *
-     * @param orderChecked the author's previous number when the change was already found in order, else null: the
-     *                     number in the copy is then checked
+     * @param inOrder whether the change was already found in order; else the number in the copy is checked
      */
     private Settled hold(AhmsPrincipal principal, String ip, String deviceId, Change change, long last,
-            Long orderChecked) {
+            boolean inOrder) {
         HeldCopy entry = heldChanges.open(change.sealed(), new SealedCopy.Binding(deviceId, change.seq(),
             change.idempotencyKey(), change.enteredBy())).orElse(null);
         if (entry == null) {
             return new Settled(new Result(change.seq(), Status.NOT_PROCESSED, CODE_CANNOT_OPEN, null, false), false);
         }
-        if (orderChecked == null) {
+        if (!inOrder) {
             String order =
-                orderRefusal(change.enteredBy(), deviceId, change.seq(), entry.previousSeq(), last);
+                orderRefusal(change.enteredBy(), deviceId, change.seq(), entry.previousSeq(), last, true);
             if (CODE_SEQUENCE_GAP.equals(order)) {
                 return new Settled(new Result(change.seq(), Status.NOT_PROCESSED, order, null, false), false);
             }
@@ -293,7 +316,7 @@ public class SyncUploadService {
         Instant enteredAt = parseTime(entry.enteredAt());
         heldChanges.insert(new HeldChanges.NewHeld(deviceId, change.idempotencyKey(), change.seq(),
             change.enteredBy(), principal.userId(), entry.type(),
-            handler == null ? null : handler.ownTempNumber(entry.payload()),
+            heldTempNumber(deviceId, handler, entry.payload()),
             outsideWindow(eventAt) ? null : utc(eventAt), outsideWindow(enteredAt) ? null : utc(enteredAt),
             utc(now()), change.sealed()));
 
@@ -313,6 +336,15 @@ public class SyncUploadService {
         return heldAnswer(change, false);
     }
 
+    /**
+     * The held registration's temporary number, only in the form this computer makes them ({@code TMP-REC1-0001}). The
+     * copy is unverified: a claimed "number" such as a sex or language code would hold back every change that has it.
+     */
+    private static String heldTempNumber(String deviceId, SyncChangeHandler handler, JsonNode payload) {
+        String temp = handler == null ? null : handler.ownTempNumber(payload);
+        return temp != null && temp.matches("[A-Z]+-" + Pattern.quote(deviceId) + "-[0-9]+") ? temp : null;
+    }
+
     private static Settled heldAnswer(Change change, boolean replayed) {
         return new Settled(new Result(change.seq(), Status.HELD, null, null, replayed), false);
     }
@@ -327,29 +359,29 @@ public class SyncUploadService {
      * Null when the change is next in order, else {@code SEQUENCE_GAP} or {@code SEQUENCE_ALREADY_USED}. Call it
      * while holding the device's cursor row, so no other upload can settle a number in between.
      *
-     * @param last the number up to which every change of the device is settled
+     * @param last       the number up to which every change of the device is settled
+     * @param heldCounts whether a held change's number is taken: only for another copy, never for a readable upload
      */
-    private String orderRefusal(String userId, String deviceId, long seq, Long previousSeq, long last) {
+    private String orderRefusal(String userId, String deviceId, long seq, Long previousSeq, long last,
+            boolean heldCounts) {
         if (previousSeq == null) {
-            // A device that does not name the previous number: one unbroken series for the whole computer.
+            // A device that does not name the previous number: one unbroken series for the whole computer. It seals no
+            // copies, so held numbers do not concern it.
             if (seq <= last) {
                 return CODE_SEQUENCE_USED;
             }
-            if (seq > last + 1) {
-                return CODE_SEQUENCE_GAP;
-            }
-            return isHeld(deviceId, seq) ? CODE_SEQUENCE_USED : null;
+            return seq > last + 1 ? CODE_SEQUENCE_GAP : null;
         }
-        // One series per author, so a colleague's waiting change holds up nobody. A held change has its number.
-        long authorLast = jdbc.queryForObject(
-            "SELECT coalesce(max(seq), 0) FROM (SELECT seq FROM sync.idempotency WHERE device_id = ? AND user_id = ? "
-                + "UNION ALL SELECT seq FROM sync.held_change WHERE device_id = ? AND author_id = ?) numbers",
-            Long.class, deviceId, userId, deviceId, userId);
-        if (previousSeq > authorLast) {
+        // One series per author, so a colleague's waiting change holds up nobody.
+        long settled = jdbc.queryForObject(
+            "SELECT coalesce(max(seq), 0) FROM sync.idempotency WHERE device_id = ? AND user_id = ?", Long.class,
+            deviceId, userId);
+        // An open held number after it lets the series continue; it never moves the series by itself.
+        if (previousSeq > settled && !heldChanges.isOpenOf(deviceId, userId, previousSeq)) {
             return CODE_SEQUENCE_GAP;
         }
-        return previousSeq < authorLast || seq <= authorLast || isSettled(deviceId, seq) || isHeld(deviceId, seq)
-            ? CODE_SEQUENCE_USED : null;
+        return previousSeq < settled || seq <= settled || isSettled(deviceId, seq)
+            || (heldCounts && isHeld(deviceId, seq)) ? CODE_SEQUENCE_USED : null;
     }
 
     private boolean isHeld(String deviceId, long seq) {

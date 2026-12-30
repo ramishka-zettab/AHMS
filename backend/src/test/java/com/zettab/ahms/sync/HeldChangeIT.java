@@ -49,6 +49,9 @@ class HeldChangeIT extends PostgresIntegrationTest {
     @Autowired
     RecoveryKeys recoveryKeys;
 
+    @Autowired
+    TempNumbers tempNumbers;
+
     String device;
     String credential;
 
@@ -214,25 +217,77 @@ class HeldChangeIT extends PostgresIntegrationTest {
 
         assertThat(answers(ok(SENDER, copy(2, "k1", note("a", 1)))))
             .containsExactly("REJECTED:IDEMPOTENCY_KEY_REUSED");
-        assertThat(answers(ok(SENDER, readable(1, "k1", SENDER, note("a", 0)))))
-            .containsExactly("REJECTED:IDEMPOTENCY_KEY_REUSED");
         assertThat(SyncTestHandlers.APPLIED).isEmpty();
     }
 
     @Test
-    void aHeldNumberCountsForItsAuthorAndIsUsedForEveryoneElse() throws Exception {
+    void anOpenHeldNumberLetsItsAuthorsSeriesContinue() throws Exception {
         assertThat(answers(ok(SENDER, copy(3, "k3", note("c", 1))))).containsExactly("NOT_PROCESSED:SEQUENCE_GAP");
         assertNothingRecorded();
 
         assertThat(answers(ok(SENDER, copy(1, "k1", note("a", 0)), copy(3, "k3", note("c", 1)))))
             .containsExactly("HELD", "HELD");
 
-        assertThat(answers(ok(SENDER, readable(3, "other", SENDER, note("x", 0)))))
+        // Another copy cannot take a held number.
+        assertThat(answers(ok(SENDER, copy(3, "other", SENDER, seal(3, "other", SENDER, note("x", 0))))))
             .containsExactly("REJECTED:SEQUENCE_ALREADY_USED");
-        Map<String, Object> noPrevious = readable(1, "old", SENDER, note("x", 0));
-        noPrevious.remove("previousSeq");
-        assertThat(answers(ok(SENDER, noPrevious))).containsExactly("REJECTED:SEQUENCE_ALREADY_USED");
+        assertThat(answers(ok(AUTHOR, readable(4, "k4", AUTHOR, note("d", 2)))))
+            .containsExactly("NOT_PROCESSED:SEQUENCE_GAP");
         assertThat(answers(ok(AUTHOR, readable(4, "k4", AUTHOR, note("d", 3))))).containsExactly("APPLIED");
+        // The settled number is now past the held ones, which no longer count.
+        assertThat(answers(ok(AUTHOR, readable(5, "k5", AUTHOR, note("e", 3)))))
+            .containsExactly("REJECTED:SEQUENCE_ALREADY_USED");
+    }
+
+    /* A held row is unverified: anyone on the computer can seal an entry in another user's name. */
+
+    @Test
+    void aForgedCopyWithAHugeNumberChangesNothingForTheAuthor() throws Exception {
+        assertThat(answers(ok(SENDER, copy(1_000_000, "forged", note("x", 0))))).containsExactly("HELD");
+
+        assertThat(answers(ok(AUTHOR, readable(1, "k1", AUTHOR, note("a", 0)),
+            readable(2, "k2", AUTHOR, note("b", 1))))).containsExactly("APPLIED", "APPLIED");
+        assertThat(answers(ok(SENDER, copy(3, "k3", note("c", 2))))).containsExactly("HELD");
+    }
+
+    @Test
+    void aForgedCopyOnTheAuthorsNextNumberDoesNotRefuseTheirUpload() throws Exception {
+        ok(AUTHOR, readable(1, "k1", AUTHOR, note("a", 0)));
+        ok(SENDER, copy(2, "forged", note("x", 1)));
+        ok(SENDER, copy(3, "forged-too", note("y", 2)));
+
+        assertThat(answers(ok(AUTHOR, readable(2, "k2", AUTHOR, note("b", 1)),
+            readable(3, "k3", AUTHOR, note("c", 2))))).containsExactly("APPLIED", "APPLIED");
+
+        Map<String, Object> noPrevious = readable(4, "k4", AUTHOR, note("d", 0));
+        noPrevious.remove("previousSeq");
+        ok(SENDER, copy(4, "forged-again", note("z", 3)));
+        assertThat(answers(ok(AUTHOR, noPrevious))).containsExactly("APPLIED");
+    }
+
+    @Test
+    void aForgedCopyWithTheAuthorsKeyDoesNotRefuseTheirUpload() throws Exception {
+        ok(SENDER, copy(7, "k1", note("x", 0)));
+
+        assertThat(answers(ok(AUTHOR, readable(1, "k1", AUTHOR, note("a", 0))))).containsExactly("APPLIED");
+
+        assertThat(held("k1")).containsEntry("status", "BY_AUTHOR").containsEntry("sealed_copy", null);
+        assertThat(answers(ok(AUTHOR, readable(1, "k1", AUTHOR, note("a", 0))))).containsExactly("APPLIED");
+    }
+
+    @Test
+    void aForgedRegistrationDoesNotHoldBackTheRealOneNorWhatFollowsIt() throws Exception {
+        String temp = "TMP-" + device + "-0001";
+        ok(SENDER, copy(1, "forged", SENDER, seal(1, "forged", SENDER,
+            entry("test.register", Map.of("tempNumber", temp), 0))));
+
+        assertThat(answers(ok(AUTHOR, readable(2, "k2", AUTHOR, entry("test.register", Map.of("tempNumber", temp), 0)))))
+            .containsExactly("APPLIED");
+        // The real registration has its permanent number (the test handler does not map it itself).
+        tempNumbers.map(device, "PATIENT", temp, "PID-" + device, AUTHOR, null);
+
+        assertThat(answers(ok(AUTHOR, readable(3, "k3", AUTHOR, entry("test.note", Map.of("id", temp), 2)))))
+            .containsExactly("APPLIED");
     }
 
     @Test
@@ -388,5 +443,39 @@ class HeldChangeIT extends PostgresIntegrationTest {
         assertThat(answers(ok(AUTHOR, readable(1, "k1", AUTHOR, registration), readable(2, "k2", AUTHOR, visit))))
             .containsExactly("APPLIED", "APPLIED");
         assertThat(held("k2")).containsEntry("status", "BY_AUTHOR");
+    }
+
+    @Test
+    void onlyATemporaryNumberOfThisComputerCanMakeAChangeWait() throws Exception {
+        // A forged registration naming an ordinary value would otherwise hold back every change that has it.
+        for (String claimed : new String[] {"MALE", "TMP-OTHER-0001", "TMP-" + device + "-x"}) {
+            long seq = SyncTestHandlers.APPLIED.size() + 1;
+            String key = "forged-" + seq;
+            ok(SENDER, copy(seq * 10, key, SENDER, seal(seq * 10, key, SENDER,
+                entry("test.register", Map.of("tempNumber", claimed), seq == 1 ? 0 : (seq - 1) * 10))));
+
+            assertThat(held(key)).containsEntry("temp_number", null);
+            assertThat(answers(ok(AUTHOR,
+                readable(seq, "k" + seq, AUTHOR, entry("test.note", Map.of("id", claimed), seq - 1)))))
+                .containsExactly("APPLIED");
+        }
+    }
+
+    @Test
+    void whatWaitsStopsTheBatchSoThatNothingOvertakesIt() throws Exception {
+        String temp = "TMP-" + device + "-0001";
+        ok(SENDER, copy(1, "k1", entry("test.register", Map.of("tempNumber", temp), 0)));
+        // A forged row on the waiting change's number would let the one after it pass.
+        ok(SENDER, copy(2, "forged", note("x", 1)));
+        Map<String, Object> visit = entry("test.note", Map.of("id", temp), 1);
+
+        assertThat(answers(ok(AUTHOR, readable(2, "k2", AUTHOR, visit), readable(3, "k3", AUTHOR, note("c", 2)))))
+            .containsExactly("NOT_PROCESSED:WAITS_FOR_HELD_CHANGE", "NOT_PROCESSED:EARLIER_CHANGE_STOPPED");
+
+        // Its own copy cannot be held on a taken number: it waits, it does not fail.
+        Map<String, Object> withCopy = readable(2, "k2", AUTHOR, visit);
+        withCopy.put("sealed", seal(2, "k2", AUTHOR, visit));
+        assertThat(answers(ok(AUTHOR, withCopy))).containsExactly("NOT_PROCESSED:WAITS_FOR_HELD_CHANGE");
+        assertThat(SyncTestHandlers.APPLIED).isEmpty();
     }
 }

@@ -44,6 +44,13 @@ class HeldChanges {
             deviceId, idempotencyKey).stream().findFirst();
     }
 
+    /** Whether this number is one of the author's changes still held. */
+    boolean isOpenOf(String deviceId, String authorId, long seq) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM sync.held_change "
+            + "WHERE device_id = ? AND author_id = ? AND seq = ? AND status = 'OPEN')",
+            Boolean.class, deviceId, authorId, seq));
+    }
+
     /**
      * What is in the copy, or empty when this server cannot use it: recovery is off, the key is unknown, the copy does
      * not belong to {@code binding}, or its content is not a {@link HeldCopy}.
@@ -85,7 +92,7 @@ class HeldChanges {
             json.writeValueAsString(held.sealed()));
     }
 
-    /** The author's own upload settled it: the copy is no longer needed. */
+    /** A readable upload settled its key: the copy is no longer needed. */
     void settleByAuthor(String deviceId, String idempotencyKey, String authorId, OffsetDateTime at, String code,
             String entityId) {
         jdbc.update("UPDATE sync.held_change SET status = ?, settled_by = ?, settled_at = ?, result_code = ?, "
@@ -93,14 +100,19 @@ class HeldChanges {
             BY_AUTHOR, authorId, at, code, entityId, deviceId, idempotencyKey);
     }
 
-    /** Whether one of these values is the temporary number of an earlier registration that is still held. */
+    /**
+     * Whether one of these values is the temporary number of an earlier registration that is still held and has not
+     * been registered otherwise.
+     */
     boolean waitsFor(String deviceId, long seq, Set<String> values) {
         if (values.isEmpty()) {
             return false;
         }
         return Boolean.TRUE.equals(jdbc.query(con -> {
-            var statement = con.prepareStatement("SELECT EXISTS (SELECT 1 FROM sync.held_change "
-                + "WHERE device_id = ? AND status = 'OPEN' AND seq < ? AND temp_number = ANY (?))");
+            var statement = con.prepareStatement("SELECT EXISTS (SELECT 1 FROM sync.held_change h "
+                + "WHERE h.device_id = ? AND h.status = 'OPEN' AND h.seq < ? AND h.temp_number = ANY (?) "
+                + "AND NOT EXISTS (SELECT 1 FROM sync.temp_number_map m "
+                + "WHERE m.device_id = h.device_id AND m.temp_number = h.temp_number))");
             Array array = con.createArrayOf("varchar", values.toArray());
             statement.setString(1, deviceId);
             statement.setLong(2, seq);
