@@ -1,7 +1,7 @@
 # M04 · OPD (visits)
 
 - **Jira epic:** AHMS-5 (M04 · OPD)
-- **Built so far:** AHMS-84 (schema, visit service, consultation charge), AHMS-89 (queue), AHMS-93 (doctor profiles, schedules and leave), AHMS-96 (appointment calendar), AHMS-100 (walk-in check-in and today's visits, online; upload of offline walk-ins)
+- **Built so far:** AHMS-84 (schema, visit service, consultation charge), AHMS-89 (queue), AHMS-93 (doctor profiles, schedules and leave), AHMS-96 (appointment calendar), AHMS-100 (walk-in check-in and today's visits, online; upload of offline walk-ins), AHMS-139 (the doctor's own queue)
 
 ## Purpose
 An appointment is not a visit. Every attended encounter, booked or walk-in, is one visit, and each visit is paying or
@@ -94,6 +94,18 @@ One queue per doctor, restarting each day. Every endpoint needs `appointment.man
   refuses the session (sign-out, disabled user), the screen goes to sign-in. Use an account with only `appointment.manage` on the TV.
 - **Locked queue board:** it stops refreshing until it is unlocked, and a token slip that was open is hidden.
 - **Offline:** the queue needs the server.
+
+### Doctor's own queue (AHMS-139)
+Screen `/my-queue` (`queue.serve`), needs the server. The API also needs a full `patient.view` grant.
+
+| Endpoint (under `/api/v1/opd/my-queue`) | What it does |
+|---|---|
+| `GET /` | the signed-in doctor's day: `current`, `waiting` (calling order), `toArrive` (booked today, not checked in) and `seen`; each row with patient, age, sex, time, paying or not and active allergies. `doctorId` is null for an account with no doctor profile. Audited once per patient and day ([audit](audit.md)) |
+| `GET /counts` | `doctorId`, `total`, `waiting` and `seen` for the home page: no patient data, not audited |
+| `POST /call-next` | body `{currentTokenId}`; marks that token seen and calls the next, by the same rules and audit rows as the queue board; 409 if the queue has moved, 404 without a doctor profile |
+
+- **Whose queue:** always the signed-in user's profile; no doctor id is read from the request. An inactive profile still shows its own patients, so that they can be finished.
+- **Not built:** prescriptions, admissions and typing by the doctor (R2). The visit is not completed here.
 
 ### Visit service
 `com.zettab.ahms.opd.VisitService`.

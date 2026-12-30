@@ -70,11 +70,10 @@ export const MENU: readonly MenuItem[] = [
     permission: 'appointment.manage',
   },
   {
-    name: 'consultations',
-    path: '/consultations',
-    labelKey: 'menu.consultations',
-    permission: 'consultation.view',
-    placeholder: true,
+    name: 'my-queue',
+    path: '/my-queue',
+    labelKey: 'menu.myQueue',
+    permission: 'queue.serve',
   },
   {
     name: 'beds',

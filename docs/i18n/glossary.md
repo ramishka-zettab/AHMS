@@ -9,7 +9,8 @@ One word for one thing, on screen and on paper. Look here before translating a l
 | Patients | රෝගීන් | நோயாளிகள் | `menu.patients` |
 | Appointments | හමුවීම් | சந்திப்புகள் | `menu.appointments` |
 | Queue | පෝලිම | வரிசை | `menu.queue` |
-| Consultations | වෛද්‍ය උපදෙස් | ஆலோசனைகள் | `menu.consultations` |
+| My OPD queue | මගේ OPD පෝලිම | எனது OPD வரிசை | `menu.myQueue` |
+| Patient history | රෝගියාගේ ඉතිහාසය | நோயாளர் வரலாறு | `history.title` |
 | Beds and wards | ඇඳන් සහ වාට්ටු | படுக்கைகள் மற்றும் வார்டுகள் | `menu.beds` |
 | Pharmacy | ඖෂධාලය | மருந்தகம் | `menu.pharmacy` |
 | Billing | බිල්පත් | பில்லிங் | `menu.billing` |

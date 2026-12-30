@@ -9,6 +9,7 @@ VALUES
     ('patient.create',          'Register a new patient and edit demographics', 'patient'),
     ('duplicate.review',        'Review and merge possible duplicate patient records', 'patient'),
     ('appointment.manage',      'Book, change and cancel appointments and manage the queue', 'patient'),
+    ('queue.serve',             'Call the next patient in one''s own queue', 'patient'),
     ('consultation.view',       'View consultation notes', 'clinical'),
     ('diagnosis.edit',          'Record and change a diagnosis', 'clinical'),
     ('vitals.record',           'Record vital signs', 'clinical'),

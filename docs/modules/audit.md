@@ -62,7 +62,14 @@ None.
 ## Permissions
 `audit.view` (admin) on every `/api/v1/audit/**` endpoint (AHMS-126); a signed-in user without it gets 403 and an `ACCESS_REFUSED` audit row. The screen route and menu entry need the same key; the server check is the one that counts.
 
+## Doctor's queue views (AHMS-139)
+The doctor's own queue shows allergies, so each patient it shows is recorded as `PATIENT_RECORD_VIEWED` (entity
+`patient`, details `view=my-queue`). The screen asks every few seconds, so there is one row per user, patient and
+hospital day. What has been recorded is held in memory and remembered only after the row commits: after a restart, or
+on a second server instance, a row can repeat, but none is missed. The home page's figures
+(`/api/v1/opd/my-queue/counts`) carry no patient data and are not recorded.
+
 ## Open decisions
-- Read-access logging: patient profile views (AHMS-267) and clinical history views (AHMS-112) are always recorded;
+- Read-access logging: patient profile views (AHMS-267), clinical history views (AHMS-112) and doctor's queue views (AHMS-139) are always recorded;
   there is no on/off setting. Whether one is wanted is open. The store screens get read logging with their modules.
 - The app should connect as a separate non-owner role with only SELECT and INSERT on this table: AHMS-45.

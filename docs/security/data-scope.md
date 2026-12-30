@@ -43,6 +43,10 @@ Owner decision 2026-12-22: search, profile, edits and the registration duplicate
 
 `GET /api/v1/patients/{id}/history` needs a full `consultation.view` grant and a full `patient.view` grant, so by default only the Doctor reads it. Admin holds no `consultation.view` by default and is refused, although the table above says Admin sees everything; an admin can grant it. Every view is audited. See [patient-history](../api/patient-history.md).
 
+### Doctor's own queue (AHMS-139)
+
+`/api/v1/opd/my-queue` needs `queue.serve` and a full `patient.view` grant. The doctor is the profile of the signed-in user (`opd.doctor_profile.user_id`), resolved on the server: no doctor id is accepted from the request, so one doctor cannot read or advance another's queue. An account without a profile sees nobody. `queue.serve` does not open reception's queue (`appointment.manage`).
+
 ### Pharmacy counter stock (AHMS-133)
 
 `/api/v1/pharmacy/stock` needs a full `inventory.view` grant (by default only the Pharmacist); a limited grant is refused. The location is fixed on the server to the pharmacy counter (`PH`), so no request can reach Store 1 or Store 2 stock. The counter has no per-user store scope: the permission is what opens it. No cost is returned. See [stock](../api/stock.md).

@@ -6,6 +6,7 @@ import { ApiRequestError } from '../../core/http/apiError'
 import { createReferenceDataApi, type ReferenceDataApi } from '../reference-data/api'
 import { useReferenceList } from '../reference-data/useReferenceList'
 import { PATIENT_TYPES, emptyAllergy, labelKeyOf } from '../registration/form'
+import AllergyChips from './AllergyChips.vue'
 import { createPatientsApi, type PatientDetails, type PatientsApi } from './api'
 
 const props = defineProps<{ id: number; api?: PatientsApi; referenceApi?: ReferenceDataApi }>()
@@ -180,19 +181,19 @@ watch(
         {{ t(`registration.patientType.${patient.patientType}`) }}
       </p>
       <div class="d-flex flex-wrap ga-2 mt-2">
-        <v-chip v-if="patient.allergyStatus === 'NOT_RECORDED'" color="warning">{{
-          t('patients.allergyNotRecorded')
-        }}</v-chip>
-        <v-chip v-else-if="patient.allergyStatus === 'NONE_KNOWN'">{{
-          t('patients.allergyNone')
-        }}</v-chip>
-        <v-chip v-for="(a, i) in patient.allergies" :key="i" color="error">
-          {{ [a.substance, a.reaction].filter(Boolean).join(': ') }}
-        </v-chip>
+        <AllergyChips :status="patient.allergyStatus" :allergies="patient.allergies" />
         <v-chip :color="patient.privacyNoticeSigned ? 'success' : 'warning'">{{
           patient.privacyNoticeSigned ? t('patients.privacySigned') : t('patients.privacyMissing')
         }}</v-chip>
       </div>
+      <v-btn
+        v-if="auth.hasFull('consultation.view') && auth.hasFull('patient.view')"
+        class="mt-3"
+        variant="outlined"
+        :to="{ name: 'patient-history', params: { id: patient.id } }"
+        data-test="history"
+        >{{ t('history.open') }}</v-btn
+      >
       <div v-if="canChange" class="d-flex flex-wrap ga-2 mt-3">
         <v-btn data-test="edit" @click="edit = editable(patient)">{{ t('patients.edit') }}</v-btn>
         <v-btn

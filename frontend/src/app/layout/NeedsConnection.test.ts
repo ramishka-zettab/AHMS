@@ -77,6 +77,8 @@ describe('needs connection block', () => {
     ['/admin/roles', 'role.manage'],
     ['/admin/users', 'user.manage'],
     ['/sync/clashes', 'conflict.resolve'],
+    ['/my-queue', 'queue.serve'],
+    ['/patients/7/history', 'consultation.view'],
   ])('blocks %s offline', async (path, permission) => {
     await setOnline(false)
     const { wrapper } = await mountApp(path, testUser({ permissions: [permission] }))
