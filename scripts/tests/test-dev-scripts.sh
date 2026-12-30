@@ -66,6 +66,15 @@ check "setup adds a missing JWT_SECRET" "[ \"\$(value JWT_SECRET | wc -c)\" -gt 
 check "setup adds a missing OFFLINE_RECOVERY_KEY" rsa_3072
 check "setup keeps other keys in a CRLF .env" "[ \"\$(value DB_NAME)\" = ahms ]"
 
+# --- setup: a key that cannot be generated is reported, not a silent stop
+mkdir -p no-genpkey
+printf '#!/usr/bin/env bash\n[ "$1" = genpkey ] && exit 1\nexec "%s" "$@"\n' "$(command -v openssl)" > no-genpkey/openssl
+chmod +x no-genpkey/openssl
+rm -f .env
+out="$(PATH="$PWD/no-genpkey:$PATH" bash scripts/setup 2>&1)" || true
+check "setup says which key it could not generate" "echo \"\$out\" | grep -q 'Could not generate OFFLINE_RECOVERY_KEY'"
+rm -rf no-genpkey .env
+
 # --- stale-volume warning uses the volume name the compose file really declares
 check "compose pins the volume name to ahms_pgdata" "grep -q 'name: ahms_pgdata' infra/docker-compose.yml"
 rm -f .env

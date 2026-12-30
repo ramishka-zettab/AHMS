@@ -23,7 +23,7 @@ NEW_DB_PASSWORD=0
 fill_if_blank() {
   local key="$1" value tmp rc=0
   shift
-  value="$("$@")"
+  value="$("$@")" || value=""
   [ -n "$value" ] || { echo "Could not generate $key (openssl failed)" >&2; exit 1; }
   tmp="$(mktemp)"
   awk -v k="$key" -v v="$value" '
