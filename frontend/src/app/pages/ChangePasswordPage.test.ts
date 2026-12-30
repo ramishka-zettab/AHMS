@@ -88,6 +88,20 @@ describe('change password page', () => {
     )
   })
 
+  it('opens a store that was closed with the new password, and leaves an open one alone', async () => {
+    vi.mocked(isRegistered).mockResolvedValue(true)
+    vi.mocked(accountApi.changePassword).mockResolvedValue(undefined)
+    const { wrapper } = await open()
+    await submit(wrapper)
+    expect(vault.openVault).toHaveBeenCalledWith(expect.anything(), 'a-new-long-password')
+
+    vi.mocked(vault.openVault).mockClear()
+    vault.openUserId.value = 'u1'
+    await submit(wrapper)
+    expect(vault.openVault).not.toHaveBeenCalled()
+    vault.openUserId.value = null
+  })
+
   it('still says it is done when the store cannot be moved', async () => {
     vi.mocked(isRegistered).mockResolvedValue(true)
     vi.mocked(accountApi.changePassword).mockResolvedValue(undefined)

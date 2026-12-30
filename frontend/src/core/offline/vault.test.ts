@@ -56,6 +56,21 @@ describe('vault', () => {
     expect(await openVault(A, 'pw')).toBe('open')
   })
 
+  it('does not overwrite a data key that another tab put there meanwhile', async () => {
+    await openVault(A, 'pw')
+    const change = changeVaultPassword('u1', 'pw', 'new-pw')
+    // Queued after the change has read the row and before it writes, as another tab would be.
+    const replaced = transaction(['vaults'], 'readwrite', async (tx) => {
+      const vaults = tx.objectStore('vaults')
+      const row = (await request(vaults.get('u1'))) as { keyId: string }
+      vaults.put({ ...row, keyId: 'made-elsewhere' })
+    })
+    await Promise.all([change, replaced])
+
+    closeVault()
+    expect(await openVault(A, 'pw')).toBe('open')
+  })
+
   it('has nothing to move for a user without a store', async () => {
     await changeVaultPassword('u2', 'pw', 'new-pw')
     expect(await vaultUsername('u2')).toBeNull()
