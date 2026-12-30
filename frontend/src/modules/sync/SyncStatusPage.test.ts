@@ -6,8 +6,8 @@ import { createAppVuetify } from '../../app/vuetify'
 import { useAuthStore } from '../../core/auth/authStore'
 import { ApiRequestError, UNKNOWN_ERROR } from '../../core/http/apiError'
 import { createAppI18n, messages } from '../../core/i18n'
-import { saveDevice, saveWarnAfterHours } from '../../core/offline/device'
-import { addEntry, settleEntry } from '../../core/offline/outbox'
+import { saveDevice, saveUploadPolicy } from '../../core/offline/device'
+import { addEntry, noteEntry, settleEntry } from '../../core/offline/outbox'
 import { uploadState } from '../../core/offline/uploader'
 import { closeVault, openVault } from '../../core/offline/vault'
 import { resetOfflineStore } from '../../test/offline'
@@ -133,13 +133,27 @@ describe('sync status page', () => {
     expect(wrapper.get('[data-test="change-1"]').text()).not.toContain('REFUSED_BY_REVIEW')
   })
 
+  it('says that a waiting entry has been sent for approval', async () => {
+    await setUp()
+    await openVault(testUser(), 'pw')
+    await register()
+    await register()
+    await noteEntry(1, { held: true })
+
+    const wrapper = await mountPage(fakeApi())
+
+    const row = (seq: number) => wrapper.get(`[data-test="change-${seq}"]`).text()
+    await vi.waitFor(() => expect(row(1)).toContain(t.changeState.HELD))
+    expect(row(2)).toContain(t.changeState.PENDING)
+  })
+
   it('shows the last upload, who the queue waits for and that it is overdue', async () => {
     const saved = new Date('2026-03-01T08:00:00Z')
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(saved)
     await setUp()
     await openVault(testUser(), 'pw')
-    await saveWarnAfterHours(4)
+    await saveUploadPolicy({ warnAfterHours: 4 })
     await register()
     vi.setSystemTime(saved.getTime() + 4 * 3_600_000)
 

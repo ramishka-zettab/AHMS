@@ -1,6 +1,7 @@
 import { shallowRef } from 'vue'
 import { decryptJson, encryptJson, type Sealed } from './crypto'
 import { hasStore, request, transaction } from './db'
+import type { RecoveryKey } from './sealedCopy'
 
 /** What this computer was registered as (`POST /api/v1/devices`). */
 export interface DeviceInfo {
@@ -15,6 +16,10 @@ export interface DeviceRow extends DeviceInfo {
   lastUploadAt?: string
   /** `offline.upload_warning` as last fetched, so the warning also works offline (AHMS-31). */
   warnAfterHours?: number
+  /** `offline.admin_alert`: how long another user's entry waits before this computer sends its copy. */
+  reviewAfterHours?: number
+  /** The server's public key for copies; null or absent: the server has none and no copies are made or sent. */
+  recoveryKey?: RecoveryKey | null
   credential: Sealed
   /** Non-extractable, but in the same profile (ADR-0002): whoever can run code here can use the credential. */
   credentialKey: CryptoKey
@@ -59,10 +64,23 @@ export async function saveDevice(info: DeviceInfo, credential: string): Promise<
   await loadDevice()
 }
 
-export const saveWarnAfterHours = (warnAfterHours: number) =>
+/** What `GET /api/v1/sync/upload-policy` says. */
+export interface UploadPolicy {
+  warnAfterHours: number
+  reviewAfterHours?: number
+  recoveryKey?: RecoveryKey | null
+}
+
+/** Keeps the policy for offline use. True when the key for copies is one this computer did not have. */
+export const saveUploadPolicy = ({ warnAfterHours, reviewAfterHours, recoveryKey }: UploadPolicy) =>
   transaction(['device'], 'readwrite', async (tx) => {
     const row = await readDeviceRow(tx)
-    if (row) tx.objectStore('device').put({ ...row, warnAfterHours }, DEVICE_KEY)
+    if (!row) return false
+    tx.objectStore('device').put(
+      { ...row, warnAfterHours, reviewAfterHours, recoveryKey: recoveryKey ?? null },
+      DEVICE_KEY,
+    )
+    return !!recoveryKey && recoveryKey.id !== row.recoveryKey?.id
   })
 
 export async function readCredential(): Promise<string | null> {

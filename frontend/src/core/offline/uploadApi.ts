@@ -3,24 +3,27 @@ import { apiBaseUrl } from '../config'
 import { createHttpClient } from '../http/client'
 import { readCredential } from './device'
 import type { PullPage } from './pull'
+import type { SealedCopy } from './sealedCopy'
 
 /** `POST /api/v1/sync/upload` (docs/api/sync-upload.md). */
 export interface UploadChange {
   seq: number
   idempotencyKey: string
-  type: string
-  eventAt: string
-  enteredAt: string
-  payload: unknown
-  /** The same author's previous number on this computer, 0 for none. */
-  previousSeq: number
-  /** Who entered it. The server refuses the batch unless that is who uploads it. */
+  /** Who entered it. Only they can have it applied; anyone else can only send its sealed copy. */
   enteredBy: string
+  /** A readable change has the five fields below; a copy sent for review has none of them. */
+  type?: string
+  eventAt?: string
+  enteredAt?: string
+  payload?: unknown
+  /** The same author's previous number on this computer, 0 for none. */
+  previousSeq?: number
+  sealed?: SealedCopy
 }
 
 export interface UploadResult {
   seq: number
-  status: 'APPLIED' | 'REJECTED' | 'NOT_PROCESSED' | 'ERROR'
+  status: 'APPLIED' | 'REJECTED' | 'NOT_PROCESSED' | 'HELD' | 'ERROR'
   code: string | null
   entityId: string | null
   replayed: boolean

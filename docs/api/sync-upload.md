@@ -93,6 +93,6 @@ needs to know about its waiting changes:
   "recoveryKey": { "id": "9f2c41d07a5b3e6c8d1f0a2b4c6e8f10", "publicKey": "MIIBojANBgkq..." } }
 ```
 - `warnAfterHours`: the setting `offline.upload_warning`; the computer warns after this.
-- `reviewAfterHours`: the setting `offline.admin_alert`; how long an entry waits before a copy goes for review (AHMS-273, not used by computers yet; the server holds a copy whenever it is sent).
+- `reviewAfterHours`: the setting `offline.admin_alert`; how long another user's entry waits before a computer sends its copy for review (AHMS-273; the server holds a copy whenever it is sent).
 - `recoveryKey`: the public key copies are sealed with, or `null` when the server has none. Format and rotation:
   [sync-device](../modules/sync-device.md#recovery-key-ahms-273).

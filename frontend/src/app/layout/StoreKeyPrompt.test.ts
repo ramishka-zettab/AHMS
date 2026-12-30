@@ -3,11 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as authApi from '../../core/auth/authApi'
 import { messages } from '../../core/i18n'
 import { request, transaction } from '../../core/offline/db'
-import { saveDevice } from '../../core/offline/device'
+import { saveDevice, saveUploadPolicy } from '../../core/offline/device'
 import { addEntry, listEntries } from '../../core/offline/outbox'
 import { closeVault, openUserId, openVault, openVaultOffline } from '../../core/offline/vault'
 import { mountApp, testUser } from '../../test/mountApp'
-import { resetOfflineStore } from '../../test/offline'
+import { resetOfflineStore, testRecoveryKey } from '../../test/offline'
 
 vi.mock('../../core/auth/authApi')
 
@@ -118,6 +118,22 @@ describe('previous password prompt', () => {
     closeVault()
     expect(await openVault(testUser(), 'old')).toBe('open')
   })
+
+  it('asks before handing waiting entries over for approval, then makes a new store', async () => {
+    const { info } = await testRecoveryKey()
+    await saveUploadPolicy({ warnAfterHours: 4, reviewAfterHours: 24, recoveryKey: info })
+    await changedPassword(true)
+
+    await click('.forgot')
+    await vi.waitFor(() => expect(prompt()!.textContent).toContain(text.handOver))
+    expect(openUserId.value).toBeNull()
+    expect((await listEntries())[0]).not.toHaveProperty('handOver')
+    expect(prompt()!.querySelector('.forgot')!.textContent).toContain(text.sendForApproval)
+
+    await click('.forgot')
+    await vi.waitFor(() => expect(openUserId.value).toBe('u1'))
+    expect((await listEntries())[0]).toMatchObject({ status: 'PENDING', handOver: true })
+  }, 20_000)
 
   it('makes a new store when it is forgotten and nothing is waiting', async () => {
     await changedPassword(false)

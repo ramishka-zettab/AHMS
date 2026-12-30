@@ -811,6 +811,7 @@
     "overdue": "Upload overdue",
     "changeState": {
       "PENDING": "Waiting",
+      "HELD": "Sent for approval",
       "REJECTED": "Refused: {code}",
       "REFUSED_BY_REVIEW": "Refused: an administrator reviewed this entry and refused it"
     },
@@ -896,6 +897,8 @@
       "wrong": "That is not the previous password.",
       "forgot": "I have forgotten it",
       "kept": "Entries saved on this computer are still waiting to upload. They are kept, but cannot be read without the previous password. Tell an administrator.",
+      "handOver": "Entries saved on this computer are still waiting to upload, and cannot be read without the previous password. They can be sent to an administrator to approve instead. You will not be able to open them here again.",
+      "sendForApproval": "Send them for approval",
       "notNow": "Not now"
     },
     "device": {
