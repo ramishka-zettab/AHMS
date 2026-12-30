@@ -7,7 +7,7 @@ Review status: the team lead review of this table is pending.
 | Role | Can see | Cannot see |
 |---|---|---|
 | Admin | Everything. Store data is read-only unless the user also has a store role | Nothing is hidden, and every view is logged |
-| Reception | Demographics, appointments, visits, bed availability | Clinical notes, prescriptions, stock |
+| Reception | Demographics, patient documents, appointments, visits, bed availability | Clinical notes, prescriptions, stock |
 | Doctor | Full patient history: visits, prescriptions as typed, dispensing, admissions, allergies | Stock and store data, payments |
 | Nurse | Admitted patients in their own ward: orders, MAR, vitals, rounds | Other wards (unless the patient is transferred), stock values |
 | Therapist | Own assigned sessions and those patients' therapy records | Other clinical notes, money |

@@ -6,6 +6,7 @@ import com.zettab.ahms.shared.paging.PageQuery;
 import com.zettab.ahms.shared.paging.PageResult;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -19,6 +20,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.util.unit.DataSize;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
@@ -31,9 +34,11 @@ import org.springframework.web.multipart.MultipartFile;
 public class CatalogueController {
 
     private final CatalogueService service;
+    private final long maxFileBytes;
 
-    CatalogueController(CatalogueService service) {
+    CatalogueController(CatalogueService service, @Value("${ahms.catalogue.import.max-file-size}") DataSize maxFileSize) {
         this.service = service;
+        this.maxFileBytes = maxFileSize.toBytes();
     }
 
     @GetMapping
@@ -69,14 +74,22 @@ public class CatalogueController {
     public ImportReport check(@RequestParam("file") MultipartFile file,
             @AuthenticationPrincipal AhmsPrincipal principal) throws IOException {
         requireFull(principal);
-        return service.check(file.getBytes());
+        return service.check(bytes(file));
     }
 
     @PostMapping(path = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ImportReport importFile(@RequestParam("file") MultipartFile file,
             @AuthenticationPrincipal AhmsPrincipal principal, HttpServletRequest request) throws IOException {
         requireFull(principal);
-        return service.importFile(file.getBytes(), principal.userId(), request.getRemoteAddr());
+        return service.importFile(bytes(file), principal.userId(), request.getRemoteAddr());
+    }
+
+    /** This import's own limit; the server-wide one is higher, for patient documents. */
+    private byte[] bytes(MultipartFile file) throws IOException {
+        if (file.getSize() > maxFileBytes) {
+            throw new MaxUploadSizeExceededException(maxFileBytes);
+        }
+        return file.getBytes();
     }
 
     private static void requireFull(AhmsPrincipal principal) {

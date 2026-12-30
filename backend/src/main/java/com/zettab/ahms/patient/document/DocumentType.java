@@ -1,0 +1,43 @@
+package com.zettab.ahms.patient.document;
+
+import java.util.Arrays;
+import java.util.Optional;
+
+/**
+ * The file types a patient document may have, told from the first bytes: a name or a declared type proves nothing.
+ * This says what the file claims to be, not that it is harmless.
+ */
+public enum DocumentType {
+
+    PDF("application/pdf", "pdf", new byte[] {'%', 'P', 'D', 'F', '-'}),
+    JPEG("image/jpeg", "jpg", new byte[] {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF}),
+    PNG("image/png", "png", new byte[] {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'});
+
+    private final String contentType;
+    private final String extension;
+    private final byte[] signature;
+
+    DocumentType(String contentType, String extension, byte[] signature) {
+        this.contentType = contentType;
+        this.extension = extension;
+        this.signature = signature;
+    }
+
+    static Optional<DocumentType> of(byte[] file) {
+        return Arrays.stream(values()).filter(type -> file.length >= type.signature.length
+            && Arrays.equals(file, 0, type.signature.length, type.signature, 0, type.signature.length)).findFirst();
+    }
+
+    static DocumentType ofContentType(String contentType) {
+        return Arrays.stream(values()).filter(type -> type.contentType.equals(contentType)).findFirst()
+            .orElseThrow(() -> new IllegalStateException("Unknown document content type"));
+    }
+
+    String contentType() {
+        return contentType;
+    }
+
+    String extension() {
+        return extension;
+    }
+}
