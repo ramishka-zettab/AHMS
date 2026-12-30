@@ -6,6 +6,7 @@ All notable changes to this project are recorded here.
 
 ### Added
 
+- AHMS-139: doctors have their own OPD queue (`/my-queue`, new permission `queue.serve`) with "Mark seen, call next", a view-only patient history screen with printing, and two figures on the home page, so that a doctor can work without reception advancing the queue ([plan](docs/superpowers/plans/2026-12-30-ahms-139-doctor-opd-screens.md)). It replaces the "Consultations" placeholder in the menu.
 - AHMS-277: Reception can cancel doctor leave that has not ended, so a mistyped date no longer keeps a doctor off walk-in and booking ([plan](docs/superpowers/plans/2026-12-30-ahms-277-cancel-leave.md)).
 - AHMS-96: appointment calendar (`/appointments`, `appointment.manage`) with day and week views, booking into free slots, reschedule, cancel with a reason, no-show and check-in, so that front desk can book and receive patients ([plan](docs/superpowers/plans/2026-12-30-ahms-96-appointment-calendar.md)). Migration `V039` stores a visit type chosen at booking.
 - AHMS-93: doctor profiles (`/admin/doctors`, `user.manage`) and doctor schedules and leave (`/schedules`, `appointment.manage`), with the week view, bookings to move when leave is added, rooms today and free appointment slots for booking, so walk-in and appointments have doctors and hours to work with ([plan](docs/superpowers/plans/2026-12-30-ahms-93-doctor-schedules.md)).
