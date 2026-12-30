@@ -5,7 +5,16 @@ set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 WORK="$(mktemp -d)"
-trap 'cd "$REPO"; rm -rf "$WORK"' EXIT
+LISTENER_PID=""
+COMPLETED=0
+# bash 3.2 exits 0 after a syntax error or unbound variable when an EXIT trap is set, so a run
+# that did not reach the end is failed here.
+cleanup() {
+  [ -z "$LISTENER_PID" ] || kill "$LISTENER_PID" 2>/dev/null || true
+  cd "$REPO"; rm -rf "$WORK"
+  [ "$COMPLETED" -eq 1 ] || exit 1
+}
+trap cleanup EXIT
 FAILS=0
 REAL_DOCKER="$(command -v docker || echo docker-not-installed)"
 
@@ -50,12 +59,18 @@ check "setup generates OFFLINE_RECOVERY_KEY" rsa_3072
 check "setup writes OFFLINE_RECOVERY_KEY as one line" "[ \"\$(grep -c '^OFFLINE_RECOVERY_KEY=' .env)\" = 1 ] && value OFFLINE_RECOVERY_KEY | grep -qE '^[A-Za-z0-9+/]+={0,2}\$' && [ \$(value OFFLINE_RECOVERY_KEY | wc -c) -gt 2000 ]"
 check "setup starts compose and waits for healthy" "grep -q 'compose .*up -d --wait' \"$STUB_LOG\""
 
+check "setup points the backend at the local storage" "[ \"\$(value STORAGE_ENDPOINT)\" = http://127.0.0.1:8333 ] && [ \"\$(value STORAGE_BUCKET)\" = ahms-documents ]"
+check "setup generates the storage keys" "[ \"\$(value STORAGE_ACCESS_KEY | wc -c)\" -gt 20 ] && [ \"\$(value STORAGE_SECRET_KEY | wc -c)\" -gt 40 ]"
+check "setup leaves the public storage address blank" "[ -z \"\$(value STORAGE_PUBLIC_ENDPOINT)\" ]"
+STORAGE1="$(value STORAGE_SECRET_KEY)"
+
 # --- setup: second run keeps secrets
 PW1="$(value DB_PASSWORD)"; JWT1="$(value JWT_SECRET)"; RECOVERY1="$(value OFFLINE_RECOVERY_KEY)"
 bash scripts/setup >/dev/null
 check "setup keeps an existing DB_PASSWORD" "[ \"\$(value DB_PASSWORD)\" = \"$PW1\" ]"
 check "setup keeps an existing JWT_SECRET" "[ \"\$(value JWT_SECRET)\" = \"$JWT1\" ]"
 
+check "setup keeps an existing STORAGE_SECRET_KEY" "[ \"\$(value STORAGE_SECRET_KEY)\" = \"$STORAGE1\" ]"
 check "setup keeps an existing OFFLINE_RECOVERY_KEY" "[ \"\$(value OFFLINE_RECOVERY_KEY)\" = \"$RECOVERY1\" ]"
 
 # --- setup: CRLF .env with a blank DB_PASSWORD and no JWT_SECRET line
@@ -92,7 +107,7 @@ check "setup fills JWT_SECRET=''" "[ \"\$(value JWT_SECRET | wc -c)\" -gt 40 ]"
 
 # --- compose file renders (only where Docker really exists)
 if [ -z "${STUB_ONLY:-}" ] && "$REAL_DOCKER" compose version >/dev/null 2>&1; then
-  check "docker compose config renders" "DB_NAME=x DB_USER=x DB_PASSWORD=x \"$REAL_DOCKER\" compose -f \"$REPO/infra/docker-compose.yml\" config >/dev/null"
+  check "docker compose config renders" "DB_NAME=x DB_USER=x DB_PASSWORD=x STORAGE_ACCESS_KEY=x STORAGE_SECRET_KEY=x \"$REAL_DOCKER\" compose -f \"$REPO/infra/docker-compose.yml\" config >/dev/null"
 else
   echo "SKIP: docker compose config (no Docker on this machine)"
 fi
@@ -132,21 +147,30 @@ for candidate in python3 python; do
   if command -v "$candidate" >/dev/null 2>&1 && "$candidate" -I -c "import socket" >/dev/null 2>&1; then PYTHON="$candidate"; break; fi
 done
 if [ -n "$PYTHON" ]; then
-  coproc LISTENER { cd /; "$PYTHON" -I -c "
-import socket,sys,time
+  # no coproc: macOS ships bash 3.2, which does not have it
+  (cd / && exec "$PYTHON" -I -c "
+import socket,time
 s=socket.socket(); s.bind(('127.0.0.1',0)); s.listen(1)
-print(s.getsockname()[1], flush=True); sys.stdin.read()"; }
-  read -r BUSY_PORT <&"${LISTENER[0]}"
-  sed -i.bak "s/^DB_PORT=.*/DB_PORT=$BUSY_PORT/" .env && rm -f .env.bak
+print(s.getsockname()[1], flush=True); time.sleep(60)") > "$WORK/busy-port" &
+  LISTENER_PID=$!
+  until [ -s "$WORK/busy-port" ]; do
+    kill -0 "$LISTENER_PID" 2>/dev/null || { echo "the port listener did not start" >&2; exit 1; }
+    sleep 0.1
+  done
+  read -r BUSY_PORT < "$WORK/busy-port"
+  # appended, not replaced: the check above removed the DB_PORT line
+  printf 'DB_PORT=%s\n' "$BUSY_PORT" >> .env
   : > "$STUB_LOG"
-  if bash scripts/reset-db --yes >/dev/null 2>&1; then fail "reset-db stops when DB_PORT is busy"; else pass "reset-db stops when DB_PORT is busy"; fi
+  out="$(bash scripts/reset-db --yes 2>&1)" && fail "reset-db stops when DB_PORT is busy" || check "reset-db stops when DB_PORT is busy" "echo \"\$out\" | grep -q 'Port $BUSY_PORT '"
   check "reset-db did not delete the volume when DB_PORT is busy" "! grep -q 'down -v' \"$STUB_LOG\""
-  eval "exec ${LISTENER[1]}>&-"; wait "$LISTENER_PID" 2>/dev/null || true
+  kill "$LISTENER_PID"; wait "$LISTENER_PID" 2>/dev/null || true
+  LISTENER_PID=""
 else
   echo "SKIP: busy-port check (no python)"
 fi
 rm .env
 if bash scripts/reset-db --yes >/dev/null 2>&1; then fail "reset-db needs .env"; else pass "reset-db needs .env"; fi
 
+COMPLETED=1
 echo
 if [ "$FAILS" -eq 0 ]; then echo "All checks passed."; else echo "$FAILS check(s) failed."; exit 1; fi

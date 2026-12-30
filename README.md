@@ -20,7 +20,7 @@ These versions are proposed in ADR-0001 (AHMS-22), which is still a draft. They 
 
 ```bash
 # 1. Create .env, generate local secrets and start the database
-#    (PostgreSQL 18.7, bound to 127.0.0.1 only). Safe to run again.
+#    (PostgreSQL 18.7) and file storage (SeaweedFS), both bound to 127.0.0.1. Safe to run again.
 scripts/setup
 
 # 2. First time only: set FIRST_ADMIN_USERNAME and FIRST_ADMIN_PASSWORD in .env (see "First administrator")
@@ -32,12 +32,12 @@ cd backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=local
 cd frontend && npm ci && npm run dev
 ```
 
-`scripts/setup` copies `.env.example` to `.env` and generates `DB_PASSWORD`, `JWT_SECRET` and `OFFLINE_RECOVERY_KEY` ([recovery key](docs/modules/sync-device.md#recovery-key-ahms-273)) locally. Never commit `.env`.
+`scripts/setup` copies `.env.example` to `.env` and generates `DB_PASSWORD`, `JWT_SECRET`, `OFFLINE_RECOVERY_KEY` ([recovery key](docs/modules/sync-device.md#recovery-key-ahms-273)) and the `STORAGE_*` settings for [patient documents](docs/api/patient-documents.md) locally. Never commit `.env`.
 
 ### First administrator
 A new database has no users. When `FIRST_ADMIN_USERNAME` and `FIRST_ADMIN_PASSWORD` are set and no user has the ADMIN role, the backend creates that administrator at start. The password must meet the password rule (10 characters unless changed). Remove both values after the first sign-in; they are ignored once an administrator exists. Details and recovery: [docs/api/auth.md](docs/api/auth.md).
 
-To wipe the local database and start empty: `scripts/reset-db` (asks for confirmation; `--yes` skips it).
+To wipe the local database and stored documents and start empty: `scripts/reset-db` (asks for confirmation; `--yes` skips it).
 To check the scripts without Docker: `bash scripts/tests/test-dev-scripts.sh`.
 
 ## Tests

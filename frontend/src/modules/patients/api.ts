@@ -62,6 +62,31 @@ export interface PatientDetails {
   version: number
 }
 
+export interface PatientDocument {
+  id: number
+  name: string
+  contentType: string
+  sizeBytes: number
+  uploadedAt: string
+  uploadedBy: string
+}
+
+export interface PatientDocumentList {
+  documents: {
+    items: PatientDocument[]
+    page: number
+    size: number
+    totalItems: number
+    totalPages: number
+  }
+  maxSizeMb: number
+}
+
+export interface DocumentLink {
+  url: string
+  expiresAt: string
+}
+
 export interface SearchRequest {
   q: string
   patientType: string | null
@@ -96,6 +121,20 @@ export function createPatientsApi(client: AxiosInstance = createAppHttpClient())
     },
     async recordAllergy(id: number, body: Allergy): Promise<PatientDetails> {
       return (await client.post<PatientDetails>(`${BASE}/${id}/allergies`, body)).data
+    },
+    async documents(id: number, page: number): Promise<PatientDocumentList> {
+      return (
+        await client.get<PatientDocumentList>(`${BASE}/${id}/documents`, { params: { page } })
+      ).data
+    },
+    async uploadDocument(id: number, file: File): Promise<PatientDocument> {
+      const body = new FormData()
+      body.append('file', file)
+      return (await client.post<PatientDocument>(`${BASE}/${id}/documents`, body)).data
+    },
+    /** A POST: it issues a short-lived link and records that it did. */
+    async documentLink(id: number, documentId: number): Promise<DocumentLink> {
+      return (await client.post<DocumentLink>(`${BASE}/${id}/documents/${documentId}/link`)).data
     },
   }
 }

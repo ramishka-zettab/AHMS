@@ -45,6 +45,8 @@ The plan and the lost Phase 0 skeleton disagreed on several choices (conflicts C
 | Frontend | Node 24 LTS, Vue 3 + TypeScript + Vite, Vuetify 3, Pinia, vue-i18n | Matches the plan | Vuetify 4, TypeScript 7 and Pinia 4 are now the npm `latest`, but TypeScript is held at 6.0.3 because `vue-tsc` 3.4.3 (the `.vue` type checker) requires `typescript <7` and fails with 7.0.2; the other versions below are the newest published; the pinned set was installed, built and type-checked together (see "Still to verify") |
 | Reports | JasperReports 7.0.x line | Matches the plan | Loads on Spring Boot 4.2.0 in the backend check; PDF rendering is not tested until AHMS-102; 7.1.1 exists as a later option |
 | Tests | Testcontainers for Java 2.0.x, managed by the Spring Boot BOM | One managed version | Module names changed in 2.x (for example `testcontainers-postgresql`); use the BOM, not 1.x artifacts |
+| File storage | SeaweedFS 4.59, S3 API (local and tests); production server not chosen | AHMS-63: the plan named MinIO, whose community edition is reported archived | The code uses only the S3 API, so the server can change. SeaweedFS has had security advisories: keep only its S3 port reachable |
+| S3 client | AWS SDK for Java 2.61.9 (`s3`, `url-connection-client`) | The standard S3 client; no Netty or Apache client | A large dependency; SDK checksum extras are set to "when required" for non-AWS servers |
 
 ## Decision
 
@@ -61,6 +63,8 @@ The plan and the lost Phase 0 skeleton disagreed on several choices (conflicts C
 | Flyway | 12.11.0 | managed by the Spring Boot BOM |
 | PostgreSQL JDBC driver | 42.7.14 | managed by the Spring Boot BOM |
 | Testcontainers (Java) | 2.0.5 | managed by the Spring Boot BOM |
+| AWS SDK for Java (S3) | 2.61.9 | Maven Central, `software.amazon.awssdk:s3` |
+| SeaweedFS | 4.59 (image pinned by digest in `infra/docker-compose.yml`) | Docker Hub, `chrislusf/seaweedfs` |
 | springdoc-openapi (`springdoc-openapi-starter-webmvc-ui`) | 3.3.0 | Maven Central; its parent is Spring Boot 4.2.0 |
 | JasperReports | 7.0.8 | Maven Central, newest of the 7.0.x line |
 | Apache POI (`poi-ooxml`), added by AHMS-80 for XLSX import, approved by the project owner 2026-12-29 | 6.0.1 | Maven Central |

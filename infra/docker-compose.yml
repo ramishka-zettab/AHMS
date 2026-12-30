@@ -1,4 +1,4 @@
-# Local development database. Start it with scripts/setup (see README).
+# Local development database and file storage. Start them with scripts/setup (see README).
 # Values come from the repo-root .env (copy of .env.example); no secrets live in this file.
 # Compose only reads that file when told to, so start it with scripts/setup,
 # or run: docker compose --env-file ../.env up -d --wait (from infra/).
@@ -25,6 +25,32 @@ services:
       retries: 12
       start_period: 10s
 
+  # S3-compatible file storage for patient documents (AHMS-63). Keep the image and command in step with
+  # backend/src/test/java/com/zettab/ahms/support/TestStorage.java.
+  storage:
+    image: chrislusf/seaweedfs:4.59@sha256:99e4fa17c0e5e449e75faa67957a6216b4c342f9c5ab868474c25d5f028c3aef
+    restart: unless-stopped
+    # The master, volume and filer ports have no authentication, so they listen only inside the container; only the
+    # S3 port, which needs a signature, is published. With no keys the server would let anyone in, hence the ":?".
+    command: >-
+      server -s3 -ip=127.0.0.1 -ip.bind=127.0.0.1 -s3.ip.bind=0.0.0.0 -s3.port.iceberg=0 -s3.port.lance=0
+      -s3.iam=false -master.telemetry=false
+    environment:
+      AWS_ACCESS_KEY_ID: ${STORAGE_ACCESS_KEY:?set STORAGE_ACCESS_KEY in .env (scripts/setup generates one)}
+      AWS_SECRET_ACCESS_KEY: ${STORAGE_SECRET_KEY:?set STORAGE_SECRET_KEY in .env (scripts/setup generates one)}
+    ports:
+      - "127.0.0.1:${STORAGE_PORT:-8333}:8333"
+    volumes:
+      - ahms_storage:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8333/healthz"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
 volumes:
   ahms_pgdata:
     name: ahms_pgdata  # fixed name: scripts/setup and scripts/reset-db refer to it
+  ahms_storage:
+    name: ahms_storage
