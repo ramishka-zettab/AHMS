@@ -17,7 +17,7 @@ Separately, the pull API requires the device credential.
 
 **Order per author.** Each change carries `previousSeq`, the author's previous number on that computer (or 0). Under the cursor
 lock the server compares it with that author's last settled or held number: higher is `SEQUENCE_GAP`; lower, or a `seq` already
-used, is `SEQUENCE_ALREADY_USED`; absent keeps today's rule. `device_cursor.last_seq` only goes up. `sync.device_edit` gains
+used, is `SEQUENCE_ALREADY_USED`; absent keeps today's rule. `device_cursor.last_seq` advances only while the numbers are unbroken, so a huge number cannot push it ahead. `sync.device_edit` gains
 `user_id` and `last_seq`, because `DeviceEdits.isBasedOn` treats one computer's edits as one run: with per-author order an
 author's older edit could otherwise silently overwrite a colleague's newer one.
 
@@ -65,3 +65,11 @@ Before the device API is switched on: all eight merged, the key set and backed u
 
 Cleared browser data or a lost computer still loses entries not uploaded. A stuck entry goes up only when someone signs in on
 that computer while online. An entry the server always fails on still blocks its author's later ones.
+
+## To settle in PR 3 (found while building PR 2)
+
+- **A temporary patient number can arrive before its registration.** Once one person's entries pass another's waiting one, B's
+  walk-in naming A's temporary number may reach the server first, and would be refused for good as an unknown patient (read from
+  the code, not tested). PR 3 must not let the client upload past a waiting entry until this is handled.
+- **`previousSeq` must be the author's last number the server settled.** A refusal for `SEQUENCE_ALREADY_USED` or
+  `IDEMPOTENCY_KEY_REUSED` is not recorded on the server; today the client stops there, and it must keep doing so.
