@@ -49,8 +49,8 @@ declare module 'vue-router' {
   }
 }
 
-// Screens that change or read what only the server holds (Q3), by route name. Refunds, price list and
-// discounts join this list when their screens are built.
+// Screens that change or read what only the server holds (Q3), by route name. Refunds and discounts
+// join this list when their screens are built.
 const NEEDS_CONNECTION = [
   'settings',
   'clinicalSettings',

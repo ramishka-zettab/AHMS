@@ -303,7 +303,13 @@ onMounted(load)
     </v-table>
   </v-card>
 
-  <v-dialog :model-value="changing !== null" max-width="560" @update:model-value="changing = null">
+  <!-- It stays open while saving, so the answer has somewhere to show. -->
+  <v-dialog
+    :model-value="changing !== null"
+    max-width="560"
+    :persistent="busy"
+    @update:model-value="changing = null"
+  >
     <v-card v-if="changing" data-test="change-dialog">
       <v-card-title class="text-wrap">{{
         t('priceList.changeTitle', { name: name(changing) })
@@ -317,7 +323,9 @@ onMounted(load)
         </v-card-text>
         <v-card-actions>
           <v-spacer />
-          <v-btn @click="changing = null">{{ t('priceList.close') }}</v-btn>
+          <v-btn :disabled="busy" data-test="close-change" @click="changing = null">{{
+            t('priceList.close')
+          }}</v-btn>
           <v-btn type="submit" color="primary" :loading="busy" :disabled="!canSave">{{
             t('priceList.save')
           }}</v-btn>

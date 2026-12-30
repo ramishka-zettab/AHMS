@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createAppVuetify } from '../../app/vuetify'
 import { useAuthStore } from '../../core/auth/authStore'
 import { ApiRequestError } from '../../core/http/apiError'
-import { createAppI18n, type LocaleCode } from '../../core/i18n'
+import { createAppI18n, messages, type LocaleCode } from '../../core/i18n'
 import { menuLabels, mountApp, testUser } from '../../test/mountApp'
 import type { PriceItem, PriceListApi, PriceVersion } from './api'
 import PriceListPage from './PriceListPage.vue'
@@ -80,6 +80,15 @@ async function fillChange(amount: string) {
   await flushPromises()
 }
 
+async function addItem(wrapper: Awaited<ReturnType<typeof open>>['wrapper']) {
+  wrapper.findAllComponents({ name: 'VSelect' })[0]?.setValue('OIL')
+  await wrapper.find('[data-test="name-en"] input').setValue(' Sesame oil ')
+  await wrapper.find('[data-test="amount"] input').setValue('250.50')
+  await wrapper.find('[data-test="reason"] input').setValue('First')
+  await wrapper.find('[data-test="item-form"]').trigger('submit')
+  await flushPromises()
+}
+
 describe('price list page', () => {
   it('shows each item with its price, in the screen language', async () => {
     const { wrapper } = await open(fakeApi(), '42', 'si')
@@ -90,12 +99,7 @@ describe('price list page', () => {
 
   it('adds an item with its first price', async () => {
     const { wrapper, api } = await open(fakeApi([]))
-    wrapper.findAllComponents({ name: 'VSelect' })[0]?.setValue('OIL')
-    await wrapper.find('[data-test="name-en"] input').setValue(' Sesame oil ')
-    await wrapper.find('[data-test="amount"] input').setValue('250.50')
-    await wrapper.find('[data-test="reason"] input').setValue('First')
-    await wrapper.find('[data-test="item-form"]').trigger('submit')
-    await flushPromises()
+    await addItem(wrapper)
     expect(api.create).toHaveBeenCalledWith({
       category: 'OIL',
       nameEn: 'Sesame oil',
@@ -130,6 +134,42 @@ describe('price list page', () => {
     await wrapper.find('[data-test="change"]').trigger('click')
     await fillChange('1.005')
     expect(api.propose).not.toHaveBeenCalled()
+  })
+
+  it('cannot close the change dialog while it saves', async () => {
+    const api = fakeApi([item()], { propose: vi.fn().mockReturnValue(new Promise(() => {})) })
+    const { wrapper } = await open(api)
+    await wrapper.find('[data-test="change"]').trigger('click')
+    await fillChange('510')
+    expect(body().find('[data-test="close-change"]').attributes('disabled')).toBeDefined()
+  })
+
+  it('says why a change was refused, in the dialog', async () => {
+    const api = fakeApi([item()], { propose: vi.fn().mockRejectedValue(conflict) })
+    const { wrapper } = await open(api)
+    await wrapper.find('[data-test="change"]').trigger('click')
+    await fillChange('510')
+    expect(body().find('[data-test="change-error"]').text()).toContain('already waiting')
+  })
+
+  it('says a name is already used', async () => {
+    const api = fakeApi([], { create: vi.fn().mockRejectedValue(conflict) })
+    const { wrapper } = await open(api)
+    await addItem(wrapper)
+    expect(wrapper.find('[data-test="error"]').text()).toContain('already in the category')
+  })
+
+  it("shows the server's error under the first price's field", async () => {
+    const refused = new ApiRequestError(400, {
+      code: 'VALIDATION_FAILED',
+      messageKey: 'error.validation',
+      fieldErrors: [{ field: 'price.effectiveFrom', messageKey: 'validation.PastDate' }],
+      traceId: 't',
+    })
+    const api = fakeApi([], { create: vi.fn().mockRejectedValue(refused) })
+    const { wrapper } = await open(api)
+    await addItem(wrapper)
+    expect(wrapper.find('[data-test="from"]').text()).toContain(messages.en.validation.PastDate)
   })
 
   it('lets another person approve a waiting price', async () => {
