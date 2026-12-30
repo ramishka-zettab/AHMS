@@ -26,8 +26,10 @@ import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -73,6 +75,11 @@ public class SyncUploadService {
     static final String CODE_WAITS_FOR_HELD = "WAITS_FOR_HELD_CHANGE";
 
     private static final int MAX_TEXT = 100;
+    /**
+     * A patient's temporary number as a computer makes it, {@code TMP-REC1-0001} (frontend {@code PATIENT_TEMP_SPEC}):
+     * the only kind of temporary number a later change can wait for.
+     */
+    private static final String PATIENT_TEMP_NUMBER = "TMP-%s-[0-9]{4,}";
     private static final Logger LOG = LoggerFactory.getLogger(SyncUploadService.class);
 
     private final JdbcTemplate jdbc;
@@ -87,6 +94,7 @@ public class SyncUploadService {
     private final List<PostUploadCheck> postUploadChecks;
     private final Map<String, SyncChangeHandler> handlers = new HashMap<>();
     private final int maxBatchSize;
+    private final int maxSealedCopyLength;
     private final Duration futureTolerance;
     private final Instant earliestTime;
 
@@ -95,6 +103,7 @@ public class SyncUploadService {
             JsonMapper json,
             List<PostUploadCheck> postUploadChecks, List<SyncChangeHandler> handlerBeans,
             @Value("${ahms.sync.max-batch-size}") int maxBatchSize,
+            @Value("${ahms.sync.max-sealed-copy-length}") int maxSealedCopyLength,
             @Value("${ahms.sync.future-tolerance}") Duration futureTolerance,
             @Value("${ahms.sync.earliest-time}") Instant earliestTime) {
         this.jdbc = jdbc;
@@ -108,6 +117,7 @@ public class SyncUploadService {
         this.json = json;
         this.postUploadChecks = postUploadChecks;
         this.maxBatchSize = maxBatchSize;
+        this.maxSealedCopyLength = maxSealedCopyLength;
         this.futureTolerance = futureTolerance;
         this.earliestTime = earliestTime;
         for (SyncChangeHandler handler : handlerBeans) {
@@ -213,7 +223,10 @@ public class SyncUploadService {
             return isStored(held, change, copyHash) ? heldAnswer(change, true)
                 : hold(principal, ip, deviceId, change, copyHash, false);
         }
-        String order = orderRefusal(principal.userId(), deviceId, change.seq(), change.previousSeq(), last);
+        boolean ownHeld = held.stream().anyMatch(h -> HeldChanges.OPEN.equals(h.status()) && h.seq() == change.seq()
+            && h.authorId().equals(principal.userId()));
+        String order =
+            orderRefusal(principal.userId(), deviceId, change.seq(), change.previousSeq(), last, ownHeld);
         if (CODE_SEQUENCE_GAP.equals(order)) {
             return new Settled(new Result(change.seq(), Status.NOT_PROCESSED, order, null, false), true);
         }
@@ -307,7 +320,7 @@ public class SyncUploadService {
         if (!inOrder) {
             String order =
                 // A copy names its previous number, so the computer-wide series does not apply to it.
-                orderRefusal(change.enteredBy(), deviceId, change.seq(), entry.previousSeq(), 0);
+                orderRefusal(change.enteredBy(), deviceId, change.seq(), entry.previousSeq(), 0, false);
             if (CODE_SEQUENCE_GAP.equals(order)) {
                 return new Settled(new Result(change.seq(), Status.NOT_PROCESSED, order, null, false), false);
             }
@@ -341,12 +354,12 @@ public class SyncUploadService {
     }
 
     /**
-     * The held registration's temporary number, only in the form this computer makes them ({@code TMP-REC1-0001}). The
-     * copy is unverified: a claimed "number" such as a sex or language code would hold back every change that has it.
+     * The held registration's temporary number, only in the patient form of this computer. The copy is unverified: a
+     * claimed "number" such as a sex code or a walk-in token would hold back every change that has it.
      */
     private static String heldTempNumber(String deviceId, SyncChangeHandler handler, JsonNode payload) {
         String temp = handler == null ? null : handler.ownTempNumber(payload);
-        return temp != null && temp.matches("[A-Z]+-" + Pattern.quote(deviceId) + "-[0-9]+") ? temp : null;
+        return temp != null && temp.matches(PATIENT_TEMP_NUMBER.formatted(Pattern.quote(deviceId))) ? temp : null;
     }
 
     private static Settled heldAnswer(Change change, boolean replayed) {
@@ -364,8 +377,11 @@ public class SyncUploadService {
      * while holding the device's cursor row, so no other upload can settle a number in between.
      *
      * @param last the number up to which every change of the device is settled; used without {@code previousSeq}
+     * @param held whether this is the upload of an entry the user has held: later ones of theirs may have settled
+     *             since, so only its own number being settled makes it used
      */
-    private String orderRefusal(String userId, String deviceId, long seq, Long previousSeq, long last) {
+    private String orderRefusal(String userId, String deviceId, long seq, Long previousSeq, long last,
+            boolean held) {
         if (previousSeq == null) {
             // A device that does not name the previous number: one unbroken series for the whole computer.
             if (seq <= last) {
@@ -381,7 +397,8 @@ public class SyncUploadService {
         if (previousSeq > settled && !heldChanges.isOpenOf(deviceId, userId, previousSeq)) {
             return CODE_SEQUENCE_GAP;
         }
-        return previousSeq < settled || seq <= settled || isSettled(deviceId, seq) ? CODE_SEQUENCE_USED : null;
+        boolean passed = !held && (previousSeq < settled || seq <= settled);
+        return passed || isSettled(deviceId, seq) ? CODE_SEQUENCE_USED : null;
     }
 
     /**
@@ -549,6 +566,9 @@ public class SyncUploadService {
                     issues.add(FieldIssue.of(at + "enteredBy", "NotBlank"));
                     continue;
                 }
+                if (c.sealed() != null && length(c.sealed()) > maxSealedCopyLength) {
+                    issues.add(FieldIssue.of(at + "sealed", "Size"));
+                }
                 if (isCopy(userId, c)) {
                     continue;   // the rest is read from the copy
                 }
@@ -569,6 +589,11 @@ public class SyncUploadService {
         if (!issues.isEmpty()) {
             throw new InvalidInputException(issues);
         }
+    }
+
+    private static long length(SealedCopy copy) {
+        return Stream.of(copy.keyId(), copy.wrappedKey(), copy.iv(), copy.data())
+            .filter(Objects::nonNull).mapToLong(String::length).sum();
     }
 
     private static boolean isBlank(String value) {

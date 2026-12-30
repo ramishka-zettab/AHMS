@@ -382,6 +382,50 @@ class HeldChangeIT extends PostgresIntegrationTest {
     }
 
     @Test
+    void theAuthorsOwnHeldEntryStillAppliesAfterALaterOneOfTheirs() throws Exception {
+        ok(SENDER, copy(1, "k1", note("a", 0)), copy(2, "k2", note("b", 1)));
+        assertThat(answers(ok(AUTHOR, readable(3, "k3", AUTHOR, note("c", 2))))).containsExactly("APPLIED");
+
+        assertThat(answers(ok(AUTHOR, readable(1, "k1", AUTHOR, note("a", 0)),
+            readable(2, "k2", AUTHOR, note("b", 1))))).containsExactly("APPLIED", "APPLIED");
+
+        assertThat(held("k1")).containsEntry("status", "BY_AUTHOR");
+        assertThat(held("k2")).containsEntry("status", "BY_AUTHOR");
+    }
+
+    @Test
+    void aHeldEntryWhoseNumberWasSettledSinceIsNotApplied() throws Exception {
+        ok(SENDER, copy(1, "stale", note("a", 0)));
+        ok(AUTHOR, readable(1, "k1", AUTHOR, note("b", 0)));
+
+        assertThat(answers(ok(AUTHOR, readable(1, "stale", AUTHOR, note("a", 0)))))
+            .containsExactly("REJECTED:SEQUENCE_ALREADY_USED");
+        assertThat(SyncTestHandlers.APPLIED).hasSize(1);
+    }
+
+    @Test
+    void aSealedCopyOverTheSizeLimitIsRefused() throws Exception {
+        SealedCopy good = seal(1, "k1", AUTHOR, note("a", 0));
+        String huge = "A".repeat(65_536);
+        for (SealedCopy big : new SealedCopy[] {
+                new SealedCopy(good.keyId(), good.wrappedKey(), good.iv(), huge),
+                new SealedCopy(huge, good.wrappedKey(), good.iv(), good.data()),
+                new SealedCopy(good.keyId(), huge, good.iv(), good.data()),
+                new SealedCopy(good.keyId(), good.wrappedKey(), huge, good.data())}) {
+            HttpResponse<String> response = post(SENDER, copy(1, "k1", AUTHOR, big));
+            assertThat(response.statusCode()).isEqualTo(400);
+            assertThat(response.body()).contains("changes[0].sealed").doesNotContain("AAAAAAAAAA");
+        }
+        Map<String, Object> own = readable(1, "k1", SENDER, note("a", 0));
+        own.put("sealed", new SealedCopy(good.keyId(), good.wrappedKey(), good.iv(), huge));
+        assertThat(post(SENDER, own).statusCode()).isEqualTo(400);
+        assertNothingRecorded();
+
+        // Far more than a registration holds is still accepted.
+        assertThat(answers(ok(SENDER, copy(1, "k1", note("x".repeat(30_000), 0))))).containsExactly("HELD");
+    }
+
+    @Test
     void aCopySentAfterTheAuthorUploadedAnswersAsStoredAndNamesTheRecordOnlyToTheAuthor() throws Exception {
         Map<String, Object> change = copy(1, "k1", note("a", 0));
         ok(SENDER, change);
@@ -501,7 +545,9 @@ class HeldChangeIT extends PostgresIntegrationTest {
     @Test
     void onlyATemporaryNumberOfThisComputerCanMakeAChangeWait() throws Exception {
         // A forged registration naming an ordinary value would otherwise hold back every change that has it.
-        for (String claimed : new String[] {"MALE", "TMP-OTHER-0001", "TMP-" + device + "-x"}) {
+        // Walk-in tokens and receipt numbers have the computer's name too, but are not patient numbers.
+        for (String claimed : new String[] {"MALE", "TMP-OTHER-0001", "TMP-" + device + "-x", "TMP-" + device + "-01",
+                "W-" + device + "-001", "W-" + device + "-0001", "RCP-" + device + "-0001"}) {
             long seq = SyncTestHandlers.APPLIED.size() + 1;
             String key = "forged-" + seq;
             ok(SENDER, copy(seq * 10, key, SENDER, seal(seq * 10, key, SENDER,

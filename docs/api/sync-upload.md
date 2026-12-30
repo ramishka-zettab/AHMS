@@ -16,7 +16,7 @@ The header `X-Device-Credential` carries the secret the computer got when it was
 - `idempotencyKey`: a unique key the device makes up per change (at most 100 characters).
 - `eventAt` is when it happened, `enteredAt` when the user entered it. Both reach the module's service and the audit row; the audit row's own `at` is when the server settled it.
 - `enteredBy`: the id of the user who entered the change (at most 100 characters). Only that user can have it applied, so the permission check and the audit record name the author. Anyone else can only hand over its sealed copy, which is held.
-- `sealed` (optional, AHMS-273): the entry as a [sealed copy](../modules/sync-device.md#recovery-key-ahms-273), `{ "keyId", "wrappedKey", "iv", "data" }`. See [Held changes](#held-changes-ahms-273).
+- `sealed` (optional, AHMS-273): the entry as a [sealed copy](../modules/sync-device.md#recovery-key-ahms-273), `{ "keyId", "wrappedKey", "iv", "data" }`. The four strings together are at most `ahms.sync.max-sealed-copy-length` characters (65536), else the batch is `400 VALIDATION_FAILED`. See [Held changes](#held-changes-ahms-273).
 - At most `ahms.sync.max-batch-size` changes per request (100). A device sends a longer queue in parts.
 
 ## Response (200)
@@ -32,7 +32,7 @@ The header `X-Device-Credential` carries the secret the computer got when it was
 
 `ackedSeq` is the number up to which every change of the device is settled: it stops before a number a colleague has not uploaded yet, so it can be lower than a change just applied. **Resume** by sending every change that has no settled answer. Sending the whole batch again is also safe: settled changes answer with `replayed: true` and nothing is applied twice.
 
-Malformed batches (empty, too long, numbers not increasing, repeated keys, blank fields) get `400 VALIDATION_FAILED`. No sign-in gives `401`. A missing or wrong credential, a credential of another or revoked computer, or any change without `sealed` whose `enteredBy` is not the signed-in user gives `403`, and nothing in the batch is recorded.
+Malformed batches (empty, too long, numbers not increasing, repeated keys, blank fields, a sealed copy over its size limit) get `400 VALIDATION_FAILED`. No sign-in gives `401`. A missing or wrong credential, a credential of another or revoked computer, or any change without `sealed` whose `enteredBy` is not the signed-in user gives `403`, and nothing in the batch is recorded.
 
 ## Rules
 - **Ordered per author (AHMS-273):** with `previousSeq`, the server compares it with the highest `seq` it has settled for that user on that computer (0 if none). `previousSeq` may also be the `seq` of one of the user's open held changes above that number ([held changes](#held-changes-ahms-273)). Higher: `SEQUENCE_GAP`, one of the user's own changes is missing. Lower, or a `seq` that is not above that number or already belongs to another change: `SEQUENCE_ALREADY_USED` (for example a restored browser profile). Otherwise the change is applied, even while another user's lower numbers are still waiting.
@@ -76,10 +76,10 @@ All five are required: `type` is non-blank text of at most 100 characters; `payl
 
 **A held change is unverified.** Anyone on a registered computer can seal an entry in another user's name, so a held row may let numbering continue but never keeps anything out:
 - Several rows may share a `seq` or a key. A copy is refused (`SEQUENCE_ALREADY_USED`) only when the number is settled or by the `previousSeq` rule, never because a held row has it.
-- `previousSeq` is accepted when it is the author's last settled `seq`, or the `seq` of an open held change of that author above it. Higher than that and not held: `SEQUENCE_GAP`; lower than the last settled: `SEQUENCE_ALREADY_USED`. A held row never moves the series by itself, however high its number.
-- A readable upload ignores held rows when judging its number and key.
+- For a new entry, `previousSeq` is accepted when it is the author's last settled `seq`, or the `seq` of an open held change of that author above it. Higher than that and not held: `SEQUENCE_GAP`; lower than the last settled: `SEQUENCE_ALREADY_USED`. A held row never moves the series by itself, however high its number.
+- A readable upload ignores other rows when judging its number and key. The author's upload of an entry held in their name (same `seq` and key) applies even after later entries of theirs have settled, unless that `seq` itself is settled.
 
-**Dependencies.** When a held change is a registration, its temporary number is stored (`SyncChangeHandler.ownTempNumber`), only when it has the form that computer makes them (`TMP-<computer>-<count>`), so an unverified copy cannot make ordinary values wait. A later readable change from that computer whose payload equals that number is not given to its handler, which would refuse it for good: with `sealed` it is held too, otherwise the answer is `NOT_PROCESSED` `WAITS_FOR_HELD_CHANGE`. Either way the batch stops there. A number that already has its permanent number, or that the change registers itself, is not waited for.
+**Dependencies.** When a held change is a registration, its temporary number is stored (`SyncChangeHandler.ownTempNumber`), only when it is a patient number of that computer (`TMP-<computer>-<at least 4 digits>`), so an unverified copy cannot make ordinary values, walk-in tokens (`W-<computer>-001`) or receipt numbers wait. A later readable change from that computer whose payload equals that number is not given to its handler, which would refuse it for good: with `sealed` it is held too, otherwise the answer is `NOT_PROCESSED` `WAITS_FOR_HELD_CHANGE`. Either way the batch stops there. A number that already has its permanent number, or that the change registers itself, is not waited for.
 
 ## Upload policy
 `GET /api/v1/sync/upload-policy` (any signed-in user; no permission key, no device credential) returns what a computer
