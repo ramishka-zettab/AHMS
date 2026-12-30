@@ -700,6 +700,68 @@
     },
     "atClash": "On the server at the clash"
   },
+  "held": {
+    "title": "Waiting for approval",
+    "intro": "Entries made offline that their author could not upload. Nothing is applied until an administrator approves it.",
+    "unverified": "Who typed an entry cannot be verified. Anyone using that computer could have saved it in another person’s name. Check with the named person before you approve.",
+    "empty": "No entries are waiting for approval.",
+    "openNote": "Each time you open an entry, it is recorded in the audit log.",
+    "entry": "Entry",
+    "author": "Author (not verified)",
+    "sender": "Sent by",
+    "received": "Received",
+    "enteredAt": "Entered at",
+    "open": "Open",
+    "related": "Same number or key as entry {entries}: only one of them can be applied.",
+    "settled": "Its number or key has already been used. It can only be refused.",
+    "notYours": "You sent this entry or are named as its author, so another administrator must decide it.",
+    "detailTitle": "Entry {id}",
+    "cannotOpen": "This server cannot open this entry, so it can only be refused.",
+    "yes": "Yes",
+    "no": "No",
+    "approve": "Approve",
+    "refuse": "Refuse",
+    "close": "Close",
+    "cancel": "Cancel",
+    "confirmApprove": "Approve entry {id}? It is applied to the records as {author}. This cannot be undone here.",
+    "confirmRefuse": "Refuse entry {id}? It will never be applied.",
+    "yesApprove": "Yes, approve",
+    "yesRefuse": "Yes, refuse",
+    "approved": "Entry {id} was approved and applied.",
+    "approvedClash": "Entry {id} was approved, but it clashed with the current records, so nothing was changed. It is now among the clashes to review.",
+    "refused": "Entry {id} was refused.",
+    "stillOpen": "Nothing was done. The entry is still waiting.",
+    "forbidden": "You may not open or decide this entry.",
+    "gone": "This entry is no longer waiting. The list has been read again.",
+    "reason": {
+      "FORBIDDEN": "The author does not have permission for this change.",
+      "VALIDATION_FAILED": "Some of the content is not valid.",
+      "UNKNOWN_CHANGE_TYPE": "This kind of change is not known to the server.",
+      "INVALID_TIME": "The time on the entry is not valid.",
+      "CANNOT_OPEN": "This server cannot open the entry.",
+      "AUTHOR_UNKNOWN": "There is no account for the named author.",
+      "WAITS_FOR_EARLIER": "It uses the temporary number of a patient registration that is also waiting. Approve that one first.",
+      "SEQUENCE_ALREADY_USED": "Its number was already used by another entry. Refuse it.",
+      "IDEMPOTENCY_KEY_REUSED": "Another entry with the same key was already processed. Refuse this one.",
+      "UNKNOWN_PATIENT": "The patient it names was not found.",
+      "NOT_FOUND": "The record it changes was not found.",
+      "OPEN_VISIT_EXISTS": "The patient already has an open visit.",
+      "TOKEN_ALREADY_USED": "Its token number is already used.",
+      "TEMP_NUMBER_REUSED": "Its temporary number is already used.",
+      "other": "Reason code: {code}"
+    },
+    "field": {
+      "tempNumber": "Temporary number",
+      "quick": "Quick registration",
+      "pid": "Patient ID",
+      "doctorId": "Doctor’s record number",
+      "tokenNo": "Token number",
+      "visitType": "Visit type",
+      "complaint": "Main complaint",
+      "noticeVersion": "Privacy notice version",
+      "version": "Record version edited"
+    }
+  },
   "syncStatus": {
     "offline": "You are offline. Nothing from the server is updated until the connection is back.",
     "thisComputer": "This computer",
@@ -736,10 +798,13 @@
     "overdue": "Upload overdue",
     "changeState": {
       "PENDING": "Waiting",
-      "REJECTED": "Refused: {code}"
+      "REJECTED": "Refused: {code}",
+      "REFUSED_BY_REVIEW": "Refused: an administrator reviewed this entry and refused it"
     },
     "changeType": {
-      "patient_register": "Patient registration"
+      "patient_register": "Patient registration",
+      "patient_update": "Patient details change",
+      "opd_walk-in": "Walk-in check-in"
     }
   },
   "walkIn": {

@@ -117,6 +117,22 @@ describe('sync status page', () => {
     )
   })
 
+  it('says in words that an administrator refused a held entry', async () => {
+    await setUp()
+    await openVault(testUser(), 'pw')
+    await register()
+    await settleEntry(1, { status: 'REJECTED', code: 'REFUSED_BY_REVIEW' })
+
+    const wrapper = await mountPage(fakeApi())
+
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-test="change-1"]').text()).toContain(
+        t.changeState.REFUSED_BY_REVIEW,
+      ),
+    )
+    expect(wrapper.get('[data-test="change-1"]').text()).not.toContain('REFUSED_BY_REVIEW')
+  })
+
   it('shows the last upload, who the queue waits for and that it is overdue', async () => {
     const saved = new Date('2026-03-01T08:00:00Z')
     vi.useFakeTimers({ toFake: ['Date'] })

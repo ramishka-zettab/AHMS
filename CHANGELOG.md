@@ -6,6 +6,7 @@ All notable changes to this project are recorded here.
 
 ### Added
 
+- AHMS-273: **Clashes to review** now has a **Waiting for approval** panel, where an administrator opens, approves and refuses held offline entries, with a warning that who typed an entry cannot be verified. A computer whose entry was refused now says so in words on the Sync screen. Computers still send no copies.
 - AHMS-273: an administrator with full `conflict.resolve` rights can now list, open, approve and refuse held offline entries. An approved entry is applied as its author, never with the administrator's rights, and every opening is audited. There is no screen yet ([API](docs/api/sync-conflicts.md#held-changes-ahms-273), [design](docs/superpowers/specs/2026-12-30-ahms-273-recover-offline-entries-design.md)).
 - `JIRA_EMAIL` in `.env.example` (blank), so developers know where to put the Jira account email that goes with `JIRA_API_TOKEN`.
 - AHMS-68: registration now stores which version of the privacy notice was signed, by whom (with a guardian's relationship) and which staff member recorded it, shows the notice in the patient's language, and takes optional photo and research consent separately. The notice wording is a **draft** the hospital has not approved (`V045`, [plan](docs/superpowers/plans/2026-12-30-ahms-68-privacy-consent.md)).

@@ -54,8 +54,8 @@ with the list of its files (not the `.eot`, `.ttf` and `.woff` fonts); it answer
 ## Recovery key (AHMS-273)
 Waiting entries whose author cannot upload them will be recovered through an administrator's review. This part is the
 server's key, the policy that hands out its public half, [holding](../api/sync-upload.md#held-changes-ahms-273) a copy
-that is uploaded, and an administrator's [approval or refusal](../api/sync-conflicts.md#held-changes-ahms-273). **Computers make
-no copies yet, and there is no review screen** (later parts of AHMS-273).
+that is uploaded, and an administrator's [approval or refusal](../api/sync-conflicts.md#held-changes-ahms-273), made in the
+**Waiting for approval** panel of `/sync/clashes`. **Computers make no copies yet** (a later part of AHMS-273).
 
 | Setting (environment) | What it holds |
 |---|---|
