@@ -44,8 +44,9 @@ First, make the test users on the third device: sign in as the admin, open `/adm
 Receptionist role and an invented email address. That address is the sign-in name. Open each one-time link soon (it lasts 30 minutes
 by default) and set a password.
 
-**Before any computer signs in**, set up one doctor for the [walk-in check-in](#walk-in-check-in): as the admin, give them a doctor
-profile (`/admin/doctors`); then, signed in as one of the Receptionist users (the admin cannot open this screen), add a session covering
+**Before any computer signs in**, set up one doctor for the [walk-in check-in](#walk-in-check-in): as the admin, add one more user with
+the Doctor role and an invented email address (`/admin/users`; no password is needed) and give that user a doctor profile
+(`/admin/doctors`); then, signed in as one of the Receptionist users (the admin cannot open this screen), add a session covering
 the test's hours today (`/schedules`). A computer fetches the doctors at sign-in, so one added later is missing offline.
 
 Then do steps 1 to 3 on each computer.
