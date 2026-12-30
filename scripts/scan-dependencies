@@ -13,6 +13,11 @@ if [ ! -f "${jars[0]}" ]; then
   echo "No jar in backend/target: run 'cd backend && ./mvnw -DskipTests package' first." >&2
   exit 1
 fi
+# With no lockfile Trivy finds nothing and succeeds.
+if [ ! -f frontend/package-lock.json ]; then
+  echo "frontend/package-lock.json is missing: the frontend would not be scanned." >&2
+  exit 1
+fi
 
 scan() {
   docker run --rm -v "$CACHE:/root/.cache" -v "$PWD/$1:/src:ro" "$TRIVY" "$2" \

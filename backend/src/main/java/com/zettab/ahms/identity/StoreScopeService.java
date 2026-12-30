@@ -20,6 +20,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class StoreScopeService {
 
+    private static final String SCOPE_ASSIGN = "user.scope.assign";
     private static final String SELECT_USER = "SELECT id, username, display_name FROM core.app_user";
 
     private final JdbcTemplate jdbc;
@@ -43,6 +44,7 @@ public class StoreScopeService {
     public UserScopeView save(long userId, StoreScopeRequest request, AhmsPrincipal actor, String ip) {
         Stores.requireKnown(request.stores());
         UserChanges.lock(jdbc);
+        UserChanges.requireStillHolds(jdbc, actor, SCOPE_ASSIGN);
         // The lock keeps two admins from recording the same "before".
         if (jdbc.queryForList("SELECT id FROM core.app_user WHERE id = ? FOR UPDATE", Long.class, userId).isEmpty()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
