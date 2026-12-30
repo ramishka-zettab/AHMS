@@ -44,18 +44,18 @@ The full pinned version list is in [ADR-0001](docs/decisions/ADR-0001-stack.md).
 |---|---|
 | `backend/` | Spring Boot app, Flyway migrations, tests (`*Test` unit, `*IT` integration) |
 | `frontend/` | Vue app |
-| `infra/` | Docker Compose (local PostgreSQL); `nginx/` and `backup/` are empty placeholders |
+| `infra/` | Docker Compose (local PostgreSQL and file storage); `nginx/` and `backup/` are empty placeholders |
 | `scripts/` | `setup`, `reset-db`, and `tests/` for the scripts |
 | `docs/` | Lasting docs; `decisions/` (ADRs), `superpowers/` (specs and plans) |
 | `automation/` | Local Jira runner and its dashboard |
 
 ```bash
-scripts/setup                                                    # .env, local secrets, start PostgreSQL (Docker)
+scripts/setup                                                    # .env, local secrets, start PostgreSQL and file storage (Docker)
 cd backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=local   # run backend
 cd frontend && npm ci && npm run dev                             # run frontend
 cd backend && ./mvnw verify                                      # unit + integration tests (Testcontainers needs Docker; without it set AHMS_TEST_DB_URL, AHMS_TEST_DB_USER, AHMS_TEST_DB_PASSWORD to an empty *_test database)
 cd frontend && npm run lint && npm test && npm run build         # lint, tests, type-check + build
-scripts/reset-db --yes                                           # wipe the LOCAL database (omit --yes to be asked)
+scripts/reset-db --yes                                           # wipe the LOCAL database and stored documents (omit --yes to be asked)
 bash scripts/tests/test-dev-scripts.sh                           # check the scripts without Docker
 ```
 
