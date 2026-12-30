@@ -38,8 +38,8 @@ const refApi = props.referenceApi ?? createReferenceDataApi()
 const { t, te } = useI18n()
 const auth = useAuthStore()
 const canViewPatient = computed(() => auth.has('patient.view'))
-// Walk-in loads the patient it is given, so it needs both.
-const canIssueToken = computed(() => canViewPatient.value && auth.has('appointment.manage'))
+// Walk-in and the calendar load the patient they are given, so both need both.
+const canServePatient = computed(() => canViewPatient.value && auth.has('appointment.manage'))
 
 const lists = {
   title: useReferenceList('title', refApi),
@@ -263,15 +263,19 @@ onBeforeUnmount(() => {
 
   <v-card v-if="saved" class="pa-4">
     <p class="text-h6 mb-4" data-test="pid">{{ t('registration.done', { pid: saved.pid }) }}</p>
-    <p class="mb-2">{{ t('registration.notYet') }}</p>
     <div class="d-flex flex-wrap ga-2">
       <v-btn
-        :disabled="!canIssueToken"
-        :to="canIssueToken ? { name: 'walk-in', query: { patient: saved.id } } : undefined"
+        :disabled="!canServePatient"
+        :to="canServePatient ? { name: 'walk-in', query: { patient: saved.id } } : undefined"
         data-test="token"
         >{{ t('registration.issueToken') }}</v-btn
       >
-      <v-btn disabled data-test="appointment">{{ t('registration.bookAppointment') }}</v-btn>
+      <v-btn
+        :disabled="!canServePatient"
+        :to="canServePatient ? { name: 'appointments', query: { patient: saved.id } } : undefined"
+        data-test="appointment"
+        >{{ t('registration.bookAppointment') }}</v-btn
+      >
       <v-btn
         :disabled="!canViewPatient"
         :to="canViewPatient ? { name: 'patient-profile', params: { id: saved.id } } : undefined"

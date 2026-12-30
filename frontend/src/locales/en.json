@@ -393,7 +393,6 @@
     "next": "Next",
     "save": "Register",
     "done": "Registered. Patient ID: {pid}",
-    "notYet": "Appointments are not available yet.",
     "issueToken": "Issue walk-in token",
     "bookAppointment": "Book appointment",
     "openProfile": "Open profile",

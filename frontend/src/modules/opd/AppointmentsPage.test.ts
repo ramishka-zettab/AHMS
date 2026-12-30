@@ -1,6 +1,7 @@
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import { createAppVuetify } from '../../app/vuetify'
 import { useAuthStore } from '../../core/auth/authStore'
 import { ApiRequestError, UNKNOWN_ERROR } from '../../core/http/apiError'
@@ -55,6 +56,13 @@ const patientsApi = () => ({
     page: 0,
     totalItems: 1,
   }),
+  get: vi.fn().mockResolvedValue({
+    id: 7,
+    pid: 'PID-7',
+    firstName: 'Sample',
+    lastName: 'Patient',
+    patientType: 'PAYING',
+  }),
 })
 const referenceApi = {
   getList: vi.fn().mockResolvedValue({
@@ -69,7 +77,18 @@ async function open({
   queue = queueApi(),
   patients = patientsApi(),
   permissions = ['appointment.manage', 'patient.view'],
+  path = '/appointments',
 } = {}) {
+  const Stub = { template: '<div />' }
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/appointments', name: 'appointments', component: Stub },
+      { path: '/patients/:id', name: 'patient-profile', component: Stub },
+      { path: '/register', name: 'register-patient', component: Stub },
+    ],
+  })
+  await router.push(path)
   const pinia = createPinia()
   setActivePinia(pinia)
   useAuthStore(pinia).apply({
@@ -85,7 +104,7 @@ async function open({
       referenceApi: referenceApi as never,
     },
     global: {
-      plugins: [pinia, createAppVuetify(), createAppI18n('en')],
+      plugins: [pinia, router, createAppVuetify(), createAppI18n('en')],
       stubs: { RouterLink: RouterLinkStub },
     },
     attachTo: document.body,
@@ -100,7 +119,7 @@ async function open({
     await find(id).trigger('submit')
     await flushPromises()
   }
-  return { wrapper, api, queue, patients, find, click, submit }
+  return { wrapper, router, api, queue, patients, find, click, submit }
 }
 
 const failure = (status: number, fieldErrors: unknown[] = []) =>
@@ -359,5 +378,54 @@ describe('appointment calendar', () => {
     const { router } = await mountApp('/appointments', testUser({ permissions: [] }))
 
     expect(router.currentRoute.value.name).toBe('no-access')
+  })
+})
+
+describe('booking for a patient passed in the address', () => {
+  const path = '/appointments?patient=7'
+
+  it('opens a booking with that patient and takes the id out of the address', async () => {
+    const { router, api, patients, find, submit } = await open({ path })
+
+    expect(patients.get).toHaveBeenCalledWith(7)
+    expect(find('booking').text()).toContain('Sample Patient')
+    expect(find('booking').text()).toContain('PID-7')
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/appointments'))
+    await submit('booking-form')
+    // No time is chosen yet, so nothing is booked.
+    expect(api.book).not.toHaveBeenCalled()
+  })
+
+  it('shows the error and opens nothing when the patient cannot be loaded', async () => {
+    const patients = patientsApi()
+    patients.get.mockRejectedValue(failure(404))
+    const { find } = await open({ path, patients })
+
+    expect(find('error').exists()).toBe(true)
+    expect(find('booking').exists()).toBe(false)
+  })
+
+  it.each([
+    ['a value that is not a patient id', { path: '/appointments?patient=abc' }],
+    ['a user who may not view patients', { path, permissions: ['appointment.manage'] }],
+  ])('ignores %s', async (_case, options) => {
+    const { patients, find } = await open(options)
+
+    expect(patients.get).not.toHaveBeenCalled()
+    expect(find('booking').exists()).toBe(false)
+  })
+
+  it('keeps what the user opened while the patient was loading', async () => {
+    let answer: (value: unknown) => void = () => {}
+    const patients = patientsApi()
+    patients.get.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const { find, click } = await open({ path, patients })
+
+    await click('appointment-31')
+    answer({ id: 7, pid: 'PID-7', firstName: 'Sample', patientType: 'PAYING' })
+    await flushPromises()
+
+    expect(find('detail').exists()).toBe(true)
+    expect(find('booking').exists()).toBe(false)
   })
 })
