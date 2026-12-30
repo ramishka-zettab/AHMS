@@ -441,14 +441,15 @@ class HeldChangeIT extends PostgresIntegrationTest {
         assertThat(SyncTestHandlers.APPLIED).hasSize(1);
     }
 
-    /** Approval is not built yet: write what it will write, the decision and the idempotency row. */
+    /** What an approval writes, the decision and the idempotency row; approval itself is in {@link HeldReviewIT}. */
     @Test
     void afterADecisionTheStoredResultIsReplayed() throws Exception {
         Map<String, Object> change = copy(1, "k1", note("a", 0));
         ok(SENDER, change);
         jdbc.update("INSERT INTO sync.idempotency (device_id, idempotency_key, seq, change_type, payload_hash, "
             + "status, entity_id, event_at, entered_at, received_at, user_id) VALUES (?, 'k1', 1, 'test.note', "
-            + "repeat('a', 64), 'APPLIED', 'N-approved', now(), now(), now(), ?)", device, AUTHOR);
+            + "encode(sha256(convert_to(?, 'UTF8')), 'hex'), 'APPLIED', 'N-approved', now(), now(), now(), ?)",
+            device, JSON.writeValueAsString(Map.of("id", "a")), AUTHOR);
         jdbc.update("UPDATE sync.held_change SET status = 'APPROVED', settled_by = 'u-admin', settled_at = now(), "
             + "entity_id = 'N-approved', sealed_copy = NULL WHERE device_id = ?", device);
 

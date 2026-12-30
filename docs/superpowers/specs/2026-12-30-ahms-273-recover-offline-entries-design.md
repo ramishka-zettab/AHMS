@@ -48,6 +48,10 @@ database. Unset: no copies and no review. The public key reaches computers throu
 May an administrator read and approve held entries, including patient details, although ADMIN has no full patient access by
 default? The design assumes yes, with each opening audited.
 
+**Answered by the project owner on 2026-12-30: yes.** Anyone with a full `conflict.resolve` grant (by default ADMIN) who is
+neither the sender nor the author may see the held entry, including patient details, and approve or refuse it. Every opening
+is audited. Limited grants see nothing.
+
 ## Plan (each PR safe on its own, test first)
 
 1. Pull requires the device credential.
@@ -94,3 +98,15 @@ that computer while online. An entry the server always fails on still blocks its
 
 ### To settle in PR 8
 - Seal an entry once and resend that copy: each new sealing is another row.
+
+## Decided while building PR 6 (approve and refuse)
+
+- **Approvals and refusals stay out of the author's series.** The series query leaves out approved entries, and a refusal writes no `sync.idempotency` row (its replays are answered from the held row). `previousSeq` may name an open, approved or refused held number. So rows can be decided in any order, and an approved forged row with a high number blocks only that one number.
+- **A refused registration** ends its dependents' wait because the wait looks at open rows only.
+- **A readable resend after an approval is still compared by hash,** so a forged copy that was approved cannot answer `APPLIED` for the real entry; it is `IDEMPOTENCY_KEY_REUSED`. This relies on the copy holding exactly the readable payload.
+- **A copy keeps its own answer** when its key is settled: refused stays `REFUSED_BY_REVIEW`; still open beside an approved copy stays `HELD`.
+- **A refusal sticks.** The refused content sealed again is answered `REFUSED_BY_REVIEW` and not kept, so only a copy already held before the refusal can lift it or still be approved. Other content under the same number and key is still held, and lifts nothing. (PR 8 may reseal; this is why it is safe.) The comparison needs the key that sealed the refused copy.
+- **Only an account number written one way is an author.** `007` would pass the "not the author" check and load account 7, so it is `AUTHOR_UNKNOWN`.
+- **For PR 7:** `REFUSED_BY_REVIEW` needs a message on the computer's conflict queue.
+- **For PR 8:** seal from the stored payload text, unchanged.
+
