@@ -57,6 +57,7 @@ JOIN (VALUES
 
     ('DOCTOR', 'patient.view', false),
     ('DOCTOR', 'consultation.view', false),
+    ('DOCTOR', 'queue.serve', false),
     ('DOCTOR', 'admission.create', false),
     ('DOCTOR', 'discharge.authorize', false),
     ('DOCTOR', 'bed.allocate', false),

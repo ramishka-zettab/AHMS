@@ -13,7 +13,7 @@ Returns a page of events, newest first:
 
 ```json
 { "items": [ { "type": "VISIT", "occurredAt": "2026-02-01T04:00:00Z", "reference": "V-2026-000001", "sourceId": 12,
-    "details": { "doctorId": "3", "visitType": "PAYING", "status": "COMPLETED", "source": "WALK_IN" } } ],
+    "details": { "doctorId": "3", "doctorName": "Sample Doctor", "visitType": "PAYING", "status": "COMPLETED", "source": "WALK_IN" } } ],
   "page": 0, "size": 20, "totalItems": 1, "totalPages": 1 }
 ```
 
@@ -23,11 +23,15 @@ A key of `details` with no value is left out. `REGISTRATION` is dated when the p
 |---|---|---|---|
 | `REGISTRATION` | PID | `quickRegistered`, `referredByCode` | patient |
 | `ALLERGY` | none | `substance`, `allergyTypeCode`, `severityCode`, `reaction`, `state` (`ACTIVE`, `INACTIVE`, `ENTERED_IN_ERROR`) | patient |
-| `VISIT` | visit number | `doctorId`, `visitType`, `status`, `source` | opd |
+| `VISIT` | visit number | `doctorId`, `doctorName` (the account's name, added by AHMS-139), `visitType`, `status`, `source` | opd |
 
 `PRESCRIPTION`, `DISPENSING`, `ADMISSION` and `TREATMENT` are accepted and return nothing until their modules add a source.
 
 "No known allergies" and "allergies not recorded" are not events: read `allergyStatus` from the [patient profile](patient-records.md).
+
+## Screen (AHMS-139)
+
+`/patients/{id}/history` (`consultation.view`, needs the server): the timeline with a type filter and paging, the patient's allergies on top, and no entry field. It is opened from the patient profile and from a row of the doctor's queue. **Print history** reads every page of the filtered timeline and prints it with the browser, in the language on screen; names and clinical text are printed as typed. Each page read is audited as a view; there is no separate print audit row.
 
 ## Who may read it
 
