@@ -8,6 +8,7 @@ vi.mock('../../core/auth/authApi')
 
 describe('app shell', () => {
   beforeEach(() => {
+    window.innerWidth = 1280
     vi.resetAllMocks()
     localStorage.clear()
     sessionStorage.clear()
@@ -36,6 +37,73 @@ describe('app shell', () => {
     expect(wrapper.find('.connection-pill').exists()).toBe(true)
     const search = wrapper.get('.global-search input')
     expect(search.attributes('placeholder')).toBe(messages.en.shell.search)
+  })
+
+  it('keeps the side menu open, with no menu button, on a wide screen', async () => {
+    const { wrapper } = await mountApp()
+    expect(wrapper.get('.v-navigation-drawer').classes()).toContain('v-navigation-drawer--active')
+    expect(wrapper.get('.v-navigation-drawer').classes()).not.toContain(
+      'v-navigation-drawer--temporary',
+    )
+    expect(wrapper.find('[data-test="menu-toggle"]').exists()).toBe(false)
+  })
+
+  it('hides the side menu at phone width until the menu button is used', async () => {
+    window.innerWidth = 390
+    const { wrapper } = await mountApp()
+    const drawer = () => wrapper.get('.v-navigation-drawer').classes()
+    const button = wrapper.get('[data-test="menu-toggle"]')
+    expect(drawer()).toContain('v-navigation-drawer--temporary')
+    expect(drawer()).not.toContain('v-navigation-drawer--active')
+    expect(button.attributes('aria-label')).toBe(messages.en.shell.menu)
+    expect(button.attributes('aria-expanded')).toBe('false')
+
+    await button.trigger('click')
+    await flushPromises()
+    expect(drawer()).toContain('v-navigation-drawer--active')
+    expect(button.attributes('aria-expanded')).toBe('true')
+  })
+
+  it('closes the phone menu after a screen is chosen', async () => {
+    window.innerWidth = 390
+    const { wrapper, router } = await mountApp('/', testUser({ permissions: ['patient.view'] }))
+    await wrapper.get('[data-test="menu-toggle"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('.v-navigation-drawer a[href="/patients"]').trigger('click')
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('patients'), {
+      timeout: 4000,
+    })
+    await flushPromises()
+    expect(wrapper.get('.v-navigation-drawer').classes()).not.toContain(
+      'v-navigation-drawer--active',
+    )
+  })
+
+  // The top bar has no room for the three language buttons on a phone: the last ones would be off screen.
+  it.each([
+    [390, '.v-navigation-drawer', '.v-app-bar'],
+    [768, '.v-app-bar', '.v-navigation-drawer'],
+  ])('at %i px puts the language buttons in %s', async (width, inside, outside) => {
+    window.innerWidth = width
+    const { wrapper } = await mountApp()
+    for (const code of ['en', 'si', 'ta']) {
+      expect(wrapper.find(`${inside} [data-locale="${code}"]`).exists()).toBe(true)
+      expect(wrapper.find(`${outside} [data-locale="${code}"]`).exists()).toBe(false)
+    }
+  })
+
+  it('follows the window as it crosses the phone breakpoint', async () => {
+    const { wrapper } = await mountApp()
+    const drawer = () => wrapper.get('.v-navigation-drawer').classes()
+    const resize = async (width: number) => {
+      window.innerWidth = width
+      window.dispatchEvent(new Event('resize'))
+      await flushPromises()
+    }
+    await resize(390)
+    expect(drawer()).not.toContain('v-navigation-drawer--active')
+    await resize(1280)
+    expect(drawer()).toContain('v-navigation-drawer--active')
   })
 
   it.each(['si', 'ta'] as const)(

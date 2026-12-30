@@ -22,6 +22,7 @@ One word for one thing, on screen and on paper. Look here before translating a l
 | Roles and permissions | භූමිකා සහ අවසර | பாத்திரங்களும் அனுமதிகளும் | `menu.roles` |
 | Settings | සැකසුම් | அமைப்புகள் | `menu.settings` |
 | Audit log | විගණන සටහන | தணிக்கைப் பதிவு | `menu.audit` |
+| Menu | මෙනුව | மெனு | `shell.menu` |
 | Paying | ගෙවන | கட்டணம் செலுத்துபவர் | `registration.patientType.PAYING` |
 | Non-paying | නොගෙවන | கட்டணம் செலுத்தாதவர் | `registration.patientType.NON_PAYING` |
 | Save | සුරකින්න | சேமி | `patients.save` |
