@@ -43,7 +43,7 @@ cd "$WORK/repo"
 value() { grep -E "^$1=" .env | head -1 | cut -d= -f2-; }
 
 # --- .env.example has no secrets
-for key in DB_PASSWORD JWT_SECRET OFFLINE_RECOVERY_KEY OFFLINE_RECOVERY_OLD_KEYS JIRA_API_TOKEN; do
+for key in DB_PASSWORD JWT_SECRET OFFLINE_RECOVERY_KEY OFFLINE_RECOVERY_OLD_KEYS JIRA_API_TOKEN JIRA_EMAIL; do
   check ".env.example leaves $key blank" "[ -z \"\$(grep -E '^$key=' .env.example | cut -d= -f2-)\" ] && grep -qE '^$key=' .env.example"
 done
 check ".env.example has no STORAGE_ value" "! grep -E '^STORAGE_[A-Z_]+=.+' .env.example"
