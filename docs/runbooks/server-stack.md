@@ -11,7 +11,9 @@ To start or update a staging or production server.
 - A PostgreSQL 18 database and, for patient documents, S3-compatible storage (both managed by the provider).
 - A domain name and a TLS certificate: `fullchain.pem` and `privkey.pem` in one folder, readable by user 101 and
   nobody else who does not need it.
-- A settings file made from `infra/server.env.example`, outside git, mode 600. Generate new secrets for each server.
+- A settings file made from `infra/server.env.example`, outside git, mode 600. Generate new secrets for each server, and write each one in single quotes
+  (`DB_PASSWORD='...'`): unquoted, a `$` or `#` silently changes the value. If you change `HTTPS_PORT`, set
+  `HTTPS_PUBLIC_PORT` to the port browsers use.
 - Production must not hold real patient data until hosting is approved ([ADR-0004](../decisions/ADR-0004-hosting.md)).
 
 ## Steps

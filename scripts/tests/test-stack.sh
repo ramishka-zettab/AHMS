@@ -40,6 +40,7 @@ FIRST_ADMIN_PASSWORD=$ADMIN_PASSWORD
 TLS_CERT_DIR=$WORK/certs
 HTTP_PORT=127.0.0.1:18080
 HTTPS_PORT=127.0.0.1:18443
+HTTPS_PUBLIC_PORT=18443
 LOGIN_RATE=6r/m
 LOGIN_BURST=3
 ENV
@@ -51,7 +52,7 @@ c() { curl -sk --max-time 30 "$@"; }
 headers() { c -D - -o /dev/null "$@" | tr -d '\r'; }
 
 check "the app page is served over HTTPS" "c $URL/ | grep -q '<div id=\"app\"'"
-check "plain HTTP redirects to HTTPS" "[ \"\$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/patients)\" = 301 ]"
+check "plain HTTP redirects to HTTPS" "[ \"\$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' http://127.0.0.1:18080/patients)\" = '301 https://127.0.0.1:18443/patients' ]"
 check "security headers are set" "headers $URL/ | grep -qi '^strict-transport-security:' && headers $URL/ | grep -qi '^x-content-type-options: nosniff' && headers $URL/ | grep -qi '^referrer-policy: no-referrer' && headers $URL/ | grep -qi '^x-frame-options: DENY'"
 check "a deep link opens the app" "c $URL/reset-password | grep -q '<div id=\"app\"'"
 check "the service worker is not cached" "headers $URL/sw.js | grep -qi '^cache-control: no-cache'"
@@ -71,6 +72,18 @@ check "the audit log records the caller, not the proxy or a forged header" "[ -n
 
 REPORT="$(auth "$URL/api/v1/reports?lang=en" | sed -nE 's/^\[\{"code":"([^"]+)".*/\1/p')"
 check "a PDF report can be made in the image" "[ -n '$REPORT' ] && [ \"\$(auth -H 'Content-Type: application/json' -d '{\"output\":\"PDF\",\"lang\":\"en\",\"range\":\"LAST_7_DAYS\"}' $URL/api/v1/reports/$REPORT/exports | head -c 5)\" = %PDF- ]"
+
+HSTS="$(headers $URL/api/v1/auth/probe | grep -i '^strict-transport-security:')"
+check "an API response carries one transport security header" "[ \"$(echo "$HSTS" | wc -l)\" -eq 1 ] && ! echo '$HSTS' | grep -qi includeSubDomains"
+
+# a slow upload, looked at while it is still arriving
+head -c 3000000 /dev/zero > "$WORK/slow"
+auth -o /dev/null --limit-rate 300k --data-binary @"$WORK/slow" $URL/api/v1/patients/1/documents &
+UPLOAD=$!
+sleep 6
+BUFFERED="$(compose exec -T web sh -c 'ls -l /proc/[0-9]*/fd 2>/dev/null | grep -c _temp/ || true')"
+kill "$UPLOAD" 2>/dev/null || true; wait "$UPLOAD" 2>/dev/null || true
+check "uploads are not written to disk by the proxy" "[ '$BUFFERED' = 0 ]"
 
 head -c 23000000 /dev/zero > "$WORK/big"
 check "a body over the upload limit is refused" "[ \"\$(auth -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' --data-binary @$WORK/big $URL/api/v1/patients)\" = 413 ]"
