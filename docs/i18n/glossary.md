@@ -54,6 +54,9 @@ One word for one thing, on screen and on paper. Look here before translating a l
 | Doctor schedules | වෛද්‍ය කාලසටහන් | மருத்துவர் கால அட்டவணைகள் | `menu.schedules` |
 | Doctors | වෛද්‍යවරුන් | மருத்துவர்கள் | `menu.doctors` |
 | On leave | නිවාඩුවේ | விடுப்பில் | `schedules.onLeave` |
+| Dose | මාත්‍රාව | மருந்தளவு | `label.dose` |
+| When | ගත යුතු වේලාව | எடுக்கும் நேரம் | `label.when` |
+| Rx no | වට්ටෝරු අංකය | மருந்துச்சீட்டு எண் | `label.rxNo` |
 
 ## Unsettled: a second translation is in use
 
@@ -67,8 +70,5 @@ The table above shows one of them. The reviewer (AHMS-37) picks; until then do n
 | Audit log | Sinhala | විගණන ලොගය | `audit.title` |
 | Non-paying | Tamil | கட்டணமில்லாதவர் | `queue.visitType.NON_PAYING` |
 | Cancel | Tamil | ரத்து செய் | `referenceData.cancel`, `numberSequences.cancel`, `users.cancel` |
-| Dose | මාත්‍රාව | மருந்தளவு | `label.dose` |
-| When | ගත යුතු වේලාව | எடுக்கும் நேரம் | `label.when` |
-| Rx no | වට්ටෝරු අංකය | மருந்துச்சீட்டு எண் | `label.rxNo` |
 
 To add a term: use it in the locale files first, then add the row here in the same PR. If the same English word already has two translations in the locale files, do not pick silently: say so in the PR.

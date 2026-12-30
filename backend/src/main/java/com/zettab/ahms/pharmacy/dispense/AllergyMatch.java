@@ -25,7 +25,7 @@ public final class AllergyMatch {
     // Marks are part of the word: Sinhala and Tamil vowel signs are not letters.
     private static final Pattern SEPARATORS = Pattern.compile("[^\\p{L}\\p{M}\\p{N}]+");
     private static final Pattern LIST = Pattern.compile("[,;/+&\\n]|\\band\\b", Pattern.CASE_INSENSITIVE);
-    private static final Set<String> FILLERS = Set.of("allergy", "allergic", "to", "intolerance");
+    private static final Set<String> FILLERS = Set.of("allergy", "allergies", "allergic", "to", "intolerance", "intolerances");
     private static final int SHORTEST_PLURAL = 4;
 
     private AllergyMatch() {

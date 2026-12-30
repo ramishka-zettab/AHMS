@@ -32,6 +32,13 @@ class AllergyMatchTest {
     }
 
     @Test
+    void thePluralsOfThoseWordsDoNotHideItEither() {
+        for (String recorded : List.of("sesame allergies", "Allergies: sesame", "sesame intolerances")) {
+            assertThat(AllergyMatch.matching(List.of(recorded), List.of("Sesame oil"))).containsExactly(recorded);
+        }
+    }
+
+    @Test
     void eachSubstanceOfAListedRecordIsMatched() {
         for (String recorded : List.of("Sesame, groundnut", "groundnut and sesame", "groundnut/sesame")) {
             assertThat(AllergyMatch.matching(List.of(recorded), List.of("Sesame oil"))).containsExactly(recorded);
