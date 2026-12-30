@@ -34,7 +34,8 @@ until it has been fetched once there is no warning.
 Know before relying on it:
 - Clearing the browser's data deletes waiting entries, and the computer must then be registered under a new name.
 - One user's waiting entry waits until they sign in there (also a disabled user's, AHMS-273). It holds up nobody else.
-- A password changed elsewhere (an administrator's reset link) needs the previous one once.
+- A password changed elsewhere (an administrator's reset link, or the user's own change on another computer) needs the previous one once. A change made
+  on this computer moves the store at once.
 - After a password change, offline sign-in needs the **previous** password until the previous-password prompt has been completed online. If it
   was forgotten while entries are waiting, that user cannot sign in offline on that computer at all.
 - **A forgotten previous password with entries waiting means those entries are never uploaded.** Those entries stay `PENDING` and
