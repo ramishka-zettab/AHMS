@@ -183,9 +183,13 @@ watch(
       </p>
       <div class="d-flex flex-wrap ga-2 mt-2">
         <AllergyChips :status="patient.allergyStatus" :allergies="patient.allergies" />
-        <v-chip :color="patient.privacyNoticeSigned ? 'success' : 'warning'">{{
-          patient.privacyNoticeSigned ? t('patients.privacySigned') : t('patients.privacyMissing')
-        }}</v-chip>
+        <v-chip
+          class="h-auto text-wrap py-1"
+          :color="patient.privacyNoticeSigned ? 'success' : 'warning'"
+          >{{
+            patient.privacyNoticeSigned ? t('patients.privacySigned') : t('patients.privacyMissing')
+          }}</v-chip
+        >
       </div>
       <v-btn
         v-if="auth.hasFull('consultation.view') && auth.hasFull('patient.view')"
