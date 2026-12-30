@@ -59,7 +59,11 @@ async function store() {
       {
         entity: 'snapshot',
         id: 'registrationRules',
-        value: { phoneDigits: 10, adultAgeYears: 18 },
+        value: {
+          phoneDigits: 10,
+          adultAgeYears: 18,
+          notice: { version: 6, approved: false, text: { en: 'N', si: 'N', ta: 'N' } },
+        },
       },
       {
         entity: 'snapshot',
@@ -80,7 +84,10 @@ const api = {
 }
 const patientsApi = { search: vi.fn(), get: vi.fn() }
 
-const quickApi = { registerQuick: vi.fn() }
+const quickApi = {
+  privacyNotice: vi.fn().mockRejectedValue(new Error('no answer')),
+  registerQuick: vi.fn(),
+}
 
 async function open() {
   const pinia = createPinia()
@@ -263,11 +270,28 @@ describe('walk-in without a connection', () => {
           firstName: 'New',
           ageYears: 30,
           mobile: '0700000009',
-          privacyNotice: { signed: true, signedBy: 'PATIENT', guardianName: null },
+          privacyNotice: {
+            signed: true,
+            signedBy: 'PATIENT',
+            guardianName: null,
+            guardianRelationshipCode: null,
+            noticeVersion: 6,
+            photoConsent: false,
+            researchConsent: false,
+          },
         },
       },
     })
     expect(walkIn).toMatchObject({ type: 'opd.walk-in', payload: { pid: 'TMP-REC1-0001' } })
+  })
+
+  it('does not save a guardian who has not said how they are related', async () => {
+    const wrapper = await open()
+
+    await quickRegister(wrapper, person, 'GUARDIAN')
+
+    expect(wrapper.text()).toContain(messages.en.validation.NotNull)
+    expect(await queued()).toHaveLength(0)
   })
 
   it('does not save a registration the server would refuse', async () => {

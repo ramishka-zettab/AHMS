@@ -6,11 +6,12 @@ standard defaults (owner approved building on them, 2026-12-19; not yet approved
 
 ## Endpoints
 
-Both registration endpoints need `patient.create` (by default only RECEPTION holds it; a nurse gets 403 and an `ACCESS_REFUSED` audit row).
+All three endpoints here need `patient.create` (by default only RECEPTION holds it; a nurse gets 403 and an `ACCESS_REFUSED` audit row).
 
 | Method and path | Body | Answer |
 |---|---|---|
 | `POST /api/v1/patients` | `RegisterPatientRequest` (full) | `201 {"id", "pid", "quickRegistered": false}` |
+| `GET /api/v1/patients/privacy-notice` | | `200 {"version", "approved", "text": {"en", "si", "ta"}}` |
 | `POST /api/v1/patients/quick` | `QuickRegisterPatientRequest` (walk-in) | `201 {"id", "pid", "quickRegistered": true}` |
 
 Errors: `400 VALIDATION_FAILED` with `fieldErrors` (`field` is the JSON path, for example `emergencyContact.phone`;
@@ -20,7 +21,8 @@ writes nothing and consumes no PID.
 Full body fields: `titleCode?`, `firstName`, `lastName?`, `sexCode`, `dateOfBirth` or `ageYears`, `nic?`, `language`
 (`EN|SI|TA`), `patientType` (`PAYING|NON_PAYING`), `referredByCode?`, `mobile`, `otherPhone?`, `email?`, `address`
 and/or `cityCode`, `emergencyContact {name, relationshipCode, phone}`, `allergyStatus` (`NONE_KNOWN|RECORDED`),
-`allergies[] {substance, allergyTypeCode?, severityCode?, reaction?}`, `privacyNotice {signed, signedBy, guardianName?}`.
+`allergies[] {substance, allergyTypeCode?, severityCode?, reaction?}`, `privacyNotice {signed, signedBy, guardianName?,
+guardianRelationshipCode?, noticeVersion?, photoConsent?, researchConsent?}`.
 
 Quick body fields: `titleCode?`, `firstName`, `lastName?`, `sexCode`, `dateOfBirth` or `ageYears`, `mobile`,
 `language`, `patientType`, `privacyNotice`. Allergy status is stored as `NOT_RECORDED`.
@@ -29,6 +31,12 @@ Quick body fields: `titleCode?`, `firstName`, `lastName?`, `sexCode`, `dateOfBir
 
 - Exactly one of `dateOfBirth` (not in the future) or `ageYears` (0 to 150). An age stores an estimated date of birth.
 - Phones are digits only, exactly `PHONE_DIGITS` long.
+- A signer other than `PATIENT` also needs `guardianRelationshipCode` (the `relationship` list).
+- `noticeVersion` is the version the signer was shown; an unknown one is refused. Without it an online registration
+  records the version in force, and an offline one records none. An offline entry without it may also leave out
+  `guardianRelationshipCode`, so that entries queued before AHMS-68 still upload.
+- The privacy notice, and each of photo and research consent that is given, is one `patient.consent` row with the
+  signer, the staff member and the notice version. A consent not given writes no row.
 - Under `ADULT_AGE_YEARS` on the registration date (hospital calendar), the privacy notice must be signed by a
   `GUARDIAN`; any signer other than `PATIENT` needs `guardianName`.
 - Every lookup code must be an active item of its reference list: `title`, `gender`, `referral_source`, `city`,

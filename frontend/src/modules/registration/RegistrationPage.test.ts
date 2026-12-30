@@ -32,6 +32,11 @@ const match = {
 function fakeApi(overrides: Partial<Record<keyof RegistrationApi, unknown>> = {}) {
   return {
     previewDuplicates: vi.fn().mockResolvedValue([match]),
+    privacyNotice: vi.fn().mockResolvedValue({
+      version: 4,
+      approved: false,
+      text: { en: 'Notice', si: 'Notice', ta: 'Notice' },
+    }),
     register: vi.fn().mockResolvedValue({ id: 1, pid: 'PID-T9', quickRegistered: false }),
     ...overrides,
   } as unknown as RegistrationApi & Record<string, ReturnType<typeof vi.fn>>

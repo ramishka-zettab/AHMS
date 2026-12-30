@@ -8,6 +8,7 @@ import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -46,6 +47,12 @@ public class PatientRegistrationController {
             @AuthenticationPrincipal AhmsPrincipal principal) {
         PatientRecordController.requireAllPatients(principal);
         return service.previewDuplicates(body);
+    }
+
+    /** The notice the signer reads before a registration. */
+    @GetMapping("/privacy-notice")
+    public PrivacyNoticeView privacyNotice() {
+        return service.currentNotice();
     }
 
     @PostMapping("/quick")

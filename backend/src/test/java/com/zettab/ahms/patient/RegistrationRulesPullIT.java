@@ -54,6 +54,10 @@ class RegistrationRulesPullIT extends PostgresIntegrationTest {
 
         assertThat(rules.get("phoneDigits").asInt()).isEqualTo(stored("PHONE_DIGITS"));
         assertThat(rules.get("adultAgeYears").asInt()).isEqualTo(stored("ADULT_AGE_YEARS"));
+        // The notice travels with the rules, so that a registration without a connection shows the same wording.
+        assertThat(rules.get("notice").get("version").asInt())
+            .isEqualTo(jdbc.queryForObject("SELECT max(version) FROM patient.privacy_notice", Integer.class));
+        assertThat(rules.get("notice").get("text").get("si").asString()).isNotBlank();
     }
 
     @Test
