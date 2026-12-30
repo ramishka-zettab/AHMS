@@ -8,12 +8,16 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 
 class UploadPolicyIT extends PostgresIntegrationTest {
 
     @Value("${local.server.port}")
     int port;
+
+    @Autowired
+    RecoveryKeys recoveryKeys;
 
     private HttpResponse<String> get(String user) throws Exception {
         HttpRequest.Builder builder =
@@ -25,11 +29,13 @@ class UploadPolicyIT extends PostgresIntegrationTest {
     }
 
     @Test
-    void anySignedInUserReadsTheWarningHoursAndNothingElse() throws Exception {
+    void anySignedInUserReadsTheHoursAndThePublicKeyAndNothingElse() throws Exception {
         HttpResponse<String> response = get("nurse-1");
 
         assertThat(response.statusCode()).isEqualTo(200);
-        assertThat(response.body()).isEqualTo("{\"warnAfterHours\":4}");
+        RecoveryKeys.PublicKeyInfo key = recoveryKeys.current().orElseThrow();
+        assertThat(response.body()).isEqualTo("{\"warnAfterHours\":4,\"reviewAfterHours\":24,\"recoveryKey\":{\"id\":\""
+            + key.id() + "\",\"publicKey\":\"" + key.publicKey() + "\"}}");
     }
 
     @Test
