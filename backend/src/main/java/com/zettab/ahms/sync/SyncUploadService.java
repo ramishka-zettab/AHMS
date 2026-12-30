@@ -315,18 +315,22 @@ public class SyncUploadService {
     /**
      * Whether an administrator refused exactly this entry, so that its author's readable upload gets the same answer.
      * A refused row holding other content (a forged one) does not count, nor does a refusal while another copy of the
-     * entry still waits.
+     * same entry still waits. Waiting content that differs changes nothing: anyone can seal it.
      */
     private boolean refusedByReview(String userId, String deviceId, Change change, List<HeldChanges.Held> held) {
         List<HeldChanges.Held> own = held.stream()
             .filter(h -> h.seq() == change.seq() && h.authorId().equals(userId)).toList();
-        if (own.stream().anyMatch(h -> HeldChanges.OPEN.equals(h.status()))) {
-            return false;
-        }
+        return holdsEntry(own, HeldChanges.REFUSED, userId, deviceId, change)
+            && !holdsEntry(own, HeldChanges.OPEN, userId, deviceId, change);
+    }
+
+    /** Whether one of the rows in this status holds the type and payload the user sent. */
+    private boolean holdsEntry(List<HeldChanges.Held> rows, String status, String userId, String deviceId,
+            Change change) {
         SealedCopy.Binding binding =
             new SealedCopy.Binding(deviceId, change.seq(), change.idempotencyKey(), userId);
         JsonNode sent = tempNumbers.rewrite(deviceId, change.payload());
-        return own.stream().filter(h -> HeldChanges.REFUSED.equals(h.status()))
+        return rows.stream().filter(h -> status.equals(h.status()))
             .flatMap(h -> heldChanges.open(h.sealed(), binding).stream())
             .anyMatch(entry -> entry.type().equals(change.type())
                 && tempNumbers.rewrite(deviceId, entry.payload()).equals(sent));

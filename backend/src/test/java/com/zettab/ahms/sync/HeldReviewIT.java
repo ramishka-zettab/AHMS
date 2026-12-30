@@ -431,6 +431,18 @@ class HeldReviewIT extends PostgresIntegrationTest {
     }
 
     @Test
+    void otherContentHeldUnderARefusedEntrysNumberAndKeyDoesNotLiftTheRefusal() throws Exception {
+        hold(1, "k1", note("a", 0));
+        decide("k1", "/refuse", ADMIN, REVIEW);
+        hold(1, "k1", note("unrelated", 0));
+
+        assertThat(answers(ok(author, readable(1, "k1", author, note("a", 0)))))
+            .containsExactly("REJECTED:REFUSED_BY_REVIEW");
+        assertThat(APPLIED).isEmpty();
+        assertThat(status("k1")).isEqualTo("OPEN");
+    }
+
+    @Test
     void theDependentsOfARefusedRegistrationStopWaiting() throws Exception {
         String temp = temp(1);
         hold(1, "k1", registration(temp, 0));
