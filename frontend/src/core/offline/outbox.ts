@@ -3,6 +3,7 @@ import { decryptJson, encryptJson, type Sealed } from './crypto'
 import { request, transaction } from './db'
 import { DEVICE_KEY, readDeviceRow } from './device'
 import { prepareSwap, writeSwap } from './localStore'
+import { sealCopy, type RecoveryKey, type SealedCopy } from './sealedCopy'
 import { assertCurrentKey, requireVault } from './vault'
 
 /**
@@ -21,8 +22,18 @@ export interface EntryHeader {
   code?: string
   /** When it was saved here, readable without a key for the overdue warning (AHMS-31). */
   savedAt?: string
+  /** The entry as only the server can open it (AHMS-273), sealed once and dropped when the server settles it. */
+  copy?: SealedCopy
+  /** The server holds the copy for review. Not final: the author still uploads the entry. */
+  held?: boolean
+  /** The server could not open the copy. Kept and offered again, or replaced once there is another key. */
+  unopenable?: boolean
+  /** Its author forgot the password it was saved with: only the copy can go. */
+  handOver?: boolean
+  /** Settled while someone else was signed in: the author still has the server's answer to take in. */
+  takeIn?: boolean
 }
-interface EntryRow extends EntryHeader {
+export interface EntryRow extends EntryHeader {
   body: Sealed
 }
 interface EntryBody {
@@ -45,6 +56,37 @@ export interface NewEntry {
 }
 
 const place = (h: EntryHeader) => ['outbox', h.seq, h.idempotencyKey, h.userId]
+
+/** The same user's entry before this one on this computer, 0 for none. Entries are never deleted. */
+export const previousSeqOf = (rows: readonly EntryHeader[], { userId, seq }: EntryHeader) =>
+  rows.reduce((last, r) => (r.userId === userId && r.seq < seq && r.seq > last ? r.seq : last), 0)
+
+/** Undefined when it cannot be made: saving never fails for want of a copy. */
+async function seal(
+  recoveryKey: RecoveryKey,
+  deviceId: string,
+  header: EntryHeader,
+  body: EntryBody,
+  previousSeq: number,
+): Promise<SealedCopy | undefined> {
+  const { seq, idempotencyKey, userId: authorId } = header
+  if (body.payload === undefined) return undefined
+  try {
+    return await sealCopy(
+      recoveryKey,
+      { deviceId, seq, idempotencyKey, authorId },
+      {
+        type: body.type,
+        payload: body.payload,
+        eventAt: body.eventAt,
+        enteredAt: body.createdAt,
+        previousSeq,
+      },
+    )
+  } catch {
+    return undefined
+  }
+}
 
 /** Goes up with every entry this tab adds, so the shown count does not wait for the uploader. */
 export const addedEntries = ref(0)
@@ -80,7 +122,18 @@ async function append(entry: NewEntry): Promise<Entry> {
       status: 'PENDING',
       savedAt: createdAt,
     }
-    // Encrypted before the transaction opens, so the number is checked again inside it.
+    // Encrypted before the transaction opens, so the number is checked again inside it. That also settles which
+    // entry is this user's previous one: another one would have taken the number.
+    const copy =
+      before.recoveryKey &&
+      (await seal(
+        before.recoveryKey,
+        before.shortName,
+        header,
+        body,
+        previousSeqOf(await listEntries(), header),
+      ))
+    if (copy) header.copy = copy
     const sealed = await encryptJson(key, body, place(header))
     const written = await transaction(['device', 'outbox', 'vaults'], 'readwrite', async (tx) => {
       await assertCurrentKey(tx, userId, keyId)
@@ -111,17 +164,85 @@ export async function countPending(userId?: string): Promise<number> {
   return rows.filter((r) => r.status === 'PENDING' && (!userId || r.userId === userId)).length
 }
 
+/** The user's waiting entries that they can still send themselves. */
+export async function countUnsent(userId: string): Promise<number> {
+  const rows = await listEntries()
+  return rows.filter((r) => r.status === 'PENDING' && r.userId === userId && !r.handOver).length
+}
+
 /** Decrypts an entry of the open user. */
 export async function readEntry({ body, ...header }: EntryRow): Promise<Entry> {
   const { key } = requireVault()
   return { ...header, ...(await decryptJson<EntryBody>(key, body, place(header))) }
 }
 
+type Flags = Pick<EntryHeader, 'held' | 'unopenable' | 'handOver'>
+
+/** Changes one row as it is in the store now. */
+async function updateRow(seq: number, change: (row: EntryRow) => EntryRow): Promise<void> {
+  await transaction(['outbox'], 'readwrite', async (tx) => {
+    const outbox = tx.objectStore('outbox')
+    const row = (await request(outbox.get(seq))) as EntryRow | undefined
+    if (row) outbox.put(change(row))
+  })
+}
+
+export const noteEntry = (seq: number, flags: Flags) =>
+  updateRow(seq, (row) => ({ ...row, ...flags }))
+
+/** The row once the server has settled it: nothing is left to send or to hold for review. */
+function settled({ copy, held, unopenable, takeIn, ...row }: EntryRow) {
+  void [copy, held, unopenable, takeIn]
+  return row
+}
+
+export type Answer = { status: 'UPLOADED'; takeIn?: boolean } | { status: 'REJECTED'; code: string }
+
+/**
+ * Records the server's answer for an entry this session cannot read: another user's, or one saved under a forgotten
+ * password. Its content stays as it was.
+ */
+export const settleUnread = (seq: number, answer: Answer) =>
+  updateRow(seq, (row) => (row.status === 'PENDING' ? { ...settled(row), ...answer } : row))
+
+/** Puts an entry back to waiting: what the server settled under its key is not what was saved here. */
+export const reopenEntry = (seq: number) =>
+  updateRow(seq, (row) => ({ ...settled(row), status: 'PENDING' }))
+
+/**
+ * Makes the copies the open user's waiting entries lack: saved before there was a key, or with a key the server no
+ * longer opens. A copy the server may hold is never made again, as each new one is another row to review.
+ */
+export async function sealWaiting(): Promise<void> {
+  const { userId } = requireVault()
+  const device = await transaction(['device'], 'readonly', readDeviceRow)
+  const recoveryKey = device?.recoveryKey
+  if (!recoveryKey) return
+  const rows = await listEntries()
+  for (const row of rows) {
+    if (row.status !== 'PENDING' || row.userId !== userId || row.handOver) continue
+    if (row.copy && !(row.unopenable && row.copy.keyId !== recoveryKey.id)) continue
+    const entry = await readEntry(row).catch(() => null)
+    if (!entry) continue
+    const previous = previousSeqOf(rows, row)
+    const copy = await seal(recoveryKey, device.shortName, row, entry, previous)
+    if (copy) {
+      await updateRow(row.seq, ({ unopenable, ...now }) => {
+        void unopenable
+        return now.status === 'PENDING' ? { ...now, copy } : now
+      })
+    }
+  }
+}
+
 export type Settlement =
   | { status: 'UPLOADED'; resultId?: string; swap?: { from: string; to: string } }
   | { status: 'REJECTED'; code: string }
 
-/** Records the server's final answer. An entry that is no longer PENDING is left as it is. */
+/**
+ * Records the server's final answer. An entry that is no longer waiting for one is left as it is: only a PENDING
+ * entry, or one whose answer its author has yet to take in, is changed.
+ */
 export async function settleEntry(seq: number, settlement: Settlement): Promise<void> {
   const { key } = requireVault()
   for (;;) {
@@ -130,11 +251,11 @@ export async function settleEntry(seq: number, settlement: Settlement): Promise<
       'readonly',
       (tx) => request(tx.objectStore('outbox').get(seq)) as Promise<EntryRow | undefined>,
     )
-    if (!row || row.status !== 'PENDING') return
-    let next: EntryRow = row
+    if (!row || (row.status !== 'PENDING' && !row.takeIn)) return
+    let next: EntryRow = settled(row)
     let swap: Awaited<ReturnType<typeof prepareSwap>> = []
     if (settlement.status === 'UPLOADED') {
-      const { body, ...header } = row
+      const { body, ...header } = next
       const content = await decryptJson<EntryBody>(key, body, place(header))
       delete content.payload
       const sealed = await encryptJson(
@@ -145,7 +266,7 @@ export async function settleEntry(seq: number, settlement: Settlement): Promise<
       next = { ...header, status: 'UPLOADED', body: sealed }
       if (settlement.swap) swap = await prepareSwap(settlement.swap.from, settlement.swap.to)
     } else {
-      next = { ...row, status: 'REJECTED', code: settlement.code }
+      next = { ...next, status: 'REJECTED', code: settlement.code }
     }
     const written = await transaction(['outbox', 'records'], 'readwrite', async (tx) => {
       if (!(await writeSwap(tx, swap))) return false // a record changed meanwhile: read it again

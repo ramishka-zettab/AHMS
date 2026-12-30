@@ -81,7 +81,8 @@ export async function storedDoctors(): Promise<OfflineDoctor[]> {
 /** The signed-in user's own waiting entries of one type. */
 export async function waiting<T>(type: string): Promise<{ payload: T; eventAt: string }[]> {
   const rows = (await listEntries()).filter(
-    (r) => r.status === 'PENDING' && r.userId === openUserId.value,
+    // One handed over for approval was saved under a password its author has forgotten, and cannot be read.
+    (r) => r.status === 'PENDING' && r.userId === openUserId.value && !r.handOver,
   )
   const entries = await Promise.all(rows.map(readEntry))
   return entries

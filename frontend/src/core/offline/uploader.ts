@@ -1,8 +1,20 @@
 import { reactive } from 'vue'
 import { ApiRequestError } from '../http/apiError'
 import { hasStore, transaction } from './db'
-import { DEVICE_KEY, loadDevice, readDeviceRow } from './device'
-import { countPending, listEntries, readEntry, settleEntry, type Entry } from './outbox'
+import { DEVICE_KEY, loadDevice, readDeviceRow, type DeviceRow } from './device'
+import {
+  countPending,
+  listEntries,
+  noteEntry,
+  previousSeqOf,
+  readEntry,
+  reopenEntry,
+  sealWaiting,
+  settleEntry,
+  settleUnread,
+  type Entry,
+  type EntryRow,
+} from './outbox'
 import type { UploadChange, UploadResponse, UploadResult } from './uploadApi'
 import { openUserId, vaultUsername } from './vault'
 
@@ -18,6 +30,7 @@ const DISAGREEMENTS = ['SEQUENCE_ALREADY_USED', 'IDEMPOTENCY_KEY_REUSED']
 const RETURNS_PERMANENT_NUMBER = ['patient.register', 'pharmacy.prescription']
 /** HTTP statuses that are worth another try, besides no answer and server errors. */
 const RETRYABLE = [0, 408, 429]
+const HOUR_MS = 3_600_000
 
 export type UploaderStatus = 'idle' | 'uploading' | 'waiting' | 'attention'
 
@@ -32,6 +45,9 @@ export const uploadState = reactive({
 
 /** How a round of uploading ended: go on, or why it stopped. */
 type Outcome = 'more' | 'done' | 'retry' | 'attention' | 'signin' | 'waiting'
+/** When the parts of a run end differently, the first of these is the run's outcome. */
+const PRIORITY: Outcome[] = ['signin', 'retry', 'attention', 'waiting', 'done']
+const worst = (...outcomes: Outcome[]) => PRIORITY.find((o) => outcomes.includes(o)) ?? 'done'
 
 export interface UploaderOptions {
   send: (userId: string, deviceId: string, changes: UploadChange[]) => Promise<UploadResponse>
@@ -62,24 +78,79 @@ function swapFor(entry: Entry, result: UploadResult) {
   return typeof tempNumber === 'string' ? { from: tempNumber, to: result.entityId } : undefined
 }
 
+const applied = (entry: Entry, result: UploadResult) =>
+  settleEntry(entry.seq, {
+    status: 'UPLOADED',
+    resultId: result.entityId ?? undefined,
+    swap: swapFor(entry, result),
+  })
+
 /** Applies the answers in order, and says how to go on. */
 async function settle(entries: Entry[], results: UploadResult[]): Promise<Outcome> {
   for (const entry of entries) {
     const result = results.find((r) => r.seq === entry.seq)
     if (result?.status === 'APPLIED') {
-      await settleEntry(entry.seq, {
-        status: 'UPLOADED',
-        resultId: result.entityId ?? undefined,
-        swap: swapFor(entry, result),
-      })
+      await applied(entry, result)
     } else if (result?.status === 'REJECTED') {
       if (DISAGREEMENTS.includes(result.code ?? '')) return 'attention'
       await settleEntry(entry.seq, { status: 'REJECTED', code: result.code ?? 'UNKNOWN' })
     } else {
+      // HELD is not final: the entry stays, and is sent again like one that was not tried.
+      if (result?.status === 'HELD') await noteEntry(entry.seq, { held: true })
       return result?.code === 'SEQUENCE_GAP' ? 'attention' : 'retry'
     }
   }
   return 'more'
+}
+
+/**
+ * The entries whose copies this user may send now: another user's that has waited long enough (or is held already,
+ * to learn what was decided), and their own that they can no longer read.
+ */
+function copiesDue(rows: EntryRow[], userId: string, { reviewAfterHours }: DeviceRow) {
+  const stuck = ({ savedAt }: EntryRow) =>
+    reviewAfterHours !== undefined &&
+    !!savedAt &&
+    Date.now() - Date.parse(savedAt) >= reviewAfterHours * HOUR_MS
+  return rows.filter(
+    (r) =>
+      r.status === 'PENDING' && r.copy && (r.userId === userId ? r.handOver : r.held || stuck(r)),
+  )
+}
+
+/** Records what the server said about one copy. False: this author's later copies cannot go now. */
+async function settleCopy(
+  entry: EntryRow,
+  own: boolean,
+  result: UploadResult | undefined,
+): Promise<{ goOn: boolean; outcome: Outcome }> {
+  const next = { goOn: true, outcome: 'done' as Outcome }
+  const stop = (outcome: Outcome) => ({ goOn: false, outcome })
+  switch (result?.status) {
+    case 'HELD':
+      await noteEntry(entry.seq, { held: true, unopenable: false })
+      return next
+    case 'APPLIED':
+      // Only the author is told the record's number, so theirs still has to be taken in when they are back.
+      await settleUnread(entry.seq, {
+        status: 'UPLOADED',
+        ...(!entry.handOver && { takeIn: true }),
+      })
+      return next
+    case 'REJECTED':
+      if (DISAGREEMENTS.includes(result.code ?? '')) return stop('attention')
+      await settleUnread(entry.seq, { status: 'REJECTED', code: result.code ?? 'UNKNOWN' })
+      return next
+    case 'NOT_PROCESSED':
+      if (result.code === 'CANNOT_OPEN') {
+        await noteEntry(entry.seq, { unopenable: true })
+        return stop('attention')
+      }
+      // A colleague's entry from before copies were made can be in front: theirs to send, nothing to report.
+      return stop(own && result.code === 'SEQUENCE_GAP' ? 'attention' : 'done')
+    default:
+      return stop('retry')
+  }
 }
 
 function failureOutcome(error: unknown): Outcome {
@@ -100,6 +171,84 @@ export function createUploader({ send, session, online, drained }: UploaderOptio
   let timer: ReturnType<typeof setTimeout> | undefined
   let delay = RETRY_FIRST_MS
 
+  /**
+   * Sends the copies that are due, one to a request: oldest first for each author, so that the server can follow
+   * their numbers, and so that one it cannot take holds back nothing else.
+   */
+  async function sendCopies(userId: string, device: DeviceRow): Promise<Outcome> {
+    if (!device.recoveryKey) return 'done'
+    let outcome: Outcome = 'done'
+    const stopped = new Set<string>()
+    for (const entry of copiesDue(await listEntries(), userId, device)) {
+      if (stopped.has(entry.userId)) continue
+      if (session() !== userId || openUserId.value !== userId) break
+      const { seq, idempotencyKey, userId: enteredBy, copy } = entry
+      uploadState.status = 'uploading'
+      let response: UploadResponse
+      try {
+        // Nothing but what names the entry and the copy: the sender must not pass on what it says.
+        response = await send(userId, device.shortName, [
+          { seq, idempotencyKey, enteredBy, sealed: copy },
+        ])
+      } catch (error) {
+        const failed = failureOutcome(error)
+        if (failed === 'signin') return session() === userId ? 'retry' : 'signin'
+        if (failed === 'retry') return 'retry'
+        outcome = worst(outcome, failed)
+        stopped.add(enteredBy)
+        continue
+      }
+      const result = response.results.find((r) => r.seq === seq)
+      const settled = await settleCopy(entry, enteredBy === userId, result)
+      outcome = worst(outcome, settled.outcome)
+      if (!settled.goOn) stopped.add(enteredBy)
+    }
+    return outcome
+  }
+
+  /**
+   * Sends readably again the user's entries that were settled while someone else was signed in, to get the record's
+   * number. The server answers with what it settled, and applies nothing twice.
+   */
+  async function takeAnswersIn(userId: string, deviceId: string): Promise<Outcome> {
+    const rows = await listEntries()
+    for (const row of rows.filter((r) => r.takeIn && r.userId === userId)) {
+      if (session() !== userId || openUserId.value !== userId) break
+      // Unreadable after its password was forgotten: there is nothing left to do with the answer.
+      const entry = await readEntry(row).catch(() => null)
+      if (!entry) continue
+      let response: UploadResponse
+      try {
+        response = await send(userId, deviceId, [toChange(entry, previousSeqOf(rows, row))])
+      } catch (error) {
+        return failureOutcome(error) === 'attention' ? 'attention' : 'retry'
+      }
+      if (openUserId.value !== userId) break
+      const result = response.results.find((r) => r.seq === row.seq)
+      if (result?.status === 'APPLIED') {
+        await applied(entry, result)
+      } else if (result?.status === 'REJECTED') {
+        // Other content was approved under this key: what was saved here is not on the server after all.
+        if (DISAGREEMENTS.includes(result.code ?? '')) await reopenEntry(row.seq)
+        else await settleEntry(row.seq, { status: 'REJECTED', code: result.code ?? 'UNKNOWN' })
+      } else {
+        return 'retry'
+      }
+    }
+    return 'done'
+  }
+
+  /** What has to go before the signed-in user's own waiting entries. */
+  async function sendOthers(): Promise<Outcome> {
+    if (openUserId.value) await sealWaiting().catch(() => {}) // a copy missing is no reason to stop uploading
+    await loadDevice()
+    const device = await transaction(['device'], 'readonly', readDeviceRow)
+    const userId = session()
+    if (!device || !userId || !online() || openUserId.value !== userId) return 'done'
+    const answers = await takeAnswersIn(userId, device.shortName)
+    return worst(answers, await sendCopies(userId, device))
+  }
+
   /** Sends the signed-in user's oldest waiting entries, whatever other users still have waiting. */
   async function round(): Promise<Outcome> {
     const device = await loadDevice()
@@ -109,11 +258,12 @@ export function createUploader({ send, session, online, drained }: UploaderOptio
     uploadState.pending = waiting.length
     uploadState.waitingFor = null
     const userId = session()
-    const first = waiting[0]
-    if (!first || !userId || !online() || openUserId.value !== userId) return 'done'
-    const batch = waiting.filter((e) => e.userId === userId).slice(0, BATCH_SIZE)
+    if (!waiting.length || !userId || !online() || openUserId.value !== userId) return 'done'
+    const batch = waiting.filter((e) => e.userId === userId && !e.handOver).slice(0, BATCH_SIZE)
     if (!batch.length) {
-      uploadState.waitingFor = await vaultUsername(first.userId)
+      const other = waiting.find((e) => e.userId !== userId && !e.held)
+      if (!other) return 'done'
+      uploadState.waitingFor = await vaultUsername(other.userId)
       return 'waiting'
     }
     let entries: Entry[]
@@ -122,9 +272,7 @@ export function createUploader({ send, session, online, drained }: UploaderOptio
     } catch {
       return openUserId.value === userId ? 'attention' : 'done'
     }
-    // Entries are listed oldest first and are never deleted, so the author's previous one is the last before it.
-    const mine = all.filter((e) => e.userId === userId).map((e) => e.seq)
-    const changes = entries.map((e) => toChange(e, mine[mine.indexOf(e.seq) - 1] ?? 0))
+    const changes = entries.map((e) => toChange(e, previousSeqOf(all, e)))
     if (session() !== userId) return 'done'
     uploadState.status = 'uploading'
     let response: UploadResponse
@@ -149,8 +297,13 @@ export function createUploader({ send, session, online, drained }: UploaderOptio
     clearTimeout(timer)
     let outcome: Outcome
     try {
-      do outcome = await round()
-      while (outcome === 'more')
+      const first = await sendOthers()
+      if (first === 'signin') outcome = first
+      else {
+        do outcome = await round()
+        while (outcome === 'more')
+        outcome = worst(first, outcome)
+      }
     } catch {
       // Nothing is logged: an error here may carry what was being saved.
       outcome = openUserId.value ? 'retry' : 'done'

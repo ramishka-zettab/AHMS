@@ -1,10 +1,11 @@
 import { onBeforeUnmount, onMounted, watch } from 'vue'
 import { useAuthStore } from '../auth/authStore'
-import { saveWarnAfterHours } from './device'
+import { saveUploadPolicy } from './device'
 import { localStatus, refreshLocalStatus } from './localStatus'
 import { addedEntries } from './outbox'
 import { uploadState } from './uploader'
-import { fetchWarnAfterHours } from './uploadPolicyApi'
+import { fetchUploadPolicy } from './uploadPolicyApi'
+import { kickUpload } from './uploadService'
 
 /** Also catches changes made by another tab, and a change becoming overdue while nothing happens. */
 const REFRESH_EVERY_MS = 60_000
@@ -20,7 +21,8 @@ export function useLocalStatusRefresh() {
     // Never from a locked screen: nobody is there, and a request must not keep the session alive.
     if (!localStatus.registered || !navigator.onLine || auth.locked) return
     try {
-      await saveWarnAfterHours(await fetchWarnAfterHours())
+      // A new key: entries saved without a copy get one in the next run.
+      if (await saveUploadPolicy(await fetchUploadPolicy())) kickUpload()
     } catch {
       return // The last value fetched stays.
     }

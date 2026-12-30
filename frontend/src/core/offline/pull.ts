@@ -2,7 +2,7 @@ import { ref } from 'vue'
 import { hasStore } from './db'
 import { loadDevice } from './device'
 import { applyPulled, getRecord, type Pulled } from './localStore'
-import { countPending } from './outbox'
+import { countUnsent } from './outbox'
 import { openUserId } from './vault'
 
 /** One page of `GET /api/v1/sync/changes` (docs/api/sync-pull.md). */
@@ -65,7 +65,7 @@ export function createPuller({ fetch, session, online }: PullerOptions) {
     if (!device || !userId || !online()) return
     // Stops when the store is no longer this user's, or they saved something not yet uploaded.
     const mayApply = async () =>
-      (await countPending(userId)) === 0 && openUserId.value === userId && session() === userId
+      (await countUnsent(userId)) === 0 && openUserId.value === userId && session() === userId
     let more = true
     while (more && (await mayApply())) {
       const since = await getRecord<string>(...CURSOR)

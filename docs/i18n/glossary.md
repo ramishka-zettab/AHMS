@@ -57,6 +57,7 @@ One word for one thing, on screen and on paper. Look here before translating a l
 | Waiting for approval | අනුමැතිය බලා සිටින | ஒப்புதலுக்குக் காத்திருப்பவை | `held.title` |
 | Approve | අනුමත කරන්න | ஒப்புதல் அளி | `held.approve` |
 | Refuse | ප්‍රතික්ෂේප කරන්න | மறு | `held.refuse` |
+| Sent for approval | අනුමැතිය සඳහා යවා ඇත | ஒப்புதலுக்கு அனுப்பப்பட்டது | `syncStatus.changeState.HELD` |
 | Dose | මාත්‍රාව | மருந்தளவு | `label.dose` |
 | When | ගත යුතු වේලාව | எடுக்கும் நேரம் | `label.when` |
 | Rx no | වට්ටෝරු අංකය | மருந்துச்சீட்டு எண் | `label.rxNo` |

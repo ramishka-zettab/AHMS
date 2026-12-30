@@ -28,6 +28,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -43,6 +44,7 @@ class VisitServiceIT extends PostgresIntegrationTest {
     @TestConfiguration(proxyBeanMethods = false)
     static class Prices {
         @Bean
+        @Primary   // over the price list: these tests choose their own prices
         PriceLookup priceLookup() {
             return (item, on) -> item == FIRST_ITEM ? Optional.of(Money.of("500.00"))
                 : item == FOLLOW_UP_ITEM ? Optional.of(Money.of("300.00")) : Optional.empty();

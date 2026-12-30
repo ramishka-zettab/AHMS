@@ -111,6 +111,19 @@ server: a computer only offers the visits it fetched.
   → verify: the prescription is listed **exactly once**, with a permanent `RX-` number, the P1 number beside it, the paper
   number and the right patient. (Sign in as the pharmacist on computer A so that it uploads.)
 
+## A stuck entry (AHMS-273)
+
+Run this after the pass above, on computer A, with the server's `OFFLINE_RECOVERY_KEY` set and `offline.admin_alert` at its
+lowest, 1 hour. It needs a second Receptionist user who has not typed the entries, and the admin on the third device.
+
+- **R1.** As the first test user, cut the internet, register `Test R1`, and close the browser without restoring it.
+- **R2.** At least one hour later restore the internet and sign in as the second user.
+  → verify: on `/sync` the entry says "Sent for approval". `/patients` finds no `Test R1`.
+- **R3.** As the admin open `/sync/clashes`, **Waiting for approval**, open the entry and approve it.
+  → verify: `/patients` finds exactly one `Test R1`.
+- **R4.** As the second user press nothing else; reload and type the password. Then sign out and sign in as the first user.
+  → verify: the entry is gone from `/sync`, and `/patients` still finds exactly one `Test R1`.
+
 ## Check the server
 
 Do this from the device that stayed online. For steps 12 and 13, sign in as one of the Receptionist users. **Not the admin:** the admin's

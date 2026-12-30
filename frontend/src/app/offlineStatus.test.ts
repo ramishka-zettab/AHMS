@@ -6,14 +6,19 @@ import { DEVICE_KEY, readDeviceRow, saveDevice } from '../core/offline/device'
 import { localStatus } from '../core/offline/localStatus'
 import { addEntry } from '../core/offline/outbox'
 import { sendChanges, type UploadResponse } from '../core/offline/uploadApi'
-import { fetchWarnAfterHours } from '../core/offline/uploadPolicyApi'
+import { fetchUploadPolicy } from '../core/offline/uploadPolicyApi'
 import { closeVault, openVault } from '../core/offline/vault'
 import { mountApp, testUser } from '../test/mountApp'
 import { resetOfflineStore } from '../test/offline'
 
 vi.mock('../core/offline/uploadApi', () => ({ sendChanges: vi.fn(), sessionUserId: () => 'u1' }))
-vi.mock('../core/offline/uploadPolicyApi', () => ({ fetchWarnAfterHours: vi.fn() }))
+vi.mock('../core/offline/uploadPolicyApi', () => ({ fetchUploadPolicy: vi.fn() }))
 
+const policy = (warnAfterHours: number) => ({
+  warnAfterHours,
+  reviewAfterHours: 24,
+  recoveryKey: null,
+})
 const user = () => testUser({ permissions: ['patient.create'] })
 const en = messages.en.shell
 const text = (wrapper: VueWrapper, selector: string) => wrapper.get(selector).text()
@@ -35,7 +40,7 @@ describe('this computer’s upload state in the header', () => {
     await resetOfflineStore()
     await saveDevice({ shortName: 'REC1', department: 'Reception', wardMain: false }, 'c')
     await openVault(user(), 'pw')
-    vi.mocked(fetchWarnAfterHours).mockResolvedValue(4)
+    vi.mocked(fetchUploadPolicy).mockResolvedValue(policy(4))
   })
   afterEach(() => {
     vi.useRealTimers()
@@ -134,9 +139,9 @@ describe('this computer’s upload state in the header', () => {
 
   it('asks again for a time limit it could not get, then stops asking', async () => {
     fakeClock()
-    vi.mocked(fetchWarnAfterHours).mockRejectedValueOnce(new Error('no answer'))
+    vi.mocked(fetchUploadPolicy).mockRejectedValueOnce(new Error('no answer'))
     const { wrapper } = await mountApp('/', user())
-    await vi.waitFor(() => expect(fetchWarnAfterHours).toHaveBeenCalledOnce())
+    await vi.waitFor(() => expect(fetchUploadPolicy).toHaveBeenCalledOnce())
     await flushPromises()
 
     vi.advanceTimersByTime(60_000)
@@ -144,22 +149,22 @@ describe('this computer’s upload state in the header', () => {
     await vi.waitFor(() => expect(localStatus.warnAfterHours).toBe(4))
     vi.advanceTimersByTime(60_000)
     await flushPromises()
-    expect(fetchWarnAfterHours).toHaveBeenCalledTimes(2)
+    expect(fetchUploadPolicy).toHaveBeenCalledTimes(2)
     wrapper.unmount()
   })
 
   it('does not ask from a locked screen, and reads the limit again at unlock', async () => {
     fakeClock()
-    vi.mocked(fetchWarnAfterHours).mockRejectedValue(new Error('no answer'))
+    vi.mocked(fetchUploadPolicy).mockRejectedValue(new Error('no answer'))
     const { wrapper, auth } = await mountApp('/', user())
-    await vi.waitFor(() => expect(fetchWarnAfterHours).toHaveBeenCalledOnce())
+    await vi.waitFor(() => expect(fetchUploadPolicy).toHaveBeenCalledOnce())
     auth.locked = true
     await flushPromises()
     vi.advanceTimersByTime(60_000)
     await flushPromises()
-    expect(fetchWarnAfterHours).toHaveBeenCalledOnce()
+    expect(fetchUploadPolicy).toHaveBeenCalledOnce()
 
-    vi.mocked(fetchWarnAfterHours).mockResolvedValue(6)
+    vi.mocked(fetchUploadPolicy).mockResolvedValue(policy(6))
     auth.locked = false
     await vi.waitFor(async () => expect(await storedHours()).toBe(6))
     wrapper.unmount()
@@ -167,10 +172,24 @@ describe('this computer’s upload state in the header', () => {
 
   it('keeps the time limit on the computer when it can reach the server', async () => {
     vi.mocked(sendChanges).mockReturnValue(new Promise(() => {}))
-    vi.mocked(fetchWarnAfterHours).mockResolvedValue(6)
+    vi.mocked(fetchUploadPolicy).mockResolvedValue(policy(6))
     const { wrapper } = await mountApp('/', user())
     await vi.waitFor(async () =>
       expect((await transaction(['device'], 'readonly', readDeviceRow))?.warnAfterHours).toBe(6),
+    )
+    wrapper.unmount()
+  })
+
+  it('keeps the key for copies on the computer and uploads again when it is a new one', async () => {
+    const recoveryKey = { id: 'key-1', publicKey: 'AAAA' }
+    vi.mocked(fetchUploadPolicy).mockResolvedValue({ ...policy(4), recoveryKey })
+    vi.mocked(sendChanges).mockReturnValue(new Promise(() => {}))
+    const { wrapper } = await mountApp('/', user())
+    await vi.waitFor(async () =>
+      expect(await transaction(['device'], 'readonly', readDeviceRow)).toMatchObject({
+        reviewAfterHours: 24,
+        recoveryKey,
+      }),
     )
     wrapper.unmount()
   })

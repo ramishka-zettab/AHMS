@@ -17,6 +17,12 @@ PUT /api/v1/admin/roles/{id} role.manage
 GET /api/v1/admin/settings settings.edit
 PUT /api/v1/admin/settings settings.edit
 GET /api/v1/admin/settings/{key}/history settings.edit
+GET /api/v1/billing/price-items settings.edit
+POST /api/v1/billing/price-items settings.edit
+GET /api/v1/billing/price-items/{id}/prices settings.edit
+POST /api/v1/billing/price-items/{id}/prices settings.edit
+POST /api/v1/billing/prices/{versionId}/approve settings.edit
+POST /api/v1/billing/prices/{versionId}/reject settings.edit
 GET /api/v1/admin/store-scope user.scope.assign
 PATCH /api/v1/admin/store-scope/{userId} user.scope.assign
 GET /api/v1/admin/users user.manage
