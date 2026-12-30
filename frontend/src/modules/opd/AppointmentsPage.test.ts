@@ -429,3 +429,27 @@ describe('booking for a patient passed in the address', () => {
     expect(find('booking').exists()).toBe(false)
   })
 })
+
+describe('booking fields at tablet width', () => {
+  /** Beside each other below the lg breakpoint, the doctor's name and the date are cut off. */
+  const widths = (form: { findAll: (selector: string) => { classes: () => string[] }[] }) =>
+    form
+      .findAll('.v-col-12')
+      .map((col) => col.classes().filter((c) => /^v-col-(sm|md|lg)-/.test(c)))
+  const stacked = [['v-col-lg-4'], ['v-col-lg-4'], ['v-col-lg-4']]
+
+  it('stacks doctor, date and time in the booking form', async () => {
+    const { find, click } = await open()
+    await click('new')
+
+    expect(widths(find('booking-form'))).toEqual(stacked)
+  })
+
+  it('stacks them in the reschedule form', async () => {
+    const { find, click } = await open()
+    await click('appointment-31')
+    await click('reschedule')
+
+    expect(widths(find('move-form'))).toEqual(stacked)
+  })
+})

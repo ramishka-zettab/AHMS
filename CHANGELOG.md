@@ -22,7 +22,8 @@ All notable changes to this project are recorded here.
 - AHMS-265: the medicine list import now rejects hidden or filtered-out rows, cells the spreadsheet turned into a date or time, and names held as a number that may show differently, so nothing is saved that was not seen.
 
 ### Fixed
-- AHMS-265: a medicine name pasted with non-breaking spaces at its ends is no longer saved with stray spaces.
+-- AHMS-278: the doctor, date and time fields of the booking and reschedule forms are now stacked on screens narrower than the large breakpoint, so the doctor's name and the date are no longer cut off on a tablet.
+ AHMS-265: a medicine name pasted with non-breaking spaces at its ends is no longer saved with stray spaces.
 - AHMS-156: after a page reload on a registered computer the lock screen said it was locked for inactivity. It now says the page was reloaded.
 - AHMS-100: the walk-in doctor list shows the title as part of the name, and Today's visits shows patient names as registered instead of in capitals.
 - AHMS-270: a settings API test no longer fails at random when the request's trace id happens to contain the rejected value, so CI does not go red for nothing.

@@ -497,7 +497,7 @@ onMounted(async () => {
 
     <form data-test="booking-form" @submit.prevent="book">
       <v-row>
-        <v-col cols="12" sm="4">
+        <v-col cols="12" lg="4">
           <v-select
             :model-value="slot.doctorId"
             :items="doctorItems"
@@ -505,7 +505,7 @@ onMounted(async () => {
             @update:model-value="(value: number) => setSlot(value, slot.date)"
           />
         </v-col>
-        <v-col cols="12" sm="4">
+        <v-col cols="12" lg="4">
           <v-text-field
             type="date"
             :model-value="slot.date"
@@ -514,7 +514,7 @@ onMounted(async () => {
             @update:model-value="(value: string) => setSlot(slot.doctorId, value)"
           />
         </v-col>
-        <v-col cols="12" sm="4">
+        <v-col cols="12" lg="4">
           <v-select
             v-model="slot.time"
             :items="slotItems"
@@ -594,7 +594,7 @@ onMounted(async () => {
 
     <form v-if="action === 'move'" class="mt-3" data-test="move-form" @submit.prevent="reschedule">
       <v-row>
-        <v-col cols="12" sm="4">
+        <v-col cols="12" lg="4">
           <v-select
             :model-value="slot.doctorId"
             :items="doctorItems"
@@ -602,7 +602,7 @@ onMounted(async () => {
             @update:model-value="(value: number) => setSlot(value, slot.date)"
           />
         </v-col>
-        <v-col cols="12" sm="4">
+        <v-col cols="12" lg="4">
           <v-text-field
             type="date"
             :model-value="slot.date"
@@ -611,7 +611,7 @@ onMounted(async () => {
             @update:model-value="(value: string) => setSlot(slot.doctorId, value)"
           />
         </v-col>
-        <v-col cols="12" sm="4">
+        <v-col cols="12" lg="4">
           <v-select
             v-model="slot.time"
             :items="slotItems"
