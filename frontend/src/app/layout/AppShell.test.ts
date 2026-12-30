@@ -109,6 +109,29 @@ describe('app shell', () => {
     expect(wrapper.find('.user-menu .text-truncate').exists()).toBe(false)
   })
 
+  // The full hint does not fit a narrow search box; the accessible name keeps it.
+  it.each([
+    [390, messages.en.shell.searchShort],
+    [1280, messages.en.shell.search],
+  ])('at %i px shows the search hint "%s"', async (width, hint) => {
+    window.innerWidth = width
+    const { wrapper } = await mountApp()
+    const input = wrapper.get('.global-search input')
+    expect(input.attributes('placeholder')).toBe(hint)
+    expect(input.attributes('aria-label')).toBe(messages.en.shell.search)
+  })
+
+  // Beside the menu button, the connection state and the user, a phone has no room left for the search.
+  it.each([
+    [390, true],
+    [768, false],
+  ])('at %i px has the search box on its own row: %s', async (width, ownRow) => {
+    window.innerWidth = width
+    const { wrapper } = await mountApp()
+    expect(wrapper.findAll('.global-search')).toHaveLength(1)
+    expect(wrapper.find('.v-toolbar__extension .global-search').exists()).toBe(ownRow)
+  })
+
   it('follows the window as it crosses the phone breakpoint', async () => {
     const { wrapper } = await mountApp()
     const drawer = () => wrapper.get('.v-navigation-drawer').classes()
