@@ -44,9 +44,9 @@ First, make the test users on the third device: sign in as the admin, open `/adm
 Receptionist role and an invented email address. That address is the sign-in name. Open each one-time link soon (it lasts 30 minutes
 by default) and set a password.
 
-**Before any computer signs in**, make sure one doctor has a doctor profile (`/admin/doctors`) and a session covering the test's hours
-today (`/schedules`), for the [walk-in check-in](#walk-in-check-in). A computer fetches the doctors at sign-in, so one added later is
-missing offline.
+**Before any computer signs in**, set up one doctor for the [walk-in check-in](#walk-in-check-in): as the admin, give them a doctor
+profile (`/admin/doctors`); then, signed in as one of the Receptionist users (the admin cannot open this screen), add a session covering
+the test's hours today (`/schedules`). A computer fetches the doctors at sign-in, so one added later is missing offline.
 
 Then do steps 1 to 3 on each computer.
 
@@ -111,7 +111,7 @@ limited patient access shows no patients, which would look like lost work.
 16. Still as the admin, open `/sync`.
     → verify: both computers are listed as active, with a last upload after the time the internet came back.
 
-- **W3.** Still signed in as a Receptionist on the third device, open **Queue** and search `/patients` for `Test W1`.
+- **W3.** Sign in again as a Receptionist on the third device (the admin has no queue), open **Queue** and search `/patients` for `Test W1`.
   → verify: the doctor's queue holds the W2 token **exactly once**, for `Test W1`, and the search finds **exactly one** `Test W1` with a
   permanent number.
 
