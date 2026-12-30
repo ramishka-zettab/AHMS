@@ -104,6 +104,14 @@ describe('queue board', () => {
     wrapper.unmount()
   })
 
+  // In Tamil the title and the button do not fit side by side on a phone.
+  it('lets the display button wrap under the title', async () => {
+    const wrapper = mountWith(QueueBoardPage, fakeApi())
+    await flushPromises()
+    expect(wrapper.get('h1').element.parentElement!.classList).toContain('flex-wrap')
+    wrapper.unmount()
+  })
+
   it('calls next with the token it shows, then reloads', async () => {
     const api = fakeApi()
     const wrapper = mountWith(QueueBoardPage, api)

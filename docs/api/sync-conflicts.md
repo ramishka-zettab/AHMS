@@ -22,6 +22,28 @@ Errors: `400` wrong choice, field or correction reference; `403` may not see the
 - A **limited** grant lists only clashes of records the user may see.
 - With the default roles nobody holds both `conflict.resolve` and a full `patient.view`, so a patient clash is visible to Admin but cannot be settled until an admin grants both to one person (role builder). Which role should settle patient clashes by default is not decided.
 
+## Held changes (AHMS-273)
+Offline entries whose author could not upload them, kept sealed until an administrator decides ([how they arrive](sync-upload.md#held-changes-ahms-273)). All calls need a **full** `conflict.resolve` grant (by default ADMIN); a limited grant gets `403`. The sender and the author of an entry may not open or decide it (`403`). The reviewer sees what is in the entry, including patient details they could not otherwise see (the project owner's decision, 2026-12-30), so every opening is audited.
+
+| Call | Result |
+|---|---|
+| `GET /api/v1/sync/held?page=0&size=20` | One page of the open rows, ordered by computer and number. No content of the entries |
+| `GET /api/v1/sync/held/{id}` | `{ "entry", "payload", "cannotOpen" }`. Audited as `SYNC_HELD_VIEWED` each time. `cannotOpen` (no key for the copy, or damaged): such a row can only be refused |
+| `POST /api/v1/sync/held/{id}/approve` | Applies the entry as its author |
+| `POST /api/v1/sync/held/{id}/refuse` | Refuses it for good. The sealed copy is kept |
+
+A row is `{ "id", "deviceId", "seq", "changeType", "authorId", "authorName", "senderId", "senderName", "eventAt", "enteredAt", "receivedAt", "related", "alreadySettled", "mayDecide" }`. Author, type and times are what the copy says: **not verified** (anyone on the computer can seal an entry in another's name). `related` lists the other open rows with the same number or key on that computer: at most one of them can be applied. `alreadySettled` means the number or key is settled, so the row can only be refused. A time outside the accepted window is null.
+
+Both decisions answer `200` with `{ "id", "status", "code", "entityId" }`:
+
+- `APPROVED`: applied. `entityId` is the record. With a `code` (`VERSION_CONFLICT`, `STOCK_SHORTFALL`, `MONEY_CONFLICT`) the module found a clash: nothing was changed, and it is in the clash review above.
+- `REFUSED`.
+- `OPEN`: nothing was done; `code` says why. `FORBIDDEN` (the author lacks the permission or scope), `VALIDATION_FAILED` or a module's own code, `UNKNOWN_CHANGE_TYPE`, `INVALID_TIME`, `CANNOT_OPEN`, `AUTHOR_UNKNOWN` (no such account), `WAITS_FOR_EARLIER` (it uses the temporary number of a held registration: approve that first), `SEQUENCE_ALREADY_USED` or `IDEMPOTENCY_KEY_REUSED` (settled by another entry: refuse it).
+
+`404` unknown row; `409` the row is no longer open (also for `GET /{id}`).
+
+**Approval** applies the change as the **author**, with the permissions and data scope the author's account has now, also when the account is disabled. The approver's rights are never used. It runs the same steps as an upload, in one transaction under the computer's lock: module rules, temporary numbers, the idempotency row (`user_id` = author), the clash review and the duplicate checks. Module audit rows and `SYNC_CHANGE_APPLIED` name the author and no address; the latter also carries `sentBy` and `approvedBy`. The decision is audited as `SYNC_HELD_APPROVED` or `SYNC_HELD_REFUSED` under the reviewer, with references only.
+
 ## For module developers
 - A `SyncChangeHandler` reports a clash by throwing `SyncConflictException(ConflictDraft)`; its work is rolled back.
 - The module registers one `SyncConflictHandler` per entity name: who may see it, and either `current` + `apply` (records) or `verifyCorrection` (stock and money; it gets the clash, so it can refuse a correction that belongs to another one). One entity name covers one data scope, so the two stores need two names.
