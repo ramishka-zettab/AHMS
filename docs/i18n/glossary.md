@@ -54,6 +54,9 @@ One word for one thing, on screen and on paper. Look here before translating a l
 | Doctor schedules | වෛද්‍ය කාලසටහන් | மருத்துவர் கால அட்டவணைகள் | `menu.schedules` |
 | Doctors | වෛද්‍යවරුන් | மருத்துவர்கள் | `menu.doctors` |
 | On leave | නිවාඩුවේ | விடுப்பில் | `schedules.onLeave` |
+| Dose | මාත්‍රාව | மருந்தளவு | `label.dose` |
+| When | ගත යුතු වේලාව | எடுக்கும் நேரம் | `label.when` |
+| Rx no | වට්ටෝරු අංකය | மருந்துச்சீட்டு எண் | `label.rxNo` |
 
 ## Unsettled: a second translation is in use
 
