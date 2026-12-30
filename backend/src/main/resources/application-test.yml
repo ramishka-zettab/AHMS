@@ -13,6 +13,7 @@ ahms:
   sync:
     pull-page-size: 2             # small, so paging is exercised
     todays-appointments-cron: "-" # tests run the job themselves
+    admitted-patients-cron: "-"
     device:
       api:
         enabled: true

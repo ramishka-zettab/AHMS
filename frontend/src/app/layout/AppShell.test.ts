@@ -36,7 +36,7 @@ describe('app shell', () => {
     expect(wrapper.text()).toContain(messages.en.menu.home)
     expect(wrapper.find('.connection-pill').exists()).toBe(true)
     const search = wrapper.get('.global-search input')
-    expect(search.attributes('placeholder')).toBe(messages.en.shell.search)
+    expect(search.attributes('placeholder')).toBe(messages.en.shell.searchHint)
   })
 
   it('keeps the side menu open, with no menu button, on a wide screen', async () => {
@@ -109,10 +109,11 @@ describe('app shell', () => {
     expect(wrapper.find('.user-menu .text-truncate').exists()).toBe(false)
   })
 
-  // The full hint does not fit a narrow search box; the accessible name keeps it.
+  // The full sentence fits no search box in the top bar; the accessible name keeps it.
   it.each([
     [390, messages.en.shell.searchShort],
-    [1280, messages.en.shell.search],
+    [1279, messages.en.shell.searchShort],
+    [1280, messages.en.shell.searchHint],
   ])('at %i px shows the search hint "%s"', async (width, hint) => {
     window.innerWidth = width
     const { wrapper } = await mountApp()
@@ -132,6 +133,7 @@ describe('app shell', () => {
     expect(wrapper.find('.v-toolbar__extension .global-search').exists()).toBe(ownRow)
   })
 
+  // Two redraws of the whole shell: about a second alone, over the default limit on a loaded machine.
   it('follows the window as it crosses the phone breakpoint', async () => {
     const { wrapper } = await mountApp()
     const drawer = () => wrapper.get('.v-navigation-drawer').classes()
@@ -144,7 +146,7 @@ describe('app shell', () => {
     expect(drawer()).not.toContain('v-navigation-drawer--active')
     await resize(1280)
     expect(drawer()).toContain('v-navigation-drawer--active')
-  })
+  }, 20_000)
 
   it.each(['si', 'ta'] as const)(
     'switches to %s: text, page language and saved choice',

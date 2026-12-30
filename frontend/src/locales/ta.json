@@ -3,6 +3,7 @@
     "name": "ஆயுர்வேத மருத்துவமனை மேலாண்மை அமைப்பு"
   },
   "shell": {
+    "searchHint": "பெயர், PID, தொலைபேசி, NIC",
     "searchShort": "தேடு",
     "menu": "மெனு",
     "needsConnection": "இணைப்பு தேவை",
