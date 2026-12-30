@@ -23,12 +23,13 @@ Screens `/admin/doctors` (`user.manage`) and `/schedules` (`appointment.manage`)
 | `POST /doctors/{id}/sessions` | `appointment.manage` | body `{weekday, start, end}` (1 = Monday); 409 if it overlaps an active session |
 | `DELETE /sessions/{id}` | `appointment.manage` | makes the session inactive |
 | `POST /doctors/{id}/leave` | `appointment.manage` | body `{from, to, reason}`; answers `toMove` |
+| `DELETE /leave/{id}` | `appointment.manage` | cancels leave that has not ended (AHMS-277); the row is kept and no longer counts anywhere; 204 also when already cancelled |
 | `GET /doctors/{id}/slots?date=` | `appointment.manage` | free start times, for booking (AHMS-96) |
 
 - **Week:** Monday to Sunday of the current week in hospital time; there is no week navigation. "Booked" counts that
   day's appointments that are not cancelled.
 - **Sessions:** removing one makes it inactive; adding the same weekday and start time again brings it back.
-- **Leave:** cannot start before today; there is no edit or delete. "To move" counts `BOOKED` appointments from now on
+- **Leave:** cannot start before today; leave that has not ended can be cancelled, keeping the row. There is no edit or restore. "To move" counts `BOOKED` appointments from now on
   inside the leave. Moving them is not built.
 - **Slots:** `limits.token_slot` minutes long, inside that weekday's active sessions. None on leave, for an inactive
   doctor or in the past. An appointment that starts inside a slot, unless cancelled or a no-show, takes it. An unset

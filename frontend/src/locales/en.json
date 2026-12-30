@@ -1089,6 +1089,12 @@
       "5": "Friday",
       "6": "Saturday",
       "7": "Sunday"
-    }
+    },
+    "cancelLeave": "Cancel leave",
+    "confirmCancelLeave": "Yes, cancel this leave",
+    "keepLeave": "Keep it",
+    "cancelLeaveOf": "Cancel leave: {name}, {from} to {to}",
+    "confirmCancelLeaveOf": "Yes, cancel this leave: {name}, {from} to {to}",
+    "keepLeaveOf": "Keep it: {name}, {from} to {to}"
   }
 }

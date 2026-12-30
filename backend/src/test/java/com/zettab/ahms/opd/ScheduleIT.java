@@ -1,10 +1,5 @@
 package com.zettab.ahms.opd;
 
-import java.time.Instant;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.CompletableFuture;
-import java.sql.Statement;
-import java.sql.Connection;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.zettab.ahms.numbering.NumberSequenceService;
@@ -16,12 +11,17 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.sql.Connection;
+import java.sql.Statement;
 import java.sql.Timestamp;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -35,6 +35,9 @@ import tools.jackson.databind.ObjectMapper;
 class ScheduleIT extends PostgresIntegrationTest {
 
     private static final String GRANT = "appointment.manage:F";
+
+    @Autowired
+    WalkInService walkIns;
 
     @Value("${local.server.port}")
     int port;
@@ -130,6 +133,7 @@ class ScheduleIT extends PostgresIntegrationTest {
             {"POST", "/doctors/" + doctor + "/sessions", session},
             {"DELETE", "/sessions/1", null},
             {"POST", "/doctors/" + doctor + "/leave", leave},
+            {"DELETE", "/leave/1", null},
             {"GET", "/doctors/" + doctor + "/slots?date=" + today(), null},
         };
         for (String[] request : requests) {
@@ -194,6 +198,49 @@ class ScheduleIT extends PostgresIntegrationTest {
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    @Test
+    void cancelledLeaveIsKeptAndNoLongerCounts() throws Exception {
+        assertThat(addSession(today().getDayOfWeek().getValue(), "00:00", "23:59").statusCode()).isEqualTo(201);
+        LocalDate later = today().plusDays(7);
+        long id = json.readTree(addLeave(today(), later).body()).get("id").asLong();
+        assertThat(slots(later)).isEmpty();
+        assertThat(onDuty()).isFalse();
+
+        assertThat(call("DELETE", "/leave/" + id, GRANT, null).statusCode()).isEqualTo(204);
+        assertThat(call("DELETE", "/leave/" + id, GRANT, null).statusCode()).isEqualTo(204);
+
+        assertThat(slots(later)).isNotEmpty();
+        assertThat(onDuty()).isTrue();
+        assertThat(todayCell().get("onLeave").asBoolean()).isFalse();
+        assertThat(week().get("upcomingLeave").toString()).doesNotContain("\"doctorId\":" + doctor + ",");
+        JsonNode column = json.readTree(call("GET", "/appointments/calendar?date=" + later + "&view=DAY&doctorId=" + doctor,
+            GRANT, null).body()).get("columns").get(0);
+        assertThat(column.get("onLeave").asBoolean()).isFalse();
+        assertThat(walkIns.offlineDoctors().doctors()).filteredOn(d -> d.doctorId() == doctor)
+            .singleElement().satisfies(d -> assertThat(d.leave()).isEmpty());
+        assertThat(jdbc.queryForObject("SELECT cancelled_at IS NOT NULL FROM opd.leave WHERE id = ?", Boolean.class,
+            id)).isTrue();
+        assertThat(jdbc.queryForList("SELECT action FROM audit.audit_event WHERE entity = 'leave' "
+            + "AND entity_id = ? ORDER BY id", String.class, String.valueOf(id)))
+            .containsExactly("LEAVE_ADDED", "LEAVE_CANCELLED");
+    }
+
+    @Test
+    void leaveThatHasEndedOrDoesNotExistIsNotCancelled() throws Exception {
+        long ended = jdbc.queryForObject("INSERT INTO opd.leave (doctor_id, from_date, to_date, reason) "
+            + "VALUES (?, ?, ?, 'it') RETURNING id", Long.class, doctor, today().minusDays(2), today().minusDays(1));
+
+        assertThat(call("DELETE", "/leave/" + ended, GRANT, null).statusCode()).isEqualTo(400);
+        assertThat(call("DELETE", "/leave/" + Long.MAX_VALUE, GRANT, null).statusCode()).isEqualTo(404);
+        assertThat(jdbc.queryForObject("SELECT cancelled_at IS NULL FROM opd.leave WHERE id = ?", Boolean.class,
+            ended)).isTrue();
+    }
+
+    private boolean onDuty() throws Exception {
+        return find(json.readTree(call("GET", "/doctors", GRANT, null).body()), "doctorId", doctor).get("onDuty")
+            .asBoolean();
     }
 
     @Test

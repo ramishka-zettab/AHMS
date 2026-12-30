@@ -65,6 +65,9 @@ export function createSchedulesApi(client: AxiosInstance = createAppHttpClient()
     async removeSession(sessionId: number): Promise<void> {
       await client.delete(`${BASE}/sessions/${sessionId}`)
     },
+    async cancelLeave(leaveId: number): Promise<void> {
+      await client.delete(`${BASE}/leave/${leaveId}`)
+    },
     async addLeave(doctorId: number, body: LeaveRequest): Promise<{ id: number; toMove: number }> {
       return (
         await client.post<{ id: number; toMove: number }>(`${BASE}/doctors/${doctorId}/leave`, body)
