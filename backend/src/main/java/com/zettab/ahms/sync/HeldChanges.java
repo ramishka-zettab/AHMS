@@ -2,6 +2,7 @@ package com.zettab.ahms.sync;
 
 import java.sql.Array;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -19,6 +20,7 @@ class HeldChanges {
 
     static final String OPEN = "OPEN";
     static final String BY_AUTHOR = "BY_AUTHOR";
+    static final String APPROVED = "APPROVED";
     private static final int MAX_TYPE = 100;
 
     private final JdbcTemplate jdbc;
@@ -31,17 +33,19 @@ class HeldChanges {
         this.json = json;
     }
 
-    record Held(long seq, String authorId, String status) { }
+    record Held(long seq, String authorId, String status, String copyHash) { }
 
     record NewHeld(String deviceId, String idempotencyKey, long seq, String authorId, String senderId,
             String changeType, String tempNumber, OffsetDateTime eventAt, OffsetDateTime enteredAt,
-            OffsetDateTime receivedAt, SealedCopy sealed) { }
+            OffsetDateTime receivedAt, SealedCopy sealed, String copyHash) { }
 
-    Optional<Held> find(String deviceId, String idempotencyKey) {
-        return jdbc.query("SELECT seq, author_id, status FROM sync.held_change "
+    /** Every row held under this key: unverified, so there may be several. */
+    List<Held> find(String deviceId, String idempotencyKey) {
+        return jdbc.query("SELECT seq, author_id, status, copy_hash FROM sync.held_change "
                 + "WHERE device_id = ? AND idempotency_key = ?",
-            (rs, n) -> new Held(rs.getLong("seq"), rs.getString("author_id"), rs.getString("status")),
-            deviceId, idempotencyKey).stream().findFirst();
+            (rs, n) -> new Held(rs.getLong("seq"), rs.getString("author_id"), rs.getString("status"),
+                rs.getString("copy_hash")),
+            deviceId, idempotencyKey);
     }
 
     /** Whether this number is one of the author's changes still held. */
@@ -85,19 +89,20 @@ class HeldChanges {
 
     void insert(NewHeld held) {
         jdbc.update("INSERT INTO sync.held_change (device_id, idempotency_key, seq, author_id, sender_id, "
-            + "change_type, temp_number, event_at, entered_at, received_at, sealed_copy) "
-            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb)",
+            + "change_type, temp_number, event_at, entered_at, received_at, sealed_copy, copy_hash) "
+            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?)",
             held.deviceId(), held.idempotencyKey(), held.seq(), held.authorId(), held.senderId(), held.changeType(),
             held.tempNumber(), held.eventAt(), held.enteredAt(), held.receivedAt(),
-            json.writeValueAsString(held.sealed()));
+            json.writeValueAsString(held.sealed()), held.copyHash());
     }
 
-    /** A readable upload settled its key: the copy is no longer needed. */
+    /** The author's own upload settled the key: their open rows under it end, nobody else's. */
     void settleByAuthor(String deviceId, String idempotencyKey, String authorId, OffsetDateTime at, String code,
             String entityId) {
         jdbc.update("UPDATE sync.held_change SET status = ?, settled_by = ?, settled_at = ?, result_code = ?, "
-            + "entity_id = ?, sealed_copy = NULL WHERE device_id = ? AND idempotency_key = ?",
-            BY_AUTHOR, authorId, at, code, entityId, deviceId, idempotencyKey);
+            + "entity_id = ?, sealed_copy = NULL "
+            + "WHERE device_id = ? AND idempotency_key = ? AND author_id = ? AND status = 'OPEN'",
+            BY_AUTHOR, authorId, at, code, entityId, deviceId, idempotencyKey, authorId);
     }
 
     /**

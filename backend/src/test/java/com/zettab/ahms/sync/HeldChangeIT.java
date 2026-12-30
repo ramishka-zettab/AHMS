@@ -136,6 +136,12 @@ class HeldChangeIT extends PostgresIntegrationTest {
             + "FROM sync.held_change WHERE device_id = ? AND idempotency_key = ?", device, key);
     }
 
+    private List<SealedCopy> storedCopies(String key) {
+        return jdbc.queryForList("SELECT sealed_copy::text FROM sync.held_change "
+            + "WHERE device_id = ? AND idempotency_key = ?", String.class, device, key).stream()
+            .map(text -> JSON.readValue(text, SealedCopy.class)).toList();
+    }
+
     private int count(String table) {
         return jdbc.queryForObject("SELECT count(*) FROM " + table + " WHERE device_id = ?", Integer.class, device);
     }
@@ -212,12 +218,50 @@ class HeldChangeIT extends PostgresIntegrationTest {
     }
 
     @Test
-    void theKeyOfAHeldChangeCannotNameAnother() throws Exception {
-        ok(SENDER, copy(1, "k1", note("a", 0)));
+    void aForgedRowNeverStopsTheRealCopyFromBeingStored() throws Exception {
+        // Forged in the author's name: on the same key and number, the same number only, and the same key only.
+        ok(SENDER, copy(1, "k1", note("forged", 0)));
+        ok(SENDER, copy(2, "other", note("forged", 1)));
+        ok(SENDER, copy(9, "k2", note("forged", 1)));
+        SealedCopy first = seal(1, "k1", AUTHOR, note("a", 0));
+        SealedCopy second = seal(2, "k2", AUTHOR, note("b", 1));
 
-        assertThat(answers(ok(SENDER, copy(2, "k1", note("a", 1)))))
-            .containsExactly("REJECTED:IDEMPOTENCY_KEY_REUSED");
-        assertThat(SyncTestHandlers.APPLIED).isEmpty();
+        JsonNode response = ok(SENDER, copy(1, "k1", AUTHOR, first), copy(2, "k2", AUTHOR, second));
+
+        assertThat(answers(response)).containsExactly("HELD", "HELD");
+        assertThat(response.get("results").get(0).get("replayed").asBoolean()).isFalse();
+        assertThat(storedCopies("k1")).hasSize(2).contains(first);
+        assertThat(storedCopies("k2")).hasSize(2).contains(second);
+
+        JsonNode again = ok(SENDER, copy(1, "k1", AUTHOR, first));
+
+        assertThat(again.get("results").get(0).get("replayed").asBoolean()).isTrue();
+        assertThat(count("sync.held_change")).isEqualTo(5);
+        assertThat(count("audit.audit_event")).isEqualTo(5);
+    }
+
+    @Test
+    void theAuthorsUploadSettlesEveryOpenRowOfTheirsUnderTheKeyAndNobodyElses() throws Exception {
+        ok(SENDER, copy(1, "k1", note("a", 0)));
+        ok(SENDER, copy(1, "k1", note("forged", 0)));
+        ok(SENDER, copy(7, "k1", note("forged", 0)));
+        ok(SENDER, copy(1, "k1", SENDER, seal(1, "k1", SENDER, note("x", 0))));
+
+        assertThat(answers(ok(AUTHOR, readable(1, "k1", AUTHOR, note("a", 0))))).containsExactly("APPLIED");
+
+        assertThat(jdbc.queryForList("SELECT author_id || ' ' || status || ' ' || (sealed_copy IS NULL) "
+            + "FROM sync.held_change WHERE device_id = ? ORDER BY author_id, seq", String.class, device))
+            .containsExactly(AUTHOR + " BY_AUTHOR true", AUTHOR + " BY_AUTHOR true", AUTHOR + " BY_AUTHOR true",
+                SENDER + " OPEN false");
+    }
+
+    @Test
+    void aCopyOnASettledNumberIsRefused() throws Exception {
+        ok(AUTHOR, readable(1, "k1", AUTHOR, note("a", 0)));
+
+        assertThat(answers(ok(SENDER, copy(1, "other", note("x", 0)))))
+            .containsExactly("REJECTED:SEQUENCE_ALREADY_USED");
+        assertThat(count("sync.held_change")).isZero();
     }
 
     @Test
@@ -228,9 +272,6 @@ class HeldChangeIT extends PostgresIntegrationTest {
         assertThat(answers(ok(SENDER, copy(1, "k1", note("a", 0)), copy(3, "k3", note("c", 1)))))
             .containsExactly("HELD", "HELD");
 
-        // Another copy cannot take a held number.
-        assertThat(answers(ok(SENDER, copy(3, "other", SENDER, seal(3, "other", SENDER, note("x", 0))))))
-            .containsExactly("REJECTED:SEQUENCE_ALREADY_USED");
         assertThat(answers(ok(AUTHOR, readable(4, "k4", AUTHOR, note("d", 2)))))
             .containsExactly("NOT_PROCESSED:SEQUENCE_GAP");
         assertThat(answers(ok(AUTHOR, readable(4, "k4", AUTHOR, note("d", 3))))).containsExactly("APPLIED");
@@ -484,10 +525,12 @@ class HeldChangeIT extends PostgresIntegrationTest {
         assertThat(answers(ok(AUTHOR, readable(2, "k2", AUTHOR, visit), readable(3, "k3", AUTHOR, note("c", 2)))))
             .containsExactly("NOT_PROCESSED:WAITS_FOR_HELD_CHANGE", "NOT_PROCESSED:EARLIER_CHANGE_STOPPED");
 
-        // Its own copy cannot be held on a taken number: it waits, it does not fail.
+        // Its own copy is held beside the forged one, and still nothing overtakes it.
         Map<String, Object> withCopy = readable(2, "k2", AUTHOR, visit);
         withCopy.put("sealed", seal(2, "k2", AUTHOR, visit));
-        assertThat(answers(ok(AUTHOR, withCopy))).containsExactly("NOT_PROCESSED:WAITS_FOR_HELD_CHANGE");
+        assertThat(answers(ok(AUTHOR, withCopy, readable(3, "k3", AUTHOR, note("c", 2)))))
+            .containsExactly("HELD", "NOT_PROCESSED:EARLIER_CHANGE_STOPPED");
+        assertThat(count("sync.held_change")).isEqualTo(3);
         assertThat(SyncTestHandlers.APPLIED).isEmpty();
     }
 }

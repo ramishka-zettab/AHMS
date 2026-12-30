@@ -31,9 +31,13 @@ class HeldChangeSchemaIT extends PostgresIntegrationTest {
     }
 
     private void insert(String key, long seq) {
+        insert(key, seq, "a");
+    }
+
+    private void insert(String key, long seq, String hashDigit) {
         jdbc.update("INSERT INTO sync.held_change (device_id, idempotency_key, seq, author_id, sender_id, change_type, "
-            + "received_at, sealed_copy) VALUES ('SCHEMA1', ?, ?, 'a', 's', 'test.note', now(), '{}'::jsonb)",
-            key, seq);
+            + "received_at, sealed_copy, copy_hash) VALUES ('SCHEMA1', ?, ?, 'a', 's', 'test.note', now(), "
+            + "'{}'::jsonb, repeat(?, 64))", key, seq, hashDigit);
     }
 
     /** One refused statement per transaction: PostgreSQL aborts the transaction on the first error. */
@@ -55,7 +59,7 @@ class HeldChangeSchemaIT extends PostgresIntegrationTest {
         for (String set : new String[] {"device_id = 'X'", "idempotency_key = 'x'", "seq = 9", "author_id = 'x'",
                 "sender_id = 'x'", "change_type = 'x'", "temp_number = 'x'", "event_at = now()",
                 "entered_at = now()", "received_at = now() + interval '1 day'",
-                "sealed_copy = '{\"data\":\"x\"}'::jsonb"}) {
+                "sealed_copy = '{\"data\":\"x\"}'::jsonb", "copy_hash = repeat('b', 64)"}) {
             refused(SETTLE + "status = 'REFUSED', " + set + OWN, "cannot be rewritten");
         }
     }
@@ -91,17 +95,25 @@ class HeldChangeSchemaIT extends PostgresIntegrationTest {
     }
 
     @Test
+    void severalRowsMayShareAKeyOrANumber() {
+        rolledBack(() -> {
+            insert("k1", 1, "a");
+            insert("k1", 1, "b");
+            insert("k2", 1, "a");
+            insert("k1", 2, "c");
+        });
+    }
+
+    @Test
     void theStatesAndKeysAreConstrained() {
         refused("UPDATE sync.held_change SET status = 'REFUSED'" + OWN, "held_change_settled_complete");
         refused(SETTLE + "status = 'LATER', sealed_copy = NULL" + OWN, "held_change_status");
         rolledBack(() -> {
             insert("k1", 1);
-            assertThatThrownBy(() -> insert("k1", 2)).hasMessageContaining("held_change_pkey");
+            assertThatThrownBy(() -> insert("k1", 1)).hasMessageContaining("held_change_copy_once");
         });
-        rolledBack(() -> {
-            insert("k1", 1);
-            assertThatThrownBy(() -> insert("k2", 1)).hasMessageContaining("held_change_device_seq_key");
-        });
+        rolledBack(() -> assertThatThrownBy(() -> insert("k1", 1, "z"))
+            .hasMessageContaining("held_change_copy_hash_format"));
         rolledBack(() -> assertThatThrownBy(() -> insert("k1", 0)).hasMessageContaining("held_change_seq_positive"));
     }
 }

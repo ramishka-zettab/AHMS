@@ -81,9 +81,15 @@ that computer while online. An entry the server always fails on still blocks its
 - **For PR 8:** `HELD` is not final; keep the entry and keep offering it readably.
 - **A held row is unverified** (anyone on the computer can seal one in another's name), so it may let numbering continue but never blocks a readable upload. `previousSeq` must be the author's last *settled* number or one of their open held numbers above it, replacing "last settled or held number" above.
 
+- **Several held rows may share a number or a key** (`sync.held_change` is unique only on computer, key and a hash of the copy), so a forged row cannot keep the genuine copy out.
+- **A dependent change stops the batch**, held or not, so the author's next change cannot overtake it.
+
 ### To settle in PR 6
+- Several open rows can exist for one number or key. The admin must see them together: approving one settles the number, and the others can then only be refused. Approval must check under the device cursor lock that neither the number nor the key is settled.
 - A decision writes the `sync.idempotency` row (`user_id` = author) with the held row, under the device cursor lock, and advances the cursor; replays answer from that row.
-- The row's `(device, seq)` may since have been settled by another entry, because readable uploads ignore held rows. Approving it must not fail on the `sync.idempotency` unique constraint.
-- A key can be settled by another user's upload while a held row under it stays open. Approving that row must not fail on the `(device, key)` unique constraint either.
-- Refused and forged rows stay out of the series: a refusal must not move the author's last settled number. Either write no `sync.idempotency` row for a refusal and answer its replays from the held row, or leave such rows out of the series query. Until then a refused held change has no replay answer.
+- The row's number or key may since have been settled by another entry, because readable uploads ignore held rows. Approving it must not fail on the `sync.idempotency` unique constraints.
+- Refused and forged rows stay out of the series: a refusal must not move the author's last settled number. Either write no `sync.idempotency` row for a refusal and answer its replays from the held row, or leave such rows out of the series query (and then compare no payload hash on its replay). Until then a refused held change has no replay answer.
 - Approving a number moves the author's last settled number past any lower one not yet uploaded, which would then be `SEQUENCE_ALREADY_USED`. Approve in number order, or keep approvals out of the series too. An approved forged row with a high number would block its author.
+
+### To settle in PR 8
+- Seal an entry once and resend that copy: each new sealing is another row.
