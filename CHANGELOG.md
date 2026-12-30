@@ -6,6 +6,7 @@ All notable changes to this project are recorded here.
 
 ### Added
 
+- AHMS-86: a price list screen for admins, so prices can be added, changed from a date, approved and looked up; it needs a connection.
 - AHMS-30: CI now fails on a known high or critical vulnerability in a dependency (`scripts/scan-dependencies`, Trivy 0.77.0 pinned by digest).
 - AHMS-272 (part): admitted patients are now kept for offline use for their whole stay, and reach the computers at the next sync after admission or discharge (`V050`).
 - AHMS-30: a test now checks every endpoint against every seeded role and fails when an endpoint's permission changes without the reviewed list changing (SC23, first part).

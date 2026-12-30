@@ -23,6 +23,7 @@ import MedicinesPage from '../modules/medicines/MedicinesPage.vue'
 import UsersPage from '../modules/users/UsersPage.vue'
 import RegistrationPage from '../modules/registration/RegistrationPage.vue'
 import ClinicalSettingsPage from '../modules/settings/ClinicalSettingsPage.vue'
+import PriceListPage from '../modules/price-list/PriceListPage.vue'
 import SettingsPage from '../modules/settings/SettingsPage.vue'
 import DeviceSetupPage from '../modules/sync/DeviceSetupPage.vue'
 import ClashReviewPage from '../modules/sync/ClashReviewPage.vue'
@@ -58,6 +59,7 @@ const NEEDS_CONNECTION = [
   'roles',
   'users',
   'this-computer',
+  'price-list',
   'clashes',
   'stock-ledger',
   'stock-alerts',
@@ -136,6 +138,12 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         path: '/admin/settings',
         name: 'settings',
         component: SettingsPage,
+        meta: { permission: 'settings.edit' },
+      },
+      {
+        path: '/admin/prices',
+        name: 'price-list',
+        component: PriceListPage,
         meta: { permission: 'settings.edit' },
       },
       {
