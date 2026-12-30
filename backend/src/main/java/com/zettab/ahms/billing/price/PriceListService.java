@@ -37,6 +37,8 @@ public class PriceListService implements PriceLookup {
     private static final String APPROVED = "APPROVED";
     private static final String PENDING = "PENDING";
     private static final String REJECTED = "REJECTED";
+    /** The last year an ISO date is written with four digits. */
+    private static final int LAST_YEAR = 9999;
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
     // The later decision wins when two approved prices start on the same day.
     private static final String ORDER = "effective_from DESC, coalesce(decided_at, proposed_at) DESC, id DESC";
@@ -114,8 +116,12 @@ public class PriceListService implements PriceLookup {
             throw new PriceConflictException("A change of this price is already waiting for approval");
         }
         // Against the price today and the one it would replace, so a scheduled price cannot be a stepping stone.
-        boolean large = isLarge(amountOn(itemId, today()), request.amount())
-            || isLarge(amountOn(itemId, request.effectiveFrom()), request.amount());
+        Optional<BigDecimal> now = amountOn(itemId, today());
+        Optional<BigDecimal> then = amountOn(itemId, request.effectiveFrom());
+        // An item that has not started yet is compared with the price it is going to start at.
+        boolean large = now.isEmpty() && then.isEmpty()
+            ? isLarge(firstScheduled(itemId), request.amount())
+            : isLarge(now, request.amount()) || isLarge(then, request.amount());
         long id = insert(itemId, request, large ? PENDING : APPROVED, userId);
         record(large ? "PRICE_PROPOSED" : "PRICE_CHANGED", userId, ip, itemId, id);
         return byId(id);
@@ -178,6 +184,12 @@ public class PriceListService implements PriceLookup {
         return jdbc.queryForList(IN_FORCE, BigDecimal.class, itemId, Date.valueOf(on)).stream().findFirst();
     }
 
+    private Optional<BigDecimal> firstScheduled(long itemId) {
+        return jdbc.queryForList("SELECT amount FROM billing.price_version WHERE price_item_id = ? "
+            + "AND status = 'APPROVED' ORDER BY effective_from, id LIMIT 1", BigDecimal.class, itemId)
+            .stream().findFirst();
+    }
+
     private long insert(long itemId, PriceRequest request, String status, String userId) {
         return jdbc.queryForObject("INSERT INTO billing.price_version (price_item_id, amount, effective_from, reason, "
                 + "status, proposed_by, proposed_at) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id", Long.class, itemId,
@@ -196,6 +208,9 @@ public class PriceListService implements PriceLookup {
     private void requireNotPast(PriceRequest request, String field) {
         if (request.effectiveFrom().isBefore(today())) {
             throw new InvalidInputException(List.of(FieldIssue.of(field, "PastDate")));
+        }
+        if (request.effectiveFrom().getYear() > LAST_YEAR) {
+            throw new InvalidInputException(List.of(FieldIssue.of(field, "Invalid")));
         }
     }
 

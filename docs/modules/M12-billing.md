@@ -67,8 +67,7 @@ unset sends no charge. There is no setting for consultation: Q10 says it is free
 A change applies to charges sent afterwards, not to earlier ones. No setting covers a doctor's fee: billing has no
 kind of its own for it, so a module that sends one as `SERVICE` follows the `service` setting.
 
-One port stands in for a module not built yet, with a placeholder inside `ChargeService` that is used only while no
-real bean of that type exists:
+Prices come through one port:
 - `PriceLookup`: the [price list](../api/price-list.md) (AHMS-86), in `billing.price`. An item with no price on the
   date is refused.
 

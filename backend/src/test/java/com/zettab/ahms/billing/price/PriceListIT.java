@@ -154,6 +154,45 @@ class PriceListIT extends PostgresIntegrationTest {
     }
 
     @Test
+    void anItemThatStartsLaterStillNeedsApprovalForALargeChange() throws Exception {
+        HttpResponse<String> created = send("POST", PATH, finance, ADMIN, "{\"category\":\"SERVICE\",\"nameEn\":\"L "
+            + UUID.randomUUID() + "\",\"price\":" + price("500", today().plusDays(10), "First") + "}");
+        long item = JSON.readTree(created.body()).get("id").asLong();
+
+        assertThat(propose(item, "999999", today()).get("status").asString()).isEqualTo("PENDING");
+        assertThat(prices.unitPrice(item, today())).isEmpty();
+    }
+
+    @Test
+    void unusableInputIsRefusedNotStoredOrCrashed() throws Exception {
+        long item = item("100.00");
+        LocalDate farAway = LocalDate.of(20000, 1, 1);
+        for (String body : new String[] {price("1e2147483647", today(), "x"), price("1e13", today(), "x"),
+                price("1", today(), "a\\u0000b"), price("1", farAway, "x")}) {
+            assertThat(send("POST", PATH + "/" + item + "/prices", finance, ADMIN, body).statusCode())
+                .as(body).isEqualTo(400);
+        }
+        for (String name : new String[] {"nameEn", "nameSi", "nameTa"}) {
+            String body = "{\"category\":\"OIL\",\"nameEn\":\"N " + UUID.randomUUID() + "\",\"" + name
+                + "\":\"a\\u0000b\",\"price\":" + price("1", today(), "x") + "}";
+            assertThat(send("POST", PATH, finance, ADMIN, body).statusCode()).as(name).isEqualTo(400);
+        }
+        String huge = "{\"category\":\"OIL\",\"nameEn\":\"H " + UUID.randomUUID() + "\",\"price\":"
+            + price("1e2147483647", today(), "x") + "}";
+        assertThat(send("POST", PATH, finance, ADMIN, huge).statusCode()).isEqualTo(400);
+    }
+
+    @Test
+    void aWaitingPriceCannotBeDecidedWithoutSayingWho() throws Exception {
+        long item = item("100.00");
+        long version = propose(item, "900", today()).get("id").asLong();
+        for (String status : new String[] {"APPROVED", "REJECTED"}) {
+            assertThatThrownBy(() -> jdbc.update("UPDATE billing.price_version SET status = ? WHERE id = ?", status,
+                version)).hasMessageContaining("a decision names who made it");
+        }
+    }
+
+    @Test
     void onlyAFullSettingsGrantMayReadOrChangePrices() throws Exception {
         assertThat(send("GET", PATH, null, null, null).statusCode()).isEqualTo(401);
         assertThat(send("GET", PATH, finance, "invoice.create:F", null).statusCode()).isEqualTo(403);

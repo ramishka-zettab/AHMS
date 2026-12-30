@@ -135,7 +135,8 @@ the key `opd-visit-<id>-consultation`.
   has an earlier visit.
 - **Non-paying:** no charge is sent; the visit records `0.00`.
 
-**Until the price list (AHMS-86) exists, no paying visit can be completed**: there is no price to look up.
+**A paying visit can be completed only when its price item has a price** on the visit date
+([price list](../api/price-list.md), AHMS-86).
 
 ## Data
 Schema `opd`, migration `V017` ([database](../database.md)). Visit number: `VISIT`

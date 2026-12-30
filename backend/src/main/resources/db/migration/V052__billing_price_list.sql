@@ -46,6 +46,9 @@ BEGIN
         RAISE EXCEPTION 'a recorded price is never changed, only a waiting one decided'
             USING ERRCODE = 'restrict_violation';
     END IF;
+    IF NEW.status <> 'PENDING' AND NEW.decided_by IS NULL THEN
+        RAISE EXCEPTION 'a decision names who made it' USING ERRCODE = 'restrict_violation';
+    END IF;
     RETURN NEW;
 END;
 $$;

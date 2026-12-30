@@ -12,10 +12,12 @@ AHMS-86. What can be charged and its price from each date. Every call needs a **
 | `POST /prices/{versionId}/reject` | also how the proposer withdraws |
 
 - `category`: `CONSULTATION`, `BED`, `SERVICE`, `THERAPY`, `PACKAGE`, `OIL`. Medicines are not on this list.
-- `amount`: LKR, 0 or more, at most 2 decimals. `reason` is required. `effectiveFrom` is today or later.
+- `amount`: LKR, 0 or more, at most 2 decimals. `reason` is required. `effectiveFrom` is today or later, up to the year 9999.
 - **Approval:** needed when the change is more than `limits.price_change_approval` percent of the price today or of the
   price it replaces; also for any change from 0, and for any change if the setting is empty. A first price needs none.
-  Several changes each under the limit add up without approval.
+  An item that has not started yet is compared with
+  the price it starts at. Several changes each under the limit add up without approval. A new item needs no approval,
+  so whoever can also change the consultation price setting can point it at a new item without a second person.
 - Audit: `PRICE_ITEM_CREATED`, `PRICE_CHANGED`, `PRICE_PROPOSED`, `PRICE_APPROVED`, `PRICE_REJECTED`, with ids only.
 - A charge takes the price in force on its service date and keeps it. The consultation settings
   `money.consultation_price_item` and `money.consultation_follow_up_price_item` hold an item's `id`.
