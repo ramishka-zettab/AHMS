@@ -29,7 +29,7 @@ Screens `/admin/doctors` (`user.manage`) and `/schedules` (`appointment.manage`)
 - **Week:** Monday to Sunday of the current week in hospital time; there is no week navigation. "Booked" counts that
   day's appointments that are not cancelled.
 - **Sessions:** removing one makes it inactive; adding the same weekday and start time again brings it back.
-- **Leave:** cannot start before today; there is no edit or delete. "To move" counts `BOOKED` appointments from now on
+- **Leave:** cannot start before today; leave that has not ended can be cancelled, keeping the row. There is no edit or restore. "To move" counts `BOOKED` appointments from now on
   inside the leave. Moving them is not built.
 - **Slots:** `limits.token_slot` minutes long, inside that weekday's active sessions. None on leave, for an inactive
   doctor or in the past. An appointment that starts inside a slot, unless cancelled or a no-show, takes it. An unset

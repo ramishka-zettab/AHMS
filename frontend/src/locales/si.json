@@ -1093,6 +1093,9 @@
     },
     "cancelLeave": "නිවාඩුව අවලංගු කරන්න",
     "confirmCancelLeave": "ඔව්, මෙම නිවාඩුව අවලංගු කරන්න",
-    "keepLeave": "එලෙසම තබන්න"
+    "keepLeave": "එලෙසම තබන්න",
+    "cancelLeaveOf": "නිවාඩුව අවලංගු කරන්න: {name}, {from} – {to}",
+    "confirmCancelLeaveOf": "ඔව්, මෙම නිවාඩුව අවලංගු කරන්න: {name}, {from} – {to}",
+    "keepLeaveOf": "එලෙසම තබන්න: {name}, {from} – {to}"
   }
 }

@@ -1093,6 +1093,9 @@
     },
     "cancelLeave": "Cancel leave",
     "confirmCancelLeave": "Yes, cancel this leave",
-    "keepLeave": "Keep it"
+    "keepLeave": "Keep it",
+    "cancelLeaveOf": "Cancel leave: {name}, {from} to {to}",
+    "confirmCancelLeaveOf": "Yes, cancel this leave: {name}, {from} to {to}",
+    "keepLeaveOf": "Keep it: {name}, {from} to {to}"
   }
 }

@@ -105,6 +105,22 @@ describe('doctor schedules', () => {
     wrapper.unmount()
   })
 
+  it('names the leave on each button and keeps the focus through the confirm step', async () => {
+    const wrapper = await open()
+    const find = (id: string) => wrapper.find(`[data-test="${id}"]`)
+    expect(find('cancel-leave-1').attributes('aria-label')).toContain('Sample One')
+
+    await find('cancel-leave-1').trigger('click')
+    await flushPromises()
+    expect(find('confirm-cancel-1').attributes('aria-label')).toContain('Sample One')
+    expect(document.activeElement).toBe(find('keep-leave-1').element)
+
+    await find('keep-leave-1').trigger('click')
+    await flushPromises()
+    expect(document.activeElement).toBe(find('cancel-leave-1').element)
+    wrapper.unmount()
+  })
+
   it('keeps showing the bookings of a day whose session was removed', async () => {
     const [first] = week.doctors
     const api = fakeApi({

@@ -1093,6 +1093,9 @@
     },
     "cancelLeave": "விடுப்பை ரத்துசெய்",
     "confirmCancelLeave": "ஆம், இந்த விடுப்பை ரத்துசெய்",
-    "keepLeave": "அப்படியே வை"
+    "keepLeave": "அப்படியே வை",
+    "cancelLeaveOf": "விடுப்பை ரத்துசெய்: {name}, {from} – {to}",
+    "confirmCancelLeaveOf": "ஆம், இந்த விடுப்பை ரத்துசெய்: {name}, {from} – {to}",
+    "keepLeaveOf": "அப்படியே வை: {name}, {from} – {to}"
   }
 }
