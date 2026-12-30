@@ -60,6 +60,7 @@ async function mountPage(
       { path: '/', component: Stub },
       { path: '/patients/:id', name: 'patient-profile', component: Stub },
       { path: '/walk-in', name: 'walk-in', component: Stub },
+      { path: '/appointments', name: 'appointments', component: Stub },
     ],
   })
   await router.push('/')
@@ -203,7 +204,7 @@ describe('registration wizard', () => {
     expect(wrapper.find('[data-test="duplicates"]').exists()).toBe(false)
   })
 
-  it('registers once and shows the PID, with unbuilt actions disabled', async () => {
+  it('registers once and shows the PID', async () => {
     let answer: (value: unknown) => void = () => {}
     const register = vi.fn(() => new Promise((resolve) => (answer = resolve)))
     const wrapper = await mountPage(fakeApi({ register }))
@@ -214,7 +215,6 @@ describe('registration wizard', () => {
     answer({ id: 1, pid: 'PID-T9', quickRegistered: false })
     await flushPromises()
     expect(wrapper.get('[data-test="pid"]').text()).toContain('PID-T9')
-    expect(wrapper.get('[data-test="appointment"]').attributes('disabled')).toBeDefined()
     await click(wrapper, 'another')
     expect(wrapper.find('[data-test="pid"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="next"]').exists()).toBe(true)
@@ -249,15 +249,32 @@ describe('registration wizard', () => {
     expect(wrapper.router.currentRoute.value.fullPath).toBe('/walk-in?patient=7')
   })
 
+  it('opens the calendar to book for the patient just registered', async () => {
+    const register = vi.fn().mockResolvedValue({ id: 7, pid: 'PID-T9', quickRegistered: false })
+    const wrapper = await mountPage(fakeApi({ register }), referenceApi(), [
+      'patient.create',
+      'patient.view',
+      'appointment.manage',
+    ])
+    await fillToPrivacy(wrapper)
+    await click(wrapper, 'save')
+    await click(wrapper, 'appointment')
+    expect(wrapper.router.currentRoute.value.fullPath).toBe('/appointments?patient=7')
+  })
+
   it.each([
     ['appointment.manage', ['patient.create', 'patient.view']],
     ['patient.view', ['patient.create', 'appointment.manage']],
-  ])('keeps the token button disabled without %s', async (_missing, permissions) => {
-    const wrapper = await mountPage(fakeApi(), referenceApi(), permissions)
-    await fillToPrivacy(wrapper)
-    await click(wrapper, 'save')
-    expect(wrapper.get('[data-test="token"]').attributes('disabled')).toBeDefined()
-  })
+  ])(
+    'keeps the token and appointment buttons disabled without %s',
+    async (_missing, permissions) => {
+      const wrapper = await mountPage(fakeApi(), referenceApi(), permissions)
+      await fillToPrivacy(wrapper)
+      await click(wrapper, 'save')
+      expect(wrapper.get('[data-test="token"]').attributes('disabled')).toBeDefined()
+      expect(wrapper.get('[data-test="appointment"]').attributes('disabled')).toBeDefined()
+    },
+  )
 
   it('goes back to the step the server rejected and names the field', async () => {
     const error = new ApiRequestError(400, {

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../../core/auth/authStore'
 import { ApiRequestError } from '../../core/http/apiError'
 import type { LocaleCode } from '../../core/i18n'
@@ -33,6 +34,8 @@ const api = props.api ?? createAppointmentsApi()
 const queueApi = props.queueApi ?? createQueueApi()
 const patientsApi = props.patientsApi ?? createPatientsApi()
 const { t, locale } = useI18n()
+const route = useRoute()
+const router = useRouter()
 const auth = useAuthStore()
 const reasons = useReferenceList('appointment_cancel_reason', props.referenceApi)
 
@@ -163,7 +166,8 @@ const action = ref<'move' | 'cancel' | null>(null)
 
 const query = ref('')
 const found = ref<PatientSummary[] | null>(null)
-const patient = ref<PatientSummary | null>(null)
+type ChosenPatient = Pick<PatientSummary, 'id' | 'pid' | 'name' | 'patientType'>
+const patient = ref<ChosenPatient | null>(null)
 const slot = ref<{ doctorId: number | null; date: string; time: string | null }>({
   doctorId: null,
   date: '',
@@ -247,7 +251,7 @@ async function search() {
   }
 }
 
-function choose(chosen: PatientSummary) {
+function choose(chosen: ChosenPatient) {
   patient.value = chosen
   visitType.value = chosen.patientType as VisitType
   typeReason.value = ''
@@ -364,7 +368,32 @@ function checkIn() {
   })
 }
 
-onMounted(load)
+/** Starts a booking for the patient named in the address, as the registration screen sends them here. */
+async function preselect() {
+  const passed = route.query.patient
+  if (passed === undefined) return
+  // Taken out of the address, so that a reload does not start the booking again.
+  void router.replace({ query: {} })
+  const id = Number(passed)
+  if (!canBook.value || !Number.isSafeInteger(id) || id <= 0) return
+  // What the user has opened in the meantime wins over the passed patient.
+  const untouched = () => !booking.value && !selected.value
+  try {
+    const p = await patientsApi.get(id)
+    // With no calendar there is no doctor to book; the load has already said why.
+    if (!untouched() || !calendar.value) return
+    const name = [p.firstName, p.lastName].filter(Boolean).join(' ')
+    newBooking()
+    choose({ id: p.id, pid: p.pid, name, patientType: p.patientType })
+  } catch (e) {
+    if (untouched()) error.value = message(e)
+  }
+}
+
+onMounted(async () => {
+  await load()
+  await preselect()
+})
 </script>
 
 <template>
