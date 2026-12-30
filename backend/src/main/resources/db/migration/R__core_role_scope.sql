@@ -7,7 +7,7 @@ WITH seeded AS (
     FROM (VALUES
         ('ADMIN', 'Everything. Store data is read-only unless the user also has a store role',
             'Nothing is hidden, and every view is logged'),
-        ('RECEPTION', 'Demographics, appointments, visits, bed availability', 'Clinical notes, prescriptions, stock'),
+        ('RECEPTION', 'Demographics, patient documents, appointments, visits, bed availability', 'Clinical notes, prescriptions, stock'),
         ('DOCTOR', 'Full patient history: visits, prescriptions as typed, dispensing, admissions, allergies',
             'Stock and store data, payments'),
         ('NURSE', 'Admitted patients in their own ward: orders, MAR, vitals, rounds',
