@@ -44,6 +44,10 @@ First, make the test users on the third device: sign in as the admin, open `/adm
 Receptionist role and an invented email address. That address is the sign-in name. Open each one-time link soon (it lasts 30 minutes
 by default) and set a password.
 
+**Before any computer signs in**, make sure one doctor has a doctor profile (`/admin/doctors`) and a session covering the test's hours
+today (`/schedules`), for the [walk-in check-in](#walk-in-check-in). A computer fetches the doctors at sign-in, so one added later is
+missing offline.
+
 Then do steps 1 to 3 on each computer.
 
 1. Sign in as the admin and open `/admin/this-computer`. Enter a short name (for example `TSTA1`, `TSTB1`) and the department. Press **Set up**.
@@ -74,6 +78,7 @@ server cannot check what is typed, and an entry it later refuses cannot be corre
    waiting. No number is used twice.
 10. Leave one computer idle for 20 minutes.
     → verify: the lock screen appears. Unlock it, still offline: it unlocks and the header still shows 4 waiting.
+    Then, on computer A only, do the [walk-in check-in](#walk-in-check-in), steps W1 and W2.
 11. After at least 60 minutes offline, restore the internet. A screen that is not already locked locks by itself once the app reaches the server
     again, normally within a minute. Either way, type the password: this starts a server session, and nothing uploads before it.
     → verify: within 10 minutes the header reads "Online", with no waiting count and no "Upload needs attention", without anyone
@@ -82,24 +87,13 @@ server cannot check what is typed, and an entry it later refuses cannot be corre
 
 ## Walk-in check-in
 
-The check-in of a new patient without a connection (AHMS-100). Run it on one computer as part of the same outage.
-
-**Set-up (online):** the hospital has a doctor with a doctor profile and a session covering the test's hours today. Before step 4, open
-**Walk-in check-in** as the test user.
-→ verify: the doctor is listed as on duty.
-
-After step 9, still offline:
+A new patient checked in without a connection (AHMS-100), on computer A, after step 10 and while still offline.
 
 - **W1.** On **Walk-in check-in** press **Quick register** and register `Test W1` with a mobile number not used elsewhere.
   → verify: the new patient is chosen, with a temporary number.
 - **W2.** Choose the doctor and press **Issue token**.
-  → verify: a token like `W-TSTA1-001` and "Saved on this computer. It reaches the doctor queue when it is sent." Write the token down.
-
-After step 12:
-
-- **W3.** Open **Queue**.
-  → verify: the doctor's queue holds that token **exactly once**, for `Test W1` with a permanent number. A `/patients` search finds
-  one `Test W1`.
+  → verify: a token like `W-TSTA1-001` and "Saved on this computer. It reaches the doctor queue when it is sent." Write the token in
+  the [results log](#results-log). The header now shows 6 waiting.
 
 ## Check the server
 
@@ -117,10 +111,14 @@ limited patient access shows no patients, which would look like lost work.
 16. Still as the admin, open `/sync`.
     → verify: both computers are listed as active, with a last upload after the time the internet came back.
 
+- **W3.** Still signed in as a Receptionist on the third device, open **Queue** and search `/patients` for `Test W1`.
+  → verify: the doctor's queue holds the W2 token **exactly once**, for `Test W1`, and the search finds **exactly one** `Test W1` with a
+  permanent number.
+
 ## Pass or fail
 
-**Pass:** on both computers, all eight patients are on the server exactly once, each with its own permanent number, and no entry was lost,
-typed again, refused or left waiting.
+**Pass:** on both computers, all eight patients are on the server exactly once, each with its own permanent number; `Test W1` is there
+once with the W2 token once in the doctor's queue (W3); and no entry was lost, typed again, refused or left waiting.
 
 Anything else is a **fail**. So is a result nobody wrote down.
 
@@ -149,6 +147,7 @@ Copy this block for each run. Keep the filled copy in this folder as `sc3-result
 | Fourth temporary number | | |
 | Upload time after reconnect | | |
 | Permanent numbers (1 to 4) | | |
+| Walk-in token (W2), and found in the queue (W3) | | not run |
 | Result (pass/fail) and notes | | |
 
 ## After
