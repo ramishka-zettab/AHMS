@@ -8,7 +8,8 @@ Built on the Q9 default (owner approved, 2026-12-19). The notice wording is a dr
   value of at most 1000 characters. Editing and approving it on a screen is not part of this issue.
 - `patient.consent` gains the signer's relationship, the staff member and the notice version. Photo and research consent are their own rows,
   written only when given.
-- A registration that names no version records the one in force when it happened, so older clients and queued entries still work.
+- An online registration that names no version records the one in force. An offline one records none, and may leave
+  out the relationship, so entries queued before this change still upload (changed after the security review).
 - A signer who is not the patient must name their relationship (the `relationship` reference list).
 
 ## Steps

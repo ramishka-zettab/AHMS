@@ -114,6 +114,11 @@ public class PatientRegistrationService {
             ? PatientRegistrationValidator.validate(full, rules, this::isActive, today)
             : PatientRegistrationValidator.validateQuick(quick, rules, this::isActive, today));
         PrivacyNoticeInput notice = full != null ? full.privacyNotice() : quick.privacyNotice();
+        if (deviceId != null && notice != null && notice.noticeVersion() == null) {
+            // Queued before the relationship was asked for (AHMS-68): refusing it now would lose the registration.
+            issues.removeIf(i -> i.field().equals("privacyNotice.guardianRelationshipCode")
+                && i.messageKey().endsWith("NotNull"));
+        }
         if (notice != null && notice.noticeVersion() != null && !noticeExists(notice.noticeVersion())) {
             issues.add(FieldIssue.of("privacyNotice.noticeVersion", "UnknownCode"));
         }
@@ -124,7 +129,12 @@ public class PatientRegistrationService {
         String pid = numbers.next(PATIENT_DOC_TYPE);
         OffsetDateTime when = at.truncatedTo(ChronoUnit.MICROS).atOffset(ZoneOffset.UTC);
         long id = full != null ? insertFull(full, pid, today, userId, when) : insertQuick(quick, pid, today);
-        insertConsents(id, notice, userId, when);
+        // An offline entry that names no version saw none that is known here, so none is claimed for it.
+        Integer noticeVersion = notice.noticeVersion();
+        if (noticeVersion == null && deviceId == null) {
+            noticeVersion = noticeInForce(when).version();
+        }
+        insertConsents(id, notice, noticeVersion, userId, when);
         audit.record(new AuditEvent(userId, deviceId, ip, AUDIT_ACTION, AUDIT_ENTITY, String.valueOf(id), null, null,
             Map.of("pid", pid, "quick", String.valueOf(quick != null), "offline", String.valueOf(offline))));
         return new PatientRegistrationView(id, pid, quick != null);
@@ -176,8 +186,8 @@ public class PatientRegistrationService {
     }
 
     /** The privacy notice, and a row each for the separate consents that were given. */
-    private void insertConsents(long patientId, PrivacyNoticeInput notice, String userId, OffsetDateTime when) {
-        int version = notice.noticeVersion() != null ? notice.noticeVersion() : noticeInForce(when).version();
+    private void insertConsents(long patientId, PrivacyNoticeInput notice, Integer version, String userId,
+            OffsetDateTime when) {
         // A patient who signs for themselves has no relationship to record.
         String relationship = ConsentSigner.PATIENT.name().equals(notice.signedBy())
             ? null : notice.guardianRelationshipCode();

@@ -171,6 +171,35 @@ class PatientRegisterSyncIT extends PostgresIntegrationTest {
             device);
     }
 
+    /** An entry queued before AHMS-68 has no relationship and no notice version; it must not be lost on upload. */
+    @Test
+    void aGuardianEntryQueuedBeforeTheRelationshipWasAskedForIsStillRegistered() throws Exception {
+        String name = letters();
+        Map<String, Object> child = quickBody(name);
+        child.put("ageYears", 10);
+        child.put("privacyNotice", Map.of("signed", true, "signedBy", "GUARDIAN", "guardianName", "Guardian Name"));
+
+        JsonNode r = result(upload(REC, change(1, payload(temp(1), true, child))), 0);
+
+        assertThat(r.get("status").asString()).as(r.toString()).isEqualTo("APPLIED");
+        assertThat(jdbc.queryForMap("SELECT c.guardian_relationship_code, c.notice_version FROM patient.consent c "
+            + "JOIN patient.patient p ON p.id = c.patient_id WHERE p.first_name = ?", name))
+            .containsEntry("guardian_relationship_code", null).containsEntry("notice_version", null);
+    }
+
+    /** A computer that shows a version names it, so an entry from it must say how the guardian is related. */
+    @Test
+    void anOfflineEntryThatNamesAVersionStillNeedsTheRelationship() throws Exception {
+        Map<String, Object> child = quickBody(letters());
+        child.put("ageYears", 10);
+        child.put("privacyNotice", Map.of("signed", true, "signedBy", "GUARDIAN", "guardianName", "Guardian Name",
+            "noticeVersion", 1));
+
+        JsonNode r = result(upload(REC, change(1, payload(temp(1), true, child))), 0);
+
+        assertThat(r.get("status").asString()).as(r.toString()).isEqualTo("REJECTED");
+    }
+
     @Test
     void anOfflineRegistrationGetsAPidAndAMapping() throws Exception {
         String name = letters();

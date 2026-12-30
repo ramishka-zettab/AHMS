@@ -75,6 +75,14 @@ describe('PrivacyConsent', () => {
     expect(versions(wrapper)).toEqual([null])
   })
 
+  it('unticks “signed” when the wording on screen is not the one that was ticked', async () => {
+    const changed = await mountConsent({ signed: true, noticeVersion: 2 })
+    expect(changed.emitted('update:signed')).toEqual([[false]])
+
+    const same = await mountConsent({ signed: true, noticeVersion: 3 })
+    expect(same.emitted('update:signed')).toBeUndefined()
+  })
+
   it('asks for the signer’s name and relationship only when the patient does not sign', async () => {
     const wrapper = await mountConsent({ signedBy: 'PATIENT' })
     expect(labelled(wrapper, t.field.guardianRelationshipCode)).toBe(false)

@@ -64,6 +64,10 @@ async function show() {
   if (seq !== loadSeq) return
   notice.value = found
   loaded.value = true
+  // A tick given to another wording does not carry over to this one.
+  if (noticeVersion.value !== null && noticeVersion.value !== (found?.version ?? null)) {
+    signed.value = false
+  }
   // The version recorded is the one on screen.
   noticeVersion.value = found?.version ?? null
 }

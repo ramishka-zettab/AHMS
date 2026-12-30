@@ -32,8 +32,9 @@ Quick body fields: `titleCode?`, `firstName`, `lastName?`, `sexCode`, `dateOfBir
 - Exactly one of `dateOfBirth` (not in the future) or `ageYears` (0 to 150). An age stores an estimated date of birth.
 - Phones are digits only, exactly `PHONE_DIGITS` long.
 - A signer other than `PATIENT` also needs `guardianRelationshipCode` (the `relationship` list).
-- `noticeVersion` is the version the signer was shown; an unknown one is refused. Without it the version in force at
-  the time of registration is recorded.
+- `noticeVersion` is the version the signer was shown; an unknown one is refused. Without it an online registration
+  records the version in force, and an offline one records none. An offline entry without it may also leave out
+  `guardianRelationshipCode`, so that entries queued before AHMS-68 still upload.
 - The privacy notice, and each of photo and research consent that is given, is one `patient.consent` row with the
   signer, the staff member and the notice version. A consent not given writes no row.
 - Under `ADULT_AGE_YEARS` on the registration date (hospital calendar), the privacy notice must be signed by a
