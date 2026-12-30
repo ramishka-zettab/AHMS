@@ -1,5 +1,6 @@
 package com.zettab.ahms.security;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.tngtech.archunit.base.DescribedPredicate;
@@ -94,6 +95,20 @@ class EndpointGuardArchTest {
         assertThatThrownBy(() -> EVERY_ENDPOINT_IS_GUARDED.check(fixture))
             .isInstanceOf(AssertionError.class)
             .hasMessageContaining("PermitAllController.open")
-            .hasMessageContaining("PermitAllController.mixed");
+            .hasMessageContaining("PermitAllController.mixed")
+            .hasMessageContaining("PermitAllController.marked");
+    }
+
+    /** The marker skips the permission check, so each use is listed here. Adding one is a human decision. */
+    @Test
+    void onlyTheListedMethodsUseTheSignedInMarker() {
+        List<String> marked = new ClassFileImporter()
+            .withImportOption(new ImportOption.DoNotIncludeTests())
+            .importPackages(ROOT).stream()
+            .flatMap(type -> type.getMethods().stream())
+            .filter(method -> method.isAnnotatedWith(SignedInEndpoint.class))
+            .map(method -> method.getOwner().getSimpleName() + "." + method.getName())
+            .toList();
+        assertThat(marked).containsExactly("AccountController.changePassword");
     }
 }

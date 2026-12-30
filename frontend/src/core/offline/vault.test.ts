@@ -12,6 +12,7 @@ import { saveDevice } from './device'
 import { getRecord, putRecord } from './localStore'
 import { addEntry, listEntries, readEntry, settleEntry } from './outbox'
 import {
+  changeVaultPassword,
   closeVault,
   needsPreviousPassword,
   openUserId,
@@ -33,6 +34,31 @@ describe('vault', () => {
     closeVault()
     await resetOfflineStore()
     await saveDevice({ shortName: 'REC1', department: 'Reception', wardMain: false }, 'c')
+  })
+
+  it('moves to a new password while open, without asking for the previous one', async () => {
+    await openVault(A, 'pw')
+    await putRecord('patient', '1', { name: 'Nimali' })
+
+    await changeVaultPassword('u1', 'pw', 'new-pw')
+    expect(needsPreviousPassword.value).toBe(false)
+    expect(openUserId.value).toBe('u1')
+
+    closeVault()
+    expect(await openVault(A, 'new-pw')).toBe('open')
+    expect(await getRecord('patient', '1')).toEqual({ name: 'Nimali' })
+  })
+
+  it('is left as it was when the previous password does not open it', async () => {
+    await openVault(A, 'pw')
+    closeVault()
+    await expect(changeVaultPassword('u1', 'wrong', 'new-pw')).rejects.toThrow(WrongPasswordError)
+    expect(await openVault(A, 'pw')).toBe('open')
+  })
+
+  it('has nothing to move for a user without a store', async () => {
+    await changeVaultPassword('u2', 'pw', 'new-pw')
+    expect(await vaultUsername('u2')).toBeNull()
   })
 
   it('is created on first use and then opens with the password only', async () => {

@@ -9,15 +9,11 @@ import { mountApp, testUser } from '../../test/mountApp'
 
 vi.mock('../../core/auth/accountApi')
 vi.mock('../../core/offline/device')
-vi.mock('../../core/offline/vault', async (importOriginal) => {
-  const { ref } = await import('vue')
-  return {
-    ...(await importOriginal<typeof import('../../core/offline/vault')>()),
-    needsPreviousPassword: ref(false),
-    openVault: vi.fn(),
-    rewrapVault: vi.fn(),
-  }
-})
+vi.mock('../../core/offline/vault', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../core/offline/vault')>()),
+  openVault: vi.fn(),
+  changeVaultPassword: vi.fn(),
+}))
 
 const refused = (field: string, messageKey: string) =>
   new ApiRequestError(400, {
@@ -42,7 +38,6 @@ describe('change password page', () => {
     vi.resetAllMocks()
     sessionStorage.clear()
     document.body.innerHTML = ''
-    vault.needsPreviousPassword.value = false
     vi.mocked(isRegistered).mockResolvedValue(false)
   })
 
@@ -84,13 +79,21 @@ describe('change password page', () => {
   it('moves the store on this computer to the new password', async () => {
     vi.mocked(isRegistered).mockResolvedValue(true)
     vi.mocked(accountApi.changePassword).mockResolvedValue(undefined)
-    vi.mocked(vault.openVault).mockImplementation(async () => {
-      vault.needsPreviousPassword.value = true
-      return 'previous-password-needed'
-    })
     const { wrapper } = await open()
     await submit(wrapper)
-    expect(vault.openVault).toHaveBeenCalledWith(expect.anything(), 'a-new-long-password')
-    expect(vault.rewrapVault).toHaveBeenCalledWith('the-old-password')
+    expect(vault.changeVaultPassword).toHaveBeenCalledWith(
+      'u1',
+      'the-old-password',
+      'a-new-long-password',
+    )
+  })
+
+  it('still says it is done when the store cannot be moved', async () => {
+    vi.mocked(isRegistered).mockResolvedValue(true)
+    vi.mocked(accountApi.changePassword).mockResolvedValue(undefined)
+    vi.mocked(vault.changeVaultPassword).mockRejectedValue(new Error('storage'))
+    const { wrapper } = await open()
+    await submit(wrapper)
+    expect(wrapper.text()).toContain(messages.en.auth.change.done)
   })
 })
