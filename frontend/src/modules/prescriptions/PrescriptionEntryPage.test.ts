@@ -9,7 +9,8 @@ import { ApiRequestError, UNKNOWN_ERROR } from '../../core/http/apiError'
 import { createAppI18n, messages } from '../../core/i18n'
 import { saveDevice } from '../../core/offline/device'
 import { applyPulled } from '../../core/offline/localStore'
-import { listEntries, readEntry } from '../../core/offline/outbox'
+import { listEntries, readEntry, settleEntry } from '../../core/offline/outbox'
+import { uploadState } from '../../core/offline/uploader'
 import { kickUpload } from '../../core/offline/uploadService'
 import { closeVault, openVault } from '../../core/offline/vault'
 import { testUser } from '../../test/mountApp'
@@ -217,6 +218,8 @@ describe('prescription entry', () => {
     setOnline(true)
     // jsdom has no scrolling.
     vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    Element.prototype.scrollIntoView = vi.fn()
+    uploadState.lastUploadAt = null
   })
   afterEach(() => {
     vi.useRealTimers()
@@ -431,6 +434,63 @@ describe('prescription entry', () => {
     )
     expect(wrapper.find('[data-test="done"]').exists()).toBe(false)
     expect(await queued()).toHaveLength(0)
+  })
+
+  it('takes the pharmacist to the paper number when the server refuses it', async () => {
+    api.enter.mockRejectedValue(
+      answer(400, {
+        fieldErrors: [{ field: 'paperNo', messageKey: 'validation.duplicatePaperNo' }],
+      }),
+    )
+    const wrapper = await open()
+    await fill(wrapper)
+
+    await submit(wrapper)
+
+    const input = wrapper.find('[data-test="paper"] input').element
+    expect(document.activeElement).toBe(input)
+    const scrolled = vi.mocked(Element.prototype.scrollIntoView).mock.contexts as Element[]
+    expect(scrolled.some((element) => element.contains(input))).toBe(true)
+  })
+
+  it('takes the pharmacist to the message when the save is refused', async () => {
+    api.enter.mockRejectedValue(answer(400))
+    const wrapper = await open()
+    await fill(wrapper)
+    vi.mocked(window.scrollTo).mockClear()
+
+    await submit(wrapper)
+
+    expect(wrapper.find('[data-test="error"]').text()).toContain(m.refused)
+    expect(window.scrollTo).toHaveBeenLastCalledWith({ top: 0 })
+  })
+
+  async function uploaded(seq: number) {
+    await settleEntry(seq, { status: 'UPLOADED' })
+    uploadState.lastUploadAt = new Date().toISOString()
+    await settle()
+  }
+
+  it('reads the ready list again and drops "will be sent" once the queued entry is sent', async () => {
+    api.enter.mockRejectedValue(answer(503))
+    api.queue.mockRejectedValue(answer(503))
+    const wrapper = await open()
+    await fill(wrapper)
+    await submit(wrapper)
+    expect(wrapper.find('[data-test="queued"]').exists()).toBe(true)
+
+    // Something else was uploaded: this entry still waits.
+    uploadState.lastUploadAt = '2026-12-29T18:59:00Z'
+    await settle()
+    expect(wrapper.find('[data-test="queued"]').exists()).toBe(true)
+
+    api.queue.mockResolvedValue({ items: [queuedRow], page: 0, totalPages: 1 })
+    const [row] = await listEntries()
+    await uploaded(row!.seq)
+
+    expect(wrapper.find('[data-test="queued"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="ready"]').text()).toContain('RX-000009')
+    expect(wrapper.find('[data-test="ready"]').text()).not.toContain(messages.en.error.unknown)
   })
 
   it('finds a patient by their exact number and takes the visit and doctor', async () => {
@@ -648,6 +708,16 @@ describe('prescription entry', () => {
 
     expect(ready()).toContain('RX-000009')
     expect(ready()).not.toContain(messages.en.error.unknown)
+  })
+
+  it('lets the pharmacist try a failed list again', async () => {
+    api.queue.mockRejectedValueOnce(answer(503))
+    const wrapper = await open()
+
+    await press(wrapper, 'ready-retry')
+
+    expect(wrapper.find('[data-test="ready"]').text()).toContain('RX-000009')
+    expect(wrapper.find('[data-test="ready-retry"]').exists()).toBe(false)
   })
 
   it('says when the prescription is no longer waiting', async () => {

@@ -89,7 +89,14 @@ onMounted(() => void load())
 <template>
   <v-card class="pa-4 mt-6" data-test="ready">
     <h2 class="text-h6 mb-2">{{ t('prescriptions.ready') }}</h2>
-    <v-alert v-if="loadError" type="error" class="mb-3">{{ loadError }}</v-alert>
+    <v-alert v-if="loadError && !offline" type="error" class="mb-3">
+      <div class="d-flex flex-wrap align-center ga-3">
+        <span>{{ loadError }}</span>
+        <v-btn variant="outlined" size="small" data-test="ready-retry" @click="load()">{{
+          t('registration.retry')
+        }}</v-btn>
+      </div>
+    </v-alert>
     <v-alert v-if="error" type="error" class="mb-3">{{ error }}</v-alert>
     <p v-if="offline">{{ t('prescriptions.readyOffline') }}</p>
     <p v-else-if="list && list.items.length === 0">{{ t('prescriptions.readyEmpty') }}</p>

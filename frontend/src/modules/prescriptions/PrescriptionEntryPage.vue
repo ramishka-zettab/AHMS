@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import type { VTextField } from 'vuetify/components'
 import { useAuthStore } from '../../core/auth/authStore'
 import { ApiRequestError, unanswered } from '../../core/http/apiError'
 import { formatDate } from '../../core/i18n/formats'
 import type { LocaleCode } from '../../core/i18n'
 import { device } from '../../core/offline/device'
+import { listEntries } from '../../core/offline/outbox'
+import { uploadState } from '../../core/offline/uploader'
 import { kickUpload } from '../../core/offline/uploadService'
 import { useOfflineAction } from '../../core/offline/useOfflineAction'
 import { useOnline } from '../../core/useOnline'
@@ -62,7 +65,10 @@ interface Patient {
 interface Done {
   number: string
   paperNo: string | null
+  /** Still waiting on this computer to be sent. */
   queued: boolean
+  /** Its place in this computer's queue, when it was saved here. */
+  entryId?: number
   /** Who it was saved for, whatever the screen holds by the time the save ends. */
   patient: Patient
 }
@@ -86,6 +92,7 @@ const paperRefusal = ref<string | null>(null)
 const waitingPapers = ref<string[]>([])
 /** Goes up after each save, so that the ready list is read again. */
 const saves = ref(0)
+const paperField = ref<VTextField | null>(null)
 /** Sent with every try of the same content, so that a retry saves nothing twice. */
 let entryKey = crypto.randomUUID()
 
@@ -243,7 +250,13 @@ async function queueForUpload(
   if (auth.user?.id !== author) return
   const saved = await outbox.run({ ...body, visitId: who.visitId, pid: who.pid, tempNumber })
   if (!saved) return
-  done.value = { number: tempNumber, paperNo: body.paperNo, queued: true, patient: who }
+  done.value = {
+    number: tempNumber,
+    paperNo: body.paperNo,
+    queued: true,
+    entryId: saved.entryId,
+    patient: who,
+  }
 }
 
 async function save() {
@@ -266,7 +279,10 @@ async function save() {
   try {
     if (body.paperNo && outbox.allowed.value) waitingPapers.value = await waitingPaperNumbers()
     // A prescription still waiting to upload holds its number, connection or not.
-    if (body.paperNo && waitingPapers.value.includes(body.paperNo)) return
+    if (body.paperNo && waitingPapers.value.includes(body.paperNo)) {
+      void showPaperField()
+      return
+    }
     if (offline.value || who.visitId === null) await queueForUpload(author, who, body)
     else {
       try {
@@ -282,13 +298,38 @@ async function save() {
     if (done.value) saves.value++
   } catch (e) {
     const refused = fieldErrorKeys(e, te)
-    if (refused.paperNo) paperRefusal.value = t(refused.paperNo)
-    else {
+    if (refused.paperNo) {
+      paperRefusal.value = t(refused.paperNo)
+      void showPaperField()
+    } else {
       const invalid = e instanceof ApiRequestError && e.status === 400
       error.value = t(invalid ? 'prescriptions.refused' : errorKey(e))
+      // The message is at the top, and the button pressed is far below it.
+      window.scrollTo({ top: 0 })
     }
   } finally {
     busy.value = false
+  }
+}
+
+/** The save button is far below the field: without this a refused number looks like nothing happened. */
+async function showPaperField() {
+  await nextTick()
+  paperField.value?.$el.scrollIntoView({ block: 'center' })
+  paperField.value?.focus()
+}
+
+/** After an upload: the list and the numbers held here have changed, and this entry may be on the server. */
+async function afterUpload() {
+  saves.value++
+  try {
+    if (outbox.allowed.value) waitingPapers.value = await waitingPaperNumbers()
+    const saved = done.value
+    if (!saved?.queued) return
+    const entry = (await listEntries()).find((e) => e.seq === saved.entryId)
+    if (entry?.status === 'UPLOADED' && done.value === saved) saved.queued = false
+  } catch {
+    // The store closed meanwhile: what is shown stays.
   }
 }
 
@@ -302,6 +343,10 @@ function next() {
   void load()
 }
 
+watch(
+  () => uploadState.lastUploadAt,
+  (at) => at && void afterUpload(),
+)
 // The button pressed is far down a long form: without this the next thing to read can be above the screen.
 watch(done, () => window.scrollTo({ top: 0 }), { flush: 'post' })
 // "Checked against the paper" holds only for the lines, patient and paper that were checked.
@@ -412,6 +457,7 @@ onMounted(() => {
         </v-col>
         <v-col cols="12" sm="6">
           <v-text-field
+            ref="paperField"
             v-model="paper"
             prefix="P-"
             inputmode="numeric"
