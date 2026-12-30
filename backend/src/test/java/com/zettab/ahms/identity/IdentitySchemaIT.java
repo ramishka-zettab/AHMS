@@ -387,8 +387,8 @@ class IdentitySchemaIT extends PostgresIntegrationTest {
         rolledBack(() -> {
             jdbc.update("DELETE FROM core.role_permission WHERE permission_id IN "
                 + "(SELECT id FROM core.permission WHERE key LIKE 'patient.document.%')");
-            runScript("V045__patient_document_permissions.sql");
-            runScript("V045__patient_document_permissions.sql");
+            runScript("V046__patient_document_permissions.sql");
+            runScript("V046__patient_document_permissions.sql");
             assertThat(actualGrants()).isEqualTo(expectedGrants());
         });
     }

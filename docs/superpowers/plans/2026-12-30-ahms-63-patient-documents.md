@@ -4,8 +4,8 @@
 
 - **Server:** SeaweedFS through the S3 API (the plan's MinIO community edition is reported archived). Decided by the user.
 - **Client:** AWS SDK for Java 2 `s3` with the JDK HTTP client. Path-style; extra checksums only when required.
-- **Table:** `patient.patient_document` (V010). V046 adds the content type and name checks.
-- **Who:** `patient.document.view` (list, link) and `patient.document.upload`, Reception and Doctor; also a full `patient.view`. V045 grants them to existing roles.
+- **Table:** `patient.patient_document` (V010). V047 adds the content type and name checks.
+- **Who:** `patient.document.view` (list, link) and `patient.document.upload`, Reception and Doctor; also a full `patient.view`. V046 grants them to existing roles.
 - **Upload:** checked (size from `limits.document_max_size`, type from the first bytes), stored outside any transaction, then row and audit in one short transaction. No delete or replace.
 - **Download:** a presigned GET lasting `security.document_link_validity` minutes, issued by an audited POST.
 - **Keys and names:** random object key; the file name only in the database.
