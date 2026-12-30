@@ -7,7 +7,7 @@ AHMS-42, step 2. SC3: **work offline, reconnect, and nothing is lost or doubled.
 - **Based on:** system plan, "Try it: an hour without internet"; prototype v10, walkthrough "A morning without internet".
 
 The plan also registers, dispenses and takes a payment while offline, and v10 shows a sync status page and the evening print. Only
-patient registration can be saved offline so far, so the three actions here are three registrations. Each later module adds its own action
+patient registration and walk-in check-in can be saved offline so far, so the actions here are three registrations and one walk-in. Each later module adds its own action
 (see [Adding a module](#adding-a-module)).
 
 **Not covered:** this run does not force a change to be sent twice (a reply lost during upload), because a tester cannot time that
@@ -44,6 +44,11 @@ First, make the test users on the third device: sign in as the admin, open `/adm
 Receptionist role and an invented email address. That address is the sign-in name. Open each one-time link soon (it lasts 30 minutes
 by default) and set a password.
 
+**Before any computer signs in**, set up one doctor for the [walk-in check-in](#walk-in-check-in): as the admin, add one more user with
+the Doctor role and an invented email address (`/admin/users`; no password is needed) and give that user a doctor profile
+(`/admin/doctors`); then, signed in as one of the Receptionist users (the admin cannot open this screen), add a session covering
+the test's hours today (`/schedules`). A computer fetches the doctors at sign-in, so one added later is missing offline.
+
 Then do steps 1 to 3 on each computer.
 
 1. Sign in as the admin and open `/admin/this-computer`. Enter a short name (for example `TSTA1`, `TSTB1`) and the department. Press **Set up**.
@@ -74,11 +79,22 @@ server cannot check what is typed, and an entry it later refuses cannot be corre
    waiting. No number is used twice.
 10. Leave one computer idle for 20 minutes.
     → verify: the lock screen appears. Unlock it, still offline: it unlocks and the header still shows 4 waiting.
+    Then, on computer A only, do the [walk-in check-in](#walk-in-check-in), steps W1 and W2.
 11. After at least 60 minutes offline, restore the internet. A screen that is not already locked locks by itself once the app reaches the server
     again, normally within a minute. Either way, type the password: this starts a server session, and nothing uploads before it.
     → verify: within 10 minutes the header reads "Online", with no waiting count and no "Upload needs attention", without anyone
     re-typing an entry. Note how long it took. An entry still
     waiting after 10 minutes is a fail. A refused entry no longer counts as waiting; step 12 catches it as a missing patient.
+
+## Walk-in check-in
+
+A new patient checked in without a connection (AHMS-100), on computer A, after step 10 and while still offline.
+
+- **W1.** On **Walk-in check-in** press **Quick register** and register `Test W1` with a mobile number not used elsewhere.
+  → verify: the new patient is chosen, with a temporary number.
+- **W2.** Choose the doctor and press **Issue token**.
+  → verify: a token like `W-TSTA1-001` and "Saved on this computer. It reaches the doctor queue when it is sent." Write the token in
+  the [results log](#results-log). The header now shows 6 waiting.
 
 ## Check the server
 
@@ -96,10 +112,14 @@ limited patient access shows no patients, which would look like lost work.
 16. Still as the admin, open `/sync`.
     → verify: both computers are listed as active, with a last upload after the time the internet came back.
 
+- **W3.** Sign in again as a Receptionist on the third device (the admin has no queue), open **Queue** and search `/patients` for `Test W1`.
+  → verify: the doctor's queue holds the W2 token **exactly once**, for `Test W1`, and the search finds **exactly one** `Test W1` with a
+  permanent number.
+
 ## Pass or fail
 
-**Pass:** on both computers, all eight patients are on the server exactly once, each with its own permanent number, and no entry was lost,
-typed again, refused or left waiting.
+**Pass:** on both computers, all eight patients are on the server exactly once, each with its own permanent number; `Test W1` is there
+once with the W2 token once in the doctor's queue (W3); and no entry was lost, typed again, refused or left waiting.
 
 Anything else is a **fail**. So is a result nobody wrote down.
 
@@ -128,6 +148,7 @@ Copy this block for each run. Keep the filled copy in this folder as `sc3-result
 | Fourth temporary number | | |
 | Upload time after reconnect | | |
 | Permanent numbers (1 to 4) | | |
+| Walk-in token (W2), and found in the queue (W3) | | not run |
 | Result (pass/fail) and notes | | |
 
 ## After
@@ -142,8 +163,9 @@ A module that works offline adds one action to steps 5 and 9 and one server chec
 | Module | Offline action | Server check |
 |---|---|---|
 | Patient | Register a patient | One patient, permanent number |
+| OPD | Quick-register a walk-in and issue a token ([above](#walk-in-check-in)) | One patient; the token once in the doctor's queue |
 | Pharmacy | Type a paper prescription and dispense | One prescription; stock reduced once |
 | Cashier | Take a payment | One receipt; amount counted once |
 
-Only the Patient row is written. It can run once the items in [Before this can be run](#before-this-can-be-run) are in place. The others are
+The Patient and OPD rows are written. They can run once the items in [Before this can be run](#before-this-can-be-run) are in place. The others are
 the plan's intent and are written when their screens exist.

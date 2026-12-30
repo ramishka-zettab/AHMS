@@ -4,13 +4,16 @@
  * running backend and its database. The outage is this file's server stopping: it serves the app and passes `/api`
  * to the backend. The manual counterpart is docs/testing/sc3-offline-manual.md.
  *
- * A module that works offline adds its action to `ACTIONS`, with the check of what the server then holds.
+ * A module that works offline adds its action to `ACTIONS`, with the check of what the server then holds. An
+ * action done on its own screen, such as the walk-in check-in (AHMS-276), is a test of its own below.
  *
- * Needs a backend with the device API on, over a throwaway database: the run adds a user, a computer and patients.
+ * Needs a backend with the device API on, over a throwaway database: the run adds users, a doctor's schedule, a
+ * computer, patients and visits.
  * AHMS_SC3_API_URL (default http://localhost:8080), AHMS_SC3_ADMIN_USERNAME, AHMS_SC3_ADMIN_PASSWORD.
  */
 import assert from 'node:assert/strict'
 import { randomBytes, randomInt } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import { after, before, test } from 'node:test'
 import {
   allUploaded,
@@ -18,6 +21,7 @@ import {
   origin,
   rawBody,
   saveEntry,
+  setOffline,
   setUp,
   setUpComputer,
   signIn,
@@ -51,8 +55,14 @@ const patient = (first) => ({
 const ACTIONS = [patient('Amara'), patient('Bandu'), patient('Chitra'), patient('Devika')]
 const BEFORE_KILL = 3
 
+const en = JSON.parse(await readFile(new URL('../src/locales/en.json', import.meta.url), 'utf8'))
+const doctorName = `SC3 Doctor ${run}`
+let doctorId
+
 /** The uploader waits 5 seconds before it tries again; a resend by the browser itself comes at once. */
 const APP_RETRY_AT_LEAST_MS = 4_000
+/** Longer than Vuetify's opening and scroll movements. */
+const SETTLE_MS = 500
 
 /** Every upload the backend answered, whether or not the browser got the answer. */
 const uploads = []
@@ -111,13 +121,40 @@ async function call(path, { token, body, expect = 200 } = {}) {
 
 const login = async (user) => (await call('/auth/login', { body: user })).accessToken
 
+/** A doctor on duty all of today, so that there is someone to check a walk-in in with. */
+async function addDoctorOnDuty(adminToken, roles) {
+  const email = `sc3.doctor.${run}@example.test`
+  await call('/admin/users', {
+    token: adminToken,
+    body: { name: doctorName, email, roleIds: [roles.find((r) => r.code === 'DOCTOR').id] },
+    expect: 201,
+  })
+  const accounts = await call('/opd/doctor-profiles/users', { token: adminToken })
+  const { id: userId } = accounts.find((account) => account.name === doctorName)
+  const profile = await call('/opd/doctor-profiles', {
+    token: adminToken,
+    body: { userId, registrationNumber: `SC3-${run}`, active: true },
+    expect: 201,
+  })
+  doctorId = profile.id
+  // The weekday where the hospital is; 1 is Monday.
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Colombo' })
+  const weekday = new Date(`${today}T00:00:00Z`).getUTCDay() || 7
+  await call(`/opd/doctors/${doctorId}/sessions`, {
+    token: await login(receptionist),
+    body: { weekday, start: '00:00', end: '23:59' },
+    expect: 201,
+  })
+}
+
 before(async () => {
   assert.ok(
     ADMIN.username && ADMIN.password,
     'Set AHMS_SC3_ADMIN_USERNAME and AHMS_SC3_ADMIN_PASSWORD',
   )
   const token = await login(ADMIN)
-  const role = (await call('/admin/users/roles', { token })).find((r) => r.code === 'RECEPTION')
+  const roles = await call('/admin/users/roles', { token })
+  const role = roles.find((r) => r.code === 'RECEPTION')
   const { link } = await call('/admin/users', {
     token,
     body: { name: 'SC3 Receptionist', email: receptionist.username, roleIds: [role.id] },
@@ -127,6 +164,7 @@ before(async () => {
     body: { token: link.token, newPassword: receptionist.password },
     expect: 204,
   })
+  await addDoctorOnDuty(token, roles)
   await setUp(forward)
 })
 
@@ -241,4 +279,131 @@ test('SC3: an outage, a killed browser and a lost reply lose and double nothing'
   assert.equal(clashes.totalItems, 0, 'no clash is left to review')
   const device = (await call('/devices', { token })).find((d) => d.shortName === computer)
   assert.ok(device?.lastUploadAt, 'the server saw this computer upload')
+})
+
+/** A real mouse click in the middle of the element: Vuetify's lists open on the press, not on `click()`. */
+async function click(what, element) {
+  await chrome.wait(what, `!!(${element}) && !(${element}).disabled`)
+  await chrome.evaluate(`(${element}).scrollIntoView({ block: 'nearest' }), true`)
+  // A list moves after a scroll and while it opens; a click aimed before it settles lands on what is underneath.
+  await sleep(SETTLE_MS)
+  const { x, y } = await chrome.evaluate(`(() => {
+    const box = (${element}).getBoundingClientRect()
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  })()`)
+  for (const type of ['mousePressed', 'mouseReleased']) {
+    await chrome.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 })
+  }
+}
+
+const byTest = (name) => `document.querySelector('[data-test="${name}"]')`
+
+async function fill(name, text) {
+  const input = `document.querySelector('[data-test="${name}"] input')`
+  await chrome.wait(`the ${name} field`, `!!${input}`)
+  await chrome.evaluate(`${input}.focus(), ${input}.select(), true`)
+  await chrome.send('Input.insertText', { text })
+}
+
+/** Picks `option` in the list of the quick registration field labelled `label`. */
+async function pick(label, option) {
+  await click(
+    `the ${label} list`,
+    `[...document.querySelectorAll('[data-test="quick-form"] .v-select')]
+      .find((s) => s.querySelector('label')?.textContent.trim() === '${label}')
+      ?.querySelector('.v-field')`,
+  )
+  const item = `[...document.querySelectorAll('.v-overlay--active .v-list-item')]
+    .find((i) => i.textContent.trim() === '${option}')`
+  await click(`the ${option} choice`, item)
+  await chrome.wait('the list to close', `!document.querySelector('.v-overlay--active')`)
+}
+
+/** Checks the chosen patient in with the test's doctor and returns the token shown. */
+async function issueToken() {
+  await click('the doctor', `document.querySelector('[data-test="doctor-${doctorId}"] input')`)
+  await click('the issue button', byTest('issue'))
+  return chrome.wait(
+    'the token',
+    `document.querySelector('[data-test="done"] .text-h4')?.textContent.trim()`,
+  )
+}
+
+/** The doctor's queue for today holds exactly these tokens, each for its own patient. */
+async function checkQueue(token, expected) {
+  const { rooms } = await call('/opd/queue', { token })
+  const room = rooms.find((r) => r.doctorId === doctorId)
+  const held = [room.current, ...room.waiting].filter(Boolean)
+  assert.deepEqual(
+    held.map((e) => `${e.tokenNo} ${e.pid}`).sort(),
+    expected.map((e) => `${e.tokenNo} ${e.pid}`).sort(),
+  )
+}
+
+test('SC3: a walk-in online, and a new patient checked in without a connection', async () => {
+  const token = await login(receptionist)
+  const known = patient('Eshan')
+  const { id } = await call('/patients/quick', {
+    token,
+    body: {
+      ...known,
+      sexCode: 'MALE',
+      ageYears: 40,
+      language: 'EN',
+      patientType: 'PAYING',
+      privacyNotice: { signed: true, signedBy: 'PATIENT' },
+    },
+    expect: 201,
+  })
+  // The computer and the receptionist are those of the test above.
+  await chrome.goTo('/walk-in')
+  await fill('query', known.firstName)
+  await click('the find button', byTest('find'))
+  await click('the patient', byTest(`patient-${id}`))
+  const onlineToken = await issueToken()
+  const { pid } = (await call('/patients/search', { token, body: { q: known.firstName } })).items[0]
+  const online = { tokenNo: onlineToken, pid }
+  await checkQueue(token, [online])
+
+  await click('the next button', byTest('next'))
+  const uploadsBefore = uploads.length
+  await stopServer()
+  await setOffline(chrome, true)
+  await chrome.wait('the offline notice', `!!${byTest('offline')}`)
+
+  const walkIn = patient('Fazna')
+  await click('quick register', byTest('quick'))
+  await fill('firstName', walkIn.firstName)
+  await pick(en.registration.field.sexCode, 'Female')
+  await fill('age', '35')
+  await fill('mobile', walkIn.mobile)
+  await pick(en.registration.field.language, en.registration.language.EN)
+  await pick(en.registration.field.patientType, en.registration.patientType.PAYING)
+  await click('the signed box', `document.querySelector('[data-test="signed"] input')`)
+  await pick(en.registration.field.signedBy, en.registration.signer.PATIENT)
+  await click('the save button', byTest('quick-save'))
+  await chrome.wait('the new patient to be chosen', `!!${byTest('chosen')}`)
+  const offlineToken = await issueToken()
+  assert.equal(offlineToken, `W-${computer}-001`)
+  assert.ok(await chrome.evaluate(`!!${byTest('queued')}`), 'it says it is saved here')
+  assert.equal(uploads.length, uploadsBefore, 'nothing can have reached the server')
+
+  await startServer()
+  await setOffline(chrome, false)
+  const changes = () => uploads.slice(uploadsBefore).flatMap((u) => u.answer.results ?? [])
+  await until('the registration and the walk-in to be sent', () => changes().length >= 2)
+  await sleep(1000) // time for a wrong further send to show
+  assert.deepEqual(
+    changes().map((r) => [r.status, r.replayed]),
+    [
+      ['APPLIED', false],
+      ['APPLIED', false],
+    ],
+  )
+
+  const found = await call('/patients/search', { token, body: { q: walkIn.firstName } })
+  assert.equal(found.totalItems, 1, 'the patient is on the server once')
+  await checkQueue(token, [online, { tokenNo: offlineToken, pid: found.items[0].pid }])
+  const clashes = await call('/sync/conflicts?status=OPEN', { token: await login(ADMIN) })
+  assert.equal(clashes.totalItems, 0)
 })
