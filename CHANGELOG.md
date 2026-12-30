@@ -22,6 +22,7 @@ All notable changes to this project are recorded here.
 - AHMS-265: the medicine list import now rejects hidden or filtered-out rows, cells the spreadsheet turned into a date or time, and names held as a number that may show differently, so nothing is saved that was not seen.
 
 ### Fixed
+- AHMS-21: the ten raw material shelf life settings are now listed together on the Settings screen; two medicine settings shared their sort order and appeared between them.
 - AHMS-265: a medicine name pasted with non-breaking spaces at its ends is no longer saved with stray spaces.
 - AHMS-156: after a page reload on a registered computer the lock screen said it was locked for inactivity. It now says the page was reloaded.
 - AHMS-100: the walk-in doctor list shows the title as part of the name, and Today's visits shows patient names as registered instead of in capitals.
