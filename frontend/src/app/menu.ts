@@ -182,6 +182,12 @@ export const MENU: readonly MenuItem[] = [
     permission: 'settings.edit',
   },
   {
+    name: 'price-list',
+    path: '/admin/prices',
+    labelKey: 'menu.priceList',
+    permission: 'settings.edit',
+  },
+  {
     name: 'reference-data-admin',
     path: '/admin/reference-data',
     labelKey: 'menu.referenceData',

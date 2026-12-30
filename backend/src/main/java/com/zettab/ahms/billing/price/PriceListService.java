@@ -3,6 +3,7 @@ package com.zettab.ahms.billing.price;
 import com.zettab.ahms.audit.AuditEvent;
 import com.zettab.ahms.audit.AuditService;
 import com.zettab.ahms.billing.PriceLookup;
+import com.zettab.ahms.identity.UserNameService;
 import com.zettab.ahms.numbering.NumberSequenceService;
 import com.zettab.ahms.settings.SettingKeys;
 import com.zettab.ahms.settings.SettingsService;
@@ -20,6 +21,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -57,12 +59,15 @@ public class PriceListService implements PriceLookup {
     private final SettingsService settings;
     private final AuditService audit;
     private final Clock clock;
+    private final UserNameService users;
 
-    PriceListService(JdbcTemplate jdbc, SettingsService settings, AuditService audit, Clock clock) {
+    PriceListService(JdbcTemplate jdbc, SettingsService settings, AuditService audit, Clock clock,
+            UserNameService users) {
         this.jdbc = jdbc;
         this.settings = settings;
         this.audit = audit;
         this.clock = clock;
+        this.users = users;
     }
 
     @Override
@@ -87,8 +92,8 @@ public class PriceListService implements PriceLookup {
     @Transactional(readOnly = true)
     public List<PriceVersionView> history(long itemId) {
         requireItem(itemId, false);
-        return jdbc.query(VERSIONS + "WHERE v.price_item_id = ? ORDER BY v.effective_from DESC, "
-            + "coalesce(v.decided_at, v.proposed_at) DESC, v.id DESC", VERSION, itemId);
+        return named(jdbc.query(VERSIONS + "WHERE v.price_item_id = ? ORDER BY v.effective_from DESC, "
+            + "coalesce(v.decided_at, v.proposed_at) DESC, v.id DESC", VERSION, itemId));
     }
 
     /** A new item. Its first price replaces nothing, so it needs no approval. */
@@ -217,7 +222,26 @@ public class PriceListService implements PriceLookup {
 
     private Optional<PriceVersionView> pending(long itemId) {
         return jdbc.query(VERSIONS + "WHERE v.price_item_id = ? AND v.status = 'PENDING'", VERSION, itemId)
-            .stream().findFirst();
+            .stream().findFirst().map(version -> named(List.of(version)).getFirst());
+    }
+
+    /** Adds the display names, which the screen shows in place of user ids. */
+    private List<PriceVersionView> named(List<PriceVersionView> versions) {
+        Map<Long, String> names = users.names(versions.stream()
+            .flatMap(v -> Stream.of(v.proposedBy(), v.decidedBy())).filter(PriceListService::isUserId).map(Long::valueOf)
+            .distinct().toList());
+        return versions.stream().map(v -> new PriceVersionView(v.id(), v.amount(), v.previousAmount(),
+            v.effectiveFrom(), v.reason(), v.status(), v.proposedBy(), name(names, v.proposedBy()), v.proposedAt(),
+            v.decidedBy(), name(names, v.decidedBy()), v.decidedAt())).toList();
+    }
+
+    private static String name(Map<Long, String> names, String userId) {
+        return isUserId(userId) ? names.get(Long.valueOf(userId)) : null;
+    }
+
+    /** The columns are text: a row written outside the application must not break the list. */
+    private static boolean isUserId(String userId) {
+        return userId != null && userId.matches("\\d{1,18}");
     }
 
     private PriceItemView withPending(PriceItemView item) {
@@ -248,7 +272,7 @@ public class PriceListService implements PriceLookup {
         Instant decidedAt = decided == null ? null : decided.toInstant();
         return new PriceVersionView(rs.getLong("id"), rs.getBigDecimal("amount"),
             rs.getBigDecimal("previous_amount"), rs.getDate("effective_from").toLocalDate(), rs.getString("reason"),
-            rs.getString("status"), rs.getString("proposed_by"), rs.getTimestamp("proposed_at").toInstant(),
-            rs.getString("decided_by"), decidedAt);
+            rs.getString("status"), rs.getString("proposed_by"), null, rs.getTimestamp("proposed_at").toInstant(),
+            rs.getString("decided_by"), null, decidedAt);
     }
 }

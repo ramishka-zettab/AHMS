@@ -7,6 +7,7 @@ All notable changes to this project are recorded here.
 ### Added
 - AHMS-142: the Head Office store keeper can import the store's item list (checked first; a product missing from the medicine catalogue is reported, never created) and see its stock, batches by earliest expiry and low items at `/stores/head-office`. [Plan](docs/superpowers/plans/2026-12-30-ahms-142-store1-items-stock-view.md)
 
+- AHMS-86: a price list screen for admins, so prices can be added, changed from a date, approved and looked up; it needs a connection.
 - AHMS-273: an offline entry whose author cannot upload it can now be recovered. A computer keeps a copy of each waiting entry that only the server can open; after the `offline.admin_alert` time whoever is signed in sends it for an administrator's approval, and an author who has forgotten the previous password can send their own. The author's normal upload still works while it waits. Needs `OFFLINE_RECOVERY_KEY`; without it nothing changes ([design](docs/superpowers/specs/2026-12-30-ahms-273-recover-offline-entries-design.md), [how it works](docs/modules/sync-device.md#copies-on-computers-ahms-273)).
 - AHMS-273: **Clashes to review** now has a **Waiting for approval** panel, where an administrator opens, approves and refuses held offline entries, with a warning that who typed an entry cannot be verified. A computer whose entry was refused now says so in words on the Sync screen.
 - AHMS-30: CI now fails on a known high or critical vulnerability in a dependency (`scripts/scan-dependencies`, Trivy 0.77.0 pinned by digest).
