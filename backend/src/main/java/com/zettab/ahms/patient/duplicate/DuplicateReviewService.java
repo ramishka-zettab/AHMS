@@ -16,6 +16,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -67,8 +68,8 @@ public class DuplicateReviewService {
     }
 
     /** One page of flags with the given status (OPEN when null), highest score first. */
-    @Transactional(readOnly = true)
-    public PageResult<DuplicateFlagView> list(String status, PageQuery page) {
+    @Transactional
+    public PageResult<DuplicateFlagView> list(String status, PageQuery page, String actor, String ip) {
         String wanted = status == null || status.isBlank() ? OPEN : status;
         if (!STATUSES.contains(wanted)) {
             throw new InvalidInputException(List.of(FieldIssue.of("status", "Pattern")));
@@ -77,12 +78,22 @@ public class DuplicateReviewService {
             wanted);
         List<DuplicateFlagView> items = jdbc.query(SELECT + "WHERE f.status = ? ORDER BY f.score DESC, f.id "
             + "LIMIT ? OFFSET ?", (rs, i) -> view(rs), wanted, page.size(), (long) page.page() * page.size());
+        recordViews(items, actor, ip);
         return PageResult.of(items, page, total == null ? 0 : total);
     }
 
-    @Transactional(readOnly = true)
-    public DuplicateFlagView get(long id) {
-        return find(id);
+    @Transactional
+    public DuplicateFlagView get(long id, String actor, String ip) {
+        DuplicateFlagView flag = find(id);
+        recordViews(List.of(flag), actor, ip);
+        return flag;
+    }
+
+    /** The queue shows identifiers of both patients, so each one shown is recorded once per read (AHMS-30). */
+    private void recordViews(List<DuplicateFlagView> flags, String actor, String ip) {
+        flags.stream().flatMap(flag -> Stream.of(flag.patient().id(), flag.candidate().id())).distinct()
+            .forEach(patientId -> audit.record(new AuditEvent(actor, null, ip, "PATIENT_RECORD_VIEWED", "patient",
+                String.valueOf(patientId), null, null, Map.of("view", "duplicate-review"))));
     }
 
     /** "These are two different people." Needs a reason of 4 to 500 characters once trimmed. */

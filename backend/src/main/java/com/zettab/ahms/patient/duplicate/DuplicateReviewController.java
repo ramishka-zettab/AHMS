@@ -32,13 +32,15 @@ public class DuplicateReviewController {
 
     @GetMapping
     public PageResult<DuplicateFlagView> list(@RequestParam(required = false) String status,
-            @RequestParam(required = false) Integer page, @RequestParam(required = false) Integer size) {
-        return service.list(status, PageQuery.of(page, size));
+            @RequestParam(required = false) Integer page, @RequestParam(required = false) Integer size,
+            @AuthenticationPrincipal AhmsPrincipal principal, HttpServletRequest request) {
+        return service.list(status, PageQuery.of(page, size), principal.userId(), request.getRemoteAddr());
     }
 
     @GetMapping("/{id}")
-    public DuplicateFlagView get(@PathVariable long id) {
-        return service.get(id);
+    public DuplicateFlagView get(@PathVariable long id, @AuthenticationPrincipal AhmsPrincipal principal,
+            HttpServletRequest request) {
+        return service.get(id, principal.userId(), request.getRemoteAddr());
     }
 
     @PostMapping("/{id}/not-duplicate")
