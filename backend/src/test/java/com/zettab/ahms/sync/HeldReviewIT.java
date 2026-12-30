@@ -14,13 +14,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -29,6 +27,7 @@ import tools.jackson.databind.json.JsonMapper;
  * AHMS-273: an administrator reviews held entries. The author is a real reception user, so approval reads their rights
  * from the database. Data is synthetic.
  */
+@Import(SyncTestHandlers.class)
 class HeldReviewIT extends PostgresIntegrationTest {
 
     private static final String ADMIN = "u-admin";
@@ -39,8 +38,8 @@ class HeldReviewIT extends PostgresIntegrationTest {
     private static final String SECRET = "Zsynthetic-secret-name";
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
-    static final List<ChangeContext> APPLIED = new CopyOnWriteArrayList<>();
-    static final List<PostUploadCheck.AppliedChange> CHECKED = new CopyOnWriteArrayList<>();
+    private static final List<ChangeContext> APPLIED = ReviewTestHandlers.APPLIED;
+    private static final List<PostUploadCheck.AppliedChange> CHECKED = ReviewTestHandlers.CHECKED;
 
     @Value("${local.server.port}")
     int port;
@@ -652,69 +651,5 @@ class HeldReviewIT extends PostgresIntegrationTest {
         List<Long> ids = new ArrayList<>();
         row.get("related").forEach(i -> ids.add(i.asLong()));
         return ids;
-    }
-
-    @TestConfiguration
-    static class Handlers {
-
-        @Bean
-        SyncChangeHandler reviewNote() {
-            return handler("review.note", context -> {
-                APPLIED.add(context);
-                return "N-" + context.payload().get("id").asString();
-            });
-        }
-
-        @Bean
-        SyncChangeHandler reviewReject() {
-            return handler("review.reject", context -> {
-                throw new ChangeRejectedException("RULE_BROKEN");
-            });
-        }
-
-        @Bean
-        SyncChangeHandler reviewInvalid() {
-            return handler("review.invalid", context -> {
-                throw new com.zettab.ahms.shared.error.InvalidInputException(
-                    List.of(com.zettab.ahms.shared.error.FieldIssue.of("name", "NotBlank")));
-            });
-        }
-
-        @Bean
-        SyncChangeHandler reviewClash() {
-            return handler("review.clash", context -> {
-                throw new SyncConflictException(new ConflictDraft(ConflictKind.RECORD, "review_thing", "1", 1L, 2L,
-                    Map.of("a", "1"), Map.of("a", "2")));
-            });
-        }
-
-        @Bean
-        PostUploadCheck reviewCheck() {
-            return change -> {
-                if (change.changeType().startsWith("review.")) {
-                    CHECKED.add(change);
-                }
-            };
-        }
-
-        private static SyncChangeHandler handler(String type,
-                java.util.function.Function<ChangeContext, String> body) {
-            return new SyncChangeHandler() {
-                @Override
-                public String changeType() {
-                    return type;
-                }
-
-                @Override
-                public String requiredPermission() {
-                    return "patient.create";
-                }
-
-                @Override
-                public String apply(ChangeContext context) {
-                    return body.apply(context);
-                }
-            };
-        }
     }
 }
