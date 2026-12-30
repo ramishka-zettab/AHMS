@@ -31,6 +31,20 @@ public class PrincipalLoader {
         if (active == null || active == 0) {
             return Optional.empty();
         }
+        return Optional.of(build(userId));
+    }
+
+    /**
+     * The principal of an account in any status, or empty when there is no such account. Only for applying a held
+     * offline entry as its author, who may have been disabled since (AHMS-273): never to let anyone in.
+     */
+    public Optional<AhmsPrincipal> loadAnyStatus(long userId) {
+        boolean exists = Boolean.TRUE.equals(jdbc.queryForObject(
+            "SELECT EXISTS (SELECT 1 FROM core.app_user WHERE id = ?)", Boolean.class, userId));
+        return exists ? Optional.of(build(userId)) : Optional.empty();
+    }
+
+    private AhmsPrincipal build(long userId) {
         Map<String, Boolean> grants = new HashMap<>();
         jdbc.query(
             "SELECT p.key, bool_and(rp.limited) AS limited FROM core.user_role ur "
@@ -50,6 +64,6 @@ public class PrincipalLoader {
         Set<String> wards = new HashSet<>();
         jdbc.query("SELECT ward_code FROM core.user_ward WHERE user_id = ?",
             rs -> { wards.add(rs.getString("ward_code")); }, userId);
-        return Optional.of(new AhmsPrincipal(String.valueOf(userId), grants, scope, wards));
+        return new AhmsPrincipal(String.valueOf(userId), grants, scope, wards);
     }
 }
