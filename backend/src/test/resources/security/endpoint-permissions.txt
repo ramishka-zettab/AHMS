@@ -119,7 +119,7 @@ POST /api/v1/stores/transfers/{id}/cancel transfer.request
 POST /api/v1/stores/transfers/{id}/issue transfer.issue
 POST /api/v1/stores/transfers/{id}/receive transfer.receive
 POST /api/v1/stores/transfers/{id}/reject transfer.issue
-GET /api/v1/sync/changes OPEN
+GET /api/v1/sync/changes SIGNED_IN
 GET /api/v1/sync/conflicts conflict.resolve
 GET /api/v1/sync/conflicts/{id} conflict.resolve
 POST /api/v1/sync/conflicts/{id}/resolve conflict.resolve
@@ -129,5 +129,5 @@ POST /api/v1/sync/held/{id}/approve conflict.resolve
 POST /api/v1/sync/held/{id}/refuse conflict.resolve
 GET /api/v1/sync/temp-numbers patient.view
 POST /api/v1/sync/temp-numbers/{id}/reissued patient.create
-POST /api/v1/sync/upload OPEN
-GET /api/v1/sync/upload-policy OPEN
+POST /api/v1/sync/upload SIGNED_IN
+GET /api/v1/sync/upload-policy SIGNED_IN

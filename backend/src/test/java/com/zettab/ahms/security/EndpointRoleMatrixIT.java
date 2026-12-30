@@ -175,19 +175,17 @@ class EndpointRoleMatrixIT extends PostgresIntegrationTest {
     }
 
     @Test
-    void everyEndpointThatIsNotOpenRefusesACallerWhoIsNotSignedIn() throws Exception {
+    void onlyOpenEndpointsAnswerACallerWhoIsNotSignedIn() throws Exception {
         HttpClient http = HttpClient.newHttpClient();
         List<String> wrong = new ArrayList<>();
         for (var row : expected().entrySet()) {
-            if (row.getValue().equals(OPEN)) {
-                continue;
-            }
             String[] part = row.getKey().split(" ");
             var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port
                     + part[1].replaceAll("\\{[^}]+}", "1")))
                 .method(part[0], HttpRequest.BodyPublishers.noBody()).build();
             int status = http.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
-            if (status != 401) {
+            // With no body an OPEN endpoint answers 400, not 401: a 401 there means the list is wrong.
+            if ((status == 401) == row.getValue().equals(OPEN)) {
                 wrong.add(row.getKey() + " -> " + status);
             }
         }
