@@ -63,6 +63,16 @@ jobs:
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: npm run test:offline
 
+  stack:
+    name: Server stack
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash scripts/tests/test-stack.sh
+
   sc3:
     name: SC3 offline acceptance
     runs-on: ubuntu-latest

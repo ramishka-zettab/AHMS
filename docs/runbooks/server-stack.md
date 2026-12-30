@@ -1,0 +1,39 @@
+# Runbook: Run AHMS on a server
+
+- **Owner:** system administrator
+- **Last tested:** 2026-12-30 by `scripts/tests/test-stack.sh` on a developer machine (not yet on a server)
+
+## When to use this
+To start or update a staging or production server.
+
+## Before you start
+- A Linux server with Docker Compose and this repository.
+- A PostgreSQL 18 database and, for patient documents, S3-compatible storage (both managed by the provider).
+- A domain name and a TLS certificate: `fullchain.pem` and `privkey.pem` in one folder, readable by user 101 and
+  nobody else who does not need it.
+- A settings file made from `infra/server.env.example`, outside git, mode 600. Generate new secrets for each server.
+- Production must not hold real patient data until hosting is approved ([ADR-0004](../decisions/ADR-0004-hosting.md)).
+
+## Steps
+1. `docker compose --env-file /etc/ahms/server.env -f infra/docker-compose.server.yml up -d --build --wait`
+   → verify: it ends without error and `https://<domain>/` shows the sign-in page.
+2. Sign in as the first administrator, then remove `FIRST_ADMIN_USERNAME` and `FIRST_ADMIN_PASSWORD` from the
+   settings file and run step 1 again → verify: you can still sign in.
+3. To update, `git pull` the release and run step 1 again. Database changes apply when the backend starts, so take
+   a [backup](backup-restore.md) first.
+4. After renewing the certificate: `docker compose ... restart web` → verify: the browser shows the new expiry date.
+
+## What the proxy does
+TLS, redirect from HTTP, security headers, the upload size limit, and request limits. All computers in the hospital
+usually share one public address, so raise `LOGIN_RATE`, `API_RATE` or the bursts if staff see "too many requests".
+Access logs leave out query strings, and only critical proxy errors are logged, because both can hold patient names.
+
+## If it goes wrong
+`docker compose ... logs app` and `logs web`. To roll back, check out the previous release and run step 1; if that
+release cannot read the upgraded database, restore the backup taken before the update.
+
+## Not covered yet
+Automatic deployment, a secret store, monitoring and alerts, and verifying the database's TLS certificate.
+
+## Test the stack
+`bash scripts/tests/test-stack.sh` (needs Docker).

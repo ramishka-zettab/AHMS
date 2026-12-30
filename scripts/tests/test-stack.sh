@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# Builds the server images and runs them behind Nginx with a self-signed certificate and a throwaway
+# database, then checks what a browser would get. Needs Docker, openssl and curl.
+# Run: bash scripts/tests/test-stack.sh
+set -euo pipefail
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+WORK="$(mktemp -d)"
+COMPLETED=0
+compose() {
+  docker compose -p ahms-stacktest --env-file "$WORK/env" \
+    -f "$REPO/infra/docker-compose.server.yml" -f "$REPO/scripts/tests/stack-test.compose.yml" "$@"
+}
+cleanup() {
+  compose down -v --remove-orphans >/dev/null 2>&1 || true
+  rm -rf "$WORK"
+  [ "$COMPLETED" -eq 1 ] || exit 1
+}
+trap cleanup EXIT
+FAILS=0
+pass() { echo "PASS: $1"; }
+fail() { echo "FAIL: $1"; FAILS=$((FAILS + 1)); }
+check() { if eval "$2"; then pass "$1"; else fail "$1"; fi; }
+
+mkdir "$WORK/certs"
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost \
+  -keyout "$WORK/certs/privkey.pem" -out "$WORK/certs/fullchain.pem" 2>/dev/null
+chmod 755 "$WORK" "$WORK/certs"; chmod 644 "$WORK"/certs/*   # the web container is not root
+ADMIN_PASSWORD="$(openssl rand -hex 16)Aa1!"
+cat > "$WORK/env" <<ENV
+SPRING_PROFILES_ACTIVE=staging
+DB_HOST=db
+DB_PORT=5432
+DB_NAME=ahms
+DB_USER=ahms
+DB_PASSWORD=$(openssl rand -hex 16)
+JWT_SECRET=$(openssl rand -hex 32)
+FIRST_ADMIN_USERNAME=stack.admin
+FIRST_ADMIN_PASSWORD=$ADMIN_PASSWORD
+TLS_CERT_DIR=$WORK/certs
+HTTP_PORT=127.0.0.1:18080
+HTTPS_PORT=127.0.0.1:18443
+LOGIN_RATE=6r/m
+LOGIN_BURST=3
+ENV
+
+compose up -d --build --wait --wait-timeout 300 >"$WORK/up.log" 2>&1 || { tail -30 "$WORK/up.log"; compose logs --tail 60; exit 1; }
+
+URL=https://localhost:18443
+c() { curl -sk --max-time 30 "$@"; }
+headers() { c -D - -o /dev/null "$@" | tr -d '\r'; }
+
+check "the app page is served over HTTPS" "c $URL/ | grep -q '<div id=\"app\"'"
+check "plain HTTP redirects to HTTPS" "[ \"\$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/patients)\" = 301 ]"
+check "security headers are set" "headers $URL/ | grep -qi '^strict-transport-security:' && headers $URL/ | grep -qi '^x-content-type-options: nosniff' && headers $URL/ | grep -qi '^referrer-policy: no-referrer' && headers $URL/ | grep -qi '^x-frame-options: DENY'"
+check "a deep link opens the app" "c $URL/reset-password | grep -q '<div id=\"app\"'"
+check "the service worker is not cached" "headers $URL/sw.js | grep -qi '^cache-control: no-cache'"
+ASSET="$(c $URL/ | grep -o '/assets/[^\"]*\.js' | head -1)"
+check "hashed assets are cached" "headers '$URL$ASSET' | grep -qi '^cache-control: public, max-age=31536000'"
+check "the health endpoint is not published" "! c $URL/actuator/health | grep -q '\"status\"'"
+check "the backend has no port on the host" "[ -z \"\$(docker port \$(compose ps -q app))\" ]"
+
+login() { c -o "$WORK/login.json" -w '%{http_code}' -H 'Content-Type: application/json' -H 'X-Forwarded-For: 203.0.113.9' \
+  -d "{\"username\":\"stack.admin\",\"password\":\"$1\"}" $URL/api/v1/auth/login; }
+check "the first administrator can sign in" "[ \"\$(login '$ADMIN_PASSWORD')\" = 200 ]"
+TOKEN="$(sed -nE 's/.*"accessToken":"([^"]+)".*/\1/p' "$WORK/login.json")"
+auth() { c -H "Authorization: Bearer $TOKEN" "$@"; }
+
+IPS="$(compose exec -T db psql -U ahms -d ahms -t -A -c 'SELECT DISTINCT ip_address FROM audit.audit_event WHERE ip_address IS NOT NULL')"
+check "the audit log records the caller, not the proxy or a forged header" "[ -n \"$IPS\" ] && ! echo '$IPS' | grep -q 203.0.113.9 && ! echo '$IPS' | grep -qx \"\$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' \$(compose ps -q web))\""
+
+REPORT="$(auth "$URL/api/v1/reports?lang=en" | sed -nE 's/^\[\{"code":"([^"]+)".*/\1/p')"
+check "a PDF report can be made in the image" "[ -n '$REPORT' ] && [ \"\$(auth -H 'Content-Type: application/json' -d '{\"output\":\"PDF\",\"lang\":\"en\",\"range\":\"LAST_7_DAYS\"}' $URL/api/v1/reports/$REPORT/exports | head -c 5)\" = %PDF- ]"
+
+head -c 23000000 /dev/zero > "$WORK/big"
+check "a body over the upload limit is refused" "[ \"\$(auth -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' --data-binary @$WORK/big $URL/api/v1/patients)\" = 413 ]"
+
+auth -o /dev/null "$URL/api/v1/patients?q=SECRETNAME"
+check "query strings are not logged" "! compose logs web 2>&1 | grep -q SECRETNAME"
+
+codes=""; for _ in 1 2 3 4 5 6 7 8; do codes="$codes $(login wrong-password)"; done
+check "repeated sign-in attempts are limited" "echo '$codes' | grep -q 429"
+check "other requests are not held back by the sign-in limit" "[ \"\$(c -o /dev/null -w '%{http_code}' $URL/)\" = 200 ]"
+
+COMPLETED=1
+[ "$FAILS" -eq 0 ] || { echo "$FAILS check(s) failed"; compose logs --tail 40; exit 1; }
+echo "All checks passed."
