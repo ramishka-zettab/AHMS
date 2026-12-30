@@ -4,6 +4,11 @@
 limit_req_zone $binary_remote_addr zone=login:10m rate=${LOGIN_RATE};
 limit_req_zone $binary_remote_addr zone=api:10m rate=${API_RATE};
 
+# Requests one address may hold open. Bodies wait in memory, so these, with the body limits below, keep one
+# address from filling it: uploads x 21m + others x 256k must stay under PROXY_TMP_SIZE.
+limit_conn_zone $binary_remote_addr zone=uploads:1m;
+limit_conn_zone $binary_remote_addr zone=requests:10m;
+
 # The path only: query strings can hold patient names.
 log_format no_query '$remote_addr [$time_iso8601] "$request_method $uri" $status $body_bytes_sent $request_time';
 
@@ -44,8 +49,9 @@ server {
     add_header Referrer-Policy "no-referrer" always;
     add_header Cache-Control $cache_control;
 
-    client_max_body_size 21m;   # spring.servlet.multipart.max-request-size
+    client_max_body_size 256k;  # large bodies are accepted on the upload paths only
     limit_req_status 429;
+    limit_conn_status 429;
 
     root /usr/share/nginx/html;
 
@@ -56,11 +62,21 @@ server {
     location ~ ^/api/v1/auth/(login|password-reset)$ {
         limit_req zone=login burst=${LOGIN_BURST} nodelay;
         client_max_body_size 16k;
+        limit_conn requests ${API_CONNECTIONS};
+        include /etc/nginx/proxy_app.conf;
+    }
+
+    # Every path that takes a file or a large batch. A new one must be added here.
+    location ~ ^/api/v1/(sync/upload|patients/[0-9]+/documents|pharmacy/items/import(/check)?|pharmacy/opening-stock/(check|import)|pharmacy/raw-materials/import)$ {
+        client_max_body_size 21m;   # spring.servlet.multipart.max-request-size
+        limit_req zone=api burst=${API_BURST} nodelay;
+        limit_conn uploads ${UPLOAD_CONNECTIONS};
         include /etc/nginx/proxy_app.conf;
     }
 
     location /api/ {
         limit_req zone=api burst=${API_BURST} nodelay;
+        limit_conn requests ${API_CONNECTIONS};
         include /etc/nginx/proxy_app.conf;
     }
 }

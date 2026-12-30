@@ -48,9 +48,11 @@ services:
       LOGIN_BURST: ${LOGIN_BURST:-20}
       API_RATE: ${API_RATE:-50r/s}
       API_BURST: ${API_BURST:-200}
+      API_CONNECTIONS: ${API_CONNECTIONS:-200}
+      UPLOAD_CONNECTIONS: ${UPLOAD_CONNECTIONS:-8}
       HTTPS_PUBLIC_PORT: ${HTTPS_PUBLIC_PORT:-443}
       # Only these are filled into the Nginx template.
-      NGINX_ENVSUBST_FILTER: "^(LOGIN|API|HTTPS)_"
+      NGINX_ENVSUBST_FILTER: "^(LOGIN|API|HTTPS|UPLOAD)_"
     # Nginx buffers request and response bodies here: memory, so nothing reaches the disk.
     tmpfs:
       - /tmp:size=${PROXY_TMP_SIZE:-256m},mode=1777
