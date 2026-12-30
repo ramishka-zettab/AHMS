@@ -166,8 +166,8 @@ public class PrescriptionService {
      * @throws InvalidInputException         something in it is unusable
      * @throws DuplicatePaperNumberException another prescription holds the paper number
      */
-    private Saved save(PrescriptionRequest request, AhmsPrincipal principal, String deviceId, String ip, Instant eventAt,
-            Instant enteredAt) {
+    private Saved save(PrescriptionRequest request, AhmsPrincipal principal, String deviceId, String ip,
+            Instant eventAt, Instant enteredAt) {
         requireMayEnter(principal);
         Optional<Saved> existing = byEntryKey(request);
         if (existing.isPresent()) {
