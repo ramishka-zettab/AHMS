@@ -6,11 +6,14 @@ All notable changes to this project are recorded here.
 
 ### Added
 
+- AHMS-30: CI now fails on a known high or critical vulnerability in a dependency (`scripts/scan-dependencies`, Trivy 0.77.0 pinned by digest).
+- AHMS-272 (part): admitted patients are now kept for offline use for their whole stay, and reach the computers at the next sync after admission or discharge (`V050`).
 - AHMS-30: a test now checks every endpoint against every seeded role and fails when an endpoint's permission changes without the reviewed list changing (SC23, first part).
 - AHMS-273: **Clashes to review** now has a **Waiting for approval** panel, where an administrator opens, approves and refuses held offline entries, with a warning that who typed an entry cannot be verified. A computer whose entry was refused now says so in words on the Sync screen. Computers still send no copies.
 - AHMS-258: a signed-in user can change their own password from the user menu by giving the current one, so they no longer need a reset link from an admin. Their other sessions end. The endpoint needs no permission (new `@SignedInEndpoint` marker), so no role can lose it.
 - AHMS-86: a price list, so charges have a price: items by category, each price from a date with a reason, history, and a second person's approval for a change above the limit. Charging was refused until now. The screen follows separately ([API](docs/api/price-list.md), `V052`).
 - AHMS-255: admin settings for what a non-paying patient is charged (bed, meals, therapies, medicines, services, packages, oil), so the hospital can change it without a code change. All start unset, which charges nothing; consultation stays free.
+- AHMS-116 (part 1, server): the pharmacist's typed and checked paper prescriptions can be saved, listed for dispensing and marked entered in error, also from a computer that was offline, so that dispensing has a record to work from. A saved prescription is never edited. No screen yet ([plan](docs/superpowers/plans/2026-12-30-ahms-116-prescription-entry.md), [API](docs/api/prescriptions.md)).
 - AHMS-273: an administrator with full `conflict.resolve` rights can now list, open, approve and refuse held offline entries. An approved entry is applied as its author, never with the administrator's rights, and every opening is audited. There is no screen yet ([API](docs/api/sync-conflicts.md#held-changes-ahms-273), [design](docs/superpowers/specs/2026-12-30-ahms-273-recover-offline-entries-design.md)).
 - `JIRA_EMAIL` in `.env.example` (blank), so developers know where to put the Jira account email that goes with `JIRA_API_TOKEN`.
 - AHMS-121: a matcher that finds which of a patient's allergies a medicine's name or ingredient mentions, so dispensing can warn the pharmacist. Nothing calls it yet; dispensing waits for prescriptions (AHMS-116).
@@ -29,6 +32,7 @@ All notable changes to this project are recorded here.
 
 ### Changed
 
+- AHMS-292: creating or editing a role now re-checks the caller after it has waited its turn, so a caller who was disabled or lost `role.manage` meanwhile is refused.
 - AHMS-287: a change to a user, their wards or store access now re-checks the caller after it has waited its turn, so a permission removed or an account disabled meanwhile is refused.
 - AHMS-284: changing the store access of a user who holds `role.manage` now needs `role.manage`, as other changes to that user do.
 - AHMS-190: the default for paper prescriptions (Q13) now keeps a photo of the paper, as the system plan says, instead of making it optional. The hospital has not approved it yet.
@@ -47,6 +51,7 @@ All notable changes to this project are recorded here.
 - AHMS-265: the medicine list import now rejects hidden or filtered-out rows, cells the spreadsheet turned into a date or time, and names held as a number that may show differently, so nothing is saved that was not seen.
 
 ### Fixed
+- AHMS-30: upgraded the embedded Tomcat to 11.0.29 for a critical vulnerability (CVE-2026-118028).
 - AHMS-282: a NUL character in an uploaded entry's time is replaced before it is written to the audit log, so the row, which can never be changed, stays readable by queries on its details
 - AHMS-30: looking up temporary patient numbers now needs a full `patient.view`, and reading the duplicate review queue is recorded in the audit log for each patient shown (security review findings).
 - AHMS-286: the patient search hint is no longer cut off on a computer screen: from 1280 px it lists what can be searched, and narrower screens show "Search".

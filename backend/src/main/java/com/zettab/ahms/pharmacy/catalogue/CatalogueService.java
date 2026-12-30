@@ -19,6 +19,7 @@ import java.security.NoSuchAlgorithmException;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
@@ -64,6 +65,9 @@ public class CatalogueService {
         + "LEFT JOIN pharmacy.item_reorder_level r ON r.item_id = i.id AND r.location_code = '" + REORDER_LOCATION
         + "' WHERE i.form_code IS NOT NULL";
 
+    private static final String PRESCRIBABLE = "SELECT id, code, name_en, name_si, name_ta, dispensed_unit_code, "
+        + "external_only FROM pharmacy.item WHERE form_code IS NOT NULL";
+
     private final JdbcTemplate jdbc;
     private final AuditService audit;
     private final ReferenceDataService referenceData;
@@ -96,6 +100,29 @@ public class CatalogueService {
         List<ItemView> items = jdbc.query(SELECT + filter + " ORDER BY lower(i.name_en), i.id LIMIT ? OFFSET ?",
             (rs, i) -> map(rs), params.toArray());
         return PageResult.of(items, page, total == null ? 0 : total);
+    }
+
+    /** The active medicines, for typing in a prescription (AHMS-116). */
+    @Transactional(readOnly = true)
+    public List<PrescribableItem> prescribable() {
+        return jdbc.query(PRESCRIBABLE + " AND active ORDER BY lower(name_en), id", CatalogueService::prescribableRow);
+    }
+
+    /** Medicines by id, inactive ones included; an id that is no medicine is left out. */
+    @Transactional(readOnly = true)
+    public Map<Long, PrescribableItem> medicines(Collection<Long> ids) {
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        String marks = String.join(", ", ids.stream().map(id -> "?").toList());
+        return jdbc.query(PRESCRIBABLE + " AND id IN (" + marks + ")", CatalogueService::prescribableRow, ids.toArray())
+            .stream().collect(Collectors.toMap(PrescribableItem::itemId, item -> item));
+    }
+
+    private static PrescribableItem prescribableRow(ResultSet rs, int row) throws SQLException {
+        return new PrescribableItem(rs.getLong("id"), rs.getString("code"), rs.getString("name_en"),
+            rs.getString("name_si"), rs.getString("name_ta"), rs.getString("dispensed_unit_code"),
+            rs.getBoolean("external_only"));
     }
 
     @Transactional(readOnly = true)

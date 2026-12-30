@@ -316,4 +316,21 @@ class VisitServiceIT extends PostgresIntegrationTest {
             .isInstanceOf(VisitConflictException.class);
         assertThatThrownBy(() -> visits.complete(-1, actor)).isInstanceOf(VisitNotFoundException.class);
     }
+
+    /** AHMS-116: what a prescription needs to find its visit. */
+    @Test
+    void aVisitIsFoundByItsIdAndByPatientNewestFirst() {
+        long patient = patient("PAYING");
+        earlierCompletedVisit(patient, 3);
+        earlierCompletedVisit(patient, 1);
+        Visit now = visits.walkIn(patient, doctor, null, null, actor);
+
+        assertThat(visits.get(now.id())).contains(now);
+        assertThat(visits.get(-1)).isEmpty();
+        assertThat(visits.latestOf(patient, 2)).extracting(Visit::visitDate)
+            .containsExactly(today(), today().minusDays(1));
+        assertThat(visits.on(patient, today().minusDays(3))).extracting(Visit::visitDate)
+            .containsExactly(today().minusDays(3));
+        assertThat(visits.on(patient, today().minusDays(2))).isEmpty();
+    }
 }

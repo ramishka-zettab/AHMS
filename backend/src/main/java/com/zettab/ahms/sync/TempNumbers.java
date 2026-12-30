@@ -8,9 +8,12 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -94,6 +97,39 @@ public class TempNumbers {
             permanentByTemp.put(rs.getString(1), rs.getString(2));
         });
         return TempNumberRewriter.rewrite(payload, permanentByTemp);
+    }
+
+    /**
+     * The permanent number for a temporary one, for a change that names a record another computer registered
+     * (AHMS-116). This computer's own mapping wins; otherwise the number must mean one record only, so that nothing
+     * is ever guessed.
+     */
+    public Optional<String> permanentOf(String deviceId, String docType, String tempNumber) {
+        List<String[]> found = jdbc.query("SELECT device_id, permanent_number FROM sync.temp_number_map "
+            + "WHERE doc_type = ? AND temp_number = ?", (rs, n) -> new String[] {rs.getString(1), rs.getString(2)},
+            docType, tempNumber);
+        Optional<String> own = found.stream().filter(row -> row[0].equals(deviceId)).map(row -> row[1]).findFirst();
+        if (own.isPresent()) {
+            return own;
+        }
+        List<String> others = found.stream().map(row -> row[1]).distinct().toList();
+        return others.size() == 1 ? Optional.of(others.getFirst()) : Optional.empty();
+    }
+
+    /** The temporary number each of these permanent numbers had, by permanent number; absent when it had none. */
+    public Map<String, String> temporaryOf(String docType, Collection<String> permanentNumbers) {
+        Map<String, String> temporary = new HashMap<>();
+        if (permanentNumbers.isEmpty()) {
+            return temporary;
+        }
+        String marks = String.join(", ", permanentNumbers.stream().map(n -> "?").toList());
+        List<Object> args = new ArrayList<>(List.of(docType));
+        args.addAll(permanentNumbers);
+        jdbc.query("SELECT permanent_number, temp_number FROM sync.temp_number_map WHERE doc_type = ? "
+            + "AND permanent_number IN (" + marks + ") ORDER BY id", rs -> {
+                temporary.put(rs.getString(1), rs.getString(2));
+            }, args.toArray());
+        return temporary;
     }
 
     /** The mappings for a permanent number whose printed documents still carry the temporary one. */
