@@ -1,5 +1,6 @@
 # SC23: METHOD PATH PERMISSION, one line per endpoint. OPEN needs no sign-in (it checks its own credential where it has to);
-# SIGNED_IN is any signed-in user, whatever their permissions. EndpointRoleMatrixIT fails when this differs from the code: change it by hand,
+# SIGNED_IN is any signed-in user, whatever their permissions. Only the guard's key is listed: further checks in the
+# code (a full grant, a second key, the data scope) are not. EndpointRoleMatrixIT fails when this differs from the code: change it by hand,
 # after checking the key against docs/security/rbac-permissions.md.
 POST /api/v1/account/password SIGNED_IN
 GET /api/v1/admin/number-sequences settings.edit

@@ -74,7 +74,9 @@ class EndpointRoleMatrixIT extends PostgresIntegrationTest {
             for (String path : info.getPatternValues()) {
                 // A mapping with no method answers them all: it must show up too.
                 (methods.isEmpty() ? List.of("ANY") : methods)
-                    .forEach(method -> found.put(method + " " + path, handler));
+                    // Two handlers on one line (they differ by consumes or params) would hide one of the guards.
+                    .forEach(method -> assertThat(found.put(method + " " + path, handler))
+                        .as("two handlers for " + method + " " + path).isNull());
             }
         });
         return found;
@@ -83,19 +85,21 @@ class EndpointRoleMatrixIT extends PostgresIntegrationTest {
     private static String rule(HandlerMethod handler) {
         var method = handler.getMethod();
         var type = handler.getBeanType();
-        if (AnnotatedElementUtils.hasAnnotation(method, PublicEndpoint.class)
-                || AnnotatedElementUtils.hasAnnotation(type, PublicEndpoint.class)) {
-            return NO_KEY;
-        }
-        if (AnnotatedElementUtils.hasAnnotation(method, SignedInEndpoint.class)) {
-            return SIGNED_IN;
-        }
+        // The guard first, as Spring Security enforces it whatever markers the class carries.
         PreAuthorize guard = AnnotatedElementUtils.findMergedAnnotation(method, PreAuthorize.class);
         if (guard == null) {
             guard = AnnotatedElementUtils.findMergedAnnotation(type, PreAuthorize.class);
         }
-        assertThat(guard).as("guard of " + handler).isNotNull();
-        return guard.value().replaceAll("^hasPermission\\(null, '(.+)'\\)$", "$1");
+        if (guard != null) {
+            return guard.value().equals("isAuthenticated()") ? SIGNED_IN
+                : guard.value().replaceAll("^hasPermission\\(null, '(.+)'\\)$", "$1");
+        }
+        if (AnnotatedElementUtils.hasAnnotation(method, SignedInEndpoint.class)) {
+            return SIGNED_IN;
+        }
+        assertThat(AnnotatedElementUtils.hasAnnotation(method, PublicEndpoint.class)
+            || AnnotatedElementUtils.hasAnnotation(type, PublicEndpoint.class)).as("guard of " + handler).isTrue();
+        return NO_KEY;
     }
 
     private static Map<String, String> expected() throws IOException {
