@@ -47,7 +47,7 @@ check "setup generates JWT_SECRET" "[ \"\$(value JWT_SECRET | wc -c)\" -gt 40 ]"
 # the backend reads it as base64 PKCS#8 on one line; openssl must be able to read it back as a 3072 bit RSA key
 rsa_3072() { value OFFLINE_RECOVERY_KEY | openssl base64 -d -A | openssl pkey -inform DER -noout -text 2>/dev/null | grep -q '3072 bit'; }
 check "setup generates OFFLINE_RECOVERY_KEY" rsa_3072
-check "setup writes OFFLINE_RECOVERY_KEY as one line" "[ \"\$(grep -c '^OFFLINE_RECOVERY_KEY=' .env)\" = 1 ] && value OFFLINE_RECOVERY_KEY | grep -qE '^[A-Za-z0-9+/]{2000,}={0,2}\$'"
+check "setup writes OFFLINE_RECOVERY_KEY as one line" "[ \"\$(grep -c '^OFFLINE_RECOVERY_KEY=' .env)\" = 1 ] && value OFFLINE_RECOVERY_KEY | grep -qE '^[A-Za-z0-9+/]+={0,2}\$' && [ \$(value OFFLINE_RECOVERY_KEY | wc -c) -gt 2000 ]"
 check "setup starts compose and waits for healthy" "grep -q 'compose .*up -d --wait' \"$STUB_LOG\""
 
 # --- setup: second run keeps secrets
