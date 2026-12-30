@@ -14,6 +14,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiFunction;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -327,6 +328,7 @@ class UserAdminIT extends PostgresIntegrationTest {
         long leaver = add("ADMIN");
         long other = add("ADMIN");
         linkFor(other, leaver);
+        givePassword(add("ADMIN"));   // disabling an admin needs another one who can sign in
 
         assertThat(disable(leaver, ADMIN, "SUSPECTED_MISUSE").statusCode()).isEqualTo(200);
 
@@ -422,7 +424,23 @@ class UserAdminIT extends PostgresIntegrationTest {
     }
 
     @Test
+    void twoDisablesAtOnceLeaveOneAdmin() throws Exception {
+        // Callers without an account, so only the last-admin count, made after the lock, can refuse the second.
+        assertThat(disableBothAdminsAtOnce((first, second) -> "admin-1")).containsExactlyInAnyOrder(200, 400);
+    }
+
+    @Test
     void twoAdminsDisablingEachOtherLeaveOne() throws Exception {
+        // The one that waits is disabled by the time it has its turn, so it is refused (AHMS-287).
+        assertThat(disableBothAdminsAtOnce((first, second) -> String.valueOf(first)))
+            .containsExactlyInAnyOrder(200, 403);
+    }
+
+    /**
+     * Makes two admins the only usable ones and sends both disables so that they wait for the same lock. The function
+     * names who disables its second argument; its first argument is the other admin.
+     */
+    private List<Integer> disableBothAdminsAtOnce(BiFunction<Long, Long, String> caller) throws Exception {
         List<Long> others = jdbc.queryForList("SELECT u.id FROM core.app_user u JOIN core.user_role ur ON "
             + "ur.user_id = u.id WHERE ur.role_id = ? AND u.status = 'ACTIVE'", Long.class, roleId("ADMIN"));
         others.forEach(id -> jdbc.update("UPDATE core.app_user SET status = 'LOCKED' WHERE id = ?", id));
@@ -432,13 +450,15 @@ class UserAdminIT extends PostgresIntegrationTest {
             long second = add("ADMIN");
             givePassword(first);
             givePassword(second);
+            String disablesSecond = caller.apply(first, second);
+            String disablesFirst = caller.apply(second, first);
             List<Future<HttpResponse<String>>> calls = transactions.execute(status -> {
                 // Both calls must wait for the same lock before either counts the admins.
                 jdbc.query("SELECT pg_advisory_xact_lock(1370001)", rs -> { });
                 List<Future<HttpResponse<String>>> started = List.of(
-                    pool.submit(() -> send("POST", USERS + "/" + second + "/disable", String.valueOf(first), ADMIN,
+                    pool.submit(() -> send("POST", USERS + "/" + second + "/disable", disablesSecond, ADMIN,
                         "{\"reason\":\"LONG_LEAVE\"}")),
-                    pool.submit(() -> send("POST", USERS + "/" + first + "/disable", String.valueOf(second), ADMIN,
+                    pool.submit(() -> send("POST", USERS + "/" + first + "/disable", disablesFirst, ADMIN,
                         "{\"reason\":\"LONG_LEAVE\"}")));
                 long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
                 while (jdbc.queryForObject("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted "
@@ -448,9 +468,11 @@ class UserAdminIT extends PostgresIntegrationTest {
                 }
                 return started;
             });
-
-            assertThat(List.of(calls.get(0).get(10, TimeUnit.SECONDS).statusCode(),
-                calls.get(1).get(10, TimeUnit.SECONDS).statusCode())).containsExactlyInAnyOrder(200, 400);
+            List<Integer> codes = List.of(calls.get(0).get(10, TimeUnit.SECONDS).statusCode(),
+                calls.get(1).get(10, TimeUnit.SECONDS).statusCode());
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM core.app_user WHERE id IN (?, ?) "
+                + "AND status = 'ACTIVE'", Integer.class, first, second)).isOne();
+            return codes;
         } finally {
             pool.shutdownNow();
             others.forEach(id -> jdbc.update("UPDATE core.app_user SET status = 'ACTIVE' WHERE id = ?", id));

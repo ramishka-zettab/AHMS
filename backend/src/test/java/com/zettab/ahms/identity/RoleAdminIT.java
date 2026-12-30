@@ -63,6 +63,15 @@ class RoleAdminIT extends PostgresIntegrationTest {
         return HttpClient.newHttpClient().send(b.build(), HttpResponse.BodyHandlers.ofString());
     }
 
+    /** A request by a real account, with the grants it had when the request started. */
+    private HttpResponse<String> sendAs(long caller, String method, String path, String body) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+            .method(method, HttpRequest.BodyPublishers.ofString(body))
+            .header("Content-Type", "application/json")
+            .header("X-Test-User", String.valueOf(caller)).header("X-Test-Grants", ADMIN).build();
+        return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
     private static String unique() {
         return "Role " + UUID.randomUUID();
     }
@@ -159,6 +168,39 @@ class RoleAdminIT extends PostgresIntegrationTest {
         send("PATCH", SCOPES + "/" + user, ADMIN, "{\"stores\":{\"S2\":\"FULL\"}}");
 
         assertThat(loader.load(user).orElseThrow().storeScope()).isEqualTo(Map.of("S2", ScopeLevel.FULL));
+    }
+
+    private int storeRows(long userId) {
+        return jdbc.queryForObject("SELECT count(*) FROM core.user_store_scope WHERE user_id = ?", Integer.class,
+            userId);
+    }
+
+    @Test
+    void changingARoleManagersStoresNeedsRoleManage() throws Exception {
+        long target = newUser(roleId("ADMIN"));
+        String body = "{\"stores\":{\"S1\":\"FULL\"}}";
+
+        assertThat(send("PATCH", SCOPES + "/" + target, "user.scope.assign:F", body).statusCode()).isEqualTo(403);
+        assertThat(storeRows(target)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit.audit_event WHERE action = 'STORE_SCOPE_CHANGED' "
+            + "AND entity_id = ?", Integer.class, String.valueOf(target))).isZero();
+
+        assertThat(send("PATCH", SCOPES + "/" + target, ADMIN, body).statusCode()).isEqualTo(200);
+        assertThat(storeRows(target)).isOne();
+    }
+
+    @Test
+    void roleManageTakenAwayDuringAStoreChangeIsRefused() throws Exception {
+        long target = newUser(roleId("ADMIN"));
+        long caller = newUser();   // the request says role.manage, the account no longer has it
+        HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + SCOPES + "/" + target))
+            .method("PATCH", HttpRequest.BodyPublishers.ofString("{\"stores\":{\"S1\":\"FULL\"}}"))
+            .header("X-Test-User", String.valueOf(caller)).header("X-Test-Grants", ADMIN)
+            .header("Content-Type", "application/json").build();
+
+        assertThat(HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString()).statusCode())
+            .isEqualTo(403);
+        assertThat(storeRows(target)).isZero();
     }
 
     @Test
@@ -329,6 +371,41 @@ class RoleAdminIT extends PostgresIntegrationTest {
             () -> send("PUT", ROLES + "/" + id, ADMIN, body(name, "\"audit.view\":\"FULL\"", "", 0)), () -> { });
 
         assertThat(response.statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void aRoleCreationWaitsForAUserChangeInProgress() throws Exception {
+        HttpResponse<String> response = whileHolding("SELECT pg_advisory_xact_lock(1370001)",
+            () -> send("POST", ROLES, ADMIN, body(unique(), "\"audit.view\":\"FULL\"", "", 0)), () -> { });
+
+        assertThat(response.statusCode()).isEqualTo(201);
+    }
+
+    /** AHMS-292: the caller is checked after the wait, not before it. */
+    @Test
+    void aCallerDisabledWhileARoleChangeWaitsIsRefused() throws Exception {
+        String name = unique();
+        long id = create(name, "\"audit.view\":\"FULL\"", "").get("id").asLong();
+        String added = unique();
+
+        assertRefusedWhenDisabledMeanwhile("POST", ROLES, body(added, "\"audit.view\":\"FULL\"", "", 0));
+        assertRefusedWhenDisabledMeanwhile("PUT", ROLES + "/" + id,
+            body(name, "\"settings.edit\":\"FULL\"", "", 0));
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM core.role WHERE name = ?", Integer.class, added)).isZero();
+        assertThat(role(id).get("grants").has("audit.view")).isTrue();
+    }
+
+    private void assertRefusedWhenDisabledMeanwhile(String method, String path, String body) throws Exception {
+        long caller = newUser(roleId("ADMIN"));
+        try {
+            HttpResponse<String> response = whileHolding("SELECT pg_advisory_xact_lock(1370001)",
+                () -> sendAs(caller, method, path, body), () -> jdbc.update("UPDATE core.app_user "
+                    + "SET status = 'DISABLED', disabled_reason = 'LONG_LEAVE' WHERE id = ?", caller));
+            assertThat(response.statusCode()).as(method).isEqualTo(403);
+        } finally {
+            jdbc.update("DELETE FROM core.user_role WHERE user_id = ?", caller);
+        }
     }
 
     @Test

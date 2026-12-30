@@ -13,6 +13,8 @@ import {
   type Sealed,
 } from './crypto'
 import { request, transaction } from './db'
+import { readDeviceRow } from './device'
+import type { EntryRow } from './outbox'
 
 /**
  * One data key per user (AHMS-156), stored only wrapped by a key from their password. The unwrapped key lives in
@@ -46,6 +48,14 @@ export class PendingEntriesError extends Error {
   constructor() {
     super('Entries are still waiting to upload')
     this.name = 'PendingEntriesError'
+  }
+}
+
+/** Entries are waiting whose copies can be sent for approval instead: the user has to agree first. */
+export class HandOverNeededError extends Error {
+  constructor() {
+    super('Waiting entries would be sent for approval')
+    this.name = 'HandOverNeededError'
   }
 }
 
@@ -180,23 +190,53 @@ export async function rewrapVault(previousPassword: string): Promise<void> {
 }
 
 /**
- * For a forgotten previous password: a new store, without the old records. Refused while the user has entries
- * waiting, because only the old key can read them.
+ * For the user's own password change, where both passwords are known: wraps the same data key with the new one, so
+ * an open store stays open and nobody is asked for the previous password. Does nothing for a user without a store.
+ * Throws {@link WrongPasswordError} when the store was still wrapped by an earlier password.
  */
-export async function replaceVault(): Promise<void> {
+export async function changeVaultPassword(
+  userId: string,
+  previousPassword: string,
+  newPassword: string,
+): Promise<void> {
+  const row = await readRow(userId)
+  if (!row) return
+  const previous = await deriveWrappingKey(previousPassword, row.salt, row.iterations)
+  const extractable = await unwrapDataKey(row.key, previous, place(userId), true)
+  const { kek, salt, iterations } = await newWrappingKey(newPassword)
+  const wrapped = await wrapDataKey(extractable, kek, place(userId))
+  await transaction(['vaults'], 'readwrite', async (tx) => {
+    const vaults = tx.objectStore('vaults')
+    const current = (await request(vaults.get(userId))) as VaultRow | undefined
+    // Another tab may have replaced the data key meanwhile; its row is not overwritten.
+    if (current?.keyId === row.keyId) vaults.put({ ...current, salt, iterations, key: wrapped })
+  })
+}
+
+/**
+ * For a forgotten previous password: a new store, without the old records. Entries still waiting can then only go as
+ * their sealed copies, for an administrator to approve (AHMS-273): the user has to agree with `handOver`
+ * ({@link HandOverNeededError}), and it is refused while one of them has no copy the server is known to be able to
+ * open, because only the old key can read it.
+ */
+export async function replaceVault(handOver = false): Promise<void> {
   const pending = waiting
   if (!pending) throw new StoreLockedError()
   const mine = generation
   const { row, key } = await newDataKey(pending.userId, pending.username, pending)
-  await transaction(['vaults', 'records', 'outbox'], 'readwrite', async (tx) => {
+  await transaction(['vaults', 'records', 'outbox', 'device'], 'readwrite', async (tx) => {
     const vaults = tx.objectStore('vaults')
     const old = (await request(vaults.get(row.userId))) as VaultRow
-    const entries = (await request(tx.objectStore('outbox').getAll())) as {
-      userId: string
-      status: string
-    }[]
-    if (entries.some((e) => e.userId === row.userId && e.status === 'PENDING')) {
-      throw new PendingEntriesError()
+    const outbox = tx.objectStore('outbox')
+    const entries = ((await request(outbox.getAll())) as EntryRow[]).filter(
+      (e) => e.userId === row.userId && e.status === 'PENDING',
+    )
+    if (entries.length) {
+      const recoverable =
+        (await readDeviceRow(tx))?.recoveryKey && entries.every((e) => e.copy && !e.unopenable)
+      if (!recoverable) throw new PendingEntriesError()
+      if (!handOver) throw new HandOverNeededError()
+      for (const entry of entries) outbox.put({ ...entry, handOver: true })
     }
     tx.objectStore('records').delete(IDBKeyRange.bound([row.userId], [row.userId, []]))
     const { salt, iterations, key: wrapped } = old

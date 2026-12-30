@@ -33,11 +33,17 @@ Added by AHMS-126. Two checks run on the server for every `/api` request. Hiding
    - `ownRecordsOnly(key)` is true when the key is held only in the limited form (for example the therapist).
    - `requireStore` and `requireWard` throw `ScopeViolationException`.
 
+Every endpoint and the permission it needs is also listed in `backend/src/test/resources/security/endpoint-permissions.txt` (SC23, AHMS-30). `EndpointRoleMatrixIT` fails when the list and the code differ, runs every seeded role through each guard, and checks that only `OPEN` endpoints answer without sign-in. Change the list by hand when an endpoint is added or re-guarded.
+
 A refusal returns 403 in the standard error shape (`FORBIDDEN`, `error.http.403`); nobody signed in returns 401 (`UNAUTHORIZED`, `error.http.401`). Every refusal writes an audit row with action `ACCESS_REFUSED` and reason `MISSING_PERMISSION` or `OUTSIDE_SCOPE`.
 
 ### Patient records (AHMS-60)
 
 Owner decision 2026-12-22: search, profile, edits and the registration duplicate preview (AHMS-253) need a full `patient.view` grant. A limited grant (Admin, Therapist, Pharmacist, Cashier by default) sees no patient until a rule is defined. This is stricter than the Admin and Pharmacist rows above. A nurse holds a full grant and is not yet narrowed to their ward (needs admissions, AHMS-73).
+
+### Prescription entry (AHMS-116)
+
+Owner decision 2026-12-30: with a full `prescription.enter` grant the entry screen shows the name, PID and token of **today's visits**, plus the patient with an exact PID and their latest 5 visits (audited). There is no name search, and this is not a `patient.view` grant: the Patient records rule above is unchanged. The same list of today's visits is kept on the computer for offline entry. The dispense queue and a prescription need a full `pharmacy.dispense` grant. A limited grant is refused on every [prescription endpoint](../api/prescriptions.md).
 
 ### Clinical history (AHMS-112)
 
