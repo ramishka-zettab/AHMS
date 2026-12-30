@@ -6,6 +6,7 @@ All notable changes to this project are recorded here.
 
 ### Added
 
+- AHMS-255: admin settings for what a non-paying patient is charged (bed, meals, therapies, medicines, services, packages, oil), so the hospital can change it without a code change. All start unset, which charges nothing; consultation stays free.
 - `JIRA_EMAIL` in `.env.example` (blank), so developers know where to put the Jira account email that goes with `JIRA_API_TOKEN`.
 - AHMS-68: registration now stores which version of the privacy notice was signed, by whom (with a guardian's relationship) and which staff member recorded it, shows the notice in the patient's language, and takes optional photo and research consent separately. The notice wording is a **draft** the hospital has not approved (`V045`, [plan](docs/superpowers/plans/2026-12-30-ahms-68-privacy-consent.md)).
 - AHMS-273: the server can now hold an offline entry sent as a sealed copy, when its author cannot upload it, until an administrator decides or the author uploads it; changes that need a held patient registration wait for it instead of being refused. Computers send no copies and there is no review screen yet (`V044`, [API](docs/api/sync-upload.md#held-changes-ahms-273)).
