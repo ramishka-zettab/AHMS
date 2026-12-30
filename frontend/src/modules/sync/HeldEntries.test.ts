@@ -1,9 +1,12 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
+import { useAuthStore } from '../../core/auth/authStore'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createAppVuetify } from '../../app/vuetify'
 import { ApiRequestError, UNKNOWN_ERROR } from '../../core/http/apiError'
 import { createAppI18n, messages } from '../../core/i18n'
+import { testUser } from '../../test/mountApp'
+import type { DoctorsApi } from '../opd/doctorsApi'
 import type { ReferenceDataApi } from '../reference-data/api'
 import HeldEntries from './HeldEntries.vue'
 import type { HeldApi, HeldEntry } from './heldApi'
@@ -83,10 +86,22 @@ function fakeApi(rows: HeldEntry[] = [entry()], overrides: Record<string, unknow
 
 const httpError = (status: number) => new ApiRequestError(status, UNKNOWN_ERROR)
 
-async function mountPanel(api: HeldApi) {
+const fakeDoctors = (list = vi.fn().mockResolvedValue([{ id: 3, name: 'Dr Sample' }])) =>
+  ({ list }) as unknown as DoctorsApi
+
+async function mountPanel(
+  api: HeldApi,
+  { doctorsApi = fakeDoctors(), permissions = ['conflict.resolve', 'user.manage'] } = {},
+) {
+  const pinia = createPinia()
+  useAuthStore(pinia).apply({
+    accessToken: 'a',
+    refreshToken: 'r',
+    user: testUser({ permissions }),
+  })
   const wrapper = mount(HeldEntries, {
-    props: { api, referenceApi },
-    global: { plugins: [createPinia(), createAppVuetify(), createAppI18n('en')] },
+    props: { api, referenceApi, doctorsApi },
+    global: { plugins: [pinia, createAppVuetify(), createAppI18n('en')] },
     attachTo: document.body,
   })
   await flushPromises()
@@ -100,11 +115,36 @@ const press = async (wrapper: Panel, testId: string) => {
   await flushPromises()
 }
 
-async function opened(api: HeldApi) {
-  const wrapper = await mountPanel(api)
+async function opened(api: HeldApi, options?: Parameters<typeof mountPanel>[1]) {
+  const wrapper = await mountPanel(api, options)
   await press(wrapper, 'held-open-1')
   return wrapper
 }
+
+/** The value shown beside a label in the content. */
+const valueOf = (wrapper: Panel, label: string) =>
+  find(wrapper, 'held-content')
+    .findAll('tr')
+    .find((row) => row.find('th').text() === label)
+    ?.find('td')
+    .text()
+
+/** An opened entry of one change type, holding `content`. */
+function openedWith(
+  changeType: string,
+  content: unknown,
+  options?: Parameters<typeof mountPanel>[1],
+) {
+  const row = entry({ changeType })
+  const get = vi.fn().mockResolvedValue({ entry: row, payload: content, cannotOpen: false })
+  return opened(fakeApi([row], { get }), options)
+}
+
+const update = (details: Record<string, unknown>) =>
+  openedWith('patient.update', {
+    pid: 'P-1',
+    details: { version: 1, mobile: '0700000000', patientType: 'PAYING', ...details },
+  })
 
 afterEach(() => {
   document.body.innerHTML = ''
@@ -176,6 +216,8 @@ describe('HeldEntries', () => {
     expect(content).toContain(messages.en.clashes.field.emergencyName)
     expect(content).not.toContain('registration.emergencyContact')
     expect(content).not.toContain('otherList')
+    expect(content).not.toContain(t.clearedByUpdate)
+    expect(content).not.toContain(t.contactUnchanged)
     // Nothing is left out: a field this screen does not know is shown by its own name.
     expect(content).toContain('registration.surprise')
     expect(content).toContain('unexpected value')
@@ -290,5 +332,150 @@ describe('HeldEntries', () => {
     expect(find(wrapper, 'held-error').text()).toContain(t.gone)
     expect(find(wrapper, 'held-detail').exists()).toBe(false)
     expect(api.list).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    ['absent', {}],
+    ['null', { email: null, emergencyContact: null }],
+    ['blank', { email: ' ', address: '', cityCode: '' }],
+  ])('says what an update with %s fields does to the record', async (_, details) => {
+    const wrapper = await update(details)
+    const field = messages.en.registration.field
+
+    expect(valueOf(wrapper, field.email)).toBe(t.clearedByUpdate)
+    expect(valueOf(wrapper, field.address)).toBe(t.addressOrCityNeeded)
+    expect(valueOf(wrapper, field.cityCode)).toBe(t.addressOrCityNeeded)
+    expect(valueOf(wrapper, messages.en.clashes.field.emergencyName)).toBe(t.contactUnchanged)
+  })
+
+  it('says which of address and city an update clears when the other is given', async () => {
+    const wrapper = await update({ address: '1 Invented Lane' })
+    const field = messages.en.registration.field
+
+    expect(valueOf(wrapper, field.address)).toBe('1 Invented Lane')
+    expect(valueOf(wrapper, field.cityCode)).toBe(t.clearedByUpdate)
+  })
+
+  it('does not call an empty emergency contact unchanged', async () => {
+    const wrapper = await update({ emergencyContact: {} })
+
+    expect(valueOf(wrapper, messages.en.clashes.field.emergencyName)).toBe(
+      messages.en.clashes.blank,
+    )
+  })
+
+  const walkIn = { pid: 'P-1', doctorId: 3, tokenNo: 'W-REC1-001' }
+
+  it('names the doctor of a walk-in', async () => {
+    const wrapper = await openedWith('opd.walk-in', walkIn)
+
+    expect(valueOf(wrapper, t.field.doctorId)).toBe('Dr Sample (3)')
+  })
+
+  it.each([
+    ['the user may not read doctor profiles', { permissions: ['conflict.resolve'] }],
+    [
+      'the profiles cannot be read',
+      { doctorsApi: fakeDoctors(vi.fn().mockRejectedValue(httpError(500))) },
+    ],
+    ['no profile has that number', { doctorsApi: fakeDoctors(vi.fn().mockResolvedValue([])) }],
+  ])('gives the doctor’s number when %s', async (_, options) => {
+    const wrapper = await openedWith('opd.walk-in', walkIn, options)
+
+    expect(valueOf(wrapper, t.field.doctorId)).toBe('3')
+  })
+
+  it('does not ask for profiles the user may not read, or for an entry without a doctor', async () => {
+    const list = vi.fn().mockResolvedValue([])
+    await openedWith('opd.walk-in', walkIn, {
+      doctorsApi: fakeDoctors(list),
+      permissions: ['conflict.resolve'],
+    })
+    await opened(fakeApi(), { doctorsApi: fakeDoctors(list) })
+
+    expect(list).not.toHaveBeenCalled()
+  })
+
+  it('does not say nothing is waiting when the list could not be read', async () => {
+    const wrapper = await mountPanel(
+      fakeApi([], { list: vi.fn().mockRejectedValue(httpError(500)) }),
+    )
+
+    expect(find(wrapper, 'held-error').text()).toContain(messages.en.error.unknown)
+    expect(find(wrapper, 'held-empty').exists()).toBe(false)
+  })
+
+  const twoPages = (items: HeldEntry[], totalPages = 2) => ({ ...page(items), totalPages })
+  const paged = () => vi.fn(async (index: number) => twoPages([entry({ id: index + 1 })]))
+
+  it('asks for the next and previous page and closes the open entry', async () => {
+    const list = paged()
+    const wrapper = await opened(fakeApi([entry()], { list }))
+
+    await press(wrapper, 'held-next')
+
+    expect(list).toHaveBeenLastCalledWith(1, 20)
+    expect(find(wrapper, 'held-row-2').exists()).toBe(true)
+    expect(find(wrapper, 'held-detail').exists()).toBe(false)
+
+    await press(wrapper, 'held-prev')
+
+    expect(list).toHaveBeenLastCalledWith(0, 20)
+    expect(find(wrapper, 'held-row-1').exists()).toBe(true)
+  })
+
+  it('steps back when the only entry of the last page is decided', async () => {
+    let decided = false
+    const list = vi.fn(async (index: number) => {
+      if (!decided) return twoPages([entry({ id: index + 1 })])
+      return twoPages(index === 0 ? [entry()] : [], 1)
+    })
+    const refuse = vi.fn(async () => {
+      decided = true
+      return decision('REFUSED')
+    })
+    const get = vi.fn().mockResolvedValue({ entry: entry({ id: 2 }), payload, cannotOpen: false })
+    const wrapper = await mountPanel(fakeApi([entry()], { list, refuse, get }))
+    await press(wrapper, 'held-next')
+    await press(wrapper, 'held-open-2')
+
+    await press(wrapper, 'held-refuse')
+    await press(wrapper, 'held-confirm-yes')
+
+    expect(list).toHaveBeenLastCalledWith(0, 20)
+    expect(find(wrapper, 'held-row-1').exists()).toBe(true)
+    expect(find(wrapper, 'held-empty').exists()).toBe(false)
+  })
+
+  it('stops offering approval once the list says the number is used', async () => {
+    const list = vi
+      .fn()
+      .mockResolvedValueOnce(page([entry()]))
+      .mockResolvedValue(page([entry({ alreadySettled: true })]))
+    const approve = vi.fn().mockResolvedValue(decision('OPEN', 'SEQUENCE_ALREADY_USED'))
+    const wrapper = await opened(fakeApi([entry()], { list, approve }))
+
+    await press(wrapper, 'held-approve')
+    await press(wrapper, 'held-confirm-yes')
+
+    expect(find(wrapper, 'held-approve').exists()).toBe(false)
+    expect(find(wrapper, 'held-refuse').exists()).toBe(true)
+  })
+
+  it('keeps the entry opened last when an earlier one answers late', async () => {
+    let answerFirst: (value: unknown) => void = () => {}
+    const get = vi.fn((id: number) =>
+      id === 1
+        ? new Promise((resolve) => (answerFirst = resolve))
+        : Promise.resolve({ entry: entry({ id }), payload, cannotOpen: false }),
+    )
+    const wrapper = await mountPanel(fakeApi([entry(), entry({ id: 2 })], { get }))
+
+    await press(wrapper, 'held-open-1')
+    await press(wrapper, 'held-open-2')
+    answerFirst({ entry: entry(), payload, cannotOpen: false })
+    await flushPromises()
+
+    expect(find(wrapper, 'held-detail').text()).toContain(t.detailTitle.replace('{id}', '2'))
   })
 })

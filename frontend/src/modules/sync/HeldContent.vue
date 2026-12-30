@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useAuthStore } from '../../core/auth/authStore'
 import type { LocaleCode } from '../../core/i18n'
 import { formatDate } from '../../core/i18n/formats'
+import { createDoctorsApi, type DoctorsApi } from '../opd/doctorsApi'
 import { createReferenceDataApi, type ReferenceDataApi } from '../reference-data/api'
 import { labelFor } from '../reference-data/labels'
 import { useReferenceList } from '../reference-data/useReferenceList'
@@ -11,8 +13,14 @@ import { useReferenceList } from '../reference-data/useReferenceList'
  * What a held entry holds, one line per value. The content is unverified, so it may have any shape: a value this screen
  * does not know is shown under its own name rather than left out, because the reviewer approves all of it.
  */
-const props = defineProps<{ payload: unknown; referenceApi?: ReferenceDataApi }>()
+const props = defineProps<{
+  changeType: string
+  payload: unknown
+  referenceApi?: ReferenceDataApi
+  doctorsApi?: DoctorsApi
+}>()
 const { t, locale } = useI18n()
+const auth = useAuthStore()
 
 const refApi = props.referenceApi ?? createReferenceDataApi()
 const lists = {
@@ -158,16 +166,70 @@ function text(value: unknown, kind: Kind | undefined): string {
     : raw
 }
 
-const rows = computed(() =>
-  lines(props.payload).map(({ path, key, position, value }) => {
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === 'object' && !Array.isArray(value)
+const isBlank = (value: unknown) =>
+  value === undefined || value === null || (typeof value === 'string' && value.trim() === '')
+
+/**
+ * What approving an update does with a field it leaves out, by place. The server writes email, address and city as sent,
+ * so a missing one clears the record's, except that it refuses to clear the last of address and city. A missing
+ * emergency contact is left alone. Mobile and patient type are required.
+ */
+function updateEffects(payload: unknown): Map<string, string> {
+  const effects = new Map<string, string>()
+  if (props.changeType !== 'patient.update' || !isObject(payload)) return effects
+  const details = payload.details
+  if (!isObject(details)) return effects
+  if (isBlank(details.email)) effects.set('details.email', 'held.clearedByUpdate')
+  const noPlace = isBlank(details.address) && isBlank(details.cityCode)
+  for (const name of ['address', 'cityCode']) {
+    if (isBlank(details[name])) {
+      effects.set(`details.${name}`, noPlace ? 'held.addressOrCityNeeded' : 'held.clearedByUpdate')
+    }
+  }
+  if (details.emergencyContact === undefined || details.emergencyContact === null) {
+    effects.set('details.emergencyContact', 'held.contactUnchanged')
+  }
+  return effects
+}
+
+/** Doctor names by profile number, for a walk-in. Read only by those the server lets read the profiles. */
+const doctors = ref(new Map<string, string>())
+onMounted(async () => {
+  if (!isObject(props.payload) || props.payload.doctorId === undefined) return
+  if (!auth.hasFull('user.manage')) return
+  try {
+    const found = await (props.doctorsApi ?? createDoctorsApi()).list()
+    doctors.value = new Map(found.map((doctor) => [String(doctor.id), doctor.name]))
+  } catch {
+    // The number stays on the screen.
+  }
+})
+
+function withDoctor(key: string | null, shown: string): string {
+  const name = key === 'doctorId' ? doctors.value.get(shown) : undefined
+  return name ? `${name} (${shown})` : shown
+}
+
+const rows = computed(() => {
+  const effects = updateEffects(props.payload)
+  const found: Line[] = lines(props.payload)
+  for (const key of effects.keys()) {
+    if (!found.some((line) => line.key === key)) {
+      found.push({ path: key, key, position: null, value: null })
+    }
+  }
+  return found.map(({ path, key, position, value }) => {
     const known = key === null ? undefined : KNOWN.get(key)
     const name = known ? t(known.label) : path
+    const effect = key === null ? undefined : effects.get(key)
     return {
       label: known && position !== null ? `${name} (${position})` : name,
-      value: text(value, known?.kind),
+      value: effect ? t(effect) : withDoctor(key, text(value, known?.kind)),
     }
-  }),
-)
+  })
+})
 </script>
 
 <template>

@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { ApiRequestError, NETWORK_ERROR } from '../../core/http/apiError'
 import type { LocaleCode } from '../../core/i18n'
 import { formatDateTime } from '../../core/i18n/formats'
+import type { DoctorsApi } from '../opd/doctorsApi'
 import type { ReferenceDataApi } from '../reference-data/api'
 import HeldContent from './HeldContent.vue'
 import {
@@ -18,7 +19,11 @@ import {
  * Offline entries waiting for an administrator's approval (AHMS-273). The list holds no content; the server audits every
  * opening, so an entry is read only when the person presses Open.
  */
-const props = defineProps<{ api?: HeldApi; referenceApi?: ReferenceDataApi }>()
+const props = defineProps<{
+  api?: HeldApi
+  referenceApi?: ReferenceDataApi
+  doctorsApi?: DoctorsApi
+}>()
 /** An entry was approved or refused; an approval may have added a clash. */
 const emit = defineEmits<{ decided: [] }>()
 const api = props.api ?? createHeldApi()
@@ -29,6 +34,8 @@ type Action = 'approve' | 'refuse'
 /** False until the server has shown that this user may review: a limited grant sees nothing. */
 const shown = ref(false)
 const rows = ref<HeldEntry[]>([])
+/** Whether the last read of the list worked: only then does an empty one mean nothing is waiting. */
+const listRead = ref(false)
 const pageIndex = ref(0)
 const totalPages = ref(0)
 const detail = ref<HeldDetail | null>(null)
@@ -79,6 +86,7 @@ async function load(): Promise<void> {
       return load()
     }
     rows.value = result.items
+    listRead.value = true
     totalPages.value = result.totalPages
   } catch (e) {
     if (seq !== loadSeq) return
@@ -87,6 +95,8 @@ async function load(): Promise<void> {
       return
     }
     shown.value = true
+    rows.value = []
+    listRead.value = false
     error.value = errorText(e)
   }
 }
@@ -179,8 +189,10 @@ onMounted(load)
       t('held.unverified')
     }}</v-alert>
 
-    <p v-if="rows.length === 0" class="mb-2" data-test="held-empty">{{ t('held.empty') }}</p>
-    <template v-else>
+    <p v-if="listRead && rows.length === 0" class="mb-2" data-test="held-empty">
+      {{ t('held.empty') }}
+    </p>
+    <template v-if="rows.length">
       <p class="text-caption mb-2">{{ t('held.openNote') }}</p>
       <v-table density="compact" class="mb-4" data-test="held-list">
         <thead>
@@ -274,8 +286,10 @@ onMounted(load)
       <HeldContent
         v-else
         :key="detail.entry.id"
+        :change-type="detail.entry.changeType"
         :payload="detail.payload"
         :reference-api="referenceApi"
+        :doctors-api="doctorsApi"
         class="mb-4"
       />
 
