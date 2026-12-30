@@ -38,6 +38,7 @@ A module may keep a short list on every computer (`SyncSnapshot` bean). It is se
 | name | content | who |
 |---|---|---|
 | `opdDoctors` | `{ date, doctors: [{ doctorId, name, title, room, waiting, sessions: [{ weekday, from, to }], leave: [{ from, to }] }] }`: active doctors, weekly sessions, leave from today on (dates only), waiting count as of `date` | `appointment.manage` |
+| `prescriptionEntry` | the answer of `GET /api/v1/prescriptions/entry-data` ([prescriptions](prescriptions.md)): today's visits with patient name and PID, doctors, medicines, today's paper numbers | full `prescription.enter` |
 | `registrationRules` | `{ phoneDigits, adultAgeYears }` from `patient.registration_rule`, and `notice`, the current privacy notice | `patient.create` |
 
 ## On the computer (AHMS-256)

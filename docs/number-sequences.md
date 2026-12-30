@@ -30,6 +30,10 @@ These are the standard defaults for Q8, Q11 and Q14 (project owner approved buil
 | `VISIT` | `V-{YYYY}-{NNNNNN}` | yearly | project owner (AHMS-84) |
 | `MEDICINE_CODE` | `MED-{NNN}` | never | prototype v10 (AHMS-80) |
 | `TRANSFER` | `TR-{YYYY}-{NNNNNN}` | yearly | proposed (AHMS-105) |
+| `RX` | `RX-{NNNNNN}` | never | proposed (AHMS-116) |
+
+`RX` numbers a saved prescription. `PRESCRIPTION` is the number printed on the paper pads, which the system only types
+in; the two must not share a format. An offline computer uses `RX-<device>-<4 digits>` until the upload.
 
 Admission, transfer, lot and batch numbers in the issue are proposals without a decided format. The module that needs one adds its document type to `R__core_number_sequence.sql` with its own format. Offline temporary numbers (`TMP-<device>-<4 digits>`) are AHMS-25.
 

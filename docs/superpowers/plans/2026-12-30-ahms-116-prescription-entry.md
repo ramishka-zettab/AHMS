@@ -86,3 +86,10 @@ Each step: failing test, then code.
 12. Optional photo via AHMS-63 document storage with a prescription kind hidden from the general list → `PrescriptionPhotoIT`, page test, `/security-review`.
 
 The Jira issue moves to Done after the last PR merges.
+
+## What changed from the plan (PR 1)
+
+- The sync handler returns **false** from `remapsTempNumbers()`, not true. It maps its own temporary number, and the `SyncChangeHandler` contract says such a handler must see it as typed; with true, a reused number would be rewritten to the earlier RX number instead of refused. The handler follows a temporary patient number with `TempNumbers.permanentOf` instead.
+- Signatures: `permanentOf(deviceId, docType, temp)`, `temporaryOf(docType, numbers)` (one query per page), `VisitService.on(patientId, day)`, and `CatalogueService.medicines(ids)` besides `prescribable()`.
+- `entry-data` lists active doctors plus any inactive one who saw a patient today.
+- `days` and `qty` are decimals in the request, so that a fraction of a day is refused rather than cut off.
