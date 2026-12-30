@@ -45,16 +45,14 @@ public class ChargeService {
     private final AuditService audit;
 
     /**
-     * The price list (AHMS-86) and the non-paying charge settings (AHMS-255) are not built yet.
-     * Until a real {@link PriceLookup} or
-     * {@link NonPayingChargePolicy} bean exists, the placeholders refuse to guess: no prices are known, and a
-     * non-paying patient is charged nothing.
+     * The price list (AHMS-86) is not built yet. Until a real {@link PriceLookup} bean exists, the placeholder
+     * refuses to guess: no prices are known.
      */
     ChargeService(JdbcTemplate jdbc, ObjectProvider<PriceLookup> prices,
-                  ObjectProvider<NonPayingChargePolicy> nonPaying, AuditService audit) {
+                  NonPayingChargePolicy nonPaying, AuditService audit) {
         this.jdbc = jdbc;
         this.prices = prices.getIfAvailable(() -> (priceItemId, on) -> Optional.empty());
-        this.nonPaying = nonPaying.getIfAvailable(() -> kind -> false);
+        this.nonPaying = nonPaying;
         this.audit = audit;
     }
 

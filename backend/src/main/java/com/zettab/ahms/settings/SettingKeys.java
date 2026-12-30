@@ -17,6 +17,20 @@ public final class SettingKeys {
     public static final String MONEY_ROUNDING = "money.rounding";
     public static final String MONEY_CONSULTATION_PRICE_ITEM = "money.consultation_price_item";
     public static final String MONEY_CONSULTATION_FOLLOW_UP_PRICE_ITEM = "money.consultation_follow_up_price_item";
+    public static final String MONEY_NON_PAYING_CHARGES_BED =
+        "money.non_paying_charges_bed";
+    public static final String MONEY_NON_PAYING_CHARGES_MEALS =
+        "money.non_paying_charges_meals";
+    public static final String MONEY_NON_PAYING_CHARGES_THERAPY =
+        "money.non_paying_charges_therapy";
+    public static final String MONEY_NON_PAYING_CHARGES_PHARMACY =
+        "money.non_paying_charges_pharmacy";
+    public static final String MONEY_NON_PAYING_CHARGES_SERVICE =
+        "money.non_paying_charges_service";
+    public static final String MONEY_NON_PAYING_CHARGES_PACKAGE =
+        "money.non_paying_charges_package";
+    public static final String MONEY_NON_PAYING_CHARGES_OIL =
+        "money.non_paying_charges_oil";
     public static final String SECURITY_IDLE_TIMEOUT = "security.idle_timeout";
     public static final String SECURITY_MFA = "security.mfa";
     public static final String SECURITY_PASSWORD_MIN_LENGTH = "security.password_min_length";
