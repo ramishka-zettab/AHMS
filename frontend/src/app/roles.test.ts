@@ -23,6 +23,7 @@ const EXPECTED_MENU: Record<string, string[]> = {
     m.roles,
     m.audit,
     m.settings,
+    m.priceList,
     m.referenceData,
     m.numberSequences,
     m.thisComputer,

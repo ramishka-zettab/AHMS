@@ -23,7 +23,10 @@ const auth = useAuthStore()
 const REASON_MAX = 500
 
 const list = ref<QueuePage | null>(null)
+/** Why "entered in error" failed; it stays while the list is read again. */
 const error = ref<string | null>(null)
+/** Why the list could not be read; gone as soon as it can. */
+const loadError = ref<string | null>(null)
 const marking = ref<QueuedPrescription | null>(null)
 const reason = ref('')
 const busy = ref(false)
@@ -45,8 +48,9 @@ async function load(page = list.value?.page ?? 0) {
       return
     }
     list.value = found
+    loadError.value = null
   } catch (e) {
-    if (seq === loadSeq) error.value = t(errorKey(e))
+    if (seq === loadSeq) loadError.value = t(errorKey(e))
   }
 }
 
@@ -85,6 +89,7 @@ onMounted(() => void load())
 <template>
   <v-card class="pa-4 mt-6" data-test="ready">
     <h2 class="text-h6 mb-2">{{ t('prescriptions.ready') }}</h2>
+    <v-alert v-if="loadError" type="error" class="mb-3">{{ loadError }}</v-alert>
     <v-alert v-if="error" type="error" class="mb-3">{{ error }}</v-alert>
     <p v-if="offline">{{ t('prescriptions.readyOffline') }}</p>
     <p v-else-if="list && list.items.length === 0">{{ t('prescriptions.readyEmpty') }}</p>

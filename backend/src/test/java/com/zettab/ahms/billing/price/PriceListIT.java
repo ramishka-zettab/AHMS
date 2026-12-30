@@ -20,6 +20,7 @@ import java.net.http.HttpResponse;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -50,8 +51,20 @@ class PriceListIT extends PostgresIntegrationTest {
     @Autowired
     Clock clock;
 
-    private final String finance = "finance-" + UUID.randomUUID();
-    private final String admin = "admin-" + UUID.randomUUID();
+    private String finance;
+    private String admin;
+
+    @BeforeEach
+    void users() {
+        finance = user("Price Finance");
+        admin = user("Price Admin");
+    }
+
+    /** A real account, as every signed-in user id is its number. */
+    private String user(String name) {
+        return String.valueOf(jdbc.queryForObject("INSERT INTO core.app_user (username, display_name, status) "
+            + "VALUES (?, ?, 'ACTIVE') RETURNING id", Long.class, "p-" + UUID.randomUUID(), name));
+    }
 
     private LocalDate today() {
         return LocalDate.ofInstant(clock.instant(), NumberSequenceService.HOSPITAL_ZONE);
@@ -103,6 +116,7 @@ class PriceListIT extends PostgresIntegrationTest {
         assertThat(history.get(0).get("amount").decimalValue()).isEqualByComparingTo("550.00");
         assertThat(history.get(0).get("previousAmount").decimalValue()).isEqualByComparingTo("500.00");
         assertThat(history.get(0).get("proposedBy").asString()).isEqualTo(finance);
+        assertThat(history.get(0).get("proposedByName").asString()).isEqualTo("Price Finance");
         assertThat(history.get(0).get("reason").asString()).isEqualTo("Revised");
     }
 
@@ -201,6 +215,16 @@ class PriceListIT extends PostgresIntegrationTest {
             assertThatThrownBy(() -> jdbc.update("UPDATE billing.price_version SET status = ? WHERE id = ?", status,
                 version)).hasMessageContaining("a decision names who made it");
         }
+    }
+
+    @Test
+    void aRowNamingNoAccountStillLists() throws Exception {
+        long item = item("100.00");
+        jdbc.update("INSERT INTO billing.price_version (price_item_id, amount, effective_from, reason, status, "
+            + "proposed_by, proposed_at, decided_by, decided_at) "
+            + "VALUES (?, 1, ?, 'x', 'REJECTED', 'import', now(), 'import', now())", item, today());
+
+        assertThat(send("GET", PATH + "/" + item + "/prices", admin, ADMIN, null).statusCode()).isEqualTo(200);
     }
 
     @Test

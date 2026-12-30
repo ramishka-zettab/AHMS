@@ -635,6 +635,21 @@ describe('prescription entry', () => {
     expect(wrapper.find('[data-test="ready"]').text()).toContain('RX-000008')
   })
 
+  it('drops the error of a failed list once it loads again', async () => {
+    api.queue.mockRejectedValueOnce(answer(500))
+    const wrapper = await open()
+    const ready = () => wrapper.find('[data-test="ready"]').text()
+    expect(ready()).toContain(messages.en.error.unknown)
+
+    setOnline(false)
+    await settle()
+    setOnline(true)
+    await settle()
+
+    expect(ready()).toContain('RX-000009')
+    expect(ready()).not.toContain(messages.en.error.unknown)
+  })
+
   it('says when the prescription is no longer waiting', async () => {
     api.enteredInError.mockRejectedValue(answer(409))
     const wrapper = await open()
