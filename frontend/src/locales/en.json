@@ -1310,6 +1310,8 @@
     "paper": "Paper number {number}",
     "writeNumber": "Write {number} on the paper.",
     "queued": "Saved on this computer. It joins the dispensing list when it is sent.",
+    "held": "Sent for approval. It is not on the dispensing list yet.",
+    "refusedBySync": "The server refused this prescription. It is not on the dispensing list. Check the {screen} screen.",
     "next": "Next prescription",
     "ready": "Ready to dispense",
     "readyEmpty": "Nothing is waiting.",

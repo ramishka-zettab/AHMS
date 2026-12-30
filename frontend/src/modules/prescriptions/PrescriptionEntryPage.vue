@@ -7,7 +7,8 @@ import { ApiRequestError, unanswered } from '../../core/http/apiError'
 import { formatDate } from '../../core/i18n/formats'
 import type { LocaleCode } from '../../core/i18n'
 import { device } from '../../core/offline/device'
-import { listEntries } from '../../core/offline/outbox'
+import { localStatus } from '../../core/offline/localStatus'
+import { listEntries, type EntryHeader } from '../../core/offline/outbox'
 import { uploadState } from '../../core/offline/uploader'
 import { kickUpload } from '../../core/offline/uploadService'
 import { useOfflineAction } from '../../core/offline/useOfflineAction'
@@ -65,8 +66,8 @@ interface Patient {
 interface Done {
   number: string
   paperNo: string | null
-  /** Still waiting on this computer to be sent. */
-  queued: boolean
+  /** What became of a prescription saved on this computer; none when the server saved it at once. */
+  upload?: Pick<EntryHeader, 'status' | 'held' | 'code'>
   /** Its place in this computer's queue, when it was saved here. */
   entryId?: number
   /** Who it was saved for, whatever the screen holds by the time the save ends. */
@@ -253,7 +254,7 @@ async function queueForUpload(
   done.value = {
     number: tempNumber,
     paperNo: body.paperNo,
-    queued: true,
+    upload: { status: 'PENDING' },
     entryId: saved.entryId,
     patient: who,
   }
@@ -287,7 +288,7 @@ async function save() {
     else {
       try {
         const saved = await api.enter({ ...body, visitId: who.visitId })
-        done.value = { number: saved.rxNo, paperNo: saved.paperNo, queued: false, patient: who }
+        done.value = { number: saved.rxNo, paperNo: saved.paperNo, patient: who }
         kickUpload()
       } catch (e) {
         // The same key is sent again, so a reply lost after the server saved adds nothing.
@@ -319,19 +320,37 @@ async function showPaperField() {
   paperField.value?.focus()
 }
 
-/** After an upload: the list and the numbers held here have changed, and this entry may be on the server. */
+/** After an upload: the list and the numbers held here have changed. */
 async function afterUpload() {
   saves.value++
   try {
     if (outbox.allowed.value) waitingPapers.value = await waitingPaperNumbers()
-    const saved = done.value
-    if (!saved?.queued) return
+  } catch {
+    // The store closed meanwhile: the numbers read before stay.
+  }
+}
+
+/** The saved card must say what has become of the entry since: sent, held for approval or refused. */
+async function readUpload() {
+  const saved = done.value
+  if (saved?.upload?.status !== 'PENDING') return
+  try {
     const entry = (await listEntries()).find((e) => e.seq === saved.entryId)
-    if (entry?.status === 'UPLOADED' && done.value === saved) saved.queued = false
+    if (entry && done.value === saved)
+      saved.upload = { status: entry.status, held: entry.held, code: entry.code }
   } catch {
     // The store closed meanwhile: what is shown stays.
   }
 }
+
+const refused = computed(() => done.value?.upload?.status === 'REJECTED')
+const waitingToSend = computed(() => done.value?.upload?.status === 'PENDING')
+const refusalReason = computed(() => {
+  const code = done.value?.upload?.code ?? ''
+  if (code === 'PAPER_NUMBER_USED') return t('validation.duplicatePaperNo')
+  if (code === 'REFUSED_BY_REVIEW') return t('syncStatus.changeState.REFUSED_BY_REVIEW')
+  return t('syncStatus.changeState.REJECTED', { code })
+})
 
 function next() {
   done.value = null
@@ -347,6 +366,8 @@ watch(
   () => uploadState.lastUploadAt,
   (at) => at && void afterUpload(),
 )
+// The app shell reads this computer's queue again after every run of the uploader.
+watch([done, () => localStatus.entries, () => uploadState.lastUploadAt], readUpload)
 // The button pressed is far down a long form: without this the next thing to read can be above the screen.
 watch(done, () => window.scrollTo({ top: 0 }), { flush: 'post' })
 // "Checked against the paper" holds only for the lines, patient and paper that were checked.
@@ -387,16 +408,30 @@ onMounted(() => {
   <v-alert v-if="error" type="error" class="mb-4" data-test="error">{{ error }}</v-alert>
 
   <v-card v-if="done" class="pa-4" data-test="done">
-    <h2 class="text-h6 mb-2">{{ t('prescriptions.saved') }}</h2>
+    <v-alert v-if="refused" type="error" class="mb-3" data-test="refused">
+      <p>{{ t('prescriptions.refusedBySync', { screen: t('menu.sync') }) }}</p>
+      <p>{{ refusalReason }}</p>
+    </v-alert>
+    <h2 v-else class="text-h6 mb-2">{{ t('prescriptions.saved') }}</h2>
     <p class="text-h5 mb-1">{{ done.number }}</p>
     <p v-if="done.paperNo" class="mb-1">
       {{ t('prescriptions.paper', { number: done.paperNo }) }}
     </p>
-    <v-alert v-else type="info" class="mb-3" data-test="write-number">{{
+    <v-alert v-else-if="!refused" type="info" class="mb-3" data-test="write-number">{{
       t('prescriptions.writeNumber', { number: done.number })
     }}</v-alert>
     <p class="mb-1">{{ done.patient.name }} ({{ done.patient.pid }})</p>
-    <p v-if="done.queued" class="mb-3" data-test="queued">{{ t('prescriptions.queued') }}</p>
+    <template v-if="waitingToSend">
+      <p v-if="done.upload?.held" class="mb-3" data-test="held">{{ t('prescriptions.held') }}</p>
+      <p v-else class="mb-3" data-test="queued">{{ t('prescriptions.queued') }}</p>
+      <v-alert
+        v-if="uploadState.status === 'attention'"
+        type="warning"
+        class="mb-3"
+        data-test="attention"
+        >{{ t('syncStatus.needsAttention') }}</v-alert
+      >
+    </template>
     <v-btn color="primary" data-test="next" @click="next">{{ t('prescriptions.next') }}</v-btn>
   </v-card>
 

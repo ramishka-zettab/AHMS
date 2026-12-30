@@ -9,7 +9,8 @@ import { ApiRequestError, UNKNOWN_ERROR } from '../../core/http/apiError'
 import { createAppI18n, messages } from '../../core/i18n'
 import { saveDevice } from '../../core/offline/device'
 import { applyPulled } from '../../core/offline/localStore'
-import { listEntries, readEntry, settleEntry } from '../../core/offline/outbox'
+import { listEntries, noteEntry, readEntry, settleEntry } from '../../core/offline/outbox'
+import { refreshLocalStatus } from '../../core/offline/localStatus'
 import { uploadState } from '../../core/offline/uploader'
 import { kickUpload } from '../../core/offline/uploadService'
 import { closeVault, openVault } from '../../core/offline/vault'
@@ -220,6 +221,7 @@ describe('prescription entry', () => {
     vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
     Element.prototype.scrollIntoView = vi.fn()
     uploadState.lastUploadAt = null
+    uploadState.status = 'idle'
   })
   afterEach(() => {
     vi.useRealTimers()
@@ -491,6 +493,71 @@ describe('prescription entry', () => {
     expect(wrapper.find('[data-test="queued"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="ready"]').text()).toContain('RX-000009')
     expect(wrapper.find('[data-test="ready"]').text()).not.toContain(messages.en.error.unknown)
+  })
+
+  /** A prescription saved here, and the number it waits under. */
+  async function queue(paper?: string) {
+    api.enter.mockRejectedValue(answer(503))
+    const wrapper = await open()
+    await fill(wrapper, paper)
+    await submit(wrapper)
+    const [row] = await listEntries()
+    return { wrapper, seq: row!.seq, card: () => wrapper.find('[data-test="done"]').text() }
+  }
+
+  /** What the app shell does after a run of the uploader. */
+  async function statusRead() {
+    await refreshLocalStatus()
+    await settle()
+  }
+
+  it('says the server refused a queued prescription whose paper number was used meanwhile', async () => {
+    const { wrapper, seq, card } = await queue()
+
+    await settleEntry(seq, { status: 'REJECTED', code: 'PAPER_NUMBER_USED' })
+    await statusRead()
+
+    const refused = wrapper.find('[data-test="refused"]').text()
+    expect(refused).toContain('The server refused this prescription')
+    expect(refused).toContain(messages.en.validation.duplicatePaperNo)
+    expect(refused).toContain('Check the Sync screen')
+    expect(wrapper.find('[data-test="queued"]').exists()).toBe(false)
+    expect(card()).not.toContain(m.saved)
+    expect(card()).toContain('P-000123')
+    expect(card()).toContain('RX-REC1-0001')
+  })
+
+  it('does not ask for a refused number to be written on the paper', async () => {
+    const { wrapper, seq, card } = await queue('')
+
+    await settleEntry(seq, { status: 'REJECTED', code: 'VISIT_NOT_FOUND' })
+    await statusRead()
+
+    expect(wrapper.find('[data-test="refused"]').text()).toContain('Refused: VISIT_NOT_FOUND')
+    expect(wrapper.find('[data-test="write-number"]').exists()).toBe(false)
+    expect(card()).toContain('RX-REC1-0001')
+  })
+
+  it('says a held prescription waits for approval', async () => {
+    const { wrapper, seq } = await queue()
+
+    await noteEntry(seq, { held: true })
+    await statusRead()
+
+    expect(wrapper.find('[data-test="held"]').text()).toContain('Sent for approval')
+    expect(wrapper.find('[data-test="queued"]').exists()).toBe(false)
+  })
+
+  it('says when uploading has stopped under a queued prescription', async () => {
+    const { wrapper } = await queue()
+    expect(wrapper.find('[data-test="attention"]').exists()).toBe(false)
+
+    uploadState.status = 'attention'
+    await settle()
+
+    expect(wrapper.find('[data-test="attention"]').text()).toContain(
+      messages.en.syncStatus.needsAttention,
+    )
   })
 
   it('finds a patient by their exact number and takes the visit and doctor', async () => {

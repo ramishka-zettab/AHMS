@@ -100,7 +100,7 @@ The Jira issue moves to Done after the last PR merges.
 - "Checked every line against the paper" also clears when the patient, the paper number or "no printed number"
   changes, not only when a line does (review round 1).
 - From the browser check: the ready list is read again after any upload and has a "Try again" button; the saved card
-  stops saying it will be sent once it was; a refused save scrolls to the paper number or to the message.
+  stops saying it will be sent once it was, and says instead when the entry was refused or held for approval, or uploading stopped; a refused save scrolls to the paper number or to the message.
 - Saving on the screen also needs `prescription.verify`, as the server does; without it the screen says so.
 - A typed PID without a connection takes the patient's visit of today when the computer holds it, else `visitId` is
   null. The patient's name is shown when the computer holds the patient, so that a mistyped number is noticed.
