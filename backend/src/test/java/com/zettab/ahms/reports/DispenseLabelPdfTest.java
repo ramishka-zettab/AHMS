@@ -131,6 +131,22 @@ class DispenseLabelPdfTest {
         }
     }
 
+    /** A line that mixes fonts is taller than one that does not, and JasperReports drops what does not fit. */
+    @Test
+    void noMixOfScriptsMakesALineDisappear() throws IOException {
+        for (String mix : new String[] {"எள் ½", "தல ½", "எள் ¼", "எள் µ", "எள் Ǻ", "තල Ǻ", "තල தல Ǻ½µ Oil"}) {
+            for (boolean asMedicine : new boolean[] {true, false}) {
+                byte[] bytes = pdf.render(ReportLanguage.EN,
+                    asMedicine ? label(mix, "Nimal") : label("Oil", mix), WIDTH, HEIGHT);
+                try (PDDocument doc = Loader.loadPDF(bytes)) {
+                    for (String word : mix.split(" ")) {
+                        assertThat(text(doc)).as("%s as %s", mix, asMedicine ? "medicine" : "value").contains(plain(word));
+                    }
+                }
+            }
+        }
+    }
+
     @Test
     void aCharacterNoFontHasIsRefusedRatherThanPrintedAsABox() {
         assertThatThrownBy(() -> pdf.render(ReportLanguage.EN, label("Oil \u4E2D", "Kamal Perera"), WIDTH, HEIGHT))

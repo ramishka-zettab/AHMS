@@ -73,6 +73,19 @@ final class LabelLines {
         return word.length();
     }
 
+    /** The height a line needs at this size, whichever of the fonts its characters are taken from. */
+    static int height(boolean bold, float size) {
+        float ascent = 0;
+        float below = 0;
+        for (Font font : bold ? BOLD : REGULAR) {
+            var metrics = font.deriveFont(size).getLineMetrics("A", CONTEXT);
+            ascent = Math.max(ascent, metrics.getAscent());
+            below = Math.max(below, metrics.getDescent() + metrics.getLeading());
+        }
+        // The tallest ascent and the deepest descent may come from different fonts on one line.
+        return (int) Math.ceil(ascent + below) + 1;
+    }
+
     private static float advance(String text, List<Font> fonts, float size) {
         if (text.isEmpty()) {
             return 0;

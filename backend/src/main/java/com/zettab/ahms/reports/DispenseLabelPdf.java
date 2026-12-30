@@ -7,7 +7,11 @@ import net.sf.jasperreports.engine.JREmptyDataSource;
 import net.sf.jasperreports.engine.JRException;
 import net.sf.jasperreports.engine.JasperCompileManager;
 import net.sf.jasperreports.engine.JasperExportManager;
+import net.sf.jasperreports.engine.JRPrintElement;
+import net.sf.jasperreports.engine.JRPrintPage;
+import net.sf.jasperreports.engine.JRPrintText;
 import net.sf.jasperreports.engine.JasperFillManager;
+import net.sf.jasperreports.engine.JasperPrint;
 import net.sf.jasperreports.engine.JasperReport;
 import net.sf.jasperreports.engine.design.JRDesignBand;
 import net.sf.jasperreports.engine.design.JRDesignExpression;
@@ -35,7 +39,7 @@ public class DispenseLabelPdf {
     /** Kept free in each column, so that JasperReports never wraps a line that was measured to fit. */
     private static final int SLACK = 4;
     /** The medicine and the seven captioned rows, one line each. */
-    static final int MIN_HEIGHT = 8 * LINE + 2 * MARGIN;
+    static final int MIN_HEIGHT = rowHeight(true, MEDICINE_FONT_SIZE) + 7 * rowHeight(true, FONT_SIZE) + 2 * MARGIN;
 
     private record Line(String captionKey, String value) {
     }
@@ -62,7 +66,7 @@ public class DispenseLabelPdf {
             design.setBottomMargin(MARGIN);
             Sheet sheet = new Sheet(design);
             for (String part : LabelLines.wrap(shown(label.medicine()), true, MEDICINE_FONT_SIZE, inner - SLACK)) {
-                sheet.row();
+                sheet.row(true, MEDICINE_FONT_SIZE);
                 sheet.add(part, 0, inner, MEDICINE_FONT_SIZE, true);
             }
             for (Line line : lines) {
@@ -70,7 +74,7 @@ public class DispenseLabelPdf {
                     caption - SLACK);
                 List<String> values = LabelLines.wrap(shown(line.value()), false, FONT_SIZE, inner - caption - SLACK);
                 for (int i = 0; i < Math.max(captions.size(), values.size()); i++) {
-                    sheet.row();
+                    sheet.row(true, FONT_SIZE);
                     if (i < captions.size()) {
                         sheet.add(captions.get(i), 0, caption, FONT_SIZE, true);
                     }
@@ -81,12 +85,29 @@ public class DispenseLabelPdf {
             }
             JasperReport report = JasperCompileManager.compileReport(design);
             ByteArrayOutputStream out = new ByteArrayOutputStream();
-            JasperExportManager.exportReportToPdfStream(
-                JasperFillManager.fillReport(report, sheet.values, new JREmptyDataSource(1)), out);
+            JasperPrint print = JasperFillManager.fillReport(report, sheet.values, new JREmptyDataSource(1));
+            requireWhole(print);
+            JasperExportManager.exportReportToPdfStream(print, out);
             return out.toByteArray();
         } catch (JRException e) {
             // The message stays fixed: the values name a patient.
             throw new IllegalStateException("dispense label could not be rendered", e);
+        }
+    }
+
+    private static int rowHeight(boolean bold, float size) {
+        // A caption and its value share a row, so it must take the taller of the two weights.
+        return Math.max(LINE, Math.max(LabelLines.height(bold, size), LabelLines.height(!bold, size)));
+    }
+
+    /** JasperReports drops text that does not fit its field without saying so; a label must not go out like that. */
+    private static void requireWhole(JasperPrint print) {
+        for (JRPrintPage page : print.getPages()) {
+            for (JRPrintElement element : page.getElements()) {
+                if (element instanceof JRPrintText printed && printed.getTextTruncateIndex() != null) {
+                    throw new IllegalStateException("dispense label would be printed with text missing");
+                }
+            }
         }
     }
 
@@ -106,9 +127,9 @@ public class DispenseLabelPdf {
         }
 
         /** A band for each printed line, so that a label can break between any two. */
-        private void row() {
+        private void row(boolean bold, float size) {
             band = new JRDesignBand();
-            band.setHeight(LINE);
+            band.setHeight(rowHeight(bold, size));
             band.setSplitType(SplitTypeEnum.PREVENT);
             ((JRDesignSection) design.getDetailSection()).addBand(band);
         }
@@ -123,7 +144,7 @@ public class DispenseLabelPdf {
             JRDesignTextField field = new JRDesignTextField(design);
             field.setX(x);
             field.setWidth(width);
-            field.setHeight(LINE);
+            field.setHeight(rowHeight(bold, size));
             field.setFontName(FONT_SET);
             field.setFontSize(size);
             field.setBold(bold);
