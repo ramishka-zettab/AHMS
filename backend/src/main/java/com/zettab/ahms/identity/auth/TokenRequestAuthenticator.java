@@ -32,8 +32,12 @@ class TokenRequestAuthenticator implements RequestAuthenticator {
             return Optional.empty();
         }
         return tokens.read(header.substring(PREFIX.length()).strip())
-            .flatMap(claims -> auth.principalFor(claims.userId(), claims.sessionId(), waitingRoomRead(request)))
-            .map(AhmsAuthentication::new);
+            .flatMap(claims -> auth.principalFor(claims.userId(), claims.sessionId(), waitingRoomRead(request))
+                .map(principal -> {
+                    AhmsAuthentication signedIn = new AhmsAuthentication(principal);
+                    signedIn.setDetails(claims.sessionId());
+                    return signedIn;
+                }));
     }
 
     private static boolean waitingRoomRead(HttpServletRequest request) {

@@ -227,7 +227,7 @@ erDiagram
         char refresh_hash UK "SHA-256"
         timestamptz last_seen_at
         timestamptz ended_at
-        varchar end_reason "LOGOUT, TOKEN_REUSE, PASSWORD_RESET"
+        varchar end_reason "LOGOUT, TOKEN_REUSE, PASSWORD_RESET, USER_DISABLED, PASSWORD_CHANGED"
         varchar lock_state "LOCKED, DISPLAY"
     }
     AUTH_USED_REFRESH_TOKEN {
@@ -662,7 +662,7 @@ Built (`V044`, AHMS-273): `sync.idempotency.temp_number` keeps the temporary num
 
 Built (V023, AHMS-28): `sync.conflict` holds both versions of a clash (`device_values`, `server_values` as JSON, which can contain personal data), its kind (`RECORD`, `STOCK`, `MONEY`) and the decision. Rows cannot be deleted, the two versions cannot be rewritten, and a stock or money clash can only be resolved as `CORRECTED` with a correction reference. `sync.device_edit` remembers each computer's own run of offline edits of a record; since `V042` (AHMS-273) with its author (`user_id`) and the latest change number (`last_seq`), and a row without them counts as no run. Uploads are ordered per author; `sync.device_cursor.last_seq` is still the number up to which every change of the device is settled. See [sync-conflicts](api/sync-conflicts.md).
 
-Built (V018, AHMS-19): `sync.change_mark` (one row per record: `entity`, `entity_id`, `version`, `changed_at`; no record contents), the one-row `sync.change_counter` and `sync.change_version` (version and random token, to detect a restore) back the [sync pull API](api/sync-pull.md). `sync.mark_change` takes versions from the counter row, which stays locked until commit, so versions appear in commit order. Call it from a deferred trigger, so the counter is the last lock a transaction takes. Since `V036` (AHMS-256) a booking or visit (`opd.appointment`, `opd.visit`) also marks its patient, and since `V049` (AHMS-272) so does an admission (`ipd.admission`). `sync.ChangeMarks` (AHMS-272) calls the function outside a trigger, as a statement of its own that holds no other lock, for today's appointment patients and admitted patients.
+Built (V018, AHMS-19): `sync.change_mark` (one row per record: `entity`, `entity_id`, `version`, `changed_at`; no record contents), the one-row `sync.change_counter` and `sync.change_version` (version and random token, to detect a restore) back the [sync pull API](api/sync-pull.md). `sync.mark_change` takes versions from the counter row, which stays locked until commit, so versions appear in commit order. Call it from a deferred trigger, so the counter is the last lock a transaction takes. Since `V036` (AHMS-256) a booking or visit (`opd.appointment`, `opd.visit`) also marks its patient, and since `V050` (AHMS-272) so does an admission (`ipd.admission`). `sync.ChangeMarks` (AHMS-272) calls the function outside a trigger, as a statement of its own that holds no other lock, for today's appointment patients and admitted patients.
 
 ### audit
 ```mermaid
