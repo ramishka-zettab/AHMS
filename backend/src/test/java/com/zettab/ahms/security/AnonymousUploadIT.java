@@ -10,6 +10,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse.BodyHandlers;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.TestPropertySource;
 
 /**
@@ -17,7 +18,10 @@ import org.springframework.test.context.TestPropertySource;
  * The limit is lowered so that a parsed request shows itself as 413.
  */
 @TestPropertySource(properties = {"spring.servlet.multipart.max-file-size=1KB",
-    "spring.servlet.multipart.max-request-size=1KB"})
+    "spring.servlet.multipart.max-request-size=1KB",
+    // This class has a context of its own: keep its pool small and close it, or later tests run out of connections.
+    "spring.datasource.hikari.maximum-pool-size=2", "spring.datasource.hikari.minimum-idle=0"})
+@DirtiesContext
 class AnonymousUploadIT extends PostgresIntegrationTest {
 
     @LocalServerPort
