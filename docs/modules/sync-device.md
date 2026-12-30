@@ -56,7 +56,7 @@ with the list of its files (not the `.eot`, `.ttf` and `.woff` fonts); it answer
 Waiting entries whose author cannot upload them will be recovered through an administrator's review. This part is the
 server's key, the policy that hands out its public half, [holding](../api/sync-upload.md#held-changes-ahms-273) a copy
 that is uploaded, and an administrator's [approval or refusal](../api/sync-conflicts.md#held-changes-ahms-273), made in the
-**Waiting for approval** panel of `/sync/clashes`. **Computers make no copies yet** (a later part of AHMS-273).
+**Waiting for approval** panel of `/sync/clashes`. [Computers](#copies-on-computers-ahms-273) make the copies and send them.
 
 | Setting (environment) | What it holds |
 |---|---|
@@ -81,6 +81,27 @@ that is uploaded, and an administrator's [approval or refusal](../api/sync-confl
 - Additional authenticated data: five fields in this order, each written as its UTF-8 byte length (4 bytes, big-endian) then
   its UTF-8 bytes: `ahms.offline-copy.v1`, the computer's short name, `seq` in decimal (no sign or leading zeros), the
   idempotency key, the author's user id (`enteredBy` of the upload). Text must be well-formed Unicode.
+
+## Copies on computers (AHMS-273)
+How the app (`frontend/src/core/offline`) uses the key. With no key in the upload policy no copy is made or sent.
+
+- **Made once**, when the entry is saved, from the payload text as stored. It is kept beside the encrypted entry, and the
+  same copy is sent every time. An entry saved without one (before this feature, or before the computer had the key) gets
+  one the next time its author's store is open. A copy that cannot be made never stops the save.
+- **Sent for another user** when the entry has waited `offline.admin_alert` hours and whoever is signed in can reach the
+  server: only the number, key, author and copy, one entry to a request, oldest first for each author. A held copy is sent
+  again at every upload, to learn what was decided. `HELD` is not final: the entry stays.
+- **Sent by the author** who has forgotten the previous password: **I have forgotten it** then asks a second time, makes
+  a new store and hands the waiting entries over (**Send them for approval**). It is refused, as before, while an entry
+  has no copy, the server has no key, or the server could not open one.
+- **The author still uploads normally** when they can read the entry. An entry approved while someone else was signed in
+  is sent readably once more when its author is back, to get the record's number.
+- **An entry is changed only by the server's answer.** `APPLIED` and `REJECTED` settle it; `HELD`, `CANNOT_OPEN`,
+  `SEQUENCE_GAP`, `SEQUENCE_ALREADY_USED`, `IDEMPOTENCY_KEY_REUSED`, errors and no answer keep it. No entry is deleted.
+- **Key changes:** a copy stays sealed with the key it was made with, so keep old keys (above). It is made again only
+  when the server answered `CANNOT_OPEN`, the computer has another key since, and its author's store is open.
+- **Limit:** the public key is kept readable on the computer. Someone who can change the browser's data there could put
+  their own key in its place and read copies made afterwards; someone who can do that can also change the app.
 
 ## API group
 `/api/v1/devices`, all endpoints need `settings.edit`:

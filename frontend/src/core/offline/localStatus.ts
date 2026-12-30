@@ -23,7 +23,7 @@ export async function refreshLocalStatus(): Promise<void> {
     ? (await listEntries())
         .filter((entry) => entry.status !== 'UPLOADED')
         // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        .map(({ body, ...header }) => header)
+        .map(({ body, copy, ...header }) => header)
     : []
   const waiting = entries.filter((entry) => entry.status === 'PENDING')
   const hours = row?.warnAfterHours ?? null

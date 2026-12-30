@@ -94,6 +94,7 @@ jobs:
           export DB_PASSWORD="$(openssl rand -hex 16)" JWT_SECRET="$(openssl rand -hex 32)"
           export FIRST_ADMIN_USERNAME=sc3.admin FIRST_ADMIN_PASSWORD="$(openssl rand -hex 16)"
           export AHMS_SYNC_DEVICE_API_ENABLED=true
+          export OFFLINE_RECOVERY_KEY="$(openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 | sed '/^-----/d' | tr -d '\r\n')"
           docker run -d --name sc3-db -p 127.0.0.1:5432:5432 -e POSTGRES_DB="$DB_NAME" -e POSTGRES_USER="$DB_USER" \
             -e POSTGRES_PASSWORD="$DB_PASSWORD" postgres:18.7
           timeout 60 bash -c 'until docker exec sc3-db pg_isready -h 127.0.0.1 -U ahms; do sleep 1; done'

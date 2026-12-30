@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { resetOfflineStore } from '../../test/offline'
 import { transaction } from './db'
-import { DEVICE_KEY, readDeviceRow, saveDevice, saveWarnAfterHours } from './device'
+import { DEVICE_KEY, readDeviceRow, saveDevice, saveUploadPolicy } from './device'
 import { localStatus, refreshLocalStatus } from './localStatus'
 import { addEntry, settleEntry } from './outbox'
 import { closeVault, openVault } from './vault'
@@ -50,7 +50,7 @@ describe('local status', () => {
   it('is overdue once the oldest waiting change is as old as the setting says', async () => {
     await setUp()
     await openVault({ id: 'u1', username: 'a.perera' }, 'pw')
-    await saveWarnAfterHours(4)
+    await saveUploadPolicy({ warnAfterHours: 4 })
     await register()
 
     await at(3.99)

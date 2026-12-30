@@ -6,9 +6,10 @@ import { createAppRouter } from '../../app/router'
 import { useAuthStore } from '../../core/auth/authStore'
 import { ApiRequestError } from '../../core/http/apiError'
 import { createAppI18n, messages } from '../../core/i18n'
+import { request, transaction } from '../../core/offline/db'
 import { saveDevice } from '../../core/offline/device'
 import { applyPulled } from '../../core/offline/localStore'
-import { addEntry, listEntries, readEntry } from '../../core/offline/outbox'
+import { addEntry, listEntries, noteEntry, readEntry } from '../../core/offline/outbox'
 import { closeVault, openVault } from '../../core/offline/vault'
 import { createAppVuetify } from '../../app/vuetify'
 import { resetOfflineStore } from '../../test/offline'
@@ -214,6 +215,26 @@ describe('walk-in without a connection', () => {
       pid: 'TMP-REC1-0001',
       tokenNo: 'W-REC1-001',
     })
+  })
+
+  it('searches without the entries handed over for approval, which it cannot read', async () => {
+    const entry = await addEntry({
+      entity: 'patient',
+      type: 'patient.register',
+      payload: { tempNumber: 'TMP-REC1-0001', registration: { firstName: 'Gone' } },
+    })
+    await noteEntry(entry.seq, { handOver: true })
+    await transaction(['outbox'], 'readwrite', async (tx) => {
+      const store = tx.objectStore('outbox')
+      const row = await request(store.get(entry.seq))
+      store.put({ ...row, body: { ...row.body, iv: new Uint8Array(12) } })
+    })
+    const wrapper = await open()
+
+    await find(wrapper, 'three')
+    await issue(wrapper, '3')
+
+    expect(wrapper.find('[data-test="done"]').text()).toContain('W-REC1-001')
   })
 
   it('does not give a second token to a patient whose walk-in is still waiting', async () => {
