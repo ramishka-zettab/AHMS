@@ -5,7 +5,16 @@ set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 WORK="$(mktemp -d)"
-trap 'cd "$REPO"; rm -rf "$WORK"' EXIT
+LISTENER_PID=""
+COMPLETED=0
+# bash 3.2 exits 0 after a syntax error or unbound variable when an EXIT trap is set, so a run
+# that did not reach the end is failed here.
+cleanup() {
+  [ -z "$LISTENER_PID" ] || kill "$LISTENER_PID" 2>/dev/null || true
+  cd "$REPO"; rm -rf "$WORK"
+  [ "$COMPLETED" -eq 1 ] || exit 1
+}
+trap cleanup EXIT
 FAILS=0
 REAL_DOCKER="$(command -v docker || echo docker-not-installed)"
 
@@ -132,21 +141,30 @@ for candidate in python3 python; do
   if command -v "$candidate" >/dev/null 2>&1 && "$candidate" -I -c "import socket" >/dev/null 2>&1; then PYTHON="$candidate"; break; fi
 done
 if [ -n "$PYTHON" ]; then
-  coproc LISTENER { cd /; "$PYTHON" -I -c "
-import socket,sys,time
+  # no coproc: macOS ships bash 3.2, which does not have it
+  (cd / && exec "$PYTHON" -I -c "
+import socket,time
 s=socket.socket(); s.bind(('127.0.0.1',0)); s.listen(1)
-print(s.getsockname()[1], flush=True); sys.stdin.read()"; }
-  read -r BUSY_PORT <&"${LISTENER[0]}"
-  sed -i.bak "s/^DB_PORT=.*/DB_PORT=$BUSY_PORT/" .env && rm -f .env.bak
+print(s.getsockname()[1], flush=True); time.sleep(60)") > "$WORK/busy-port" &
+  LISTENER_PID=$!
+  until [ -s "$WORK/busy-port" ]; do
+    kill -0 "$LISTENER_PID" 2>/dev/null || { echo "the port listener did not start" >&2; exit 1; }
+    sleep 0.1
+  done
+  read -r BUSY_PORT < "$WORK/busy-port"
+  # appended, not replaced: the check above removed the DB_PORT line
+  printf 'DB_PORT=%s\n' "$BUSY_PORT" >> .env
   : > "$STUB_LOG"
-  if bash scripts/reset-db --yes >/dev/null 2>&1; then fail "reset-db stops when DB_PORT is busy"; else pass "reset-db stops when DB_PORT is busy"; fi
+  out="$(bash scripts/reset-db --yes 2>&1)" && fail "reset-db stops when DB_PORT is busy" || check "reset-db stops when DB_PORT is busy" "echo \"\$out\" | grep -q 'Port $BUSY_PORT '"
   check "reset-db did not delete the volume when DB_PORT is busy" "! grep -q 'down -v' \"$STUB_LOG\""
-  eval "exec ${LISTENER[1]}>&-"; wait "$LISTENER_PID" 2>/dev/null || true
+  kill "$LISTENER_PID"; wait "$LISTENER_PID" 2>/dev/null || true
+  LISTENER_PID=""
 else
   echo "SKIP: busy-port check (no python)"
 fi
 rm .env
 if bash scripts/reset-db --yes >/dev/null 2>&1; then fail "reset-db needs .env"; else pass "reset-db needs .env"; fi
 
+COMPLETED=1
 echo
 if [ "$FAILS" -eq 0 ]; then echo "All checks passed."; else echo "$FAILS check(s) failed."; exit 1; fi
