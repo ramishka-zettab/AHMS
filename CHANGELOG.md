@@ -12,6 +12,7 @@ All notable changes to this project are recorded here.
 
 ### Changed
 
+- AHMS-273: on a shared computer, one person's waiting offline entries no longer stop anyone else's from uploading.
 - AHMS-273: the server now orders offline changes per user on each computer (optional `previousSeq` in the upload), so one person's waiting entry will not hold up a colleague's once computers send it. An edit that arrives late from another person on the same computer is shown as a clash instead of silently overwriting the newer one (`V042`) ([design](docs/superpowers/specs/2026-12-30-ahms-273-recover-offline-entries-design.md)).
 - AHMS-273: pulling changes now needs the computer's credential, as uploading does, so knowing a computer's name is no longer enough to copy patient data to it.
 - AHMS-251: **Book appointment** on the registration success screen now opens the appointment calendar with the new patient already chosen (it needs `appointment.manage` and `patient.view`), so front desk does not have to search again.

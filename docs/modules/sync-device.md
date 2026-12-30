@@ -29,17 +29,16 @@ until it has been fetched once there is no warning.
 | Database `ahms-offline` | IndexedDB stores `device`, `vaults`, `outbox`, `records`, `counters`; writes are `strict` |
 | Keys | One AES-GCM data key per user, wrapped by a key from their password (PBKDF2-SHA-256, 600,000 rounds). Dropped at lock and sign-out |
 | Saving | `useOfflineAction()`: queues what may run offline, calls the server directly otherwise, or says why it is blocked |
-| Uploading | One uploader per computer, 25 entries at a time, with the author's own session only; it stops at another user's entry and waits for them |
+| Uploading | One uploader per computer, 25 entries at a time, with the author's own session only; each user's entries go in their own order, past another user's waiting ones |
 
 Know before relying on it:
 - Clearing the browser's data deletes waiting entries, and the computer must then be registered under a new name.
-- One user's waiting entry holds up that computer's queue until they sign in there (also a disabled user's). AHMS-260 changes this.
+- One user's waiting entry waits until they sign in there (also a disabled user's, AHMS-273). It holds up nobody else.
 - A password changed elsewhere (an administrator's reset link) needs the previous one once.
 - After a password change, offline sign-in needs the **previous** password until the previous-password prompt has been completed online. If it
   was forgotten while entries are waiting, that user cannot sign in offline on that computer at all.
-- **A forgotten previous password with entries waiting stops uploading from that computer for good.** Those entries stay `PENDING` and
-  unreadable, and because upload is in order, nothing queued after them there, by anyone, is ever uploaded. The only way out today is to clear
-  the browser's data, which deletes **everyone's** waiting entries on it, and to register it again under a new name. Recovery belongs to AHMS-260.
+- **A forgotten previous password with entries waiting means those entries are never uploaded.** Those entries stay `PENDING` and
+  unreadable. Other users' entries still upload. Recovery is being built in AHMS-273.
 - Encryption protects a copied profile or disk only as far as the password is hard to guess. It does not protect an unlocked screen.
 - A user must have signed in online once on a computer before they can sign in there without the server
   ([sign-in API](../api/auth.md#signing-in-without-the-server)).
