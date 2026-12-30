@@ -54,6 +54,9 @@ One word for one thing, on screen and on paper. Look here before translating a l
 | Doctor schedules | වෛද්‍ය කාලසටහන් | மருத்துவர் கால அட்டவணைகள் | `menu.schedules` |
 | Doctors | වෛද්‍යවරුන් | மருத்துவர்கள் | `menu.doctors` |
 | On leave | නිවාඩුවේ | விடுப்பில் | `schedules.onLeave` |
+| Waiting for approval | අනුමැතිය බලා සිටින | ஒப்புதலுக்குக் காத்திருப்பவை | `held.title` |
+| Approve | අනුමත කරන්න | ஒப்புதல் அளி | `held.approve` |
+| Refuse | ප්‍රතික්ෂේප කරන්න | மறு | `held.refuse` |
 | Dose | මාත්‍රාව | மருந்தளவு | `label.dose` |
 | When | ගත යුතු වේලාව | எடுக்கும் நேரம் | `label.when` |
 | Rx no | වට්ටෝරු අංකය | மருந்துச்சீட்டு எண் | `label.rxNo` |

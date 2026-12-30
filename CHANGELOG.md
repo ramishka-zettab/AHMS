@@ -6,6 +6,7 @@ All notable changes to this project are recorded here.
 
 ### Added
 
+- AHMS-273: **Clashes to review** now has a **Waiting for approval** panel, where an administrator opens, approves and refuses held offline entries, with a warning that who typed an entry cannot be verified. A computer whose entry was refused now says so in words on the Sync screen. Computers still send no copies.
 - AHMS-258: a signed-in user can change their own password from the user menu by giving the current one, so they no longer need a reset link from an admin. Their other sessions end. The endpoint needs no permission (new `@SignedInEndpoint` marker), so no role can lose it.
 - AHMS-255: admin settings for what a non-paying patient is charged (bed, meals, therapies, medicines, services, packages, oil), so the hospital can change it without a code change. All start unset, which charges nothing; consultation stays free.
 - AHMS-273: an administrator with full `conflict.resolve` rights can now list, open, approve and refuse held offline entries. An approved entry is applied as its author, never with the administrator's rights, and every opening is audited. There is no screen yet ([API](docs/api/sync-conflicts.md#held-changes-ahms-273), [design](docs/superpowers/specs/2026-12-30-ahms-273-recover-offline-entries-design.md)).

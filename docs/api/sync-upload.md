@@ -53,7 +53,7 @@ Malformed batches (empty, too long, numbers not increasing, repeated keys, blank
 - Migration `V007` was the next free number on `dev` when this was merged; whoever merges second renumbers on rebase, as `docs/database.md` says.
 
 ## Held changes (AHMS-273)
-An entry whose author cannot upload it is sent as a sealed copy and **held** until an administrator [approves or refuses](sync-conflicts.md#held-changes-ahms-273) it (the review screen is not built yet) or the author uploads it.
+An entry whose author cannot upload it is sent as a sealed copy and **held** until an administrator [approves or refuses](sync-conflicts.md#held-changes-ahms-273) it (on the **Clashes to review** screen) or the author uploads it.
 
 **When a change is held.** It has `sealed`, and either `enteredBy` is not the signed-in user, or there is no `payload` (an author who cannot read their own entry, for example after forgetting the previous password). Then only `seq`, `idempotencyKey`, `enteredBy` and `sealed` are used; send nothing else. `type`, `payload`, `eventAt`, `enteredAt` and `previousSeq` come from the opened copy, and any sent beside it are ignored. An author's own change with `payload` is applied as usual and `sealed` is ignored, except for the dependency below.
 
