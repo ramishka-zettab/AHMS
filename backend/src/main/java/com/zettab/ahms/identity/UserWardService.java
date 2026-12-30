@@ -28,6 +28,7 @@ public class UserWardService {
     static final int MAX_CODE_LENGTH = 50;
     static final String CODE_PATTERN = "[A-Z0-9][A-Z0-9_]*";
     private static final String ENTITY = "user_ward";
+    private static final String USER_MANAGE = "user.manage";
     private static final String HASH_ALGORITHM = "SHA-256";
     private static final char SEPARATOR = '\n';
 
@@ -49,6 +50,7 @@ public class UserWardService {
     @Transactional
     public void add(long userId, String wardCode, AhmsPrincipal actor, String ip) {
         UserChanges.lock(jdbc);
+        UserChanges.requireStillHolds(jdbc, actor, USER_MANAGE);
         lockUser(userId);
         UserChanges.requireMayTouch(jdbc, actor, userId);
         String before = wardSetHash(userId);
@@ -63,6 +65,7 @@ public class UserWardService {
     @Transactional
     public void remove(long userId, String wardCode, AhmsPrincipal actor, String ip) {
         UserChanges.lock(jdbc);
+        UserChanges.requireStillHolds(jdbc, actor, USER_MANAGE);
         lockUser(userId);
         UserChanges.requireMayTouch(jdbc, actor, userId);
         String before = wardSetHash(userId);

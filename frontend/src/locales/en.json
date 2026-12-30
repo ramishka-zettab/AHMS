@@ -3,6 +3,7 @@
     "name": "Ayurvedic Hospital Management System"
   },
   "shell": {
+    "searchHint": "Name, PID, phone or NIC",
     "searchShort": "Search",
     "menu": "Menu",
     "needsConnection": "Needs a connection",
