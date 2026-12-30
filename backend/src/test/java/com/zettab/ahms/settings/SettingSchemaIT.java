@@ -128,6 +128,19 @@ class SettingSchemaIT extends PostgresIntegrationTest {
             String.class)).isEqualTo("ALL,ADMIN_CASHIER,OPTIONAL");
     }
 
+    /** The screen lists a group by sort order, so a shared number would mix unrelated rows together. */
+    @Test
+    void theShelfLifeSettingsAreListedTogetherAndNoSortOrderIsShared() {
+        assertThat(jdbc.queryForList("SELECT group_code || ' ' || sort_order FROM core.setting WHERE setting_key "
+            + "NOT LIKE 'it.%' GROUP BY group_code, sort_order HAVING count(*) > 1", String.class)).isEmpty();
+        List<String> limits = jdbc.queryForList("SELECT setting_key FROM core.setting WHERE group_code = 'LIMITS' "
+            + "AND setting_key NOT LIKE 'it.%' ORDER BY sort_order", String.class);
+        List<String> shelfLives = limits.stream().filter(k -> k.startsWith("limits.shelf_life_")).toList();
+        assertThat(shelfLives).hasSize(10);
+        assertThat(limits).containsSubsequence(shelfLives);
+        assertThat(limits.indexOf(shelfLives.getLast()) - limits.indexOf(shelfLives.getFirst())).isEqualTo(9);
+    }
+
     @Test
     void settingKeysConstantsAreExactlyTheSeededKeys() throws Exception {
         List<String> constants = new ArrayList<>();
@@ -242,6 +255,19 @@ class SettingSchemaIT extends PostgresIntegrationTest {
                 + "JOIN core.role r ON r.id = rp.role_id JOIN core.permission p ON p.id = rp.permission_id "
                 + "WHERE p.key = 'settings.clinical.approve'");
             assertThat(grants).containsExactly(Map.of("code", "DOCTOR", "limited", false));
+        });
+    }
+
+    @Test
+    void theMigrationMovesTheMedicineLimitsOfAnExistingInstallationBelowTheShelfLives() {
+        rolledBack(() -> {
+            jdbc.update("UPDATE core.setting SET sort_order = 210 WHERE setting_key = 'limits.medicine_conversion_max'");
+            jdbc.update("UPDATE core.setting SET sort_order = 220 "
+                + "WHERE setting_key = 'limits.household_measures_in_orders'");
+            jdbc.execute(script("V041__core_setting_medicine_limit_order.sql"));
+            assertThat(jdbc.queryForList("SELECT sort_order FROM core.setting WHERE setting_key IN "
+                + "('limits.medicine_conversion_max', 'limits.household_measures_in_orders') ORDER BY sort_order",
+                Integer.class)).containsExactly(310, 320);
         });
     }
 
