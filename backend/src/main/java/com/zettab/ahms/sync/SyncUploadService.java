@@ -229,7 +229,7 @@ public class SyncUploadService {
      * Null when the change is next in order, else {@code SEQUENCE_GAP} or {@code SEQUENCE_ALREADY_USED}. Call it
      * while holding the device's cursor row, so no other upload can settle a number in between.
      *
-     * @param last the highest number settled for the device
+     * @param last the number up to which every change of the device is settled
      */
     private String orderRefusal(String userId, String deviceId, Change change, long last) {
         if (change.previousSeq() == null) {
@@ -246,10 +246,26 @@ public class SyncUploadService {
         if (change.previousSeq() > authorLast) {
             return CODE_SEQUENCE_GAP;
         }
-        boolean used = jdbc.queryForObject(
-            "SELECT EXISTS (SELECT 1 FROM sync.idempotency WHERE device_id = ? AND seq = ?)", Boolean.class,
-            deviceId, change.seq());
-        return change.previousSeq() < authorLast || change.seq() <= authorLast || used ? CODE_SEQUENCE_USED : null;
+        return change.previousSeq() < authorLast || change.seq() <= authorLast || isSettled(deviceId, change.seq())
+            ? CODE_SEQUENCE_USED : null;
+    }
+
+    /**
+     * The number up to which nothing is missing. It stops at a number another author has not uploaded yet, so a
+     * higher number, however large, never moves it past what a device without {@code previousSeq} may still send.
+     */
+    private long unbrokenUpTo(String deviceId) {
+        long reached = jdbc.queryForObject("SELECT last_seq FROM sync.device_cursor WHERE device_id = ?", Long.class,
+            deviceId);
+        while (isSettled(deviceId, reached + 1)) {
+            reached++;
+        }
+        return reached;
+    }
+
+    private boolean isSettled(String deviceId, long seq) {
+        return jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM sync.idempotency WHERE device_id = ? AND seq = ?)",
+            Boolean.class, deviceId, seq);
     }
 
     /** After an applied change committed (not a repeat of a settled one): never fails the upload. */
@@ -278,10 +294,8 @@ public class SyncUploadService {
             deviceId, change.idempotencyKey(), change.seq(), change.type(), hash, status.name(), code, entityId,
             storableTime(code, eventAt), storableTime(code, enteredAt), utc(received),
             principal.userId());
-        // Highest number seen: another author's lower numbers may arrive later.
-        jdbc.update("UPDATE sync.device_cursor SET last_seq = greatest(last_seq, ?), updated_at = ? "
-            + "WHERE device_id = ?", change.seq(),
-            utc(received), deviceId);
+        jdbc.update("UPDATE sync.device_cursor SET last_seq = ?, updated_at = ? WHERE device_id = ?",
+            unbrokenUpTo(deviceId), utc(received), deviceId);
 
         Map<String, String> details = new HashMap<>();
         details.put("changeType", change.type());

@@ -542,11 +542,11 @@ class SyncUploadIT extends PostgresIntegrationTest {
     }
 
     @Test
-    void aColleaguesMissingNumbersHoldUpNobodyAndTheCursorNeverGoesDown() throws Exception {
+    void aColleaguesMissingNumbersHoldUpNobodyAndAreNotAcknowledged() throws Exception {
         JsonNode theirs = okAs("u-b", after(0, "u-b", 3, "b3"));
 
         assertThat(statuses(theirs)).containsExactly("APPLIED");
-        assertThat(theirs.get("ackedSeq").asLong()).isEqualTo(3);
+        assertThat(theirs.get("ackedSeq").asLong()).isZero();
 
         JsonNode mine = okAs("u-a", after(0, "u-a", 1, "a1"), after(1, "u-a", 2, "a2"));
 
@@ -584,16 +584,27 @@ class SyncUploadIT extends PostgresIntegrationTest {
         assertThat(SyncTestHandlers.APPLIED).hasSize(2);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM sync.idempotency WHERE device_id = ?", Integer.class,
             device)).isEqualTo(2);
-        assertThat(cursor()).isEqualTo(4);
+        assertThat(cursor()).isEqualTo(1);
     }
 
     @Test
     void aChangeThatNamesNoPreviousNumberKeepsThePerComputerRule() throws Exception {
         okAs("u-b", after(0, "u-b", 3, "b3"));
 
-        assertThat(codes(ok(batch(change(2, "k2", "test.note", "a"))))).containsExactly("SEQUENCE_ALREADY_USED");
-        assertThat(codes(ok(batch(change(5, "k5", "test.note", "a"))))).containsExactly("SEQUENCE_GAP");
+        assertThat(codes(ok(batch(change(4, "k4", "test.note", "a"))))).containsExactly("SEQUENCE_GAP");
+        assertThat(statuses(ok(batch(change(1, "k1", "test.note", "a"))))).containsExactly("APPLIED");
+        assertThat(codes(ok(batch(change(1, "other", "test.note", "a"))))).containsExactly("SEQUENCE_ALREADY_USED");
+        // Filling the hole acknowledges the colleague's number too.
+        assertThat(ok(batch(change(2, "k2", "test.note", "a"))).get("ackedSeq").asLong()).isEqualTo(3);
         assertThat(statuses(ok(batch(change(4, "k4", "test.note", "a"))))).containsExactly("APPLIED");
+    }
+
+    @Test
+    void anEnormousNumberDoesNotBlockTheRestOfTheComputer() throws Exception {
+        okAs("u-b", after(0, "u-b", Long.MAX_VALUE, "huge"));
+
+        assertThat(statuses(ok(batch(change(1, "k1", "test.note", "a"))))).containsExactly("APPLIED");
+        assertThat(cursor()).isEqualTo(1);
     }
 
     @Test

@@ -17,7 +17,7 @@ Separately, the pull API requires the device credential.
 
 **Order per author.** Each change carries `previousSeq`, the author's previous number on that computer (or 0). Under the cursor
 lock the server compares it with that author's last settled or held number: higher is `SEQUENCE_GAP`; lower, or a `seq` already
-used, is `SEQUENCE_ALREADY_USED`; absent keeps today's rule. `device_cursor.last_seq` only goes up. `sync.device_edit` gains
+used, is `SEQUENCE_ALREADY_USED`; absent keeps today's rule. `device_cursor.last_seq` advances only while the numbers are unbroken, so a huge number cannot push it ahead. `sync.device_edit` gains
 `user_id` and `last_seq`, because `DeviceEdits.isBasedOn` treats one computer's edits as one run: with per-author order an
 author's older edit could otherwise silently overwrite a colleague's newer one.
 
