@@ -1,0 +1,39 @@
+# AHMS-121 Dispensing: plan for what is left
+
+Done: allergy match and label PDF (PR #144). **Starts when AHMS-116 is on `dev`**; written from its branch at `2bba1ba`,
+so check names again first. Built on the unapproved defaults for Q12 and Q13 (the issue says to wait; the user said go
+ahead).
+
+## Choices
+
+- **Short stock:** a line without enough usable stock is not dispensed; the others are, and the prescription stays
+  `PART_DISPENSED` with those lines waiting. No "owed quantity" is kept (the issue allows either; this is less to keep).
+- **One transaction:** lock the prescription `FOR UPDATE` and require `CHECKED` or `PART_DISPENSED`; re-run the allergy
+  match on the server; one `StockService.post` for all lines; one `ChargeService.emit` per line (key
+  `dispense-<dispensingId>-<lineNo>`, payer type from the visit); set the status. Any failure rolls back all of it.
+- **Allergy:** a match needs `checkedWithPrescriber: true`, stored with who and when. No recorded allergies and
+  "not recorded" are shown differently.
+- **Send back:** status `SENT_BACK` with a reason code from a new reference list, seeded as pending sign-off.
+- **Permission:** full `pharmacy.dispense`, the counter only.
+
+## Slices (one PR each, test first)
+
+| # | Content | Check |
+|---|---|---|
+| 1 | `V050+`: `pharmacy.dispensing`, `dispensing_line` (lot, qty), new statuses in `prescription_protect`, send-back reason list; `PrescriptionService` methods to lock and change status | migration ITs: a status change outside the allowed ones is refused |
+| 2 | Dispense and send-back endpoints | ITs: earliest batch; expired never used; charge failure leaves stock unchanged; retry moves and charges once; allergy not confirmed is refused; short line left waiting; 401/403 and audit |
+| 3 | Queue and detail screens with patient banner, allergies, batch suggestion, offline warning (`useOnline`), three languages | component tests; browser check |
+| 4 | Label preview and print from the dispensing | IT on the PDF endpoint; print preview |
+| 5 | Offline: counter stock and queue on the computer, change type `pharmacy.dispense`, shortfall as a `STOCK` conflict with its handler | offline harness: nothing lost or doubled; two computers, last units |
+
+SC7 and SC8 as acceptance tests close slice 3.
+
+## Blockers and open points
+
+- **No price list (AHMS-86).** Nothing implements `PriceLookup`, so every charge for a paying patient is refused and,
+  because of the one transaction, so is the dispensing. Slice 2 can be tested with a test price bean, but paying
+  patients cannot be dispensed to until AHMS-86 exists.
+- **Offline entry without a visit.** AHMS-116 refuses an offline prescription whose visit is not on the server; a
+  dispensing made from it offline would then have nothing to attach to. Settle in slice 5: hold it as a conflict.
+- The label stock size is a setting to add in slice 4; the value comes from the hospital.
+- Prototype v10 could not be opened, so screen layout follows the plan and existing screens.
