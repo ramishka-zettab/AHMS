@@ -42,6 +42,9 @@ import tools.jackson.databind.JsonNode;
  * says which number was that author's previous one), safe to repeat (every
  * change has an idempotency key) and resumable (send the batch again, settled changes just answer again).
  *
+ * <p>A change the sender did not enter, or cannot read, comes as a {@link SealedCopy} and is held, not applied
+ * ({@link HeldChanges}, AHMS-273).
+ *
  * <p>Each change settles in its own transaction, together with its idempotency row, the device cursor and its
  * audit row, so a cut connection or a crash never leaves a change half done. Concurrent uploads from one device
  * queue on the cursor row.
@@ -51,6 +54,7 @@ public class SyncUploadService {
 
     static final String APPLIED_AUDIT = "SYNC_CHANGE_APPLIED";
     static final String REJECTED_AUDIT = "SYNC_CHANGE_REJECTED";
+    static final String HELD_AUDIT = "SYNC_CHANGE_HELD";
     static final String AUDIT_ENTITY = "sync_change";
 
     static final String CODE_FORBIDDEN = "FORBIDDEN";
@@ -62,6 +66,8 @@ public class SyncUploadService {
     static final String CODE_INVALID_TIME = "INVALID_TIME";
     static final String CODE_EARLIER_STOPPED = "EARLIER_CHANGE_STOPPED";
     static final String CODE_SERVER_ERROR = "SERVER_ERROR";
+    static final String CODE_CANNOT_OPEN = "CANNOT_OPEN";
+    static final String CODE_WAITS_FOR_HELD = "WAITS_FOR_HELD_CHANGE";
 
     private static final int MAX_TEXT = 100;
     private static final Logger LOG = LoggerFactory.getLogger(SyncUploadService.class);
@@ -73,6 +79,7 @@ public class SyncUploadService {
     private final DeviceRegistry devices;
     private final TempNumbers tempNumbers;
     private final ConflictService conflicts;
+    private final HeldChanges heldChanges;
     private final List<PostUploadCheck> postUploadChecks;
     private final Map<String, SyncChangeHandler> handlers = new HashMap<>();
     private final int maxBatchSize;
@@ -80,7 +87,7 @@ public class SyncUploadService {
     private final Instant earliestTime;
 
     SyncUploadService(JdbcTemplate jdbc, PlatformTransactionManager txManager, AuditService audit, Clock clock,
-            DeviceRegistry devices, TempNumbers tempNumbers, ConflictService conflicts,
+            DeviceRegistry devices, TempNumbers tempNumbers, ConflictService conflicts, HeldChanges heldChanges,
             List<PostUploadCheck> postUploadChecks, List<SyncChangeHandler> handlerBeans,
             @Value("${ahms.sync.max-batch-size}") int maxBatchSize,
             @Value("${ahms.sync.future-tolerance}") Duration futureTolerance,
@@ -92,6 +99,7 @@ public class SyncUploadService {
         this.devices = devices;
         this.tempNumbers = tempNumbers;
         this.conflicts = conflicts;
+        this.heldChanges = heldChanges;
         this.postUploadChecks = postUploadChecks;
         this.maxBatchSize = maxBatchSize;
         this.futureTolerance = futureTolerance;
@@ -104,19 +112,21 @@ public class SyncUploadService {
     }
 
     /**
-     * Settles the batch in order and stops at the first change that cannot be settled now.
+     * Settles or holds the batch in order and stops at the first change that cannot be settled now.
      *
      * @throws InvalidInputException when the batch itself is malformed
-     * @throws AccessDeniedException when the credential is not that of the active device named, or a change was
-     *                               entered by someone other than the signed-in user; nothing is recorded
+     * @throws AccessDeniedException when the credential is not that of the active device named, or a change entered
+     *                               by someone other than the signed-in user has no sealed copy; nothing is recorded
      */
     public Response upload(AhmsPrincipal principal, String ipAddress, String credential, Request request) {
-        validate(request);
+        validate(principal.userId(), request);
         if (!devices.accepts(request.deviceId(), credential)) {
             throw new AccessDeniedException("Device is not registered");
         }
-        // Permission and audit below name the signed-in user, so only the author may carry a change (AHMS-260).
-        if (!request.changes().stream().allMatch(c -> c.enteredBy().equals(principal.userId()))) {
+        // Permission and audit below name the signed-in user, so only the author may have a change applied (AHMS-260);
+        // anyone else may only hand over the sealed copy, which is held (AHMS-273).
+        if (!request.changes().stream()
+                .allMatch(c -> c.sealed() != null || c.enteredBy().equals(principal.userId()))) {
             throw new AccessDeniedException("A change was entered by another user");
         }
         List<Result> results = new ArrayList<>();
@@ -168,28 +178,45 @@ public class SyncUploadService {
             + "ON CONFLICT (device_id) DO NOTHING", deviceId, utc(now()));
         long last = jdbc.queryForObject("SELECT last_seq FROM sync.device_cursor WHERE device_id = ? FOR UPDATE",
             Long.class, deviceId);
-        String hash = sha256(change.payload().toString());
+        boolean copy = isCopy(principal.userId(), change);
+        HeldChanges.Held held = heldChanges.find(deviceId, change.idempotencyKey()).orElse(null);
+        if (held != null && (held.seq() != change.seq() || !held.authorId().equals(change.enteredBy()))) {
+            return refusedWithoutRecord(change, CODE_KEY_REUSED);
+        }
+        String hash = copy ? null : sha256(change.payload().toString());
 
         List<Stored> known = jdbc.query(
-            "SELECT seq, payload_hash, status, result_code, entity_id FROM sync.idempotency "
+            "SELECT seq, payload_hash, status, result_code, entity_id, user_id FROM sync.idempotency "
                 + "WHERE device_id = ? AND idempotency_key = ?",
             (rs, n) -> new Stored(rs.getLong("seq"), rs.getString("payload_hash"), rs.getString("status"),
-                rs.getString("result_code"), rs.getString("entity_id")),
+                rs.getString("result_code"), rs.getString("entity_id"), rs.getString("user_id")),
             deviceId, change.idempotencyKey());
         if (!known.isEmpty()) {
             Stored stored = known.get(0);
-            if (stored.seq() != change.seq() || !stored.payloadHash().equals(hash)) {
+            // A copy, and a change decided from a copy, cannot be compared by the hash of a readable payload.
+            boolean compareHash = !copy && (held == null || HeldChanges.BY_AUTHOR.equals(held.status()));
+            if (stored.seq() != change.seq() || (copy && !stored.userId().equals(change.enteredBy()))
+                    || (compareHash && !stored.payloadHash().equals(hash))) {
                 return refusedWithoutRecord(change, CODE_KEY_REUSED);
             }
+            boolean hideRecord = (copy || held != null) && !stored.userId().equals(principal.userId());
             return new Settled(new Result(change.seq(), Status.valueOf(stored.status()), stored.code(),
-                stored.entityId(), true), false);
+                hideRecord ? null : stored.entityId(), true), false);
         }
-        String order = orderRefusal(principal.userId(), deviceId, change, last);
-        if (CODE_SEQUENCE_GAP.equals(order)) {
-            return new Settled(new Result(change.seq(), Status.NOT_PROCESSED, order, null, false), true);
+        if (copy) {
+            // A copy never stops the batch: whatever needs this change is refused as a gap by its own number.
+            return held != null ? heldAnswer(change, true)
+                : hold(principal, ip, deviceId, change, last, null);
         }
-        if (order != null) {
-            return refusedWithoutRecord(change, order);
+        // A held change already has its place in the author's series; later ones of theirs may be held too.
+        if (held == null) {
+            String order = orderRefusal(principal.userId(), deviceId, change.seq(), change.previousSeq(), last);
+            if (CODE_SEQUENCE_GAP.equals(order)) {
+                return new Settled(new Result(change.seq(), Status.NOT_PROCESSED, order, null, false), true);
+            }
+            if (order != null) {
+                return refusedWithoutRecord(change, order);
+            }
         }
 
         SyncChangeHandler handler = handlers.get(change.type());
@@ -206,6 +233,15 @@ public class SyncUploadService {
             refusal = CODE_UNKNOWN_TYPE;
         } else if (!principal.holds(handler.requiredPermission())) {
             refusal = CODE_FORBIDDEN;
+        } else if (heldChanges.waitsFor(deviceId, change.seq(),
+                TempNumberRewriter.stringValues(change.payload()))) {
+            // Its handler would refuse it for good: the record it names does not exist until the held one is decided.
+            if (change.sealed() == null) {
+                return new Settled(
+                    new Result(change.seq(), Status.NOT_PROCESSED, CODE_WAITS_FOR_HELD, null, false), false);
+            }
+            return held != null ? heldAnswer(change, true)
+                : hold(principal, ip, deviceId, change, last, change.previousSeq());
         } else {
             // A temporary number this device already got a permanent number for is swapped before the module sees
             // the change (unless the handler registers the record and maps the number itself). The idempotency hash above was taken from the payload as sent, so a repeat still matches.
@@ -218,6 +254,10 @@ public class SyncUploadService {
 
         Status status = refusal == null ? Status.APPLIED : Status.REJECTED;
         record(principal, ip, deviceId, change, eventAt, enteredAt, hash, status, refusal, entityId);
+        if (held != null) {
+            heldChanges.settleByAuthor(deviceId, change.idempotencyKey(), principal.userId(), utc(now()), refusal,
+                entityId);
+        }
         if (clash != null) {
             conflicts.record(clash, principal.userId(), deviceId, ip, change.idempotencyKey(), change.type(),
                 eventAt);
@@ -226,28 +266,95 @@ public class SyncUploadService {
     }
 
     /**
+     * Keeps the sealed copy for review. What is stored about it is read from the opened copy, never from the request.
+     *
+     * @param orderChecked the author's previous number when the change was already found in order, else null: the
+     *                     number in the copy is then checked
+     */
+    private Settled hold(AhmsPrincipal principal, String ip, String deviceId, Change change, long last,
+            Long orderChecked) {
+        HeldCopy entry = heldChanges.open(change.sealed(), new SealedCopy.Binding(deviceId, change.seq(),
+            change.idempotencyKey(), change.enteredBy())).orElse(null);
+        if (entry == null) {
+            return new Settled(new Result(change.seq(), Status.NOT_PROCESSED, CODE_CANNOT_OPEN, null, false), false);
+        }
+        if (orderChecked == null) {
+            String order =
+                orderRefusal(change.enteredBy(), deviceId, change.seq(), entry.previousSeq(), last);
+            if (CODE_SEQUENCE_GAP.equals(order)) {
+                return new Settled(new Result(change.seq(), Status.NOT_PROCESSED, order, null, false), false);
+            }
+            if (order != null) {
+                return refusedWithoutRecord(change, order);
+            }
+        }
+        SyncChangeHandler handler = handlers.get(entry.type());
+        Instant eventAt = parseTime(entry.eventAt());
+        Instant enteredAt = parseTime(entry.enteredAt());
+        heldChanges.insert(new HeldChanges.NewHeld(deviceId, change.idempotencyKey(), change.seq(),
+            change.enteredBy(), principal.userId(), entry.type(),
+            handler == null ? null : handler.ownTempNumber(entry.payload()),
+            outsideWindow(eventAt) ? null : utc(eventAt), outsideWindow(enteredAt) ? null : utc(enteredAt),
+            utc(now()), change.sealed()));
+
+        Map<String, String> details = new HashMap<>();
+        details.put("changeType", entry.type());
+        details.put("seq", Long.toString(change.seq()));
+        details.put("authorId", change.enteredBy());
+        // Only times that read as times: anything else in the copy could be part of the entry.
+        if (eventAt != null) {
+            details.put("eventAt", eventAt.toString());
+        }
+        if (enteredAt != null) {
+            details.put("enteredAt", enteredAt.toString());
+        }
+        audit.record(new AuditEvent(principal.userId(), deviceId, ip, HELD_AUDIT, AUDIT_ENTITY,
+            change.idempotencyKey(), null, null, details));
+        return heldAnswer(change, false);
+    }
+
+    private static Settled heldAnswer(Change change, boolean replayed) {
+        return new Settled(new Result(change.seq(), Status.HELD, null, null, replayed), false);
+    }
+
+    /** Sent to be held, not applied: with a copy, by someone who did not enter it or cannot read it. */
+    private static boolean isCopy(String userId, Change change) {
+        return change.sealed() != null
+            && (!userId.equals(change.enteredBy()) || change.payload() == null || change.payload().isNull());
+    }
+
+    /**
      * Null when the change is next in order, else {@code SEQUENCE_GAP} or {@code SEQUENCE_ALREADY_USED}. Call it
      * while holding the device's cursor row, so no other upload can settle a number in between.
      *
      * @param last the number up to which every change of the device is settled
      */
-    private String orderRefusal(String userId, String deviceId, Change change, long last) {
-        if (change.previousSeq() == null) {
+    private String orderRefusal(String userId, String deviceId, long seq, Long previousSeq, long last) {
+        if (previousSeq == null) {
             // A device that does not name the previous number: one unbroken series for the whole computer.
-            if (change.seq() <= last) {
+            if (seq <= last) {
                 return CODE_SEQUENCE_USED;
             }
-            return change.seq() > last + 1 ? CODE_SEQUENCE_GAP : null;
+            if (seq > last + 1) {
+                return CODE_SEQUENCE_GAP;
+            }
+            return isHeld(deviceId, seq) ? CODE_SEQUENCE_USED : null;
         }
-        // One series per author, so a colleague's waiting change holds up nobody.
+        // One series per author, so a colleague's waiting change holds up nobody. A held change has its number.
         long authorLast = jdbc.queryForObject(
-            "SELECT coalesce(max(seq), 0) FROM sync.idempotency WHERE device_id = ? AND user_id = ?", Long.class,
-            deviceId, userId);
-        if (change.previousSeq() > authorLast) {
+            "SELECT coalesce(max(seq), 0) FROM (SELECT seq FROM sync.idempotency WHERE device_id = ? AND user_id = ? "
+                + "UNION ALL SELECT seq FROM sync.held_change WHERE device_id = ? AND author_id = ?) numbers",
+            Long.class, deviceId, userId, deviceId, userId);
+        if (previousSeq > authorLast) {
             return CODE_SEQUENCE_GAP;
         }
-        return change.previousSeq() < authorLast || change.seq() <= authorLast || isSettled(deviceId, change.seq())
+        return previousSeq < authorLast || seq <= authorLast || isSettled(deviceId, seq) || isHeld(deviceId, seq)
             ? CODE_SEQUENCE_USED : null;
+    }
+
+    private boolean isHeld(String deviceId, long seq) {
+        return jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM sync.held_change WHERE device_id = ? AND seq = ?)",
+            Boolean.class, deviceId, seq);
     }
 
     /**
@@ -378,7 +485,7 @@ public class SyncUploadService {
         return instant.atOffset(ZoneOffset.UTC);
     }
 
-    private void validate(Request request) {
+    private void validate(String userId, Request request) {
         List<FieldIssue> issues = new ArrayList<>();
         if (request == null || isBlank(request.deviceId()) || request.deviceId().length() > MAX_TEXT) {
             issues.add(FieldIssue.of("deviceId", "NotBlank"));
@@ -411,8 +518,12 @@ public class SyncUploadService {
                         || (c.seq() != null && c.previousSeq() >= c.seq()))) {
                     issues.add(FieldIssue.of(at + "previousSeq", "Min"));
                 }
-                if (isBlank(c.enteredBy())) {
+                if (isBlank(c.enteredBy()) || c.enteredBy().length() > MAX_TEXT) {
                     issues.add(FieldIssue.of(at + "enteredBy", "NotBlank"));
+                    continue;
+                }
+                if (isCopy(userId, c)) {
+                    continue;   // the rest is read from the copy
                 }
                 if (isBlank(c.type()) || c.type().length() > MAX_TEXT) {
                     issues.add(FieldIssue.of(at + "type", "NotBlank"));
@@ -446,7 +557,7 @@ public class SyncUploadService {
         }
     }
 
-    private record Stored(long seq, String payloadHash, String status, String code, String entityId) { }
+    private record Stored(long seq, String payloadHash, String status, String code, String entityId, String userId) { }
 
     private record Settled(Result result, boolean stop) { }
 }

@@ -25,11 +25,14 @@ public final class SyncUpload {
      *                       (INVALID_TIME). Kept as JSON so such a value never fails the whole request.
      * @param enteredAt      when the user entered it on the device, same rule as {@code eventAt}
      * @param payload        the change body
-     * @param enteredBy      the id of the user who entered it, who must be the one uploading
+     * @param enteredBy      the id of the user who entered it. Anyone else may upload it only as a sealed copy
+     * @param sealed         the entry as a copy only the server can open, or null. When the sender is not the author, or
+     *                       no {@code payload} is sent, the change is held for review and type, times, payload and
+     *                       previousSeq are read from the copy, never from the fields above (AHMS-273)
      */
     public record Change(
         Long seq, String idempotencyKey, String type, JsonNode eventAt, JsonNode enteredAt, JsonNode payload,
-        String enteredBy, Long previousSeq) { }
+        String enteredBy, Long previousSeq, SealedCopy sealed) { }
 
     public enum Status {
         /** Applied now. */
@@ -38,6 +41,8 @@ public final class SyncUpload {
         REJECTED,
         /** Not tried: an earlier change stopped the batch or a number is missing. Send it again later. */
         NOT_PROCESSED,
+        /** Kept, sealed, until an administrator decides or the author uploads it. Not final. */
+        HELD,
         /** The server failed while applying it. Send it again later. */
         ERROR
     }

@@ -72,3 +72,11 @@ that computer while online. An entry the server always fails on still blocks its
   signed-in user's own waiting registrations (`offlineWalkIn.ts`), so B cannot pick A's temporary patient. Nothing to build.
 - **`previousSeq` must be the author's last number the server settled.** A refusal for `SEQUENCE_ALREADY_USED` or
   `IDEMPOTENCY_KEY_REUSED` is not recorded on the server; today the client stops there, and it must keep doing so.
+
+## Changed while building PR 5 (server holds entries)
+
+- **An author can hand over their own copy.** A change with a copy and no payload is held even when the sender is the author: after a forgotten previous password the author is signed in but cannot read the entry.
+- **The copy carries `previousSeq`**, with type, payload and both times, so a colleague cannot skip one of the author's entries (which would make the skipped one `SEQUENCE_ALREADY_USED` for good).
+- **The copy is cleared when the author's own upload settles the entry**, also when that upload is refused: the computer still has it.
+- **For PR 6:** a decision must write the `sync.idempotency` row (`user_id` = author) in the same transaction as the held row, under the device cursor lock, and advance the cursor. Replays answer from that row.
+- **For PR 8:** `HELD` is not final; keep the entry and keep offering it readably.
