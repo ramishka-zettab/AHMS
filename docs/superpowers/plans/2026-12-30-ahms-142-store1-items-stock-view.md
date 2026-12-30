@@ -4,7 +4,7 @@ Agreed with the user: a product that is not in the medicine catalogue is reporte
 
 ## Choices
 - Store 1 items are catalogue medicines (`pharmacy.item`); transfers to the counter use the same item.
-- `pharmacy.store1_item` (V050) keeps the unit and carton size. Not a unit conversion: editing a medicine deletes
+- `pharmacy.store1_item` (V053) keeps the unit and carton size. Not a unit conversion: editing a medicine deletes
   conversions it does not use.
 - Reorder level goes in `pharmacy.item_reorder_level` for `S1`, in the base unit.
 - File columns: `name_en, unit, carton_size, reorder_level`; `carton_size` and `reorder_level` are in `unit`.
