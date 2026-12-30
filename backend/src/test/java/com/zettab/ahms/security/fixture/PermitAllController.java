@@ -1,5 +1,6 @@
 package com.zettab.ahms.security.fixture;
 
+import com.zettab.ahms.security.SignedInEndpoint;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 
@@ -13,6 +14,13 @@ public class PermitAllController {
     @PreAuthorize("permitAll()")
     public String open() {
         return "any signed-in user";
+    }
+
+    @GetMapping("/api/v1/fixture/marked")
+    @SignedInEndpoint
+    @PreAuthorize("permitAll()")
+    public String marked() {
+        return "the marker does not excuse another expression";
     }
 
     @GetMapping("/api/v1/fixture/mixed")

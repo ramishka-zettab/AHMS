@@ -1,7 +1,15 @@
 import { defineStore } from 'pinia'
 import { ApiRequestError } from '../http/apiError'
 import { isRegistered } from '../offline/device'
-import { closeVault, openVault, openVaultOffline, saveProfile } from '../offline/vault'
+import {
+  changeVaultPassword,
+  closeVault,
+  openUserId,
+  openVault,
+  openVaultOffline,
+  saveProfile,
+} from '../offline/vault'
+import * as accountApi from './accountApi'
 import * as authApi from './authApi'
 import {
   savedSession,
@@ -183,6 +191,20 @@ export const useAuthStore = defineStore('auth', {
       } catch {
         closeVault()
       }
+    },
+
+    /** Changes the signed-in user's password, and moves this computer's store to it. */
+    async changePassword(currentPassword: string, newPassword: string) {
+      await accountApi.changePassword(currentPassword, newPassword)
+      const userId = this.user?.id
+      if (!userId || !(await onRegisteredComputer())) return
+      try {
+        await changeVaultPassword(userId, currentPassword, newPassword)
+      } catch {
+        // The password is changed all the same; the store then asks for the previous one at the next sign-in.
+        return
+      }
+      if (openUserId.value !== userId) await this.openStore(newPassword)
     },
 
     /** Gets a new access token; null when the session cannot be renewed. */

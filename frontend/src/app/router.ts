@@ -29,6 +29,7 @@ import ClashReviewPage from '../modules/sync/ClashReviewPage.vue'
 import SyncStatusPage from '../modules/sync/SyncStatusPage.vue'
 import { useAuthStore } from '../core/auth/authStore'
 import { MENU } from './menu'
+import ChangePasswordPage from './pages/ChangePasswordPage.vue'
 import HomePage from './pages/HomePage.vue'
 import LoginPage from './pages/LoginPage.vue'
 import NoAccessPage from './pages/NoAccessPage.vue'
@@ -67,6 +68,7 @@ const NEEDS_CONNECTION = [
   'reports',
   'my-queue',
   'patient-history',
+  'change-password',
 ]
 
 // Screens whose module is not built yet. Same permission as their menu entry.
@@ -90,6 +92,8 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         meta: { public: true },
       },
       ...placeholderRoutes,
+      // Every signed-in user: no permission (AHMS-258).
+      { path: '/account/password', name: 'change-password', component: ChangePasswordPage },
       {
         path: '/patients/register',
         name: 'register-patient',

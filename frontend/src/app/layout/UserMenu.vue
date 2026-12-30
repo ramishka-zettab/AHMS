@@ -31,6 +31,11 @@ async function signOut() {
         :title="narrow ? auth.user.displayName : roleNames"
         :subtitle="narrow ? roleNames : undefined"
       />
+      <v-list-item
+        class="change-password"
+        :title="t('auth.change.title')"
+        :to="{ name: 'change-password' }"
+      />
       <v-list-item class="sign-out" :title="t('auth.signOut')" @click="signOut" />
     </v-list>
   </v-menu>
