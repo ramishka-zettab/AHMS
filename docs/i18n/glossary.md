@@ -27,7 +27,7 @@ One word for one thing, on screen and on paper. Look here before translating a l
 | Non-paying | නොගෙවන | கட்டணம் செலுத்தாதவர் | `registration.patientType.NON_PAYING` |
 | Save | සුරකින්න | சேமி | `patients.save` |
 | Cancel | අවලංගු කරන්න | ரத்துசெய் | `patients.cancel` |
-| Search | සොයන්න | தேடு | `audit.search` |
+| Search | සොයන්න | தேடு | `audit.search`, `shell.searchShort` |
 | Online | සබැඳිව | இணைப்பில் | `shell.online` |
 | Offline | නොබැඳිව | இணைப்பு இல்லை | `shell.offline` |
 | Documents | ලේඛන | ஆவணங்கள் | `patients.documents.title` |

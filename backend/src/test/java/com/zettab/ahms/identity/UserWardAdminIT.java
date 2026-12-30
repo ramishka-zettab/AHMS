@@ -137,4 +137,46 @@ class UserWardAdminIT extends PostgresIntegrationTest {
         send("DELETE", wardsPath(user) + "/W9", ADMIN_GRANTS, null);
         assertThat(audit(user)).hasSize(1);
     }
+
+    private long roleManager() {
+        long user = newUser();
+        jdbc.update("INSERT INTO core.user_role (user_id, role_id) SELECT ?, id FROM core.role WHERE code = 'ADMIN'", user);
+        return user;
+    }
+
+    private int wardRows(long userId) {
+        return jdbc.queryForObject("SELECT count(*) FROM core.user_ward WHERE user_id = ?", Integer.class, userId);
+    }
+
+    @Test
+    void changingARoleManagersWardsNeedsRoleManage() throws Exception {
+        long target = roleManager();
+        String path = wardsPath(target);
+        String both = ADMIN_GRANTS + ",role.manage:F";
+        assertThat(send("POST", path, both, "{\"wardCode\":\"W1\"}").statusCode()).isEqualTo(201);
+
+        assertThat(send("POST", path, ADMIN_GRANTS, "{\"wardCode\":\"W2\"}").statusCode()).isEqualTo(403);
+        assertThat(send("DELETE", path + "/W1", ADMIN_GRANTS, null).statusCode()).isEqualTo(403);
+        assertThat(wardRows(target)).isEqualTo(1);
+        assertThat(audit(target)).hasSize(1);
+        // reading changes nothing, so user.manage is enough
+        assertThat(send("GET", path, ADMIN_GRANTS, null).statusCode()).isEqualTo(200);
+
+        assertThat(send("DELETE", path + "/W1", both, null).statusCode()).isEqualTo(204);
+    }
+
+    @Test
+    void roleManageTakenAwayDuringTheRequestIsRefused() throws Exception {
+        long target = roleManager();
+        long caller = newUser();   // the request says role.manage, the account no longer has it
+        HttpRequest request = HttpRequest.newBuilder(
+                URI.create("http://localhost:" + port + wardsPath(target)))
+            .POST(HttpRequest.BodyPublishers.ofString("{\"wardCode\":\"W1\"}"))
+            .header("X-Test-User", String.valueOf(caller)).header("X-Test-Grants", ADMIN_GRANTS + ",role.manage:F")
+            .header("Content-Type", "application/json").build();
+
+        assertThat(HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString()).statusCode())
+            .isEqualTo(403);
+        assertThat(wardRows(target)).isZero();
+    }
 }
