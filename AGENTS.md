@@ -31,8 +31,8 @@ Commands that exist today:
 git fetch origin
 git switch -c feature/AHMS-<n>-<short-kebab-name> origin/dev   # start a task
 git status
-scripts/setup          # create .env, generate local secrets, start the database
-scripts/reset-db       # wipe and recreate the local database (asks first)
+scripts/setup          # create .env, generate local secrets, start the database and file storage
+scripts/reset-db       # wipe and recreate the local database and stored documents (asks first)
 bash scripts/tests/test-dev-scripts.sh   # test both scripts with a stub Docker
 node automation/runner.js                # local issue runner and dashboard (http://127.0.0.1:4317), see automation/README.md
 node --test "automation/test/*.test.js" # runner tests (a bare directory path does not work on Node 24)
