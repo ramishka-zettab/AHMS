@@ -51,6 +51,35 @@ with the list of its files (not the `.eot`, `.ttf` and `.woff` fonts); it answer
   server configuration in the repository yet (`infra/nginx/` is empty).
 - It needs HTTPS or `localhost`, and one online visit first. The dev server does not register it.
 
+## Recovery key (AHMS-273)
+Waiting entries whose author cannot upload them will be recovered through an administrator's review. This part is the
+server's key and the policy that hands out its public half. **Computers make no copies yet and there is no review screen**
+(later parts of AHMS-273).
+
+| Setting (environment) | What it holds |
+|---|---|
+| `OFFLINE_RECOVERY_KEY` | The current private key: RSA 3072, base64 PKCS#8, one line. Seals (through its public key) and opens. Blank: recovery is off |
+| `OFFLINE_RECOVERY_OLD_KEYS` | Earlier keys, comma-separated. Only open |
+
+- `scripts/setup` generates the key into `.env` once. On a server, make one and set it in the environment:
+  `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 | sed '/^-----/d' | tr -d '\r\n'`
+- A malformed key stops the start; the message names the setting, never the key. The device API on without a key logs a warning.
+- **Back the key up, apart from the database.** Held copies are useless without it, and a backup holding both protects nothing.
+- **Changing it:** move the old value to `OFFLINE_RECOVERY_OLD_KEYS`, set a new `OFFLINE_RECOVERY_KEY`, restart. Computers get
+  the new public key with their next upload policy. Keep an old key while any copy sealed with it may still arrive or wait
+  for review: a computer can be offline for a long time.
+- `GET /api/v1/sync/upload-policy` returns `{ "warnAfterHours", "reviewAfterHours", "recoveryKey": { "id", "publicKey" } }`,
+  `recoveryKey` being `null` without a key. `reviewAfterHours` is `offline.admin_alert`. `publicKey` is base64 SPKI;
+  `id` is the first 16 bytes of its SHA-256, in hex.
+
+**Sealed copy** (`sync/SealedCopy.java`): `{ "keyId", "wrappedKey", "iv", "data" }`, the last three in standard base64.
+- `data`: the entry encrypted with AES-256-GCM under a new random key per entry, 128 bit tag appended (as Web Crypto returns it).
+- `iv`: 12 random bytes.
+- `wrappedKey`: the 32 raw bytes of that key, encrypted with RSA-OAEP (hash SHA-256, MGF1 SHA-256, no label).
+- Additional authenticated data: five fields in this order, each written as its UTF-8 byte length (4 bytes, big-endian) then
+  its UTF-8 bytes: `ahms.offline-copy.v1`, the computer's short name, `seq` in decimal (no sign or leading zeros), the
+  idempotency key, the author's user id (`enteredBy` of the upload). Text must be well-formed Unicode.
+
 ## API group
 `/api/v1/devices`, all endpoints need `settings.edit`:
 - `POST /` body `{ "shortName", "department", "wardMain" }` returns `201` with `{ "device": {...}, "credential": "..." }`.
@@ -88,7 +117,7 @@ AHMS-155's criteria and is not built.
 
 ## Settings used
 `offline.upload_warning` (hours, seeded 4) and `offline.admin_alert` (hours, seeded 24), read each time the list is
-requested, so a change applies without a restart.
+requested, so a change applies without a restart. The upload policy reads both too.
 
 ## Offline mode
 Registration and revocation need a connection. A computer keeps working offline with its stored credential; a

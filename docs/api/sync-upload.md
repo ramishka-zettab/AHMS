@@ -49,3 +49,16 @@ Malformed batches (empty, too long, numbers not increasing, repeated keys, blank
 - **Device check (AHMS-155, AHMS-260):** the credential must be that of the active device named by `deviceId` ([modules/sync-device.md](../modules/sync-device.md)); the id is its short name, exactly as registered. The [pull API](sync-pull.md) makes the same check. Each processed batch from an active device marks its upload time, which clears the silence warning. The device API is off by default outside local and test (sign-in now exists, so it can be switched on); while it is off, no device can be registered there and uploads are refused. Binding a device to the signed-in user is not built (not in AHMS-155's criteria).
 - **Handlers:** `patient.register`, `patient.update` and `opd.walk-in` ([M04-opd](../modules/M04-opd.md#offline-mode)) exist; each module issue adds its own. `patient.update` takes `{ "pid", "details": { "version", "mobile", "email", "address", "cityCode", "patientType", "emergencyContact" } }`, where `version` is the one the computer edited. It needs `patient.create` and a full `patient.view`; an unknown PID is `NOT_FOUND`.
 - Migration `V007` was the next free number on `dev` when this was merged; whoever merges second renumbers on rebase, as `docs/database.md` says.
+
+## Upload policy
+`GET /api/v1/sync/upload-policy` (any signed-in user; no permission key, no device credential) returns what a computer
+needs to know about its waiting changes:
+
+```json
+{ "warnAfterHours": 4, "reviewAfterHours": 24,
+  "recoveryKey": { "id": "9f2c41d07a5b3e6c8d1f0a2b4c6e8f10", "publicKey": "MIIBojANBgkq..." } }
+```
+- `warnAfterHours`: the setting `offline.upload_warning`; the computer warns after this.
+- `reviewAfterHours`: the setting `offline.admin_alert`; how long an entry waits before a copy goes for review (AHMS-273, not used by computers yet).
+- `recoveryKey`: the public key copies are sealed with, or `null` when the server has none. Format and rotation:
+  [sync-device](../modules/sync-device.md#recovery-key-ahms-273).
