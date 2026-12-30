@@ -65,3 +65,11 @@ Before the device API is switched on: all eight merged, the key set and backed u
 
 Cleared browser data or a lost computer still loses entries not uploaded. A stuck entry goes up only when someone signs in on
 that computer while online. An entry the server always fails on still blocks its author's later ones.
+
+## To settle in PR 3 (found while building PR 2)
+
+- **A temporary patient number can arrive before its registration.** Once one person's entries pass another's waiting one, B's
+  walk-in naming A's temporary number may reach the server first, and would be refused for good as an unknown patient (read from
+  the code, not tested). PR 3 must not let the client upload past a waiting entry until this is handled.
+- **`previousSeq` must be the author's last number the server settled.** A refusal for `SEQUENCE_ALREADY_USED` or
+  `IDEMPOTENCY_KEY_REUSED` is not recorded on the server; today the client stops there, and it must keep doing so.
