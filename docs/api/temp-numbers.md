@@ -17,6 +17,8 @@ The counter must survive a restart: the in-memory store is for tests, and `creat
 
 Table `sync.temp_number_map` (`V013`): `device_id`, `doc_type`, `temp_number`, `permanent_number`, `mapped_by`, `mapped_at`, `reissued_at`, `reissued_by`; unique on `(device_id, temp_number)`. Identifiers only, no patient data. Audit rows: `TEMP_NUMBER_MAPPED`, `TEMP_NUMBER_REISSUED` (document type, temporary and permanent number).
 
+**Prescriptions (AHMS-116).** `pharmacy.prescription` maps `RX-<device>-0001` to the RX number (document type `RX`) and returns false from `remapsTempNumbers()`. It follows a temporary patient number in `pid` itself with `TempNumbers.permanentOf`: this computer's mapping first, else another computer's when the number means one patient only.
+
 ## API (for the banner)
 - `GET /api/v1/sync/temp-numbers?permanentNumber=PID000123` (needs a full `patient.view`; a limited grant gets 403, AHMS-30): the mappings whose printed documents are not yet reissued, `[ { id, deviceId, docType, tempNumber, permanentNumber, mappedAt, reissuedAt } ]`.
 - `POST /api/v1/sync/temp-numbers/{id}/reissued` (needs `patient.create`): `204`; `404` unknown, `409` already marked. Audited.

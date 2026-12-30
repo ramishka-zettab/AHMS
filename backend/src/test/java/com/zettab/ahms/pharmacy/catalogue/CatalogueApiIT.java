@@ -308,4 +308,28 @@ class CatalogueApiIT extends PostgresIntegrationTest {
     void anOversizedFileIs413() throws Exception {
         assertThat(upload(PATH + "/import/check", new byte[2 * 1024 * 1024 + 1]).statusCode()).isEqualTo(413);
     }
+
+    /** AHMS-116: what a prescription may name. No price is part of it. */
+    @Test
+    void prescribableMedicinesAreTheActiveOnesAndAnyMedicineCanBeLookedUp(@Autowired CatalogueService catalogue)
+            throws Exception {
+        String active = unique("Rx active");
+        String inactive = unique("Rx inactive");
+        assertThat(json("POST", PATH, item(active, "IT_OIL", "")).statusCode()).isEqualTo(201);
+        assertThat(json("POST", PATH, item(inactive, "IT_OIL", "")).statusCode()).isEqualTo(201);
+        long activeId = jdbc.queryForObject("SELECT id FROM pharmacy.item WHERE name_en = ?", Long.class, active);
+        long inactiveId = jdbc.queryForObject("SELECT id FROM pharmacy.item WHERE name_en = ?", Long.class, inactive);
+        jdbc.update("UPDATE pharmacy.item SET active = false WHERE id = ?", inactiveId);
+        Long raw = jdbc.queryForObject("SELECT coalesce((SELECT id FROM pharmacy.item WHERE form_code IS NULL "
+            + "LIMIT 1), -1)", Long.class);
+
+        assertThat(catalogue.prescribable()).extracting(PrescribableItem::itemId)
+            .contains(activeId).doesNotContain(inactiveId, raw);
+        assertThat(catalogue.medicines(java.util.List.of(activeId, inactiveId, raw, -1L)))
+            .containsOnlyKeys(activeId, inactiveId);
+        PrescribableItem found = catalogue.medicines(java.util.List.of(activeId)).get(activeId);
+        assertThat(found.nameEn()).isEqualTo(active);
+        assertThat(found.unit()).isEqualTo("BOTTLE");
+        assertThat(found.externalOnly()).isFalse();
+    }
 }

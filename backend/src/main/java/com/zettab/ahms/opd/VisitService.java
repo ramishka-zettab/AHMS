@@ -22,6 +22,7 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -146,6 +147,26 @@ public class VisitService {
         }
         record(userId, "VISIT_COMPLETED", visitId, Map.of("visitType", visit.visitType().name()));
         return find(visitId);
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<Visit> get(long id) {
+        return jdbc.query("SELECT " + COLUMNS + " FROM opd.visit WHERE id = ?", VisitService::map, id).stream()
+            .findFirst();
+    }
+
+    /** The patient's latest visits, newest first. */
+    @Transactional(readOnly = true)
+    public List<Visit> latestOf(long patientId, int limit) {
+        return jdbc.query("SELECT " + COLUMNS + " FROM opd.visit WHERE patient_id = ? "
+            + "ORDER BY visit_date DESC, id DESC LIMIT ?", VisitService::map, patientId, limit);
+    }
+
+    /** The patient's visits on one hospital day, newest first. */
+    @Transactional(readOnly = true)
+    public List<Visit> on(long patientId, LocalDate day) {
+        return jdbc.query("SELECT " + COLUMNS + " FROM opd.visit WHERE patient_id = ? AND visit_date = ? "
+            + "ORDER BY id DESC", VisitService::map, patientId, day);
     }
 
     private Visit create(long patientId, long doctorId, Long appointmentId, PayerType type, String reason,

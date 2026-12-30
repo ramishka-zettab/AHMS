@@ -27,7 +27,9 @@ VALUES
     ('allergy_type', 'Allergy types', 'Patient allergies (AHMS-46); items from the hospital, pending clinical sign-off'),
     ('allergy_severity', 'Allergy severities', 'Patient allergies (AHMS-46); items from the hospital, pending clinical sign-off'),
     ('medicine_form', 'Medicine forms', 'Stock engine (AHMS-72); items from the hospital'),
-    ('raw_material_kind', 'Raw material kinds', 'Raw materials master (AHMS-21)')
+    ('raw_material_kind', 'Raw material kinds', 'Raw materials master (AHMS-21)'),
+    ('medicine_frequency', 'Medicine frequencies', 'Prescription entry (AHMS-116, proposed)'),
+    ('medicine_when', 'When to take a medicine', 'Prescription entry (AHMS-116, proposed)')
 ON CONFLICT (list_key) DO NOTHING;
 
 INSERT INTO core.ref_item (list_id, code, label_en, sort_order)
@@ -153,7 +155,17 @@ FROM (VALUES
     ('mar_skip_reason', 'AWAY_AT_THERAPY', 'Away at therapy', 30),
     ('mar_skip_reason', 'VOMITED', 'Vomited', 40),
     ('mar_skip_reason', 'HELD_BY_DOCTOR', 'Held by doctor', 50),
-    ('mar_skip_reason', 'OTHER', 'Other', 60)
+    ('mar_skip_reason', 'OTHER', 'Other', 60),
+    ('medicine_frequency', 'ONCE_DAILY', 'Once a day', 10),
+    ('medicine_frequency', 'TWICE_DAILY', 'Twice a day', 20),
+    ('medicine_frequency', 'THREE_TIMES_DAILY', 'Three times a day', 30),
+    ('medicine_frequency', 'FOUR_TIMES_DAILY', 'Four times a day', 40),
+    ('medicine_frequency', 'AS_NEEDED', 'As needed', 50),
+    ('medicine_when', 'BEFORE_MEALS', 'Before meals', 10),
+    ('medicine_when', 'AFTER_MEALS', 'After meals', 20),
+    ('medicine_when', 'WITH_MEALS', 'With meals', 30),
+    ('medicine_when', 'AT_BEDTIME', 'At bedtime', 40),
+    ('medicine_when', 'EXTERNAL_ONLY', 'External use only', 50)
 ) AS v(list_key, code, label_en, sort_order)
 JOIN core.ref_list l ON l.list_key = v.list_key
 ON CONFLICT (list_id, code) DO NOTHING;
