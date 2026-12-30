@@ -6,6 +6,8 @@
  *
  * A module that works offline adds its action to `ACTIONS`, with the check of what the server then holds. An
  * action done on its own screen, such as the walk-in check-in (AHMS-276), is a test of its own below.
+ * The last test goes on with those patients as their doctor (AHMS-139, the part of SC5 that is built): the queue and
+ * the view-only history. It is here because it needs what the walk-in test leaves on the server.
  *
  * Needs a backend with the device API on, over a throwaway database: the run adds users, a doctor's schedule, a
  * computer, patients and visits.
@@ -57,7 +59,13 @@ const BEFORE_KILL = 3
 
 const en = JSON.parse(await readFile(new URL('../src/locales/en.json', import.meta.url), 'utf8'))
 const doctorName = `SC3 Doctor ${run}`
+const doctor = {
+  username: `sc3.doctor.${run}@example.test`,
+  password: randomBytes(18).toString('base64url'),
+}
 let doctorId
+/** The two patients of the walk-in test, in the order of their tokens. */
+let checkedIn
 
 /** The uploader waits 5 seconds before it tries again; a resend by the browser itself comes at once. */
 const APP_RETRY_AT_LEAST_MS = 4_000
@@ -123,11 +131,18 @@ const login = async (user) => (await call('/auth/login', { body: user })).access
 
 /** A doctor on duty all of today, so that there is someone to check a walk-in in with. */
 async function addDoctorOnDuty(adminToken, roles) {
-  const email = `sc3.doctor.${run}@example.test`
-  await call('/admin/users', {
+  const { link } = await call('/admin/users', {
     token: adminToken,
-    body: { name: doctorName, email, roleIds: [roles.find((r) => r.code === 'DOCTOR').id] },
+    body: {
+      name: doctorName,
+      email: doctor.username,
+      roleIds: [roles.find((r) => r.code === 'DOCTOR').id],
+    },
     expect: 201,
+  })
+  await call('/auth/password-reset', {
+    body: { token: link.token, newPassword: doctor.password },
+    expect: 204,
   })
   const accounts = await call('/opd/doctor-profiles/users', { token: adminToken })
   const { id: userId } = accounts.find((account) => account.name === doctorName)
@@ -403,7 +418,70 @@ test('SC3: a walk-in online, and a new patient checked in without a connection',
 
   const found = await call('/patients/search', { token, body: { q: walkIn.firstName } })
   assert.equal(found.totalItems, 1, 'the patient is on the server once')
+  checkedIn = [
+    { ...known, id },
+    { ...walkIn, id: found.items[0].id },
+  ]
   await checkQueue(token, [online, { tokenNo: offlineToken, pid: found.items[0].pid }])
   const clashes = await call('/sync/conflicts?status=OPEN', { token: await login(ADMIN) })
   assert.equal(clashes.totalItems, 0)
+})
+
+test('the doctor sees their own queue and the full history, and can change neither', async () => {
+  const [first, second] = checkedIn
+  const textOf = (name) => `(${byTest(name)}?.innerText ?? '')`
+  const noEntryFields = async (screen, allowed) =>
+    assert.equal(
+      await chrome.evaluate(
+        `document.querySelectorAll('.v-main textarea, .v-main input:not([type="hidden"])').length`,
+      ),
+      allowed,
+      `entry fields on ${screen}`,
+    )
+  await chrome.kill()
+  await newProfile()
+  await open()
+  await signIn(chrome, doctor.username, doctor.password)
+
+  await chrome.goTo('/my-queue')
+  await chrome.wait(
+    'both patients to be waiting',
+    `${textOf('waiting')}.includes('${first.firstName}') && ${textOf('waiting')}.includes('${second.firstName}')`,
+  )
+  await click('the call next button', byTest('call-next'))
+  await chrome.wait(
+    'the first patient to be with the doctor',
+    `${textOf('current')}.includes('${first.firstName}')`,
+  )
+  assert.ok(!(await chrome.evaluate(textOf('waiting'))).includes(first.firstName))
+  await noEntryFields('the queue', 0)
+
+  await click('the history button', byTest(`history-${first.id}`))
+  const registration = en.history.type.REGISTRATION
+  const visit = en.history.type.VISIT
+  await chrome.wait(
+    'the timeline',
+    `${textOf('timeline')}.includes('${registration}') && ${textOf('timeline')}.includes('${doctorName}')`,
+  )
+  await noEntryFields('the history', 1) // the filter
+
+  await click('the filter', `document.querySelector('.v-main .v-select .v-field')`)
+  await click(
+    `the ${visit} choice`,
+    `[...document.querySelectorAll('.v-overlay--active .v-list-item')]
+      .find((i) => i.textContent.trim() === '${visit}')`,
+  )
+  await chrome.wait(
+    'only the visits',
+    `!${textOf('timeline')}.includes('${registration}') && ${textOf('timeline')}.includes('${doctorName}')`,
+  )
+
+  // The dialog itself would stop a headless browser; what would go to paper is read at the moment of printing.
+  await chrome.evaluate(
+    `window.print = () => { window.__paper = document.querySelector('.history-print').textContent }, true`,
+  )
+  await click('the print button', byTest('print'))
+  const paper = await chrome.wait('the print', `window.__paper`)
+  assert.ok(paper.includes(first.firstName) && paper.includes(doctorName), paper)
+  assert.ok(!paper.includes(registration), 'the filter holds on paper')
 })
