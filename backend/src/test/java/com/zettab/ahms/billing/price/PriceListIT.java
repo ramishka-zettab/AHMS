@@ -164,6 +164,17 @@ class PriceListIT extends PostgresIntegrationTest {
     }
 
     @Test
+    void anItemThatStartsLaterIsComparedWithThePriceThatWillApply() throws Exception {
+        HttpResponse<String> created = send("POST", PATH, finance, ADMIN, "{\"category\":\"SERVICE\",\"nameEn\":\"R "
+            + UUID.randomUUID() + "\",\"price\":" + price("1000", today().plusDays(30), "First") + "}");
+        long item = JSON.readTree(created.body()).get("id").asLong();
+        long lower = propose(item, "100", today().plusDays(30)).get("id").asLong();
+        assertThat(decide(lower, "approve", admin)).isEqualTo(200);
+
+        assertThat(propose(item, "1000", today()).get("status").asString()).isEqualTo("PENDING");
+    }
+
+    @Test
     void unusableInputIsRefusedNotStoredOrCrashed() throws Exception {
         long item = item("100.00");
         LocalDate farAway = LocalDate.of(20000, 1, 1);

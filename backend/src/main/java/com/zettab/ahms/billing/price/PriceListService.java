@@ -184,9 +184,10 @@ public class PriceListService implements PriceLookup {
         return jdbc.queryForList(IN_FORCE, BigDecimal.class, itemId, Date.valueOf(on)).stream().findFirst();
     }
 
+    /** The price the item is going to start at: the earliest date, and on that date the later decision. */
     private Optional<BigDecimal> firstScheduled(long itemId) {
         return jdbc.queryForList("SELECT amount FROM billing.price_version WHERE price_item_id = ? "
-            + "AND status = 'APPROVED' ORDER BY effective_from, id LIMIT 1", BigDecimal.class, itemId)
+            + "AND status = 'APPROVED' ORDER BY effective_from, coalesce(decided_at, proposed_at) DESC, id DESC LIMIT 1", BigDecimal.class, itemId)
             .stream().findFirst();
     }
 

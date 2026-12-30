@@ -18,6 +18,7 @@ AHMS-86. What can be charged and its price from each date. Every call needs a **
   An item that has not started yet is compared with
   the price it starts at. Several changes each under the limit add up without approval. A new item needs no approval,
   so whoever can also change the consultation price setting can point it at a new item without a second person.
+  The same person can raise the approval limit in the settings, change a price and restore the limit.
 - Audit: `PRICE_ITEM_CREATED`, `PRICE_CHANGED`, `PRICE_PROPOSED`, `PRICE_APPROVED`, `PRICE_REJECTED`, with ids only.
 - A charge takes the price in force on its service date and keeps it. The consultation settings
   `money.consultation_price_item` and `money.consultation_follow_up_price_item` hold an item's `id`.
