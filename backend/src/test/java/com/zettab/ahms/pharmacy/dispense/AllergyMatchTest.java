@@ -26,6 +26,32 @@ class AllergyMatchTest {
     }
 
     @Test
+    void wordsThatOnlySayItIsAnAllergyDoNotHideTheSubstance() {
+        assertThat(AllergyMatch.matching(List.of("sesame allergy", "Allergic to sesame"), List.of("Sesame oil")))
+            .containsExactly("sesame allergy", "Allergic to sesame");
+    }
+
+    @Test
+    void eachSubstanceOfAListedRecordIsMatched() {
+        for (String recorded : List.of("Sesame, groundnut", "groundnut and sesame", "groundnut/sesame")) {
+            assertThat(AllergyMatch.matching(List.of(recorded), List.of("Sesame oil"))).containsExactly(recorded);
+        }
+    }
+
+    @Test
+    void invisibleCharactersDoNotHideAMatch() {
+        for (String recorded : List.of("ses\u00adame", "ses\u2060ame", "ses\u200bame")) {
+            assertThat(AllergyMatch.matching(List.of(recorded), List.of("Sesame oil"))).containsExactly(recorded);
+        }
+        assertThat(AllergyMatch.matching(List.of("තල\u200bතෙල්"), List.of("තල තෙල්"))).hasSize(1);
+    }
+
+    @Test
+    void aPluralMatchesItsSingular() {
+        assertThat(AllergyMatch.matching(List.of("Peanuts"), List.of("Peanut oil"))).containsExactly("Peanuts");
+    }
+
+    @Test
     void partOfAWordDoesNotMatch() {
         assertThat(AllergyMatch.matching(List.of("nut"), List.of("Nutmeg powder", "Coconut oil"))).isEmpty();
     }

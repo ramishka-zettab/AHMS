@@ -97,9 +97,58 @@ class DispenseLabelPdfTest {
         }
     }
 
+    /** Text extraction also returns glyphs that are off the page, so this looks at the ink. */
+    @Test
+    void wrappedSinhalaWithAJoinerStaysInsideTheLabel() throws IOException {
+        String medicine = "ත්\u200dරිඵලා චූර්ණ ".repeat(8).strip();
+        Files.createDirectories(Path.of("target", "reports"));
+        try (PDDocument doc = Loader.loadPDF(
+                pdf.render(ReportLanguage.EN, label(medicine, "Kamal Perera"), WIDTH, HEIGHT))) {
+            for (int page = 0; page < doc.getNumberOfPages(); page++) {
+                var image = new PDFRenderer(doc).renderImage(page, 4f, ImageType.RGB);
+                ImageIO.write(image, "png", Path.of("target", "reports", "label-long-" + page + ".png").toFile());
+                for (int x = image.getWidth() - 20; x < image.getWidth(); x++) {
+                    for (int y = 0; y < image.getHeight(); y++) {
+                        assertThat(image.getRGB(x, y)).as("ink in the right margin at %s,%s", x, y).isEqualTo(-1);
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    void aFieldMayMixScriptsAndSymbols() throws IOException {
+        String patient = "சுரேஷ் / පෙරේරා ½ µ";
+        try (PDDocument doc = Loader.loadPDF(
+                pdf.render(ReportLanguage.EN, label("තල තෙල් 500mg ¼", patient), WIDTH, HEIGHT))) {
+            assertThat(text(doc)).contains(plain("පෙරේරා"), plain("சுரேஷ்"), "½", "µ", "500mg¼");
+            // Text extracts even from an empty box, so also check that each script got a font that holds it.
+            java.util.List<String> fonts = new java.util.ArrayList<>();
+            for (COSName name : doc.getPage(0).getResources().getFontNames()) {
+                fonts.add(doc.getPage(0).getResources().getFont(name).getName());
+            }
+            assertThat(fonts).anyMatch(f -> f.contains("Sinhala")).anyMatch(f -> f.contains("Tamil"));
+        }
+    }
+
+    @Test
+    void aCharacterNoFontHasIsRefusedRatherThanPrintedAsABox() {
+        assertThatThrownBy(() -> pdf.render(ReportLanguage.EN, label("Oil \u4E2D", "Kamal Perera"), WIDTH, HEIGHT))
+            .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @ParameterizedTest
+    @EnumSource(ReportLanguage.class)
+    void aShortLabelAtTheSmallestAcceptedHeightIsOneLabel(ReportLanguage language) throws IOException {
+        try (PDDocument doc = Loader.loadPDF(
+                pdf.render(language, label("Oil", "Nimal"), WIDTH, DispenseLabelPdf.MIN_HEIGHT))) {
+            assertThat(doc.getNumberOfPages()).isEqualTo(1);
+        }
+    }
+
     @Test
     void aLabelTooSmallForItsLinesIsRefused() {
-        assertThatThrownBy(() -> pdf.render(ReportLanguage.EN, label("Oil", "Kamal Perera"), WIDTH, 40))
+        assertThatThrownBy(() -> pdf.render(ReportLanguage.EN, label("Oil", "Kamal Perera"), WIDTH, DispenseLabelPdf.MIN_HEIGHT - 1))
             .isInstanceOf(IllegalArgumentException.class);
     }
 }

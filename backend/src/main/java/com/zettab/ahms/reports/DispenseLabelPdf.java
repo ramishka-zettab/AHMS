@@ -16,22 +16,26 @@ import net.sf.jasperreports.engine.design.JRDesignSection;
 import net.sf.jasperreports.engine.design.JRDesignTextField;
 import net.sf.jasperreports.engine.design.JasperDesign;
 import net.sf.jasperreports.engine.type.SplitTypeEnum;
-import net.sf.jasperreports.engine.type.TextAdjustEnum;
 import org.springframework.stereotype.Component;
 
 /**
- * Prints one medicine label (AHMS-121). The page is the label, so the caller gives its size in points. A field that
- * needs more lines makes its row taller and pushes the rows below down, onto a further label if it must: nothing is cut off. Each field has
- * one font, so a value is printed in the font of the script it is written in.
+ * Prints one medicine label (AHMS-121). The page is the label, so the caller gives its size in points. A value too long
+ * for its column runs over several lines, and onto a further label if it must: nothing is cut off. A caption and its
+ * value start on the same line. Scripts may be mixed; a character none of the fonts has is refused.
  */
 @Component
 public class DispenseLabelPdf {
 
     private static final int MARGIN = 6;
+    private static final String FONT_SET = "AHMS Label";
     private static final int LINE = 14;
     private static final int FONT_SIZE = 8;
     private static final float MEDICINE_FONT_SIZE = 10f;
-    private static final double CAPTION_SHARE = 0.38;
+    private static final double CAPTION_SHARE = 0.45;
+    /** Kept free in each column, so that JasperReports never wraps a line that was measured to fit. */
+    private static final int SLACK = 4;
+    /** The medicine and the seven captioned rows, one line each. */
+    static final int MIN_HEIGHT = 8 * LINE + 2 * MARGIN;
 
     private record Line(String captionKey, String value) {
     }
@@ -40,8 +44,7 @@ public class DispenseLabelPdf {
         List<Line> lines = List.of(new Line("dose", label.dose()), new Line("when", label.when()),
             new Line("patient", label.patient()), new Line("quantity", label.quantity()),
             new Line("batch", label.batch()), new Line("expiry", label.expiry()), new Line("rxNo", label.rxNo()));
-        int body = (lines.size() + 1) * LINE;
-        if (height < body + 2 * MARGIN) {
+        if (height < MIN_HEIGHT) {
             throw new IllegalArgumentException("label too small for its lines");
         }
         ReportText text = ReportText.of(language);
@@ -58,12 +61,23 @@ public class DispenseLabelPdf {
             design.setTopMargin(MARGIN);
             design.setBottomMargin(MARGIN);
             Sheet sheet = new Sheet(design);
-            sheet.row();
-            sheet.add(label.medicine(), 0, inner, MEDICINE_FONT_SIZE, true);
-            for (Line line : lines) {
+            for (String part : LabelLines.wrap(shown(label.medicine()), true, MEDICINE_FONT_SIZE, inner - SLACK)) {
                 sheet.row();
-                sheet.add(text.label("label." + line.captionKey()), 0, caption, FONT_SIZE, true);
-                sheet.add(line.value(), caption, inner - caption, FONT_SIZE, false);
+                sheet.add(part, 0, inner, MEDICINE_FONT_SIZE, true);
+            }
+            for (Line line : lines) {
+                List<String> captions = LabelLines.wrap(text.label("label." + line.captionKey()), true, FONT_SIZE,
+                    caption - SLACK);
+                List<String> values = LabelLines.wrap(shown(line.value()), false, FONT_SIZE, inner - caption - SLACK);
+                for (int i = 0; i < Math.max(captions.size(), values.size()); i++) {
+                    sheet.row();
+                    if (i < captions.size()) {
+                        sheet.add(captions.get(i), 0, caption, FONT_SIZE, true);
+                    }
+                    if (i < values.size()) {
+                        sheet.add(values.get(i), caption, inner - caption, FONT_SIZE, false);
+                    }
+                }
             }
             JasperReport report = JasperCompileManager.compileReport(design);
             ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -74,6 +88,10 @@ public class DispenseLabelPdf {
             // The message stays fixed: the values name a patient.
             throw new IllegalStateException("dispense label could not be rendered", e);
         }
+    }
+
+    private static String shown(String value) {
+        return Objects.requireNonNullElse(value, "");
     }
 
     /** The fields of the label. Values go in as parameters, so typed text is never read as an expression. */
@@ -87,7 +105,7 @@ public class DispenseLabelPdf {
             this.design = design;
         }
 
-        /** A band of its own for each row, so that a caption and its value stay together when either one wraps. */
+        /** A band for each printed line, so that a label can break between any two. */
         private void row() {
             band = new JRDesignBand();
             band.setHeight(LINE);
@@ -97,8 +115,7 @@ public class DispenseLabelPdf {
 
         private void add(String value, int x, int width, float size, boolean bold) throws JRException {
             String name = "v" + values.size();
-            String shown = Objects.requireNonNullElse(value, "");
-            values.put(name, shown);
+            values.put(name, value);
             JRDesignParameter parameter = new JRDesignParameter();
             parameter.setName(name);
             parameter.setValueClass(String.class);
@@ -107,22 +124,11 @@ public class DispenseLabelPdf {
             field.setX(x);
             field.setWidth(width);
             field.setHeight(LINE);
-            field.setFontName(scriptOf(shown).font());
+            field.setFontName(FONT_SET);
             field.setFontSize(size);
             field.setBold(bold);
-            field.setTextAdjust(TextAdjustEnum.STRETCH_HEIGHT);
             field.setExpression(new JRDesignExpression("$P{" + name + "}"));
             band.addElement(field);
-        }
-
-        private static ReportLanguage scriptOf(String value) {
-            return value.codePoints().mapToObj(Character.UnicodeScript::of)
-                .map(script -> switch (script) {
-                    case SINHALA -> ReportLanguage.SI;
-                    case TAMIL -> ReportLanguage.TA;
-                    default -> null;
-                })
-                .filter(Objects::nonNull).findFirst().orElse(ReportLanguage.EN);
         }
     }
 }
