@@ -109,10 +109,14 @@ onBeforeUnmount(() => {
       />
       <v-app-bar-title v-if="!narrow">{{ t('app.name') }}</v-app-bar-title>
       <!-- A narrow bar has no room for the app name: the patient search needs it. -->
-      <GlobalSearch :class="narrow ? 'mr-2' : 'mr-4'" />
+      <GlobalSearch v-if="!phone" :class="narrow ? 'mr-2' : 'mr-4'" />
       <ConnectionPill :class="narrow ? 'ml-auto mr-2' : 'mr-4'" />
       <LanguageSwitcher v-if="!phone" :class="narrow ? 'mr-2' : 'mr-4'" />
       <UserMenu />
+      <!-- On a phone the search would be a sliver beside the rest, so it has a row of its own. -->
+      <template v-if="phone" #extension>
+        <GlobalSearch class="mx-4" />
+      </template>
     </v-app-bar>
     <v-navigation-drawer v-model="menuOpen" :permanent="!narrow" :temporary="narrow" width="220">
       <!-- On a phone the top bar has no room for these. -->
