@@ -326,4 +326,39 @@ class PrescriptionSyncIT extends PostgresIntegrationTest {
             .containsExactly("REJECTED VALIDATION_FAILED", "REJECTED VALIDATION_FAILED", "APPLIED");
         assertThat(saved(patient)).hasSize(1);
     }
+
+    /** The snapshot sends names and numbers to a user who need not hold {@code patient.view}: it must leave a trace. */
+    @Test
+    void aPullIsAuditedWithACountOnlyWhenThePatientSnapshotIsSent() throws Exception {
+        device = newDevice();
+        String path = "/api/v1/sync/changes?deviceId=" + device;
+        JsonNode first = JSON.readTree(send(path, "prescription.enter:F", null).body());
+        java.util.Set<String> patients = new java.util.HashSet<>();
+        first.get("snapshots").get("modules").get("prescriptionEntry").get("visits")
+            .forEach(v -> patients.add(v.get("pid").asString()));
+
+        assertThat(pullAudits()).singleElement().satisfies(details -> {
+            assertThat(JSON.readTree(details).get("snapshotRecords").asString())
+                .isEqualTo(String.valueOf(patients.size()));
+            assertThat(details).doesNotContain(pid(), "Rx Patient");
+        });
+
+        JsonNode again = JSON.readTree(
+            send(path + "&since=" + first.get("cursor").asString(), "prescription.enter:F", null).body());
+        assertThat(again.get("snapshots").isNull()).isTrue();
+        assertThat(pullAudits()).hasSize(1);
+    }
+
+    @Test
+    void aPullWithoutThePatientSnapshotIsNotAudited() throws Exception {
+        device = newDevice();
+        send("/api/v1/sync/changes?deviceId=" + device, "pharmacy.dispense:F", null);
+
+        assertThat(pullAudits()).isEmpty();
+    }
+
+    private List<String> pullAudits() {
+        return jdbc.queryForList("SELECT details::text FROM audit.audit_event WHERE action = 'SYNC_PULLED' "
+            + "AND entity_id = ? ORDER BY id", String.class, device);
+    }
 }

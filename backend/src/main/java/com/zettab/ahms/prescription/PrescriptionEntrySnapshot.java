@@ -24,4 +24,10 @@ class PrescriptionEntrySnapshot implements SyncSnapshot {
         return principal.holds(PrescriptionController.ENTER) && !principal.isLimited(PrescriptionController.ENTER)
             ? service.entryData() : null;
     }
+
+    @Override
+    public int patientRecords(Object loaded) {
+        return loaded instanceof EntryData data
+            ? (int) data.visits().stream().map(EntryData.Visit::pid).distinct().count() : 0;
+    }
 }

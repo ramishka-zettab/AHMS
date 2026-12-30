@@ -18,12 +18,12 @@ Leave `since` out the first time. A computer pulls after its queue has uploaded 
 `400 VALIDATION_FAILED` for a cursor the server did not write. `401` without sign-in. The header `X-Device-Credential` carries the computer's secret, as for [upload](sync-upload.md). `403` when it is missing or wrong, or belongs to another or a revoked computer.
 
 ## Rules
-- **Scope:** patients go only to a full `patient.view` grant, as for online reading ([patient-records](patient-records.md)). A limited grant gets reference data and settings only. Scope is checked on every pull; the cursor grants nothing.
+- **Scope:** patients go only to a full `patient.view` grant, as for online reading ([patient-records](patient-records.md)). A limited grant gets reference data and settings only. One exception: the `prescriptionEntry` module list below holds the name and PID of today's visits and goes to a full `prescription.enter` grant, with or without `patient.view` ([owner decision 2026-12-30](../security/data-scope.md#prescription-entry-ahms-116)). Scope is checked on every pull; the cursor grants nothing.
 - **Settings:** every signed-in user gets the values in force (not proposals, history or who changed them), because offline screens work by these rules. Of the `SECURITY` group only `security.idle_timeout` is sent.
 - **Restore:** each change version has a random token (`sync.change_version`) that the cursor carries, so a restored server answers an older cursor with `reset`, even after it has handed out the same numbers again.
 - **Window:** patients registered, changed, booked or seen in the last `offline.history_months` months (12): a booking or visit counts as a change of the patient (`V036`). If the setting is unset, no records are sent. An hourly job (`ahms.sync.todays-appointments-cron`) also marks the patients with an appointment today that is not cancelled, once a day each, so a booking made before the window still counts on its day (AHMS-272). Admissions are not built, so "admitted" (Q3) is not a rule yet, and there is one kind of record, so no setting chooses kinds.
 - **Page size:** `ahms.sync.pull-page-size` (100).
-- **Audit:** a pull that returns records writes `SYNC_PULLED` (user, device, address, number of records).
+- **Audit:** a pull that returns records, or sends a module list naming patients, writes `SYNC_PULLED` (user, device, address, `records` = changed records, `snapshotRecords` = patients in the lists sent). Counts only. A list that has not changed is not sent and not audited.
 
 ## Adding a kind of record
 1. The owning module adds a `SyncRecordFeed` bean: name, who may hold it, how to load one.
@@ -33,7 +33,8 @@ Records are never deleted, so the feed has no delete message; a record stops bei
 
 ## Module lists
 A module may keep a short list on every computer (`SyncSnapshot` bean). It is sent in full when it changes, and as
-`null` to a user who may not hold it, which empties the computer's copy.
+`null` to a user who may not hold it, which empties the computer's copy. A list that names patients says how many in
+`SyncSnapshot.patientRecords`, so that sending it is audited.
 
 | name | content | who |
 |---|---|---|

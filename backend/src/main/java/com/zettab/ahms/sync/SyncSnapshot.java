@@ -16,4 +16,12 @@ public interface SyncSnapshot {
      * must give the same JSON, or it is sent again on every pull.
      */
     Object load(AhmsPrincipal principal);
+
+    /**
+     * How many patients {@code loaded}, as returned by {@link #load}, identifies; 0 when it holds no patient data.
+     * Sending such a list is audited with this count.
+     */
+    default int patientRecords(Object loaded) {
+        return 0;
+    }
 }
