@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '../../core/auth/authStore'
 import { isLocaleCode } from '../../core/i18n'
@@ -51,6 +51,7 @@ const result = ref<HistoryPage | null>(null)
 const printEvents = ref<HistoryEvent[] | null>(null)
 const failure = ref('')
 const printing = ref(false)
+const loading = ref(false)
 /** Counts loads; the answer of one that a later one has overtaken is dropped. */
 let latest = 0
 
@@ -58,21 +59,31 @@ async function load(page = 0) {
   const mine = ++latest
   printEvents.value = null
   printing.value = false
+  loading.value = true
   failure.value = ''
   try {
     const [profile, events] = await Promise.all([
       patients.get(props.id),
       api.history(props.id, types.value, page, PAGE_SIZE),
     ])
-    if (mine !== latest) return
-    patient.value = profile
-    result.value = events
+    if (mine === latest) {
+      patient.value = profile
+      result.value = events
+      loading.value = false
+    }
+    return
   } catch (e) {
     if (mine !== latest) return
     result.value = null
     failure.value = errorKey(e)
   }
+  if (mine === latest) loading.value = false
 }
+
+// A print still being read must not open its dialog over another screen.
+onBeforeUnmount(() => {
+  latest++
+})
 
 /** Every page of the filtered timeline; stops early when a later load has overtaken this one. */
 async function allEvents(mine: number) {
@@ -87,7 +98,8 @@ async function allEvents(mine: number) {
 
 /** Prints the whole filtered timeline, not only the page on screen. A part of it is never printed. */
 async function print() {
-  if (printing.value) return
+  // Printing now would drop the answer the screen is waiting for.
+  if (printing.value || loading.value) return
   const mine = ++latest
   printing.value = true
   printEvents.value = null
@@ -230,7 +242,9 @@ watch(
         max-width="420"
         @update:model-value="filter($event ?? [])"
       />
-      <v-btn :disabled="printing" data-test="print" @click="print">{{ t('history.print') }}</v-btn>
+      <v-btn :disabled="printing || loading" data-test="print" @click="print">{{
+        t('history.print')
+      }}</v-btn>
     </div>
 
     <div data-test="timeline">

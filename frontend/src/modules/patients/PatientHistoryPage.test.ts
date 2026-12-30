@@ -198,6 +198,35 @@ describe('patient history', () => {
     expect(printed()).not.toContain('Penicillin')
   })
 
+  it('cannot print while the timeline is still loading', async () => {
+    const history = vi
+      .fn()
+      .mockResolvedValueOnce(page([visit]))
+      .mockReturnValue(new Promise(() => {}))
+    const wrapper = await show(fakeApi(history))
+    wrapper.findComponent(VSelect).vm.$emit('update:modelValue', ['ALLERGY'])
+    await flushPromises()
+
+    expect(wrapper.get('[data-test="print"]').attributes('disabled')).toBeDefined()
+    wrapper.unmount()
+  })
+
+  it('does not print once the screen has been left', async () => {
+    let answer: (value: unknown) => void = () => {}
+    const history = vi
+      .fn()
+      .mockResolvedValueOnce(page([visit]))
+      .mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const wrapper = await show(fakeApi(history))
+    await wrapper.get('[data-test="print"]').trigger('click')
+
+    wrapper.unmount()
+    answer(page([visit]))
+    await flushPromises()
+
+    expect(window.print).not.toHaveBeenCalled()
+  })
+
   it('prints nothing when the patient cannot be read again', async () => {
     const api = records(patient, new ApiRequestError(500, UNKNOWN_ERROR))
     const wrapper = await show(fakeApi(), 'en', api)
