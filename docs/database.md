@@ -313,8 +313,20 @@ erDiagram
         varchar consent_type
         varchar signed_by
         varchar guardian_name
+        varchar guardian_relationship_code
+        bigint recorded_by FK
+        integer notice_version FK
         timestamptz signed_at
         bigint document_id FK
+        timestamptz created_at
+    }
+    PRIVACY_NOTICE {
+        integer version PK
+        text text_en
+        text text_si
+        text text_ta
+        bigint approved_by FK
+        timestamptz approved_at
         timestamptz created_at
     }
     PATIENT_DOCUMENT {
@@ -340,6 +352,10 @@ Built (V010, AHMS-46), all six tables:
 - Lookup codes have no foreign key and hold the item code of a reference list: `title_code` (`title`), `sex_code` (`gender`), `referred_by_code` (`referral_source`), `city_code` (`city`), `relationship_code` (`relationship`), `allergy_type_code` (`allergy_type`), `severity_code` (`allergy_severity`). The lists `city`, `allergy_type` and `allergy_severity` are seeded with no items; the hospital supplies them.
 - Phone numbers are digits only in the database. The registration API (AHMS-49) checks the digit count against `patient.registration_rule.PHONE_DIGITS`.
 - The required fields of decision Q9 are enforced by the registration API (AHMS-49, `PatientRegistrationValidator`), because quick registration may skip some. The database makes only `pid`, first name, sex, date of birth, language, patient type, allergy status and status mandatory.
+
+Built (V044, AHMS-68), privacy notice and consent:
+- `patient.privacy_notice` holds each version of the notice in three languages. A trigger rejects changing or removing the wording: a new wording is a new version, added by a migration (no screen yet). `approved_at` is null while it is a draft. Version 1 is a draft.
+- `patient.consent` also holds `guardian_relationship_code` (`relationship` list), `recorded_by` and `notice_version`. They are null on rows written before V044. Photo and research consent are rows of their own.
 
 Built (V014, AHMS-49), registration rules:
 - `patient.registration_rule (rule_key PK, value > 0)` holds `PHONE_DIGITS` and `ADULT_AGE_YEARS` (below it a guardian signs the privacy notice). Seeded once by `R__patient_registration_rule.sql` (`ON CONFLICT DO NOTHING`), so an admin's change survives. There is no settings screen for it yet; AHMS-144 built the settings module but did not move these rules into it.

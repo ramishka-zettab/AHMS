@@ -20,8 +20,20 @@ export interface Registration {
   quickRegistered: boolean
 }
 
+/** `GET /api/v1/patients/privacy-notice`: the wording the signer reads, in three languages. */
+export interface PrivacyNotice {
+  version: number
+  /** False while the wording is a draft the hospital has not approved. */
+  approved: boolean
+  text: { en: string; si: string; ta: string }
+}
+
+export const fetchPrivacyNotice = async (client: AxiosInstance) =>
+  (await client.get<PrivacyNotice>(`${BASE}/privacy-notice`, { timeout: SAVE_TIMEOUT_MS })).data
+
 export function createRegistrationApi(client: AxiosInstance = createAppHttpClient()) {
   return {
+    privacyNotice: () => fetchPrivacyNotice(client),
     /** Saved patients who look like the one being typed in. Nothing is stored or merged. */
     async previewDuplicates(body: PreviewRequest): Promise<DuplicateMatch[]> {
       return (await client.post<DuplicateMatch[]>(`${BASE}/duplicates/preview`, body)).data

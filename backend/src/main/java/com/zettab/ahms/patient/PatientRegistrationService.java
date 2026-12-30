@@ -15,6 +15,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,6 +37,8 @@ public class PatientRegistrationService {
     static final String AUDIT_ACTION = "PATIENT_REGISTERED";
     private static final String AUDIT_ENTITY = "patient";
     private static final String PDPA = "PDPA";
+    private static final String PHOTO = "PHOTO";
+    private static final String RESEARCH = "RESEARCH";
 
     private final JdbcTemplate jdbc;
     private final NumberSequenceService numbers;
@@ -107,16 +110,21 @@ public class PatientRegistrationService {
         }
         RegistrationRules rules = loadRules();
         LocalDate today = LocalDate.ofInstant(at, NumberSequenceService.HOSPITAL_ZONE);
-        List<FieldIssue> issues = full != null
+        List<FieldIssue> issues = new ArrayList<>(full != null
             ? PatientRegistrationValidator.validate(full, rules, this::isActive, today)
-            : PatientRegistrationValidator.validateQuick(quick, rules, this::isActive, today);
+            : PatientRegistrationValidator.validateQuick(quick, rules, this::isActive, today));
+        PrivacyNoticeInput notice = full != null ? full.privacyNotice() : quick.privacyNotice();
+        if (notice != null && notice.noticeVersion() != null && !noticeExists(notice.noticeVersion())) {
+            issues.add(FieldIssue.of("privacyNotice.noticeVersion", "UnknownCode"));
+        }
         if (!issues.isEmpty()) {
             throw new InvalidInputException(issues);
         }
 
         String pid = numbers.next(PATIENT_DOC_TYPE);
         OffsetDateTime when = at.truncatedTo(ChronoUnit.MICROS).atOffset(ZoneOffset.UTC);
-        long id = full != null ? insertFull(full, pid, today, userId, when) : insertQuick(quick, pid, today, when);
+        long id = full != null ? insertFull(full, pid, today, userId, when) : insertQuick(quick, pid, today);
+        insertConsents(id, notice, userId, when);
         audit.record(new AuditEvent(userId, deviceId, ip, AUDIT_ACTION, AUDIT_ENTITY, String.valueOf(id), null, null,
             Map.of("pid", pid, "quick", String.valueOf(quick != null), "offline", String.valueOf(offline))));
         return new PatientRegistrationView(id, pid, quick != null);
@@ -139,16 +147,14 @@ public class PatientRegistrationService {
                     blankToNull(a.severityCode()), Long.parseLong(userId), when);
             }
         }
-        insertConsent(id, r.privacyNotice(), when);
         return id;
     }
 
-    private long insertQuick(QuickRegisterPatientRequest r, String pid, LocalDate today, OffsetDateTime when) {
+    private long insertQuick(QuickRegisterPatientRequest r, String pid, LocalDate today) {
         long id = insertPatient(pid, r.titleCode(), r.firstName(), r.lastName(), r.sexCode(),
             PatientRegistrationValidator.dateOfBirth(r.dateOfBirth(), r.ageYears(), today), r.ageYears() != null,
             null, r.language(), r.patientType(), AllergyStatus.NOT_RECORDED.name(), null, true);
         insertContact(id, r.mobile(), null, null, null, null);
-        insertConsent(id, r.privacyNotice(), when);
         return id;
     }
 
@@ -169,9 +175,46 @@ public class PatientRegistrationService {
             blankToNull(address), blankToNull(cityCode));
     }
 
-    private void insertConsent(long patientId, PrivacyNoticeInput notice, OffsetDateTime when) {
-        jdbc.update("INSERT INTO patient.consent (patient_id, consent_type, signed_by, guardian_name, signed_at) "
-            + "VALUES (?, ?, ?, ?, ?)", patientId, PDPA, notice.signedBy(), blankToNull(notice.guardianName()), when);
+    /** The privacy notice, and a row each for the separate consents that were given. */
+    private void insertConsents(long patientId, PrivacyNoticeInput notice, String userId, OffsetDateTime when) {
+        int version = notice.noticeVersion() != null ? notice.noticeVersion() : noticeInForce(when).version();
+        // A patient who signs for themselves has no relationship to record.
+        String relationship = ConsentSigner.PATIENT.name().equals(notice.signedBy())
+            ? null : notice.guardianRelationshipCode();
+        List<String> types = new ArrayList<>(List.of(PDPA));
+        if (Boolean.TRUE.equals(notice.photoConsent())) {
+            types.add(PHOTO);
+        }
+        if (Boolean.TRUE.equals(notice.researchConsent())) {
+            types.add(RESEARCH);
+        }
+        for (String type : types) {
+            jdbc.update("INSERT INTO patient.consent (patient_id, consent_type, signed_by, guardian_name, "
+                + "guardian_relationship_code, notice_version, recorded_by, signed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                patientId, type, notice.signedBy(), blankToNull(notice.guardianName()), relationship, version,
+                Long.parseLong(userId), when);
+        }
+    }
+
+    private boolean noticeExists(int version) {
+        return !jdbc.queryForList("SELECT 1 FROM patient.privacy_notice WHERE version = ?", Integer.class, version)
+            .isEmpty();
+    }
+
+    /** The newest version there was at that moment, or the first for a time before any. */
+    PrivacyNoticeView noticeInForce(OffsetDateTime at) {
+        return jdbc.queryForObject("SELECT version, approved_at IS NOT NULL AS approved, text_en, text_si, text_ta "
+            + "FROM patient.privacy_notice ORDER BY created_at <= ? DESC, "
+            + "CASE WHEN created_at <= ? THEN -version ELSE version END LIMIT 1",
+            (rs, i) -> new PrivacyNoticeView(rs.getInt("version"), rs.getBoolean("approved"),
+                new PrivacyNoticeView.Text(rs.getString("text_en"), rs.getString("text_si"),
+                    rs.getString("text_ta"))),
+            at, at);
+    }
+
+    /** The notice to show at a registration made now. */
+    public PrivacyNoticeView currentNotice() {
+        return noticeInForce(now().atOffset(ZoneOffset.UTC));
     }
 
     RegistrationRules loadRules() {

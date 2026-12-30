@@ -48,6 +48,10 @@ export const emptyForm = () => ({
   signed: false,
   signedBy: null as string | null,
   guardianName: '',
+  guardianRelationshipCode: null as string | null,
+  noticeVersion: null as number | null,
+  photoConsent: false,
+  researchConsent: false,
 })
 
 export type RegistrationForm = ReturnType<typeof emptyForm>
@@ -87,6 +91,7 @@ export function missingFields(step: number, f: RegistrationForm, today: string):
     need('privacyNotice.signedBy', f.signedBy)
     if (f.signedBy && f.signedBy !== 'PATIENT') {
       need('privacyNotice.guardianName', f.guardianName)
+      need('privacyNotice.guardianRelationshipCode', f.guardianRelationshipCode)
     }
   }
   return missing
@@ -129,6 +134,10 @@ export function toRequest(f: RegistrationForm) {
       signed: f.signed,
       signedBy: f.signedBy,
       guardianName: f.signedBy === 'PATIENT' ? null : text(f.guardianName),
+      guardianRelationshipCode: f.signedBy === 'PATIENT' ? null : f.guardianRelationshipCode,
+      noticeVersion: f.noticeVersion,
+      photoConsent: f.photoConsent,
+      researchConsent: f.researchConsent,
     },
   }
 }
@@ -168,6 +177,7 @@ const LABEL_KEYS: Record<string, string> = {
   'privacyNotice.signed': 'signed',
   'privacyNotice.signedBy': 'signedBy',
   'privacyNotice.guardianName': 'guardianName',
+  'privacyNotice.guardianRelationshipCode': 'guardianRelationshipCode',
 }
 
 /** The `registration.field.*` key that names a server field path on screen. */

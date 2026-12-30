@@ -4,7 +4,10 @@ import com.zettab.ahms.security.AhmsPrincipal;
 import com.zettab.ahms.sync.SyncSnapshot;
 import org.springframework.stereotype.Component;
 
-/** The registration rules a computer checks before it saves a patient offline; only for those who may register. */
+/**
+ * The registration rules a computer checks before it saves a patient offline, and the privacy notice it shows; only
+ * for those who may register.
+ */
 @Component
 class RegistrationRulesSyncSnapshot implements SyncSnapshot {
 
@@ -21,6 +24,13 @@ class RegistrationRulesSyncSnapshot implements SyncSnapshot {
 
     @Override
     public Object load(AhmsPrincipal principal) {
-        return principal.holds("patient.create") ? service.loadRules() : null;
+        if (!principal.holds("patient.create")) {
+            return null;
+        }
+        RegistrationRules rules = service.loadRules();
+        return new Rules(rules.phoneDigits(), rules.adultAgeYears(), service.currentNotice());
+    }
+
+    record Rules(int phoneDigits, int adultAgeYears, PrivacyNoticeView notice) {
     }
 }

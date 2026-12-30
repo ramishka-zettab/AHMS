@@ -171,6 +171,10 @@ final class PatientRegistrationValidator {
         boolean guardian = ConsentSigner.GUARDIAN.name().equals(signedBy);
         if (!ConsentSigner.PATIENT.name().equals(signedBy)) {
             required("privacyNotice.guardianName", notice.guardianName(), NAME_MAX);
+            String relationship = notice.guardianRelationshipCode();
+            if (required("privacyNotice.guardianRelationshipCode", relationship, null)) {
+                code("privacyNotice.guardianRelationshipCode", relationship, RELATIONSHIP);
+            }
         } else {
             optionalText("privacyNotice.guardianName", notice.guardianName(), NAME_MAX);
         }

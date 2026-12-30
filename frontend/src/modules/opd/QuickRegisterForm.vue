@@ -6,8 +6,9 @@ import { ApiRequestError, unanswered } from '../../core/http/apiError'
 import { device } from '../../core/offline/device'
 import { useOfflineAction } from '../../core/offline/useOfflineAction'
 import type { ReferenceDataApi } from '../reference-data/api'
+import PrivacyConsent from '../registration/PrivacyConsent.vue'
 import { useReferenceList } from '../reference-data/useReferenceList'
-import { LANGUAGES, PATIENT_TYPES, SIGNERS } from '../registration/form'
+import { LANGUAGES, PATIENT_TYPES } from '../registration/form'
 import { errorKey, fieldErrorKeys } from '../settings/formatError'
 import type { QuickRegisterApi, QuickRegisterRequest } from './api'
 import { checkQuickRegistration, nextPatientTempNumber } from './offlineRegistration'
@@ -44,6 +45,10 @@ const form = reactive({
   signed: false,
   signedBy: null as string | null,
   guardianName: '',
+  guardianRelationshipCode: null as string | null,
+  noticeVersion: null as number | null,
+  photoConsent: false,
+  researchConsent: false,
 })
 const busy = ref(false)
 const error = ref<string | null>(null)
@@ -54,9 +59,6 @@ const languages = computed(() =>
 )
 const types = computed(() =>
   PATIENT_TYPES.map((value) => ({ value, title: t(`registration.patientType.${value}`) })),
-)
-const signers = computed(() =>
-  SIGNERS.map((value) => ({ value, title: t(`registration.signer.${value}`) })),
 )
 const fieldError = (field: string) => (fields.value[field] ? t(fields.value[field]) : '')
 
@@ -112,6 +114,11 @@ async function save() {
         signedBy: form.signedBy,
         // The box is hidden when the patient signs; what was typed in it must not be stored.
         guardianName: form.signedBy === 'PATIENT' ? null : form.guardianName.trim() || null,
+        guardianRelationshipCode:
+          form.signedBy === 'PATIENT' ? null : form.guardianRelationshipCode,
+        noticeVersion: form.noticeVersion,
+        photoConsent: form.photoConsent,
+        researchConsent: form.researchConsent,
       },
     })
     if (saved) {
@@ -197,25 +204,19 @@ async function save() {
         />
       </v-col>
     </v-row>
-    <p class="mb-1">{{ t('registration.privacyNotice') }}</p>
-    <v-checkbox
-      v-model="form.signed"
-      data-test="signed"
-      :label="t('registration.field.signed')"
-      :error-messages="fieldError('privacyNotice.signed')"
-    />
-    <v-select
-      v-model="form.signedBy"
-      :items="signers"
-      :label="t('registration.field.signedBy')"
-      :error-messages="fieldError('privacyNotice.signedBy')"
-    />
-    <v-text-field
-      v-if="form.signedBy && form.signedBy !== 'PATIENT'"
-      v-model="form.guardianName"
-      data-test="guardianName"
-      :label="t('registration.field.guardianName')"
-      :error-messages="fieldError('privacyNotice.guardianName')"
+    <PrivacyConsent
+      v-model:signed="form.signed"
+      v-model:signed-by="form.signedBy"
+      v-model:guardian-name="form.guardianName"
+      v-model:guardian-relationship-code="form.guardianRelationshipCode"
+      v-model:notice-version="form.noticeVersion"
+      v-model:photo-consent="form.photoConsent"
+      v-model:research-consent="form.researchConsent"
+      :load="api.privacyNotice"
+      :offline="offline"
+      :language="form.language"
+      :reference-api="referenceApi"
+      :errors="fields"
     />
     <div class="d-flex flex-wrap ga-2">
       <v-btn type="submit" color="primary" data-test="quick-save" :disabled="busy || disabled">{{
