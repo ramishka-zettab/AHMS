@@ -125,7 +125,6 @@ export const MENU: readonly MenuItem[] = [
     path: '/stores/head-office',
     labelKey: 'menu.store1',
     permission: 'store1.view',
-    placeholder: true,
   },
   {
     name: 'store2',

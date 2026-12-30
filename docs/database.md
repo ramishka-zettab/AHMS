@@ -463,6 +463,9 @@ ledger only for the foreign key lock) and only SELECT on `stock_balance`. See [s
 `V031` (AHMS-268) adds `retired_at`, `retired_by` and `retire_reason` to `lot`. A lot number is unique among the lots
 in use, so a retired lot frees its number. A retired lot never changes and takes no ledger entry.
 
+`store1_item` (`V050`, AHMS-142) keeps how the Head Office store counts a catalogue medicine: a unit and the number of
+them in a carton (above zero). Its reorder level is the `S1` row of `item_reorder_level`. It holds no stock.
+
 `raw_material` (`V030`, AHMS-21) adds a kind and a reorder level (base unit) to an item of the manufacturing store. The
 average weight of a bundle or piece is that item's unit conversion.
 
@@ -496,6 +499,7 @@ erDiagram
     LOT ||--o{ STOCK_COUNT_LINE : "is counted as"
     ITEM ||--o{ ITEM_REORDER_LEVEL : "is reordered at"
     STOCK_LOCATION ||--o{ ITEM_REORDER_LEVEL : "keeps"
+    ITEM ||--o| STORE1_ITEM : "Head Office list"
     ITEM {
         bigint id PK
         varchar code UK

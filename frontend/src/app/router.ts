@@ -18,6 +18,7 @@ import MyQueuePage from '../modules/queue/MyQueuePage.vue'
 import ReportsPage from '../modules/reports/ReportsPage.vue'
 import StockAlertsPage from '../modules/stock/StockAlertsPage.vue'
 import StockLedgerPage from '../modules/stock/StockLedgerPage.vue'
+import Store1Page from '../modules/store1/Store1Page.vue'
 import RolesPage from '../modules/roles/RolesPage.vue'
 import MedicinesPage from '../modules/medicines/MedicinesPage.vue'
 import UsersPage from '../modules/users/UsersPage.vue'
@@ -61,6 +62,7 @@ const NEEDS_CONNECTION = [
   'clashes',
   'stock-ledger',
   'stock-alerts',
+  'store1',
   'medicines',
   'appointments',
   'schedules',
@@ -149,6 +151,12 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         name: 'medicines',
         component: MedicinesPage,
         meta: { permission: 'catalogue.manage' },
+      },
+      {
+        path: '/stores/head-office',
+        name: 'store1',
+        component: Store1Page,
+        meta: { permission: 'store1.view' },
       },
       {
         path: '/admin/users',

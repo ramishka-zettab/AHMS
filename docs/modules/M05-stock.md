@@ -14,6 +14,20 @@ grant and return no cost. Low stock is usable stock at or below the counter's re
 catalogue. A retired batch holds nothing, so only its ledger entries show. Write off is disabled until approvals exist
 (AHMS-129).
 
+## Head Office store item list and stock view (AHMS-142)
+The screen `/stores/head-office` for Store 1 (`S1`). Read with `store1.view` and view access to the store.
+
+| Endpoint under `/api/v1/stores/store1/items` | Permission | Also needs |
+|---|---|---|
+| `GET /?q=&page=&size=` | `store1.view` | view access to `S1` |
+| `GET /{itemId}/lots` | `store1.view` | view access to `S1` |
+| `POST /import/check`, `POST /import` (multipart `file`) | `store1.receive` | full access to `S1` |
+
+The file is CSV or XLSX with `name_en, unit, carton_size, reorder_level`; the last two are counted in `unit`, which is
+one of the medicine's own units. A name that is not an active catalogue medicine is rejected. Importing again updates
+the listed items and leaves the others. The import adds no stock: receiving is AHMS-145. Admin views are not logged yet
+(AHMS-150). The column layout is ours until the hospital answers Q19.
+
 ## API group
 The stock service is Java only; [transfers](#transfers-ahms-105) have their own HTTP endpoints, with no screen yet, and counter stock can be [read over HTTP](../api/stock.md). **The caller checks the permission and the store scope**
 (`DataScope.requireStore`); the service has no signed-in user.
