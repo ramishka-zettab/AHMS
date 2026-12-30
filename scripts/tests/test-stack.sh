@@ -44,7 +44,7 @@ HTTPS_PUBLIC_PORT=18443
 LOGIN_RATE=6r/m
 LOGIN_BURST=3
 # above the backend's thread count, so the stall check below reaches past it
-API_CONNECTIONS=400
+API_CONNECTIONS=250
 ENV
 
 compose up -d --build --wait --wait-timeout 300 >"$WORK/up.log" 2>&1 || { tail -30 "$WORK/up.log"; compose logs --tail 60; exit 1; }
@@ -89,18 +89,28 @@ for _ in $(seq 1 230); do
 done
 sleep 8
 ANSWER="$(curl -sk --max-time 8 -o /dev/null -w '%{http_code}' $URL/api/v1/auth/probe || true)"
+check "unfinished requests do not stall the backend" "[ '$ANSWER' = 401 ]"
+
+# past API_CONNECTIONS; the pauses let the rate limit recover, so only the cap can answer 429
+for _ in $(seq 1 30); do
+  (printf x; sleep 15) | c -o /dev/null -X POST -H 'Content-Type: application/json' -T - $URL/api/v1/auth/refresh &
+  PIDS="$PIDS $!"
+done
+sleep 5
+ANSWER="$(curl -sk --max-time 8 -o /dev/null -w '%{http_code}' $URL/api/v1/auth/probe || true)"
 kill $PIDS 2>/dev/null || true; wait $PIDS 2>/dev/null || true
-check "unfinished requests do not stall the backend" "[ '$ANSWER' != 000 ]"
+check "one address can hold only so many requests open" "[ '$ANSWER' = 429 ]"
 sleep 5
 
 head -c 23000000 /dev/zero > "$WORK/big"
 check "a body over the upload limit is refused" "[ \"\$(auth -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' --data-binary @$WORK/big $URL/api/v1/patients/1/documents)\" = 413 ]"
 
 head -c 300000 /dev/zero > "$WORK/medium"
+head -c 100000 /dev/zero > "$WORK/small"
 status() { auth -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' --data-binary @"$1" "$URL$2"; }
 check "ordinary API paths refuse a large body" "[ \"\$(status $WORK/medium /api/v1/patients)\" = 413 ]"
 check "upload paths accept a large body" "[ \"\$(status $WORK/medium /api/v1/sync/upload)\" != 413 ]"
-check "sign-in refuses a large body" "[ \"\$(status $WORK/medium /api/v1/auth/login)\" = 413 ]"
+check "sign-in refuses a large body" "[ \"\$(status $WORK/small /api/v1/auth/login)\" = 413 ]"
 
 # one address holding many unfinished uploads is cut off before it can fill the temporary folder
 PIDS=""
@@ -110,6 +120,8 @@ for _ in $(seq 1 14); do
 done
 sleep 8
 EXTRA="$( (printf x; sleep 3) | c -o /dev/null -w '%{http_code}' -X POST -T - $URL/api/v1/patients/1/documents || true)"
+LIST="$(auth -o /dev/null -w '%{http_code}' $URL/api/v1/patients/1/documents || true)"
+check "reading is not counted as an upload" "[ '$LIST' != 429 ] && [ '$LIST' != 000 ]"
 kill $PIDS 2>/dev/null || true; wait $PIDS 2>/dev/null || true
 check "one address can hold only a few uploads open" "[ '$EXTRA' = 429 ]"
 sleep 3
