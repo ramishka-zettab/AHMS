@@ -1,9 +1,13 @@
 package com.zettab.ahms.patient.document;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 
 import com.zettab.ahms.settings.SettingChange;
 import com.zettab.ahms.settings.SettingsAdminService;
+import com.zettab.ahms.storage.ObjectStorage;
+import com.zettab.ahms.storage.StorageUnavailableException;
 import com.zettab.ahms.support.PostgresIntegrationTest;
 import com.zettab.ahms.support.StorageAvailableCondition;
 import com.zettab.ahms.support.TestStorage;
@@ -23,6 +27,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -48,6 +53,9 @@ class PatientDocumentIT extends PostgresIntegrationTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @MockitoSpyBean
+    ObjectStorage storageSpy;
 
     private String user;
     private long patient;
@@ -258,6 +266,20 @@ class PatientDocumentIT extends PostgresIntegrationTest {
             assertThat(upload(patient, "a.pdf", PDF, grants).statusCode()).as(grants).isEqualTo(403);
         }
         assertThat(rows()).isEqualTo(1);
+        assertThat(audit(patient, "PATIENT_DOCUMENT_LINK_ISSUED")).isEmpty();
+    }
+
+    @Test
+    void unavailableStorageIs503AndNothingIsRecorded() throws Exception {
+        long document = uploaded("scan.pdf", PDF);
+        doThrow(StorageUnavailableException.class).when(storageSpy).put(any(), any(), any());
+        doThrow(StorageUnavailableException.class).when(storageSpy).presignGet(any(), any(), any());
+
+        assertThat(upload(patient, "a.pdf", PDF, BOTH).statusCode()).isEqualTo(503);
+        assertThat(link(patient, document, BOTH).statusCode()).isEqualTo(503);
+
+        assertThat(rows()).isEqualTo(1);
+        assertThat(audit(patient, "PATIENT_DOCUMENT_UPLOADED")).hasSize(1);
         assertThat(audit(patient, "PATIENT_DOCUMENT_LINK_ISSUED")).isEmpty();
     }
 }
