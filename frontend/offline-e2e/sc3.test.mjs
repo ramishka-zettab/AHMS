@@ -438,6 +438,11 @@ test('the doctor sees their own queue and the full history, and can change neith
       allowed,
       `entry fields on ${screen}`,
     )
+  const substance = `Substance ${run}`
+  await call(`/patients/${first.id}/allergies`, {
+    token: await login(receptionist),
+    body: { substance },
+  })
   await chrome.kill()
   await newProfile()
   await open()
@@ -451,7 +456,7 @@ test('the doctor sees their own queue and the full history, and can change neith
   await click('the call next button', byTest('call-next'))
   await chrome.wait(
     'the first patient to be with the doctor',
-    `${textOf('current')}.includes('${first.firstName}')`,
+    `${textOf('current')}.includes('${first.firstName}') && ${textOf('current')}.includes('${substance}')`,
   )
   assert.ok(!(await chrome.evaluate(textOf('waiting'))).includes(first.firstName))
   await noEntryFields('the queue', 0)
@@ -461,7 +466,7 @@ test('the doctor sees their own queue and the full history, and can change neith
   const visit = en.history.type.VISIT
   await chrome.wait(
     'the timeline',
-    `${textOf('timeline')}.includes('${registration}') && ${textOf('timeline')}.includes('${doctorName}')`,
+    `['${registration}', '${substance}', '${doctorName}'].every((text) => ${textOf('timeline')}.includes(text))`,
   )
   await noEntryFields('the history', 1) // the filter
 
@@ -473,7 +478,8 @@ test('the doctor sees their own queue and the full history, and can change neith
   )
   await chrome.wait(
     'only the visits',
-    `!${textOf('timeline')}.includes('${registration}') && ${textOf('timeline')}.includes('${doctorName}')`,
+    `${textOf('timeline')}.includes('${doctorName}') &&
+      !['${registration}', '${substance}'].some((text) => ${textOf('timeline')}.includes(text))`,
   )
 
   // The dialog itself would stop a headless browser; what would go to paper is read at the moment of printing.
@@ -484,4 +490,5 @@ test('the doctor sees their own queue and the full history, and can change neith
   const paper = await chrome.wait('the print', `window.__paper`)
   assert.ok(paper.includes(first.firstName) && paper.includes(doctorName), paper)
   assert.ok(!paper.includes(registration), 'the filter holds on paper')
+  assert.ok(paper.includes(substance), 'allergies are on paper whatever the filter shows')
 })
