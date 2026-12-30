@@ -353,9 +353,9 @@ Built (V010, AHMS-46), all six tables:
 - Phone numbers are digits only in the database. The registration API (AHMS-49) checks the digit count against `patient.registration_rule.PHONE_DIGITS`.
 - The required fields of decision Q9 are enforced by the registration API (AHMS-49, `PatientRegistrationValidator`), because quick registration may skip some. The database makes only `pid`, first name, sex, date of birth, language, patient type, allergy status and status mandatory.
 
-Built (V044, AHMS-68), privacy notice and consent:
+Built (V045, AHMS-68), privacy notice and consent:
 - `patient.privacy_notice` holds each version of the notice in three languages. A trigger rejects changing or removing the wording: a new wording is a new version, added by a migration (no screen yet). `approved_at` is null while it is a draft. Version 1 is a draft.
-- `patient.consent` also holds `guardian_relationship_code` (`relationship` list), `recorded_by` and `notice_version`. They are null on rows written before V044. Photo and research consent are rows of their own.
+- `patient.consent` also holds `guardian_relationship_code` (`relationship` list), `recorded_by` and `notice_version`. They are null on rows written before V045. Photo and research consent are rows of their own.
 
 Built (V014, AHMS-49), registration rules:
 - `patient.registration_rule (rule_key PK, value > 0)` holds `PHONE_DIGITS` and `ADULT_AGE_YEARS` (below it a guardian signs the privacy notice). Seeded once by `R__patient_registration_rule.sql` (`ON CONFLICT DO NOTHING`), so an admin's change survives. There is no settings screen for it yet; AHMS-144 built the settings module but did not move these rules into it.
