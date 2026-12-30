@@ -6,6 +6,7 @@ All notable changes to this project are recorded here.
 
 ### Added
 
+- AHMS-272 (part): admitted patients are now kept for offline use for their whole stay, and reach the computers at the next sync after admission or discharge (`V049`).
 - AHMS-255: admin settings for what a non-paying patient is charged (bed, meals, therapies, medicines, services, packages, oil), so the hospital can change it without a code change. All start unset, which charges nothing; consultation stays free.
 - AHMS-273: an administrator with full `conflict.resolve` rights can now list, open, approve and refuse held offline entries. An approved entry is applied as its author, never with the administrator's rights, and every opening is audited. There is no screen yet ([API](docs/api/sync-conflicts.md#held-changes-ahms-273), [design](docs/superpowers/specs/2026-12-30-ahms-273-recover-offline-entries-design.md)).
 - `JIRA_EMAIL` in `.env.example` (blank), so developers know where to put the Jira account email that goes with `JIRA_API_TOKEN`.

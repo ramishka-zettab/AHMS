@@ -2,6 +2,7 @@ package com.zettab.ahms.sync;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.zettab.ahms.ipd.AdmittedPatientsSyncJob;
 import com.zettab.ahms.opd.TodaysAppointmentsSyncJob;
 import com.zettab.ahms.settings.SettingsService;
 import com.zettab.ahms.support.PostgresIntegrationTest;
@@ -56,6 +57,9 @@ class SyncPullIT extends PostgresIntegrationTest {
 
     @Autowired
     TodaysAppointmentsSyncJob todaysAppointments;
+
+    @Autowired
+    AdmittedPatientsSyncJob admittedPatients;
 
     private String user;
     private String deviceA;
@@ -326,6 +330,39 @@ class SyncPullIT extends PostgresIntegrationTest {
         jdbc.update("UPDATE opd.visit SET status = 'IN_CONSULTATION' WHERE patient_id = ?", seen);
 
         assertThat(a.sync()).containsExactly(booked, seen);
+    }
+
+    @Test
+    void anAdmittedPatientStaysInTheWindowForTheWholeStay() throws Exception {
+        long staying = newPatient("Staying");
+        long leaving = newPatient("Leaving");
+        age(staying, 20);
+        age(leaving, 20);
+        Replica a = new Replica(deviceA, FULL);
+        assertThat(a.sync()).doesNotContain(staying, leaving);
+        long doctor = newDoctor();
+
+        admit(staying, doctor);
+        admit(leaving, doctor);
+        assertThat(a.sync()).containsExactly(staying, leaving);
+
+        jdbc.update("UPDATE ipd.admission SET status = 'DISCHARGED', discharged_at = now() WHERE patient_id = ?",
+            leaving);
+        assertThat(a.sync()).containsExactly(leaving);
+
+        // Long after both were last changed: only the one still in the hospital comes back.
+        age(staying, 20);
+        age(leaving, 20);
+        Replica fresh = new Replica(deviceB, FULL);
+        assertThat(fresh.sync()).doesNotContain(staying, leaving);
+        admittedPatients.run();
+        admittedPatients.run();   // the second run of the day adds no new version
+        assertThat(fresh.sync()).containsExactly(staying);
+    }
+
+    private void admit(long patient, long doctor) {
+        jdbc.update("INSERT INTO ipd.admission (admission_no, patient_id, doctor_id, ward_type, admitted_at, "
+            + "created_by) VALUES (?, ?, ?, 'PAYING', now(), 'sync-pull-it')", "A-" + UUID.randomUUID(), patient, doctor);
     }
 
     private long newDoctor() {
