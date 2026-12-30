@@ -107,10 +107,11 @@ onBeforeUnmount(() => {
         :aria-expanded="!!menuOpen"
         @click="menuOpen = !menuOpen"
       />
-      <v-app-bar-title>{{ t('app.name') }}</v-app-bar-title>
-      <GlobalSearch class="mr-4" />
-      <ConnectionPill class="mr-4" />
-      <LanguageSwitcher v-if="!phone" class="mr-4" />
+      <v-app-bar-title v-if="!narrow">{{ t('app.name') }}</v-app-bar-title>
+      <!-- A narrow bar has no room for the app name: the patient search needs it. -->
+      <GlobalSearch :class="narrow ? 'mr-2' : 'mr-4'" />
+      <ConnectionPill :class="narrow ? 'ml-auto mr-2' : 'mr-4'" />
+      <LanguageSwitcher v-if="!phone" :class="narrow ? 'mr-2' : 'mr-4'" />
       <UserMenu />
     </v-app-bar>
     <v-navigation-drawer v-model="menuOpen" :permanent="!narrow" :temporary="narrow" width="220">

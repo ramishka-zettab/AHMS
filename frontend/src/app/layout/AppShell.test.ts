@@ -92,6 +92,23 @@ describe('app shell', () => {
     }
   })
 
+  // On a narrow top bar the app name and a long user name leave the patient search no room.
+  it.each([390, 768])('at %i px gives the top bar to the search box', async (width) => {
+    window.innerWidth = width
+    const { wrapper } = await mountApp('/', testUser({ displayName: 'Dr Perera' }))
+    expect(wrapper.find('.v-app-bar-title').exists()).toBe(false)
+    expect(wrapper.get('.user-menu .text-truncate').text()).toBe('Dr Perera')
+    await wrapper.get('.user-menu').trigger('click')
+    await flushPromises()
+    expect(document.querySelector('.v-overlay--active')?.textContent).toContain('Dr Perera')
+  })
+
+  it('shows the app name and the whole user name on a wide screen', async () => {
+    const { wrapper } = await mountApp('/', testUser({ displayName: 'Dr Perera' }))
+    expect(wrapper.get('.v-app-bar-title').text()).toBe(messages.en.app.name)
+    expect(wrapper.find('.user-menu .text-truncate').exists()).toBe(false)
+  })
+
   it('follows the window as it crosses the phone breakpoint', async () => {
     const { wrapper } = await mountApp()
     const drawer = () => wrapper.get('.v-navigation-drawer').classes()

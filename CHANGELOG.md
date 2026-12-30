@@ -32,7 +32,7 @@ All notable changes to this project are recorded here.
 - AHMS-265: the medicine list import now rejects hidden or filtered-out rows, cells the spreadsheet turned into a date or time, and names held as a number that may show differently, so nothing is saved that was not seen.
 
 ### Fixed
-- AHMS-271: on screens narrower than 960 px the side menu is closed and opens over the page from a menu button, so it no longer squeezes every screen on a phone. Below 600 px the language buttons are in that menu, because the top bar cannot hold them. Sinhala and Tamil for the button label are drafts (Q7).
+- AHMS-271: on screens narrower than 960 px the side menu is closed and opens over the page from a menu button, so it no longer squeezes every screen on a phone. Below 600 px the language buttons are in that menu, because the top bar cannot hold them. Below 960 px the top bar drops the app name and shortens a long user name, so the patient search stays usable. The Queue screen's display button now wraps under the title, so the screen no longer scrolls sideways on a phone in Tamil. Sinhala and Tamil for the button label are drafts (Q7).
 - AHMS-274: `scripts/tests/test-dev-scripts.sh` now runs under the bash 3.2 that macOS ships, and fails when it stops part-way instead of reporting success, so the setup and reset scripts can be checked on a developer's Mac.
 - AHMS-278: the doctor, date and time fields of the booking and reschedule forms are now stacked on screens narrower than the large breakpoint, so the doctor's name and the date are no longer cut off on a tablet.
 - AHMS-21: the ten raw material shelf life settings are now listed together on the Settings screen; two medicine settings shared their sort order and appeared between them.
