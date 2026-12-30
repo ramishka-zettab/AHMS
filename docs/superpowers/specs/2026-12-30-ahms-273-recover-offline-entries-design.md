@@ -86,6 +86,7 @@ that computer while online. An entry the server always fails on still blocks its
 
 ### To settle in PR 6
 - Several open rows can exist for one number or key. The admin must see them together: approving one settles the number, and the others can then only be refused. Approval must check under the device cursor lock that neither the number nor the key is settled.
+- A registration refused at or after review must still end its author's dependents' wait (`sync.idempotency.temp_number`, or its equivalent if no row is written).
 - A decision writes the `sync.idempotency` row (`user_id` = author) with the held row, under the device cursor lock, and advances the cursor; replays answer from that row.
 - The row's number or key may since have been settled by another entry, because readable uploads ignore held rows. Approving it must not fail on the `sync.idempotency` unique constraints.
 - Refused and forged rows stay out of the series: a refusal must not move the author's last settled number. Either write no `sync.idempotency` row for a refusal and answer its replays from the held row, or leave such rows out of the series query (and then compare no payload hash on its replay). Until then a refused held change has no replay answer.

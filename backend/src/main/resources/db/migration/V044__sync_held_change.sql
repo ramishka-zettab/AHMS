@@ -4,6 +4,10 @@
 -- A row is unverified (anyone on the computer can seal one in another's name), so several may share a key or a number:
 -- none may keep the genuine one out. Only the same copy is stored once.
 
+-- The temporary number of a refused registration: it never gets a permanent one, so the author's later changes that use
+-- it are not to wait for a held row claiming the same number.
+ALTER TABLE sync.idempotency ADD COLUMN temp_number varchar(60);
+
 CREATE TABLE sync.held_change (
     id              bigint       GENERATED ALWAYS AS IDENTITY CONSTRAINT held_change_pkey PRIMARY KEY,
     device_id       varchar(100) NOT NULL,

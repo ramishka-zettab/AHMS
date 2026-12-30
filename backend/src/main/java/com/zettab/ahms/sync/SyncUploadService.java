@@ -262,7 +262,9 @@ public class SyncUploadService {
         }
 
         Status status = refusal == null ? Status.APPLIED : Status.REJECTED;
-        record(principal, ip, deviceId, change, eventAt, enteredAt, hash, status, refusal, entityId);
+        String refusedNumber =
+            status == Status.REJECTED ? heldTempNumber(deviceId, handler, change.payload()) : null;
+        record(principal, ip, deviceId, change, eventAt, enteredAt, hash, status, refusal, entityId, refusedNumber);
         if (!held.isEmpty()) {
             heldChanges.settleByAuthor(deviceId, change.idempotencyKey(), principal.userId(), utc(now()), refusal,
                 entityId);
@@ -281,7 +283,7 @@ public class SyncUploadService {
         if (own != null) {
             values.remove(own);
         }
-        return heldChanges.waitsFor(deviceId, change.seq(), values);
+        return heldChanges.waitsFor(deviceId, change.seq(), change.enteredBy(), values);
     }
 
     /**
@@ -354,7 +356,7 @@ public class SyncUploadService {
     }
 
     /**
-     * The held registration's temporary number, only in the patient form of this computer. The copy is unverified: a
+     * A registration's temporary number, only in the patient form of this computer. A held copy is unverified: a
      * claimed "number" such as a sex code or a walk-in token would hold back every change that has it.
      */
     private static String heldTempNumber(String deviceId, SyncChangeHandler handler, JsonNode payload) {
@@ -437,14 +439,14 @@ public class SyncUploadService {
     }
 
     private void record(AhmsPrincipal principal, String ip, String deviceId, Change change, Instant eventAt,
-            Instant enteredAt, String hash, Status status, String code, String entityId) {
+            Instant enteredAt, String hash, Status status, String code, String entityId, String tempNumber) {
         Instant received = now();
         jdbc.update("INSERT INTO sync.idempotency (device_id, idempotency_key, seq, change_type, payload_hash, "
-            + "status, result_code, entity_id, event_at, entered_at, received_at, user_id) "
-            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            + "status, result_code, entity_id, event_at, entered_at, received_at, user_id, temp_number) "
+            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             deviceId, change.idempotencyKey(), change.seq(), change.type(), hash, status.name(), code, entityId,
             storableTime(code, eventAt), storableTime(code, enteredAt), utc(received),
-            principal.userId());
+            principal.userId(), tempNumber);
         jdbc.update("UPDATE sync.device_cursor SET last_seq = ?, updated_at = ? WHERE device_id = ?",
             unbrokenUpTo(deviceId), utc(received), deviceId);
 

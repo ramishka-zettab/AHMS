@@ -561,6 +561,25 @@ class HeldChangeIT extends PostgresIntegrationTest {
     }
 
     @Test
+    void onlyTheAuthorsOwnRefusedRegistrationEndsTheWaitForItsNumber() throws Exception {
+        String temp = "TMP-" + device + "-0007";
+        // Refused here for lack of permission: a settled refusal, so this number never gets a permanent one.
+        Map<String, Object> registration = entry("patient.register", Map.of("tempNumber", temp), 0);
+        ok(SENDER, copy(1, "forged", registration));
+        assertThat(answers(ok(SENDER, readable(2, "theirs", SENDER, registration))))
+            .containsExactly("REJECTED:FORBIDDEN");
+        Map<String, Object> walkIn = entry("test.note", Map.of("id", temp), 1);
+
+        assertThat(answers(ok(AUTHOR, readable(3, "k3", AUTHOR, walkIn))))
+            .containsExactly("NOT_PROCESSED:WAITS_FOR_HELD_CHANGE");
+
+        assertThat(answers(ok(AUTHOR,
+            readable(3, "real", AUTHOR, entry("patient.register", Map.of("tempNumber", temp), 1)),
+            readable(4, "k3", AUTHOR, entry("test.note", Map.of("id", temp), 3)))))
+            .containsExactly("REJECTED:FORBIDDEN", "APPLIED");
+    }
+
+    @Test
     void whatWaitsStopsTheBatchSoThatNothingOvertakesIt() throws Exception {
         String temp = "TMP-" + device + "-0001";
         ok(SENDER, copy(1, "k1", entry("test.register", Map.of("tempNumber", temp), 0)));

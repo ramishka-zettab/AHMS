@@ -107,9 +107,9 @@ class HeldChanges {
 
     /**
      * Whether one of these values is the temporary number of an earlier registration that is still held and has not
-     * been registered otherwise.
+     * been registered otherwise, nor been refused to this author. Another user's refusal does not count.
      */
-    boolean waitsFor(String deviceId, long seq, Set<String> values) {
+    boolean waitsFor(String deviceId, long seq, String authorId, Set<String> values) {
         if (values.isEmpty()) {
             return false;
         }
@@ -117,11 +117,14 @@ class HeldChanges {
             var statement = con.prepareStatement("SELECT EXISTS (SELECT 1 FROM sync.held_change h "
                 + "WHERE h.device_id = ? AND h.status = 'OPEN' AND h.seq < ? AND h.temp_number = ANY (?) "
                 + "AND NOT EXISTS (SELECT 1 FROM sync.temp_number_map m "
-                + "WHERE m.device_id = h.device_id AND m.temp_number = h.temp_number))");
+                + "WHERE m.device_id = h.device_id AND m.temp_number = h.temp_number) "
+                + "AND NOT EXISTS (SELECT 1 FROM sync.idempotency i WHERE i.device_id = h.device_id "
+                + "AND i.user_id = ? AND i.status = 'REJECTED' AND i.temp_number = h.temp_number))");
             Array array = con.createArrayOf("varchar", values.toArray());
             statement.setString(1, deviceId);
             statement.setLong(2, seq);
             statement.setArray(3, array);
+            statement.setString(4, authorId);
             return statement;
         }, rs -> rs.next() && rs.getBoolean(1)));
     }
