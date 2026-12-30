@@ -327,6 +327,7 @@ class UserAdminIT extends PostgresIntegrationTest {
         long leaver = add("ADMIN");
         long other = add("ADMIN");
         linkFor(other, leaver);
+        givePassword(add("ADMIN"));   // disabling an admin needs another one who can sign in
 
         assertThat(disable(leaver, ADMIN, "SUSPECTED_MISUSE").statusCode()).isEqualTo(200);
 

@@ -161,6 +161,39 @@ class RoleAdminIT extends PostgresIntegrationTest {
         assertThat(loader.load(user).orElseThrow().storeScope()).isEqualTo(Map.of("S2", ScopeLevel.FULL));
     }
 
+    private int storeRows(long userId) {
+        return jdbc.queryForObject("SELECT count(*) FROM core.user_store_scope WHERE user_id = ?", Integer.class,
+            userId);
+    }
+
+    @Test
+    void changingARoleManagersStoresNeedsRoleManage() throws Exception {
+        long target = newUser(roleId("ADMIN"));
+        String body = "{\"stores\":{\"S1\":\"FULL\"}}";
+
+        assertThat(send("PATCH", SCOPES + "/" + target, "user.scope.assign:F", body).statusCode()).isEqualTo(403);
+        assertThat(storeRows(target)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit.audit_event WHERE action = 'STORE_SCOPE_CHANGED' "
+            + "AND entity_id = ?", Integer.class, String.valueOf(target))).isZero();
+
+        assertThat(send("PATCH", SCOPES + "/" + target, ADMIN, body).statusCode()).isEqualTo(200);
+        assertThat(storeRows(target)).isOne();
+    }
+
+    @Test
+    void roleManageTakenAwayDuringAStoreChangeIsRefused() throws Exception {
+        long target = newUser(roleId("ADMIN"));
+        long caller = newUser();   // the request says role.manage, the account no longer has it
+        HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + SCOPES + "/" + target))
+            .method("PATCH", HttpRequest.BodyPublishers.ofString("{\"stores\":{\"S1\":\"FULL\"}}"))
+            .header("X-Test-User", String.valueOf(caller)).header("X-Test-Grants", ADMIN)
+            .header("Content-Type", "application/json").build();
+
+        assertThat(HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString()).statusCode())
+            .isEqualTo(403);
+        assertThat(storeRows(target)).isZero();
+    }
+
     @Test
     void refusesABadStoreChange() throws Exception {
         long user = newUser();

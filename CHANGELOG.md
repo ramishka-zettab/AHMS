@@ -6,6 +6,8 @@ All notable changes to this project are recorded here.
 
 ### Added
 
+- AHMS-273: **Clashes to review** now has a **Waiting for approval** panel, where an administrator opens, approves and refuses held offline entries, with a warning that who typed an entry cannot be verified. A computer whose entry was refused now says so in words on the Sync screen. Computers still send no copies.
+- AHMS-258: a signed-in user can change their own password from the user menu by giving the current one, so they no longer need a reset link from an admin. Their other sessions end. The endpoint needs no permission (new `@SignedInEndpoint` marker), so no role can lose it.
 - AHMS-255: admin settings for what a non-paying patient is charged (bed, meals, therapies, medicines, services, packages, oil), so the hospital can change it without a code change. All start unset, which charges nothing; consultation stays free.
 - AHMS-116 (part 1, server): the pharmacist's typed and checked paper prescriptions can be saved, listed for dispensing and marked entered in error, also from a computer that was offline, so that dispensing has a record to work from. A saved prescription is never edited. No screen yet ([plan](docs/superpowers/plans/2026-12-30-ahms-116-prescription-entry.md), [API](docs/api/prescriptions.md)).
 - AHMS-273: an administrator with full `conflict.resolve` rights can now list, open, approve and refuse held offline entries. An approved entry is applied as its author, never with the administrator's rights, and every opening is audited. There is no screen yet ([API](docs/api/sync-conflicts.md#held-changes-ahms-273), [design](docs/superpowers/specs/2026-12-30-ahms-273-recover-offline-entries-design.md)).
@@ -26,6 +28,8 @@ All notable changes to this project are recorded here.
 
 ### Changed
 
+- AHMS-284: changing the store access of a user who holds `role.manage` now needs `role.manage`, as other changes to that user do.
+- AHMS-190: the default for paper prescriptions (Q13) now keeps a photo of the paper, as the system plan says, instead of making it optional. The hospital has not approved it yet.
 - AHMS-261: adding or removing the wards of a user who manages roles now needs `role.manage`, as other changes to that user already do ([API](docs/api/ward-assignment.md)).
 - `CLAUDE.md` and `AGENTS.md` now say that `scripts/setup` also starts file storage and that `scripts/reset-db` also deletes stored documents (follow-up to AHMS-63).
 - AHMS-273: on a shared computer, one person's waiting offline entries no longer stop anyone else's from uploading.
@@ -41,6 +45,7 @@ All notable changes to this project are recorded here.
 - AHMS-265: the medicine list import now rejects hidden or filtered-out rows, cells the spreadsheet turned into a date or time, and names held as a number that may show differently, so nothing is saved that was not seen.
 
 ### Fixed
+- AHMS-285: a user administration test no longer depends on an administrator left behind by another test class.
 - AHMS-283: on a phone the patient search hint and long allergy or privacy chips are no longer cut off: narrow screens show a short hint, the search box has its own row below 600 px, and the chips wrap.
 - AHMS-271: on screens narrower than 960 px the side menu is closed and opens over the page from a menu button, so it no longer squeezes every screen on a phone. Below 600 px the language buttons are in that menu, because the top bar cannot hold them. Below 960 px the top bar drops the app name and shortens a long user name, so the patient search stays usable. The Queue screen's display button now wraps under the title, so the screen no longer scrolls sideways on a phone in Tamil. Sinhala and Tamil for the button label are drafts (Q7).
 - AHMS-274: `scripts/tests/test-dev-scripts.sh` now runs under the bash 3.2 that macOS ships, and fails when it stops part-way instead of reporting success, so the setup and reset scripts can be checked on a developer's Mac.

@@ -32,6 +32,8 @@ Offline entries whose author could not upload them, kept sealed until an adminis
 | `POST /api/v1/sync/held/{id}/approve` | Applies the entry as its author |
 | `POST /api/v1/sync/held/{id}/refuse` | Refuses it for good. The sealed copy is kept |
 
+**Screen:** the **Waiting for approval** panel on `/sync/clashes`. It is hidden from a limited grant. It reads an entry only when the person presses **Open** (so nothing is audited by looking at the list), shows every value of the content (one it does not know appears under its own name), and asks for confirmation before approving or refusing. For a `patient.update` it says what approval does with a field the entry leaves out: email, address and city are cleared (address and city not both), the emergency contact is kept. A walk-in's doctor is named when the reviewer has `user.manage`, else shown by number. It needs a connection.
+
 A row is `{ "id", "deviceId", "seq", "changeType", "authorId", "authorName", "senderId", "senderName", "eventAt", "enteredAt", "receivedAt", "related", "alreadySettled", "mayDecide" }`. Author, type and times are what the copy says: **not verified** (anyone on the computer can seal an entry in another's name). `related` lists the other open rows with the same number or key on that computer: at most one of them can be applied. `alreadySettled` means the number or key is settled, so the row can only be refused. A time outside the accepted window is null.
 
 Both decisions answer `200` with `{ "id", "status", "code", "entityId" }`:
