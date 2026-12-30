@@ -136,6 +136,7 @@ onMounted(() => void load())
           <td>
             <v-btn
               variant="text"
+              class="text-none"
               :data-test="`item-${row.stock.itemId}`"
               @click="open(row.stock.itemId)"
               >{{ text.name(row.stock) }} ({{ row.stock.code }})</v-btn
