@@ -25,11 +25,13 @@ pg_ctl -D "$WORK/pg" -o "-k $WORK -c listen_addresses=''" -l "$WORK/pg.log" -w s
 export PGHOST="$WORK" PGUSER=postgres
 sql() { psql -X -q -t -A -v ON_ERROR_STOP=1 -d "$1" "${@:2}"; }
 
-createdb source
+psql -X -q -d postgres -c "CREATE ROLE ahms LOGIN"
+createdb -O ahms source
+appdb() { createdb -O ahms "$1"; }
 for f in $(ls "$REPO"/backend/src/main/resources/db/migration/V*.sql | sort -V); do
-  sql source -f "$f" >/dev/null
+  PGUSER=ahms sql source -f "$f" >/dev/null
 done
-sql source -c "CREATE TABLE marker(note text); INSERT INTO marker VALUES ('before backup')"
+PGUSER=ahms sql source -c "CREATE TABLE marker(note text); INSERT INTO marker VALUES ('before backup')"
 # row counts of every table, to compare the restored copy with the original
 fingerprint() {
   sql "$1" -c "SELECT schemaname||'.'||tablename FROM pg_tables WHERE schemaname NOT IN ('pg_catalog','information_schema') ORDER BY 1" |
@@ -45,7 +47,7 @@ gpgconf --kill all; unset GNUPGHOME
 
 export BACKUP_DIR="$WORK/backups" BACKUP_PUBLIC_KEY_FILE="$WORK/public.asc" PGDATABASE=source
 backup() { bash "$REPO/infra/backup/backup.sh"; }
-restore() { BACKUP_PRIVATE_KEY_FILE="$WORK/private.asc" PGDATABASE="$2" bash "$REPO/infra/backup/restore.sh" "$1"; }
+restore() { BACKUP_PRIVATE_KEY_FILE="$WORK/private.asc" PGUSER="${3:-ahms}" PGDATABASE="$2" bash "$REPO/infra/backup/restore.sh" "$1"; }
 count_backups() { find "$BACKUP_DIR" -type f 2>/dev/null | wc -l; }
 
 FILE="$(backup)"
@@ -53,7 +55,7 @@ check "backup writes one file and prints its path" "[ -f '$FILE' ] && [ \$(count
 check "the backup is encrypted" "! grep -q 'before backup' '$FILE' && [ \"\$(head -c 5 '$FILE')\" != PGDMP ]"
 check "the backup is readable by its owner only" "[ \$(stat -c %a '$FILE') = 600 ]"
 
-createdb target
+appdb target
 START=$(date +%s)
 restore "$FILE" target >/dev/null
 echo "restore took $(($(date +%s) - START)) s"
@@ -61,8 +63,19 @@ check "restore brings back every table and row" "[ \"\$(fingerprint source)\" = 
 check "restore brings back the data" "[ \"\$(sql target -c 'SELECT note FROM marker')\" = 'before backup' ]"
 
 check "restore refuses a database that is not empty" "! restore '$FILE' target >/dev/null 2>&1"
+check "the application role owns the restored tables" "[ \$(sql target -c \"SELECT count(*) FROM pg_tables WHERE tableowner<>'ahms' AND schemaname NOT IN ('pg_catalog','information_schema')\") = 0 ]"
+check "the application role can use the restored database" "PGUSER=ahms sql target -c 'SELECT count(*) FROM core.app_user' >/dev/null"
+check "the audit log stays append-only" "! PGUSER=ahms sql target -c 'DELETE FROM audit.audit_event' >/dev/null 2>&1"
+appdb super
+check "restore refuses to run as a superuser" "! restore '$FILE' super postgres >/dev/null 2>&1"
+appdb leftover
+PGUSER=ahms sql leftover -c "CREATE VIEW old_view AS SELECT 1"
+check "restore refuses a database holding only a view" "! restore '$FILE' leftover >/dev/null 2>&1"
+appdb planted
+pg_dump --format=custom | GNUPGHOME="$(mktemp -d)" gpg --batch --quiet --store > "$WORK/plain.gpg"
+check "restore refuses a file that was never encrypted" "! restore '$WORK/plain.gpg' planted >/dev/null 2>&1"
 
-createdb damaged
+appdb damaged
 head -c $(($(stat -c %s "$FILE") / 2)) "$FILE" > "$WORK/cut.gpg"
 check "restore refuses a damaged file" "! restore '$WORK/cut.gpg' damaged >/dev/null 2>&1"
 check "a refused restore leaves the database empty" "[ -z \"\$(fingerprint damaged)\" ]"
@@ -79,6 +92,13 @@ BACKUP_KEEP_DAYS=5 bash -c 'sleep 1; bash "$0"' "$REPO/infra/backup/backup.sh" >
 check "BACKUP_KEEP_DAYS sets the age" "[ ! -e '$BACKUP_DIR/ahms-20000102T000000Z.dump.gpg' ]"
 check "a bad BACKUP_KEEP_DAYS is refused" "! BACKUP_KEEP_DAYS=abc backup >/dev/null 2>&1"
 check "a missing public key is refused" "! BACKUP_PUBLIC_KEY_FILE=/nonexistent backup >/dev/null 2>&1"
+
+ln -s "$BACKUP_DIR" "$WORK/linked"
+touch -d '40 days ago' "$BACKUP_DIR/ahms-20000103T000000Z.dump.gpg"
+touch -d '2 days ago' "$BACKUP_DIR/.part.killed"
+sleep 1; BACKUP_DIR="$WORK/linked" backup >/dev/null
+check "old backups are deleted through a symlinked folder" "[ ! -e '$BACKUP_DIR/ahms-20000103T000000Z.dump.gpg' ]"
+check "a partial file left by a killed run is removed" "[ ! -e '$BACKUP_DIR/.part.killed' ]"
 
 COMPLETED=1
 [ "$FAILS" -eq 0 ] || { echo "$FAILS check(s) failed"; exit 1; }

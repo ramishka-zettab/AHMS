@@ -12,7 +12,8 @@ Covered: the PostgreSQL database. **Not covered yet**, and needed before go-live
 - patient documents in file storage;
 - copying backups off the server, and point-in-time recovery (both depend on the provider, [ADR-0004](../decisions/ADR-0004-hosting.md));
 - an alert when a backup fails;
-- a timed restore with data of production size (the target is 4 hours).
+- a timed restore with data of production size (the target is 4 hours);
+- proof of who made a backup: files are encrypted but not signed, so restore only files you trust.
 
 ## Before you start
 - A machine with the PostgreSQL 18 client tools and `gpg` (the `postgres:18.7` image has both).
@@ -29,16 +30,18 @@ Covered: the PostgreSQL database. **Not covered yet**, and needed before go-live
 1. Set the variables: `PGHOST`, `PGPORT`, `PGUSER`, `PGDATABASE`, the password in a `PGPASSFILE` only its owner can
    read, `BACKUP_DIR`, `BACKUP_PUBLIC_KEY_FILE` and optionally `BACKUP_KEEP_DAYS` (default 30).
 2. Run `infra/backup/backup.sh` → verify: it prints the path of a new file.
-3. Schedule it **every hour**, so that no more than one hour of work can be lost, for example in cron:
+3. Create the log file for the user that runs the backup: `sudo install -o <user> -m 600 /dev/null /var/log/ahms-backup.log`.
+4. Schedule it **every hour**, so that no more than one hour of work can be lost, for example in cron:
    `0 * * * * . /etc/ahms/backup.env && /opt/ahms/infra/backup/backup.sh >> /var/log/ahms-backup.log 2>&1`
    (the file must `export` each variable) → verify: a new file appears each hour.
 
 ## Restore
 1. Stop the backend, so nothing writes while you work.
-2. Create an **empty** database: `createdb ahms_restored`.
+2. As the PostgreSQL administrator, make sure the application's database user exists (`ahms` here; on a new server
+   `createuser --pwprompt ahms`), then create an **empty** database it owns: `createdb -O ahms ahms_restored`.
 3. Bring the private key to the machine doing the restore.
-4. `PGDATABASE=ahms_restored BACKUP_PRIVATE_KEY_FILE=backup-private.asc BACKUP_PASSPHRASE_FILE=passphrase.txt infra/backup/restore.sh <file>`
-   → verify: it prints `restored ...`.
+4. `PGUSER=ahms PGDATABASE=ahms_restored BACKUP_PRIVATE_KEY_FILE=backup-private.asc BACKUP_PASSPHRASE_FILE=passphrase.txt infra/backup/restore.sh <file>`
+   → verify: it prints `restored ...`. It refuses to run as a superuser: the application user must own the tables.
 5. Point the backend at the restored database (`DB_NAME`) and start it → verify: the health check answers and
    recent patients are there.
 6. Delete the private key and passphrase from that machine.

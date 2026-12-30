@@ -27,5 +27,8 @@ pg_dump --format=custom |
 mv "$PART" "$FILE"
 
 # only now that a fresh backup exists
-find "$BACKUP_DIR" -maxdepth 1 -type f -name 'ahms-*.dump.gpg' -mmin "+$((KEEP_DAYS * 24 * 60))" -delete
+# The trailing slash makes find follow a symlinked folder.
+find "$BACKUP_DIR/" -maxdepth 1 -type f -name 'ahms-*.dump.gpg' -mmin "+$((KEEP_DAYS * 24 * 60))" -delete
+# Partial files left by killed runs; a day old, so no running backup is touched.
+find "$BACKUP_DIR/" -maxdepth 1 -type f -name '.part.*' -mmin +1440 -delete
 echo "$FILE"

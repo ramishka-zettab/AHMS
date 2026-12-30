@@ -8,3 +8,8 @@ No cloud account and no spending.
 3. Monitoring and alerts (health, disk, backup failure, devices not uploading) → verify: a test alert.
 
 Waiting for the provider: staging and production, CD, secret store, off-server copies and point-in-time recovery.
+
+## Note for a later part
+
+AHMS-131 leaves a non-owner application database role to AHMS-45. When it is added, `restore.sh` still runs as the
+owning role (not a superuser), and the runbook's `PGUSER` must name that role.

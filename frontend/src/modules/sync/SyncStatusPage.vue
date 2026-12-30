@@ -68,6 +68,11 @@ function changeName(entry: EntryHeader): string {
   return te(key) ? t(key) : type
 }
 
+function stateText(entry: EntryHeader): string {
+  if (entry.code === 'REFUSED_BY_REVIEW') return t('syncStatus.changeState.REFUSED_BY_REVIEW')
+  return t(`syncStatus.changeState.${entry.status}`, { code: entry.code ?? '' })
+}
+
 const dateTime = (value: string) => formatDateTime(value, language())
 
 watch(online, load)
@@ -137,7 +142,7 @@ onMounted(() => refreshLocalStatus().catch(() => {}))
             <td>{{ entry.seq }}</td>
             <td>{{ changeName(entry) }}</td>
             <td>{{ entry.savedAt ? dateTime(entry.savedAt) : '—' }}</td>
-            <td>{{ t(`syncStatus.changeState.${entry.status}`, { code: entry.code ?? '' }) }}</td>
+            <td>{{ stateText(entry) }}</td>
           </tr>
         </tbody>
       </v-table>
