@@ -356,8 +356,9 @@ class SyncPullIT extends PostgresIntegrationTest {
         Replica fresh = new Replica(deviceB, FULL);
         assertThat(fresh.sync()).doesNotContain(staying, leaving);
         admittedPatients.run();
-        admittedPatients.run();   // the second run of the day adds no new version
         assertThat(fresh.sync()).containsExactly(staying);
+        admittedPatients.run();
+        assertThat(fresh.sync()).as("marked once a day").isEmpty();
     }
 
     private void admit(long patient, long doctor) {
