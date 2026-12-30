@@ -1090,6 +1090,9 @@
       "5": "Friday",
       "6": "Saturday",
       "7": "Sunday"
-    }
+    },
+    "cancelLeave": "Cancel leave",
+    "confirmCancelLeave": "Yes, cancel this leave",
+    "keepLeave": "Keep it"
   }
 }

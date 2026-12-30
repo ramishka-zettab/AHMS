@@ -23,6 +23,7 @@ Screens `/admin/doctors` (`user.manage`) and `/schedules` (`appointment.manage`)
 | `POST /doctors/{id}/sessions` | `appointment.manage` | body `{weekday, start, end}` (1 = Monday); 409 if it overlaps an active session |
 | `DELETE /sessions/{id}` | `appointment.manage` | makes the session inactive |
 | `POST /doctors/{id}/leave` | `appointment.manage` | body `{from, to, reason}`; answers `toMove` |
+| `DELETE /leave/{id}` | `appointment.manage` | cancels leave that has not ended (AHMS-277); the row is kept and no longer counts anywhere; 204 also when already cancelled |
 | `GET /doctors/{id}/slots?date=` | `appointment.manage` | free start times, for booking (AHMS-96) |
 
 - **Week:** Monday to Sunday of the current week in hospital time; there is no week navigation. "Booked" counts that

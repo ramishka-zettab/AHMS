@@ -34,7 +34,8 @@ public class WalkInService {
 
     /** Each doctor with today's session hours (null without one), leave and waiting count. */
     private static final String DOCTORS = "SELECT d.id, d.user_id, d.title, d.room, s.from_time, s.to_time, "
-        + "EXISTS (SELECT 1 FROM opd.leave l WHERE l.doctor_id = d.id AND ? BETWEEN l.from_date AND l.to_date) "
+        + "EXISTS (SELECT 1 FROM opd.leave l WHERE l.doctor_id = d.id AND l.cancelled_at IS NULL "
+        + "AND ? BETWEEN l.from_date AND l.to_date) "
         + "AS on_leave, "
         + "(SELECT count(*) FROM opd.queue_token t JOIN opd.visit v ON v.id = t.visit_id WHERE t.doctor_id = d.id "
         + "AND t.token_date = ? AND t.status = 'WAITING' AND v.status NOT IN ('COMPLETED', 'BILLED')) AS waiting "
@@ -85,7 +86,8 @@ public class WalkInService {
                         rs.getTime("end_time").toLocalTime()));
             });
         Map<Long, List<OfflineDoctors.Leave>> leave = new HashMap<>();
-        jdbc.query("SELECT doctor_id, from_date, to_date FROM opd.leave WHERE to_date >= ? ORDER BY from_date, id",
+        jdbc.query("SELECT doctor_id, from_date, to_date FROM opd.leave WHERE to_date >= ? AND cancelled_at IS NULL "
+            + "ORDER BY from_date, id",
             rs -> {
                 leave.computeIfAbsent(rs.getLong("doctor_id"), id -> new ArrayList<>())
                     .add(new OfflineDoctors.Leave(rs.getDate("from_date").toLocalDate(),

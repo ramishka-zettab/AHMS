@@ -68,6 +68,7 @@ function fakeApi(overrides: Record<string, unknown> = {}) {
     addSession: vi.fn().mockResolvedValue({ id: 12, start: '13:00:00', end: '15:00:00' }),
     removeSession: vi.fn().mockResolvedValue(undefined),
     addLeave: vi.fn().mockResolvedValue({ id: 3, toMove: 4 }),
+    cancelLeave: vi.fn().mockResolvedValue(undefined),
     ...overrides,
   }
 }
@@ -87,6 +88,23 @@ afterEach(() => {
 })
 
 describe('doctor schedules', () => {
+  it('cancels leave only after it is confirmed', async () => {
+    const api = fakeApi()
+    const wrapper = await open(api)
+
+    await wrapper.find('[data-test="cancel-leave-1"]').trigger('click')
+    expect(api.cancelLeave).not.toHaveBeenCalled()
+    await wrapper.find('[data-test="keep-leave-1"]').trigger('click')
+    expect(wrapper.find('[data-test="confirm-cancel-1"]').exists()).toBe(false)
+
+    await wrapper.find('[data-test="cancel-leave-1"]').trigger('click')
+    await wrapper.find('[data-test="confirm-cancel-1"]').trigger('click')
+    await flushPromises()
+    expect(api.cancelLeave).toHaveBeenCalledWith(1)
+    expect(api.week).toHaveBeenCalledTimes(2)
+    wrapper.unmount()
+  })
+
   it('keeps showing the bookings of a day whose session was removed', async () => {
     const [first] = week.doctors
     const api = fakeApi({

@@ -92,6 +92,15 @@ const addLeave = () =>
     Object.assign(leave, { from: '', to: '', reason: '' })
   }, 'leave')
 
+/** The leave waiting for its second click. */
+const cancelling = ref<number | null>(null)
+
+const cancelLeave = (id: number) =>
+  change(async () => {
+    await api.cancelLeave(id)
+    cancelling.value = null
+  }, 'leave')
+
 const removeLabel = (doctor: ScheduleDoctor, day: number, s: Session) =>
   t('schedules.removeSession', {
     day: t(`schedules.weekday.${day}`),
@@ -263,6 +272,33 @@ onMounted(() =>
           <strong>{{ l.doctorName }}</strong> · {{ date(l.from) }} – {{ date(l.to) }} ·
           {{ l.reason }} ·
           {{ l.toMove > 0 ? t('schedules.toMove', { count: l.toMove }) : t('schedules.noClashes') }}
+          <template v-if="cancelling === l.id">
+            <v-btn
+              variant="text"
+              size="small"
+              color="error"
+              :disabled="!online || busy"
+              :data-test="`confirm-cancel-${l.id}`"
+              @click="cancelLeave(l.id)"
+              >{{ t('schedules.confirmCancelLeave') }}</v-btn
+            >
+            <v-btn
+              variant="text"
+              size="small"
+              :data-test="`keep-leave-${l.id}`"
+              @click="cancelling = null"
+              >{{ t('schedules.keepLeave') }}</v-btn
+            >
+          </template>
+          <v-btn
+            v-else
+            variant="text"
+            size="small"
+            :disabled="!online || busy"
+            :data-test="`cancel-leave-${l.id}`"
+            @click="cancelling = l.id"
+            >{{ t('schedules.cancelLeave') }}</v-btn
+          >
         </li>
       </ul>
     </v-card>
