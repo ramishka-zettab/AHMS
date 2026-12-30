@@ -13,6 +13,7 @@ Code: `com.zettab.ahms.identity.auth`, tables in `V020`, screens `/login`, `/res
 | `POST /api/v1/auth/logout` | anyone | `{ "refreshToken" }` | `204`, also for an unknown token |
 | `POST /api/v1/auth/password-reset` | anyone with a link | `{ "token", "newPassword" }` | `204`; `400` with a field error |
 | `POST /api/v1/admin/users/{userId}/password-reset` | `user.manage` | none | `201 { "token", "expiresAt" }`; `404` unknown; `409` disabled user; `403` for a user who holds `role.manage` when the caller does not |
+| `POST /api/v1/account/password` | any signed-in user (`@SignedInEndpoint`, own account only) | `{ "currentPassword", "newPassword" }` | `204`; `400` with a field error; `401` not signed in |
 
 Reset field errors: `token` `validation.ResetLinkInvalid` (unknown, used, replaced or expired); `newPassword` `validation.PasswordTooShort`,
 `validation.Size` (over 200) or `validation.NotBlank`. A refused password does not use up the link.
@@ -44,6 +45,10 @@ Reset field errors: `token` `validation.ResetLinkInvalid` (unknown, used, replac
 - **Lockout.** `security.lockout_attempts` wrong passwords in a row set the user to `LOCKED`. **While the setting is empty nobody is locked and
   guessing is not limited: set it before go-live.** Sign-in has no other rate limit; add one at the reverse proxy (AHMS-45).
 - **Two-step sign-in.** `security.mfa` is read at sign-in and reported as `mfaRequired`, but there is no second step yet, so it does not stop anyone.
+- **Own password (AHMS-258).** The signed-in user gives the current password and a new one (screen `/account/password`, from the user
+  menu). Field errors: `currentPassword` `validation.CurrentPasswordWrong` or `validation.Size`; `newPassword` as for a reset. The
+  session used stays; the user's other sessions and any open reset link end. A wrong current password counts towards the lockout below.
+  On a registered computer the local store moves to the new password at once.
 - **Reset link.** An admin with `user.manage` creates it and hands over `https://<site>/reset-password#token=<token>`. The part after `#` is not sent to a
   server. A new link cancels the earlier one. Using it sets the password, unlocks a locked account and ends all the user's sessions. The
   button is on the [users screen](users.md); sending by email is AHMS-259.
@@ -96,9 +101,11 @@ Entity `user`, entity id the user, with the caller's address. Never a password, 
 | `LOGOUT` | the user | `session` |
 | `SESSION_REVOKED` | the user | `session` (a used refresh token came back) |
 | `PASSWORD_RESET_LINK_CREATED` | the admin | `resetId` |
+| `PASSWORD_CHANGED` | the user | `sessionsEnded` |
+| `PASSWORD_CHANGE_FAILED` | the user | `reason`: `WRONG_PASSWORD` |
 | `PASSWORD_RESET` | the user | `resetId`, `linkCreatedBy`, `unlocked`, `sessionsEnded` |
 | `FIRST_ADMIN_CREATED` | `system` | none |
 
 ## Not built yet
 
-Email (AHMS-259), changing your own password (AHMS-258), the second sign-in step (M14).
+Email (AHMS-259), the second sign-in step (M14).

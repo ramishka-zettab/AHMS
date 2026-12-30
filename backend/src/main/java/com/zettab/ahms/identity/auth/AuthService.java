@@ -36,6 +36,8 @@ public class AuthService {
     static final String USER_LOCKED = "USER_LOCKED";
     static final String LOGOUT = "LOGOUT";
     static final String SESSION_REVOKED = "SESSION_REVOKED";
+    static final String PASSWORD_CHANGED = "PASSWORD_CHANGED";
+    static final String PASSWORD_CHANGE_FAILED = "PASSWORD_CHANGE_FAILED";
     static final String ENTITY = "user";
     private static final String UNKNOWN_USER = "unknown";
     private static final String ACTIVE = "ACTIVE";
@@ -89,6 +91,49 @@ public class AuthService {
             throw new SignInFailedException();
         }
         return session;
+    }
+
+    /**
+     * The signed-in user's own password (AHMS-258). Keeps {@code session} and ends their others, and cancels open
+     * reset links. A wrong current password counts towards the lockout, as a wrong sign-in does.
+     *
+     * @param session the caller's session, or null to end every session
+     */
+    void changePassword(long userId, UUID session, String current, String next, String ip) {
+        if (PasswordRules.tooLong(current)) {
+            throw new InvalidInputException(List.of(FieldIssue.of("currentPassword", "Size")));
+        }
+        if (PasswordRules.tooLong(next)) {
+            throw new InvalidInputException(List.of(FieldIssue.of("newPassword", "Size")));
+        }
+        if (PasswordRules.tooShort(next, settings.passwordMinLength())) {
+            throw new InvalidInputException(List.of(FieldIssue.of("newPassword", "PasswordTooShort")));
+        }
+        String stored = currentHash(userId);
+        boolean matches = hasher.matches(current, stored);
+        String replacement = matches ? hasher.hash(next) : null;
+        boolean changed = tx.execute(status -> {
+            // Checked again under the row lock: a reset or lock may have happened while hashing.
+            if (!ACTIVE.equals(lockUser(userId)) || !Objects.equals(stored, currentHash(userId))) {
+                return false;
+            }
+            if (!matches) {
+                countWrongPassword(userId, ip, PASSWORD_CHANGE_FAILED);
+                return false;
+            }
+            jdbc.update("UPDATE core.user_credential SET password_hash = ?, password_changed_at = ?, "
+                + "failed_attempts = 0 WHERE user_id = ?", replacement, now(), userId);
+            jdbc.update("UPDATE core.password_reset SET cancelled_at = ? WHERE user_id = ? AND used_at IS NULL "
+                + "AND cancelled_at IS NULL", now(), userId);
+            int ended = jdbc.update("UPDATE core.auth_session SET ended_at = ?, end_reason = 'PASSWORD_CHANGED' "
+                + "WHERE user_id = ? AND ended_at IS NULL AND id IS DISTINCT FROM ?", now(), userId, session);
+            record(String.valueOf(userId), ip, PASSWORD_CHANGED, userId,
+                Map.of("sessionsEnded", String.valueOf(ended)));
+            return true;
+        });
+        if (!changed) {
+            throw new InvalidInputException(List.of(FieldIssue.of("currentPassword", "CurrentPasswordWrong")));
+        }
     }
 
     SessionResponse refresh(String refreshToken, String ip) {
@@ -209,19 +254,24 @@ public class AuthService {
             failed(account.id(), ip, reason);
             return null;
         }
+        countWrongPassword(account.id(), ip, LOGIN_FAILED);
+        return null;
+    }
+
+    /** Inside a transaction, with the user's row locked: counts it and locks the account when the setting says so. */
+    private void countWrongPassword(long userId, String ip, String action) {
         List<Integer> attempts = jdbc.queryForList("UPDATE core.user_credential SET failed_attempts = "
-            + "failed_attempts + 1 WHERE user_id = ? RETURNING failed_attempts", Integer.class, account.id());
+            + "failed_attempts + 1 WHERE user_id = ? RETURNING failed_attempts", Integer.class, userId);
         boolean lock = !attempts.isEmpty()
             && settings.lockoutAttempts().filter(limit -> attempts.get(0) >= limit).isPresent();
         if (lock) {
-            jdbc.update("UPDATE core.app_user SET status = 'LOCKED' WHERE id = ?", account.id());
+            jdbc.update("UPDATE core.app_user SET status = 'LOCKED' WHERE id = ?", userId);
         }
-        failed(account.id(), ip, "WRONG_PASSWORD");
+        record(String.valueOf(userId), ip, action, userId, Map.of("reason", "WRONG_PASSWORD"));
         if (lock) {
-            record(String.valueOf(account.id()), ip, USER_LOCKED, account.id(),
+            record(String.valueOf(userId), ip, USER_LOCKED, userId,
                 Map.of("failedAttempts", String.valueOf(attempts.get(0))));
         }
-        return null;
     }
 
     /** Inside a transaction. Null means refused; a revocation made here is kept. */

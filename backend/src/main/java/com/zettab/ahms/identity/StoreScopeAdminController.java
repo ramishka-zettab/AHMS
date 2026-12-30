@@ -36,6 +36,6 @@ public class StoreScopeAdminController {
     @PatchMapping("/{userId}")
     public UserScopeView save(@PathVariable long userId, @Valid @RequestBody StoreScopeRequest body,
             @AuthenticationPrincipal AhmsPrincipal principal, HttpServletRequest request) {
-        return service.save(userId, body, principal.userId(), request.getRemoteAddr());
+        return service.save(userId, body, principal, request.getRemoteAddr());
     }
 }

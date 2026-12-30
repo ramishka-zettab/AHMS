@@ -1,5 +1,6 @@
 package com.zettab.ahms.security;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.tngtech.archunit.base.DescribedPredicate;
@@ -41,10 +42,14 @@ class EndpointGuardArchTest {
     private static final ArchRule EVERY_ENDPOINT_IS_GUARDED = ArchRuleDefinition.methods()
         .that(DescribedPredicate.describe("are web endpoints", EndpointGuardArchTest::isEndpoint))
         .should(new ArchCondition<JavaMethod>(
-            "be marked @PublicEndpoint or carry @PreAuthorize(\"hasPermission(null, '<key>')\") on the method or its class") {
+            "be marked @PublicEndpoint or @SignedInEndpoint, or carry @PreAuthorize(\"hasPermission(null, '<key>')\") on the method or its class") {
             @Override
             public void check(JavaMethod method, com.tngtech.archunit.lang.ConditionEvents events) {
                 if (method.isAnnotatedWith(PublicEndpoint.class) || method.getOwner().isAnnotatedWith(PublicEndpoint.class)) {
+                    return;
+                }
+                // Own-account endpoints: any signed-in user (AHMS-258).
+                if (method.isAnnotatedWith(SignedInEndpoint.class) && !method.isAnnotatedWith(PreAuthorize.class)) {
                     return;
                 }
                 // A method-level annotation replaces the class-level one, as Spring Security does.
@@ -90,6 +95,20 @@ class EndpointGuardArchTest {
         assertThatThrownBy(() -> EVERY_ENDPOINT_IS_GUARDED.check(fixture))
             .isInstanceOf(AssertionError.class)
             .hasMessageContaining("PermitAllController.open")
-            .hasMessageContaining("PermitAllController.mixed");
+            .hasMessageContaining("PermitAllController.mixed")
+            .hasMessageContaining("PermitAllController.marked");
+    }
+
+    /** The marker skips the permission check, so each use is listed here. Adding one is a human decision. */
+    @Test
+    void onlyTheListedMethodsUseTheSignedInMarker() {
+        List<String> marked = new ClassFileImporter()
+            .withImportOption(new ImportOption.DoNotIncludeTests())
+            .importPackages(ROOT).stream()
+            .flatMap(type -> type.getMethods().stream())
+            .filter(method -> method.isAnnotatedWith(SignedInEndpoint.class))
+            .map(method -> method.getOwner().getSimpleName() + "." + method.getName())
+            .toList();
+        assertThat(marked).containsExactly("AccountController.changePassword");
     }
 }

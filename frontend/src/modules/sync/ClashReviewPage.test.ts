@@ -6,6 +6,8 @@ import { ApiRequestError, UNKNOWN_ERROR } from '../../core/http/apiError'
 import { createAppI18n, messages } from '../../core/i18n'
 import ClashReviewPage from './ClashReviewPage.vue'
 import type { Conflict, ConflictsApi } from './conflictsApi'
+import HeldEntries from './HeldEntries.vue'
+import type { HeldApi } from './heldApi'
 
 const t = messages.en.clashes
 
@@ -58,9 +60,14 @@ function fakeApi(detail: Conflict = clash(), overrides: Partial<ConflictsApi> = 
   } as unknown as ConflictsApi & Record<string, ReturnType<typeof vi.fn>>
 }
 
-async function open(api: ConflictsApi) {
+const noHeld = () =>
+  ({
+    list: vi.fn().mockResolvedValue({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0 }),
+  }) as unknown as HeldApi
+
+async function open(api: ConflictsApi, heldApi: HeldApi = noHeld()) {
   const wrapper = mount(ClashReviewPage, {
-    props: { api },
+    props: { api, heldApi },
     global: { plugins: [createPinia(), createAppVuetify(), createAppI18n('en')] },
     attachTo: document.body,
   })
@@ -195,5 +202,15 @@ describe('ClashReviewPage', () => {
     expect(wrapper.find('[data-test="error"]').text()).toContain(t.changed)
     expect(api.list).toHaveBeenCalledTimes(2)
     expect(api.get).toHaveBeenCalledTimes(2)
+  })
+
+  it('reads the clashes again after a held entry is decided', async () => {
+    const api = fakeApi()
+    const wrapper = await open(api)
+
+    wrapper.findComponent(HeldEntries).vm.$emit('decided')
+    await flushPromises()
+
+    expect(api.list).toHaveBeenCalledTimes(2)
   })
 })

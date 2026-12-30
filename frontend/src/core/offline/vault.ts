@@ -180,6 +180,30 @@ export async function rewrapVault(previousPassword: string): Promise<void> {
 }
 
 /**
+ * For the user's own password change, where both passwords are known: wraps the same data key with the new one, so
+ * an open store stays open and nobody is asked for the previous password. Does nothing for a user without a store.
+ * Throws {@link WrongPasswordError} when the store was still wrapped by an earlier password.
+ */
+export async function changeVaultPassword(
+  userId: string,
+  previousPassword: string,
+  newPassword: string,
+): Promise<void> {
+  const row = await readRow(userId)
+  if (!row) return
+  const previous = await deriveWrappingKey(previousPassword, row.salt, row.iterations)
+  const extractable = await unwrapDataKey(row.key, previous, place(userId), true)
+  const { kek, salt, iterations } = await newWrappingKey(newPassword)
+  const wrapped = await wrapDataKey(extractable, kek, place(userId))
+  await transaction(['vaults'], 'readwrite', async (tx) => {
+    const vaults = tx.objectStore('vaults')
+    const current = (await request(vaults.get(userId))) as VaultRow | undefined
+    // Another tab may have replaced the data key meanwhile; its row is not overwritten.
+    if (current?.keyId === row.keyId) vaults.put({ ...current, salt, iterations, key: wrapped })
+  })
+}
+
+/**
  * For a forgotten previous password: a new store, without the old records. Refused while the user has entries
  * waiting, because only the old key can read them.
  */

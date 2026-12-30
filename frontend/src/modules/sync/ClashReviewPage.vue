@@ -14,8 +14,10 @@ import {
   type ConflictsApi,
   type Resolution,
 } from './conflictsApi'
+import HeldEntries from './HeldEntries.vue'
+import type { HeldApi } from './heldApi'
 
-const props = defineProps<{ api?: ConflictsApi }>()
+const props = defineProps<{ api?: ConflictsApi; heldApi?: HeldApi }>()
 const api = props.api ?? createConflictsApi()
 const { t, te, locale } = useI18n()
 
@@ -287,4 +289,6 @@ onMounted(load)
       </div>
     </template>
   </section>
+
+  <HeldEntries :api="heldApi" @decided="load" />
 </template>

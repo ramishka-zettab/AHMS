@@ -34,7 +34,8 @@ until it has been fetched once there is no warning.
 Know before relying on it:
 - Clearing the browser's data deletes waiting entries, and the computer must then be registered under a new name.
 - One user's waiting entry waits until they sign in there (also a disabled user's, AHMS-273). It holds up nobody else.
-- A password changed elsewhere (an administrator's reset link) needs the previous one once.
+- A password changed elsewhere (an administrator's reset link, or the user's own change on another computer) needs the previous one once. A change made
+  on this computer moves the store at once.
 - After a password change, offline sign-in needs the **previous** password until the previous-password prompt has been completed online. If it
   was forgotten while entries are waiting, that user cannot sign in offline on that computer at all.
 - **A forgotten previous password with entries waiting means those entries are never uploaded.** Those entries stay `PENDING` and
@@ -54,8 +55,8 @@ with the list of its files (not the `.eot`, `.ttf` and `.woff` fonts); it answer
 ## Recovery key (AHMS-273)
 Waiting entries whose author cannot upload them will be recovered through an administrator's review. This part is the
 server's key, the policy that hands out its public half, [holding](../api/sync-upload.md#held-changes-ahms-273) a copy
-that is uploaded, and an administrator's [approval or refusal](../api/sync-conflicts.md#held-changes-ahms-273). **Computers make
-no copies yet, and there is no review screen** (later parts of AHMS-273).
+that is uploaded, and an administrator's [approval or refusal](../api/sync-conflicts.md#held-changes-ahms-273), made in the
+**Waiting for approval** panel of `/sync/clashes`. **Computers make no copies yet** (a later part of AHMS-273).
 
 | Setting (environment) | What it holds |
 |---|---|
