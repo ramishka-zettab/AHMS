@@ -60,6 +60,7 @@ class SyncPullIT extends PostgresIntegrationTest {
     private String user;
     private String deviceA;
     private String deviceB;
+    private final Map<String, String> credentials = new HashMap<>();
 
     @BeforeEach
     void setUp() {
@@ -77,14 +78,22 @@ class SyncPullIT extends PostgresIntegrationTest {
 
     private String register() {
         String name = "P" + UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase();
-        devices.register(name, "Reception", false, "sync-pull-it");
+        credentials.put(name, devices.register(name, "Reception", false, "sync-pull-it").credential());
         return name;
     }
 
     private HttpResponse<String> send(String method, String path, String grants, String body) throws Exception {
+        return send(method, path, grants, body, null);
+    }
+
+    private HttpResponse<String> send(String method, String path, String grants, String body, String credential)
+            throws Exception {
         HttpRequest.Builder b = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1" + path))
             .method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body))
             .header("Content-Type", "application/json");
+        if (credential != null) {
+            b.header("X-Device-Credential", credential);
+        }
         if (grants != null) {
             b.header("X-Test-User", user).header("X-Test-Grants", grants);
         }
@@ -93,7 +102,7 @@ class SyncPullIT extends PostgresIntegrationTest {
 
     private HttpResponse<String> pullRaw(String device, String cursor, String grants) throws Exception {
         String since = cursor == null ? "" : "&since=" + URLEncoder.encode(cursor, StandardCharsets.UTF_8);
-        return send("GET", "/sync/changes?deviceId=" + device + since, grants, null);
+        return send("GET", "/sync/changes?deviceId=" + device + since, grants, null, credentials.get(device));
     }
 
     private JsonNode pull(String device, String cursor, String grants) throws Exception {
@@ -399,6 +408,14 @@ class SyncPullIT extends PostgresIntegrationTest {
         jdbc.update("UPDATE sync.device SET status = 'REVOKED', revoked_at = now(), revoked_by = 'x' "
             + "WHERE short_name = ?", deviceB);
         assertThat(pullRaw(deviceB, null, FULL).statusCode()).isEqualTo(403);
+    }
+
+    @Test
+    void aComputerMustProveItIsTheOneItNames() throws Exception {
+        String path = "/sync/changes?deviceId=" + deviceA;
+        assertThat(send("GET", path, FULL, null, null).statusCode()).isEqualTo(403);
+        assertThat(send("GET", path, FULL, null, "wrong").statusCode()).isEqualTo(403);
+        assertThat(send("GET", path, FULL, null, credentials.get(deviceB)).statusCode()).isEqualTo(403);
     }
 
     @Test

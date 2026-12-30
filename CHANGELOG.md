@@ -11,6 +11,7 @@ All notable changes to this project are recorded here.
 
 ### Changed
 
+- AHMS-273: pulling changes now needs the computer's credential, as uploading does, so knowing a computer's name is no longer enough to copy patient data to it.
 - AHMS-251: **Book appointment** on the registration success screen now opens the appointment calendar with the new patient already chosen (it needs `appointment.manage` and `patient.view`), so front desk does not have to search again.
 - AHMS-146: the API reads and writes JSON only; the report library would otherwise have let every endpoint answer in XML.
 - AHMS-272 (part): a patient with an appointment today is now kept for offline use even when it was booked longer ago than the window, through an hourly job.

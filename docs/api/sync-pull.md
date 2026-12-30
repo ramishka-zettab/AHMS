@@ -15,7 +15,7 @@ Leave `since` out the first time. A computer pulls after its queue has uploaded 
 | `window.from` | records unchanged since before this are not sent | drop stored records whose `changedAt` is older |
 | `snapshots` | every reference list (inactive items included) and the settings in force, and each module's own list under `modules` (see below); `null` when unchanged | replace the stored copy |
 
-`400 VALIDATION_FAILED` for a cursor the server did not write. `401` without sign-in. `403` for an unregistered or revoked device.
+`400 VALIDATION_FAILED` for a cursor the server did not write. `401` without sign-in. The header `X-Device-Credential` carries the computer's secret, as for [upload](sync-upload.md). `403` when it is missing or wrong, or belongs to another or a revoked computer.
 
 ## Rules
 - **Scope:** patients go only to a full `patient.view` grant, as for online reading ([patient-records](patient-records.md)). A limited grant gets reference data and settings only. Scope is checked on every pull; the cursor grants nothing.

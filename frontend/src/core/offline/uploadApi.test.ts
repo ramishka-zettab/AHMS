@@ -56,6 +56,9 @@ describe('upload API', () => {
   })
 
   it('asks for changes with the user’s own token, and the cursor when there is one', async () => {
+    closeVault()
+    await resetOfflineStore()
+    await saveDevice({ shortName: 'REC1', department: 'Reception', wardMain: false }, 'secret-1')
     signIn('u1')
     await fetchChanges('u1', 'REC1')
     await fetchChanges('u1', 'REC1', 'abc')
@@ -65,6 +68,7 @@ describe('upload API', () => {
       { deviceId: 'REC1', since: 'abc' },
     ])
     expect(seen[0]!.headers.Authorization).toBe('Bearer access-u1')
+    expect(seen[0]!.headers['X-Device-Credential']).toBe('secret-1')
     await expect(fetchChanges('u2', 'REC1')).rejects.toThrow()
   })
 

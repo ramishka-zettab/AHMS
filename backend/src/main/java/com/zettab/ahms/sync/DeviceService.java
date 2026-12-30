@@ -137,14 +137,6 @@ public class DeviceService implements DeviceRegistry {
         return authenticate(credential).filter(d -> d.shortName().equals(deviceId)).isPresent();
     }
 
-    /** True when a device with this short name is registered and not revoked (the sync pull API's check). */
-    @Override
-    public boolean isActive(String deviceId) {
-        return deviceId != null && SHORT_NAME.matcher(deviceId).matches() && Boolean.TRUE.equals(jdbc.queryForObject(
-            "SELECT EXISTS (SELECT 1 FROM sync.device WHERE short_name = ? AND status = 'ACTIVE')", Boolean.class,
-            deviceId));
-    }
-
     /** Same as {@link #recordUpload(long)}, for the device's short name. */
     @Override
     public void recordUpload(String deviceId) {

@@ -5,6 +5,7 @@ import com.zettab.ahms.security.PublicEndpoint;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -26,7 +27,9 @@ public class SyncPullController {
 
     @GetMapping("/changes")
     public SyncPull.Response changes(@AuthenticationPrincipal AhmsPrincipal principal, @RequestParam String deviceId,
-            @RequestParam(required = false) String since, HttpServletRequest http) {
-        return service.pull(principal, http.getRemoteAddr(), deviceId, since);
+            @RequestParam(required = false) String since,
+            @RequestHeader(name = SyncUploadController.DEVICE_CREDENTIAL_HEADER, required = false) String credential,
+            HttpServletRequest http) {
+        return service.pull(principal, http.getRemoteAddr(), deviceId, credential, since);
     }
 }

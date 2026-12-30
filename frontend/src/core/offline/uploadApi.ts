@@ -77,6 +77,7 @@ export async function fetchChanges(
   deviceId: string,
   since?: string,
 ): Promise<PullPage> {
-  const options = { params: { deviceId, since }, timeout: SYNC_TIMEOUT_MS }
+  const headers = { 'X-Device-Credential': await readCredential() }
+  const options = { params: { deviceId, since }, timeout: SYNC_TIMEOUT_MS, headers }
   return (await clientFor(userId).get<PullPage>('/api/v1/sync/changes', options)).data
 }
