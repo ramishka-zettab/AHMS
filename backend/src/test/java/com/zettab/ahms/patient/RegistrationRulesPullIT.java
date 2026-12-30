@@ -30,12 +30,13 @@ class RegistrationRulesPullIT extends PostgresIntegrationTest {
 
     private JsonNode rules(String grants) throws Exception {
         String device = "R" + UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase();
-        devices.register(device, "Reception", false, "rules-it");
+        String credential = devices.register(device, "Reception", false, "rules-it").credential();
         long user = jdbc.queryForObject("INSERT INTO core.app_user (username, display_name) VALUES (?, 'Rules test') "
             + "RETURNING id", Long.class, "rules-" + UUID.randomUUID());
         HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port
                 + "/api/v1/sync/changes?deviceId=" + device))
-            .header("X-Test-User", String.valueOf(user)).header("X-Test-Grants", grants).build();
+            .header("X-Test-User", String.valueOf(user)).header("X-Test-Grants", grants)
+            .header("X-Device-Credential", credential).build();
         HttpResponse<String> response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
         assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
         return JsonMapper.builder().build().readTree(response.body()).get("snapshots").get("modules")

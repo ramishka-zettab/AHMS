@@ -75,10 +75,10 @@ public class SyncPullService {
 
     /**
      * @param since the cursor from the last pull, or null for the first one
-     * @throws AccessDeniedException when the device is not an active registered device
+     * @throws AccessDeniedException when the credential is not that of the active device named
      */
-    public Response pull(AhmsPrincipal principal, String ipAddress, String deviceId, String since) {
-        if (!devices.isActive(deviceId)) {
+    public Response pull(AhmsPrincipal principal, String ipAddress, String deviceId, String credential, String since) {
+        if (!devices.accepts(deviceId, credential)) {
             throw new AccessDeniedException("Device is not registered");
         }
         SyncCursor previous = since == null || since.isBlank() ? null : SyncCursor.decode(since);

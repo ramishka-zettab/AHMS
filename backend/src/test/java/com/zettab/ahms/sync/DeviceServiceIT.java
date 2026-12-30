@@ -185,17 +185,20 @@ class DeviceServiceIT extends PostgresIntegrationTest {
     }
 
     @Test
-    void isActiveIsTrueOnlyForARegisteredNotRevokedDevice() {
+    void aCredentialIsAcceptedOnlyForItsOwnActiveDevice() {
         String name = unique();
         RegisteredDevice registered = service.register(name, "Reception", false, "admin-1");
 
-        assertThat(service.isActive(name)).isTrue();
-        assertThat(service.isActive(unique())).isFalse();
-        assertThat(service.isActive("")).isFalse();
-        assertThat(service.isActive(null)).isFalse();
+        String credential = registered.credential();
+        assertThat(service.accepts(name, credential)).isTrue();
+        assertThat(service.accepts(unique(), credential)).isFalse();
+        assertThat(service.accepts("", credential)).isFalse();
+        assertThat(service.accepts(null, credential)).isFalse();
+        assertThat(service.accepts(name, "wrong")).isFalse();
+        assertThat(service.accepts(name, null)).isFalse();
 
         service.revoke(registered.device().id(), "admin-1");
-        assertThat(service.isActive(name)).isFalse();
+        assertThat(service.accepts(name, credential)).isFalse();
     }
 
     @Test

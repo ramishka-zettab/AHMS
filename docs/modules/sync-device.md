@@ -55,7 +55,7 @@ with the list of its files (not the `.eot`, `.ttf` and `.woff` fonts); it answer
 ## API group
 `/api/v1/devices`, all endpoints need `settings.edit`:
 - `POST /` body `{ "shortName", "department", "wardMain" }` returns `201` with `{ "device": {...}, "credential": "..." }`.
-  **The credential is shown only in this response**; the client stores it encrypted (AHMS-156). The upload API requires it in the `X-Device-Credential` header (AHMS-260).
+  **The credential is shown only in this response**; the client stores it encrypted (AHMS-156). The upload and pull APIs require it in the `X-Device-Credential` header (AHMS-260, AHMS-273).
   `shortName` is 1 to 20 characters of `A-Z0-9` starting with a letter; `department` is 1 to 50 characters.
   `400 VALIDATION_FAILED` for bad input; `409 CONFLICT` when the name was ever used, or the department already has an
   active ward main computer.
@@ -67,7 +67,7 @@ with the list of its files (not the `.eot`, `.ttf` and `.woff` fonts); it answer
 and `test` profiles), the same as the audit viewer API. Sign-in now exists (AHMS-123), so a deployment may turn it on.
 
 **For other modules (Java).** `DeviceService` is the `DeviceRegistry` bean: `accepts(shortName, credential)` is what
-the sync upload API checks before accepting a batch, `isActive(shortName)` is what the pull API checks, and
+the sync upload and pull APIs check before answering, and
 `recordUpload(shortName)` runs after each accepted batch and clears the warnings. `authenticate(credential)` returns the
 active device that owns a credential. Binding a device to the signed-in user is not part of
 AHMS-155's criteria and is not built.

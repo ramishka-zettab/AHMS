@@ -32,9 +32,11 @@ class OpdDoctorsPullIT extends PostgresIntegrationTest {
     @Autowired
     DeviceService devices;
 
+    private String credential;
+
     private String device() {
         String device = "D" + UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase();
-        devices.register(device, "Reception", false, "doctors-it");
+        credential = devices.register(device, "Reception", false, "doctors-it").credential();
         return device;
     }
 
@@ -43,6 +45,7 @@ class OpdDoctorsPullIT extends PostgresIntegrationTest {
         HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port
                 + "/api/v1/sync/changes?deviceId=" + device + since))
             .header("X-Test-User", user).header("X-Test-Grants", grants)
+            .header("X-Device-Credential", credential)
             .build();
         HttpResponse<String> response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
         assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
