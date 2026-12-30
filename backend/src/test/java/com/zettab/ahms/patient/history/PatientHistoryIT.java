@@ -134,6 +134,7 @@ class PatientHistoryIT extends PostgresIntegrationTest {
         JsonNode visit = page.get("items").get(2);
         assertThat(visit.get("reference").asString()).isEqualTo(visitNo);
         assertThat(visit.get("details").get("visitType").asString()).isEqualTo("PAYING");
+        assertThat(visit.get("details").get("doctorName").asString()).isEqualTo("History test");
         JsonNode registration = page.get("items").get(3);
         assertThat(registration.get("reference").asString()).isEqualTo(pid);
         assertThat(registration.get("details").get("quickRegistered").asString()).isEqualTo("true");

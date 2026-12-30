@@ -78,6 +78,11 @@ export const useAuthStore = defineStore('auth', {
       return this.permissions.includes(permissionKey)
     },
 
+    /** Held, and not only in the limited form: for what the server gives to a full grant alone. */
+    hasFull(permissionKey: string): boolean {
+      return this.has(permissionKey) && !this.user?.limitedPermissions?.includes(permissionKey)
+    },
+
     apply(session: SessionResponse, sentAt = Date.now()) {
       this.renewedAt = sentAt
       this.refused = false

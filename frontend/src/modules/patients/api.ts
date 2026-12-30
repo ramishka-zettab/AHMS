@@ -29,6 +29,8 @@ export interface Allergy {
   reaction: string | null
 }
 
+export type AllergyStatus = 'NOT_RECORDED' | 'NONE_KNOWN' | 'RECORDED'
+
 export interface EmergencyContact {
   name: string
   relationshipCode: string
@@ -49,7 +51,7 @@ export interface PatientDetails {
   language: string
   patientType: string
   status: string
-  allergyStatus: 'NOT_RECORDED' | 'NONE_KNOWN' | 'RECORDED'
+  allergyStatus: AllergyStatus
   allergies: Allergy[]
   mobile: string | null
   email: string | null

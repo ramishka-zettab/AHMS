@@ -1,9 +1,13 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '../../core/auth/authStore'
 import { formatDate, formatLkr, formatNumber } from '../../core/i18n/formats'
 import type { LocaleCode } from '../../core/i18n'
+import { createMyQueueApi, type MyQueueApi } from '../../modules/queue/myQueueApi'
+import type { MyQueueCounts } from '../../modules/queue/types'
+
+const props = defineProps<{ myQueueApi?: MyQueueApi }>()
 
 const { t, te, locale } = useI18n()
 const auth = useAuthStore()
@@ -18,6 +22,18 @@ const roleNote = computed(() => {
 const SAMPLE_NUMBER = 1234567
 const SAMPLE_AMOUNT = 12500.5
 const today = computed(() => formatDate(new Date(), code.value))
+
+// A doctor's figures for today. Without a connection or a doctor profile there are none to show.
+const day = ref<MyQueueCounts | null>(null)
+onMounted(async () => {
+  if (!auth.has('queue.serve') || !auth.has('patient.view')) return
+  try {
+    const result = await (props.myQueueApi ?? createMyQueueApi()).counts()
+    if (result.doctorId !== null) day.value = result
+  } catch {
+    day.value = null
+  }
+})
 </script>
 
 <template>
@@ -29,6 +45,21 @@ const today = computed(() => formatDate(new Date(), code.value))
     </div>
     <div>{{ roleNote }}</div>
   </v-card>
+  <v-row v-if="day" class="mb-4">
+    <v-col cols="12" sm="6">
+      <v-card :to="{ name: 'my-queue' }" class="pa-4" data-test="my-opd">
+        <div class="text-subtitle-1">{{ t('home.myOpd') }}</div>
+        <div class="text-h4">{{ formatNumber(day.total, code) }}</div>
+        <div>{{ t('home.seen', { count: formatNumber(day.seen, code) }) }}</div>
+      </v-card>
+    </v-col>
+    <v-col cols="12" sm="6">
+      <v-card :to="{ name: 'my-queue' }" class="pa-4" data-test="waiting-for-me">
+        <div class="text-subtitle-1">{{ t('home.waitingForMe') }}</div>
+        <div class="text-h4">{{ formatNumber(day.waiting, code) }}</div>
+      </v-card>
+    </v-col>
+  </v-row>
   <v-table density="compact" class="home-formats">
     <tbody>
       <tr>

@@ -73,6 +73,18 @@ describe('idle lock overlay', () => {
     wrapper.unmount()
   })
 
+  it('marks the page while locked, so that nothing of it prints', async () => {
+    const { wrapper, auth } = await mountApp()
+    expect(document.body.classList.contains('ahms-locked')).toBe(false)
+
+    auth.lock()
+    await flushPromises()
+    expect(document.body.classList.contains('ahms-locked')).toBe(true)
+
+    wrapper.unmount()
+    expect(document.body.classList.contains('ahms-locked')).toBe(false)
+  })
+
   it('opens a page reached while locked only after the unlock', async () => {
     const user = testUser()
     const { wrapper, router, auth } = await mountApp('/', user)

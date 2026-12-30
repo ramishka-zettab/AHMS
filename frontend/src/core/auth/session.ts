@@ -11,6 +11,8 @@ export interface SessionUser {
   roles: SessionRole[]
   /** Permission keys the user holds through all roles, for example `patient.view`. */
   permissions: string[]
+  /** Those of them held only in the narrowed ("limited") form, which some screens' data refuses. */
+  limitedPermissions?: string[]
   /** Idle-lock timeout from the server setting; the default applies when absent. */
   idleTimeoutSeconds?: number
   /** A second sign-in step applies to this user but is not set up. There is no screen for it yet. */

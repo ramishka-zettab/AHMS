@@ -4,6 +4,7 @@ import AuditLogPage from '../modules/audit/AuditLogPage.vue'
 import DuplicateReviewPage from '../modules/duplicates/DuplicateReviewPage.vue'
 import NumberSequencesPage from '../modules/number-sequences/NumberSequencesPage.vue'
 import ReferenceDataAdminPage from '../modules/reference-data/ReferenceDataAdminPage.vue'
+import PatientHistoryPage from '../modules/patients/PatientHistoryPage.vue'
 import PatientListPage from '../modules/patients/PatientListPage.vue'
 import PatientProfilePage from '../modules/patients/PatientProfilePage.vue'
 import DoctorsPage from '../modules/opd/DoctorsPage.vue'
@@ -13,6 +14,7 @@ import VisitsPage from '../modules/opd/VisitsPage.vue'
 import WalkInPage from '../modules/opd/WalkInPage.vue'
 import QueueBoardPage from '../modules/queue/QueueBoardPage.vue'
 import QueueDisplayPage from '../modules/queue/QueueDisplayPage.vue'
+import MyQueuePage from '../modules/queue/MyQueuePage.vue'
 import ReportsPage from '../modules/reports/ReportsPage.vue'
 import StockAlertsPage from '../modules/stock/StockAlertsPage.vue'
 import StockLedgerPage from '../modules/stock/StockLedgerPage.vue'
@@ -63,6 +65,8 @@ const NEEDS_CONNECTION = [
   'schedules',
   'doctors',
   'reports',
+  'my-queue',
+  'patient-history',
 ]
 
 // Screens whose module is not built yet. Same permission as their menu entry.
@@ -104,6 +108,13 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         component: PatientProfilePage,
         props: (route) => ({ id: Number(route.params.id) }),
         meta: { permission: 'patient.view' },
+      },
+      {
+        path: '/patients/:id(\\d+)/history',
+        name: 'patient-history',
+        component: PatientHistoryPage,
+        props: (route) => ({ id: Number(route.params.id) }),
+        meta: { permission: 'consultation.view' },
       },
       {
         path: '/patients/duplicates',
@@ -206,6 +217,12 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         name: 'queue',
         component: QueueBoardPage,
         meta: { permission: 'appointment.manage' },
+      },
+      {
+        path: '/my-queue',
+        name: 'my-queue',
+        component: MyQueuePage,
+        meta: { permission: 'queue.serve' },
       },
       {
         path: '/queue/display',
