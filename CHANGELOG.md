@@ -27,6 +27,7 @@ All notable changes to this project are recorded here.
 
 ### Changed
 
+- AHMS-287: a change to a user, their wards or store access now re-checks the caller after it has waited its turn, so a permission removed or an account disabled meanwhile is refused.
 - AHMS-284: changing the store access of a user who holds `role.manage` now needs `role.manage`, as other changes to that user do.
 - AHMS-190: the default for paper prescriptions (Q13) now keeps a photo of the paper, as the system plan says, instead of making it optional. The hospital has not approved it yet.
 - AHMS-261: adding or removing the wards of a user who manages roles now needs `role.manage`, as other changes to that user already do ([API](docs/api/ward-assignment.md)).

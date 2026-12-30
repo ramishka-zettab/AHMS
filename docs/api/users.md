@@ -27,6 +27,8 @@ Errors use the shape in [conventions](conventions.md). Users are never deleted.
 - **Who manages roles.** Giving a role that holds `role.manage`, or changing roles of, disabling, enabling or resetting a
   user who has one, needs `role.manage` (`403`), as does changing your own roles. [Changing the wards](ward-assignment.md) of a user who holds `role.manage` also needs it (changing your own wards adds no rule of its own), and so does changing their [store access](roles.md).
   With `user.manage` and `user.scope.assign`, any other role can be given to other users.
+- **Checked again.** Changes to users, their wards and their store access take turns. A caller who lost the needed
+  permission, or was disabled, while their request waited is refused (`403`, nothing changed).
 - **Links are cancelled** when a user's roles change or they are disabled, both the links for them and the ones they made;
   also when a role gains or loses `role.manage`, `user.manage` or `user.scope.assign`.
 - **Promoting an account.** A link that was **already used** is not undone: whoever used it knows the password. Before
