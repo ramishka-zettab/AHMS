@@ -6,6 +6,7 @@ All notable changes to this project are recorded here.
 
 ### Added
 
+- AHMS-30: CI now fails on a known high or critical vulnerability in a dependency (`scripts/scan-dependencies`, Trivy 0.77.0 pinned by digest).
 - AHMS-272 (part): admitted patients are now kept for offline use for their whole stay, and reach the computers at the next sync after admission or discharge (`V050`).
 - AHMS-30: a test now checks every endpoint against every seeded role and fails when an endpoint's permission changes without the reviewed list changing (SC23, first part).
 - AHMS-273: **Clashes to review** now has a **Waiting for approval** panel, where an administrator opens, approves and refuses held offline entries, with a warning that who typed an entry cannot be verified. A computer whose entry was refused now says so in words on the Sync screen. Computers still send no copies.
@@ -47,6 +48,7 @@ All notable changes to this project are recorded here.
 - AHMS-265: the medicine list import now rejects hidden or filtered-out rows, cells the spreadsheet turned into a date or time, and names held as a number that may show differently, so nothing is saved that was not seen.
 
 ### Fixed
+- AHMS-30: upgraded the embedded Tomcat to 11.0.29 for a critical vulnerability (CVE-2026-118028).
 - AHMS-282: a NUL character in an uploaded entry's time is replaced before it is written to the audit log, so the row, which can never be changed, stays readable by queries on its details
 - AHMS-30: looking up temporary patient numbers now needs a full `patient.view`, and reading the duplicate review queue is recorded in the audit log for each patient shown (security review findings).
 - AHMS-286: the patient search hint is no longer cut off on a computer screen: from 1280 px it lists what can be searched, and narrower screens show "Search".
