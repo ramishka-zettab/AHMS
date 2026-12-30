@@ -38,9 +38,9 @@ const EXPECTED_MENU: Record<string, string[]> = {
     m.schedules,
     m.beds,
   ],
-  DOCTOR: [m.home, m.patients, m.consultations, m.beds, m.clinicalSettings],
-  NURSE: [m.home, m.patients, m.consultations, m.beds],
-  THERAPIST: [m.home, m.patients, m.consultations],
+  DOCTOR: [m.home, m.patients, m.myQueue, m.beds, m.clinicalSettings],
+  NURSE: [m.home, m.patients, m.beds],
+  THERAPIST: [m.home, m.patients],
   PHARMACIST: [
     m.home,
     m.patients,

@@ -10,7 +10,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** The rules {@code V043} puts on {@code sync.held_change} (AHMS-273). Every test rolls back. */
+/** The rules {@code V044} puts on {@code sync.held_change} (AHMS-273). Every test rolls back. */
 class HeldChangeSchemaIT extends PostgresIntegrationTest {
 
     private static final String SETTLE = "UPDATE sync.held_change SET settled_by = 'u', settled_at = now(), ";

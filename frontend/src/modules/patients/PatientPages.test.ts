@@ -80,18 +80,28 @@ const referenceApi = {
 
 const forbidden = new ApiRequestError(403, UNKNOWN_ERROR)
 
-async function mountIn(component: object, props: object, permissions = ['patient.view']) {
+async function mountIn(
+  component: object,
+  props: object,
+  permissions = ['patient.view'],
+  limitedPermissions: string[] = [],
+) {
   const pinia = createPinia()
   useAuthStore(pinia).apply({
     accessToken: 'a',
     refreshToken: 'r',
-    user: testUser({ permissions }),
+    user: testUser({ permissions, limitedPermissions }),
   })
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
       { path: '/', component: { render: () => null } },
       { path: '/patients/:id', name: 'patient-profile', component: { render: () => null } },
+      {
+        path: '/patients/:id/history',
+        name: 'patient-history',
+        component: { render: () => null },
+      },
     ],
   })
   const wrapper = mount(component, {
@@ -203,6 +213,20 @@ describe('patient profile', () => {
     for (const text of ['Ann Sample', 'PID-T7', '46', t.allergyNotRecorded, t.privacySigned]) {
       expect(banner).toContain(text)
     }
+  })
+
+  it('links to the clinical history only with consultation.view', async () => {
+    const props = () => ({ id: 7, api: fakeApi(), referenceApi })
+    const link = async (permissions: string[], limited: string[] = []) =>
+      (await mountIn(PatientProfilePage, props(), permissions, limited)).wrapper
+
+    const reader = await link(['patient.view', 'consultation.view'])
+    expect(reader.get('[data-test="history"]').attributes('href')).toBe('/patients/7/history')
+    reader.unmount()
+    expect((await link(['patient.view'])).find('[data-test="history"]').exists()).toBe(false)
+    // A nurse's limited grant is refused by the history API.
+    const nurse = await link(['patient.view', 'consultation.view'], ['consultation.view'])
+    expect(nurse.find('[data-test="history"]').exists()).toBe(false)
   })
 
   it('offers no changes without patient.create', async () => {

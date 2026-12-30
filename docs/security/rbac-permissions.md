@@ -6,7 +6,7 @@ Source: the system plan, "Permissions" matrix (AHMS-118, [plan](../superpowers/p
 - **Default roles** (code, name): ADMIN Admin, RECEPTION Receptionist, DOCTOR Doctor, NURSE Nurse, THERAPIST Therapist, PHARMACIST Pharmacist, CASHIER Cashier, STORE1_KEEPER Head Office store keeper, STORE2_KEEPER Manufacturing store keeper.
 - **F** = full grant (`limited = false`). **L** = limited grant (`limited = true`). Not listed = no grant. A user can hold several roles, and their grants add up.
 - **Scope rule:** a limited grant is narrowed by the role's row in [data-scope.md](data-scope.md). A limited grant passes the permission check (`AhmsPermissionEvaluator`) and is then narrowed in code by `DataScope` and `ScopeSql` (see [data-scope.md](data-scope.md#how-it-is-enforced)). A full grant has no extra narrowing beyond the role's data scope. Across roles, a full grant beats a limited one for the same key.
-- **A new key for a role that already exists** is granted by a versioned migration, because the role script grants only to roles it creates (`V016` grants `settings.clinical.approve` to an existing DOCTOR role, AHMS-144).
+- **A new key for a role that already exists** is granted by a versioned migration, because the role script grants only to roles it creates (`V016` grants `settings.clinical.approve` to an existing DOCTOR role, AHMS-144; `V043` grants `queue.serve` to it, AHMS-139).
 - **Admin can change grants** (and add roles) afterwards. The defaults are inserted only once: a role is created, with its default grants, only if its code is missing. Re-running the script never puts back a grant that admin removed. A default role that admin deleted is created again, with its default grants, the next time this script's file is edited (a role added to the file later must still get its defaults); to retire a role, disable its users or remove its grants instead of deleting it. The key catalogue itself is refreshed on every change to its script (new keys, description, area) and keys are never deleted.
 - The [V10] prototype's role builder keys and permission grid need no new keys; both are mapped in [[V10] role builder](#v10-role-builder).
 
@@ -20,6 +20,7 @@ Roles: ADM Admin, REC Receptionist, DOC Doctor, NUR Nurse, THE Therapist, PHA Ph
 | `patient.create` | Register a new patient and edit demographics | patient | REC F |
 | `duplicate.review` | Review and merge possible duplicate patient records | patient | ADM F |
 | `appointment.manage` | Book, change and cancel appointments and manage the queue | patient | REC F |
+| `queue.serve` | Call the next patient in one's own queue. The queue screen also needs a full `patient.view` grant (AHMS-139, added after the plan) | patient | DOC F |
 | `consultation.view` | View consultation notes | clinical | DOC F, NUR L, THE L |
 | `diagnosis.edit` | Record and change a diagnosis | clinical | none (hospital Q17: the doctor only views in OPD; admin grants it per role) |
 | `vitals.record` | Record vital signs | clinical | DOC F, NUR F |
@@ -148,6 +149,6 @@ These names appear in the plan matrix but not in the Jira key list, so they are 
 |---|---|
 | `patient.update` | Folded into `patient.create` (plan row "patient.create / update") |
 | `bed.transfer` | Folded into `bed.allocate` (plan row "bed.allocate / transfer") |
-| `queue` | Folded into `appointment.manage` (plan row "appointment.manage, queue") |
+| `queue` | Folded into `appointment.manage` (plan row "appointment.manage, queue"). A doctor advances only their own queue with `queue.serve` |
 | `consultation.create`, `consultation.finalize`, `consultation.amend` | Not seeded. The plan says "if the hospital keeps it", and hospital question Q17 says the doctor only views |
 | `assessment.record` | Not seeded |

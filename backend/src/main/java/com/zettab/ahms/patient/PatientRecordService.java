@@ -120,6 +120,35 @@ public class PatientRecordService {
         return names;
     }
 
+    /**
+     * What a queue of patients shows about each one, by patient id: who they are and their active allergies. The
+     * caller checks that the user may see patient records.
+     */
+    @Transactional(readOnly = true)
+    public Map<Long, PatientBrief> briefs(List<Long> ids) {
+        Map<Long, PatientBrief> briefs = new HashMap<>();
+        if (ids.isEmpty()) {
+            return briefs;
+        }
+        String marks = String.join(", ", ids.stream().map(id -> "?").toList());
+        Map<Long, List<AllergyInput>> allergies = new HashMap<>();
+        jdbc.query("SELECT patient_id, substance, allergy_type_code, severity_code, reaction FROM patient.allergy "
+            + "WHERE state = 'ACTIVE' AND patient_id IN (" + marks + ") ORDER BY id", rs -> {
+                allergies.computeIfAbsent(rs.getLong("patient_id"), id -> new ArrayList<>()).add(new AllergyInput(
+                    rs.getString("substance"), rs.getString("allergy_type_code"), rs.getString("severity_code"),
+                    rs.getString("reaction")));
+            }, ids.toArray());
+        LocalDate today = today();
+        jdbc.query("SELECT id, pid, concat_ws(' ', first_name, last_name) AS name, sex_code, date_of_birth, "
+            + "patient_type_default, allergy_status FROM patient.patient WHERE id IN (" + marks + ")", rs -> {
+                long id = rs.getLong("id");
+                briefs.put(id, new PatientBrief(rs.getString("pid"), rs.getString("name"), rs.getString("sex_code"),
+                    age(rs, today), rs.getString("patient_type_default"), rs.getString("allergy_status"),
+                    allergies.getOrDefault(id, List.of())));
+            }, ids.toArray());
+        return briefs;
+    }
+
     /** The usual type of each patient, {@code PAYING} or {@code NON_PAYING}, active or not. */
     @Transactional(readOnly = true)
     public Map<Long, String> defaultTypes(List<Long> ids) {

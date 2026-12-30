@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '../../core/auth/authStore'
 import { signInErrorKey } from '../../core/auth/signInError'
@@ -15,6 +15,15 @@ const BODY_KEYS = {
   reload: 'auth.lock.reload',
   reconnect: 'auth.lock.reconnect',
 }
+
+// The screen behind stays loaded, so the browser's own print would still put it on paper.
+const LOCKED_CLASS = 'ahms-locked'
+watch(
+  () => auth.locked,
+  (locked) => document.body.classList.toggle(LOCKED_CLASS, locked),
+  { immediate: true },
+)
+onBeforeUnmount(() => document.body.classList.remove(LOCKED_CLASS))
 
 async function unlock() {
   if (busy.value) return
@@ -64,3 +73,11 @@ async function signOut() {
     </v-card>
   </v-dialog>
 </template>
+
+<style>
+@media print {
+  body.ahms-locked > * {
+    display: none !important;
+  }
+}
+</style>
