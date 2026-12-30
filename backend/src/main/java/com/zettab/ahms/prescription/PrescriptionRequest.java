@@ -28,6 +28,10 @@ public record PrescriptionRequest(@NotNull UUID entryKey, Long visitId, @NotNull
     /** PostgreSQL cannot store a NUL character in text. */
     private static final String STORABLE = "[^\\x00]*";
 
+    PrescriptionRequest atVisit(long visit) {
+        return new PrescriptionRequest(entryKey, visit, doctorId, paperNo, noPaperNumber, checked, lines);
+    }
+
     /** @param days whole days; a decimal type so that a fraction is refused, not cut off */
     public record Line(@NotNull Long itemId,
             @NotBlank @Size(max = 200) @Pattern(regexp = STORABLE) String dose,

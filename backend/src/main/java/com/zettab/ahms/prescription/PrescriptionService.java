@@ -11,6 +11,7 @@ import com.zettab.ahms.opd.VisitService;
 import com.zettab.ahms.opd.WalkInService;
 import com.zettab.ahms.patient.PatientName;
 import com.zettab.ahms.patient.PatientRecordService;
+import com.zettab.ahms.patient.PatientRegistrationService;
 import com.zettab.ahms.pharmacy.catalogue.CatalogueService;
 import com.zettab.ahms.pharmacy.catalogue.PrescribableItem;
 import com.zettab.ahms.refdata.ReferenceDataService;
@@ -19,6 +20,8 @@ import com.zettab.ahms.shared.error.FieldIssue;
 import com.zettab.ahms.shared.error.InvalidInputException;
 import com.zettab.ahms.shared.paging.PageQuery;
 import com.zettab.ahms.shared.paging.PageResult;
+import com.zettab.ahms.sync.ChangeContext;
+import com.zettab.ahms.sync.ChangeRejectedException;
 import com.zettab.ahms.sync.TempNumbers;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -117,6 +120,45 @@ public class PrescriptionService {
     }
 
     /**
+     * A prescription typed on a computer while offline. The patient is named by number, which may still be a
+     * temporary one, and the visit may be unknown to the computer: then it is the one with that doctor on the day the
+     * prescription was checked.
+     *
+     * @throws ChangeRejectedException {@code UNKNOWN_PATIENT}, {@code VISIT_NOT_FOUND}, {@code PAPER_NUMBER_USED} or
+     *                                 {@code TEMP_NUMBER_REUSED}
+     */
+    @Transactional
+    Saved enterOffline(PrescriptionRequest request, String pid, String tempNumber, ChangeContext ctx) {
+        requireMayEnter(ctx.principal());
+        Saved saved = byEntryKey(request).orElseGet(() -> {
+            try {
+                return save(request.atVisit(offlineVisit(request, pid, ctx)), ctx.principal(), ctx.deviceId(),
+                    ctx.ipAddress(), ctx.eventAt(), ctx.enteredAt());
+            } catch (DuplicatePaperNumberException e) {
+                throw new ChangeRejectedException("PAPER_NUMBER_USED");
+            }
+        });
+        tempNumbers.map(ctx.deviceId(), DOC_TYPE, tempNumber, saved.rxNo(), ctx.principal().userId(),
+            ctx.ipAddress());
+        return saved;
+    }
+
+    private long offlineVisit(PrescriptionRequest request, String pid, ChangeContext ctx) {
+        // Only a registration's temporary number has this prefix; a permanent number is left as it is.
+        String permanent = pid.startsWith("TMP-")
+            ? tempNumbers.permanentOf(ctx.deviceId(), PatientRegistrationService.PATIENT_DOC_TYPE, pid)
+                .orElse(pid)
+            : pid;
+        long patient = patients.idOfPid(permanent)
+            .orElseThrow(() -> new ChangeRejectedException("UNKNOWN_PATIENT"));
+        Optional<Visit> visit = request.visitId() != null
+            ? visits.get(request.visitId()).filter(v -> v.patientId() == patient)
+            : visits.on(patient, LocalDate.ofInstant(ctx.eventAt(), NumberSequenceService.HOSPITAL_ZONE)).stream()
+                .filter(v -> v.doctorId() == request.doctorId()).findFirst();
+        return visit.orElseThrow(() -> new ChangeRejectedException("VISIT_NOT_FOUND")).id();
+    }
+
+    /**
      * Saves a prescription that is already checked. Sending the same {@code entryKey} again returns what was saved.
      *
      * @param eventAt   when the pharmacist checked it
@@ -124,11 +166,9 @@ public class PrescriptionService {
      * @throws InvalidInputException         something in it is unusable
      * @throws DuplicatePaperNumberException another prescription holds the paper number
      */
-    @Transactional
-    Saved save(PrescriptionRequest request, AhmsPrincipal principal, String deviceId, String ip, Instant eventAt,
+    private Saved save(PrescriptionRequest request, AhmsPrincipal principal, String deviceId, String ip, Instant eventAt,
             Instant enteredAt) {
-        PrescriptionController.requireFull(principal, PrescriptionController.ENTER);
-        PrescriptionController.requireFull(principal, PrescriptionController.VERIFY);
+        requireMayEnter(principal);
         Optional<Saved> existing = byEntryKey(request);
         if (existing.isPresent()) {
             return existing.get();
@@ -167,6 +207,12 @@ public class PrescriptionService {
             throw new InvalidInputException(issues);
         }
         return insert(request, visit, paperNo, medicines, principal.userId(), deviceId, ip, eventAt, enteredAt);
+    }
+
+    /** What is saved is already checked, so entering needs both grants in full. */
+    private static void requireMayEnter(AhmsPrincipal principal) {
+        PrescriptionController.requireFull(principal, PrescriptionController.ENTER);
+        PrescriptionController.requireFull(principal, PrescriptionController.VERIFY);
     }
 
     private Saved insert(PrescriptionRequest request, Visit visit, String paperNo,
