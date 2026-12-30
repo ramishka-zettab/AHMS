@@ -75,7 +75,7 @@ public class ScheduleService {
             }, zone(), zone(), monday, sunday);
         // Everything that has not ended: it covers this week's cells and the upcoming list.
         List<LeaveRow> leave = jdbc.query("SELECT id, doctor_id, from_date, to_date, reason FROM opd.leave "
-                + "WHERE to_date >= ? ORDER BY from_date, id",
+                + "WHERE to_date >= ? AND cancelled_at IS NULL ORDER BY from_date, id",
             (rs, i) -> new LeaveRow(rs.getLong("id"), rs.getLong("doctor_id"), rs.getDate("from_date").toLocalDate(),
                 rs.getDate("to_date").toLocalDate(), rs.getString("reason")),
             monday);
@@ -159,6 +159,27 @@ public class ScheduleService {
     }
 
     /**
+     * Cancels leave entered by mistake. The row is kept; cancelling it again changes nothing.
+     *
+     * @throws InvalidInputException when the leave has already ended
+     */
+    @Transactional
+    public void cancelLeave(long leaveId, String userId) {
+        long doctorId = jdbc.queryForList("SELECT doctor_id FROM opd.leave WHERE id = ?", Long.class, leaveId)
+            .stream().findFirst().orElseThrow(DoctorNotFoundException::new);
+        lockDoctor(doctorId);
+        LocalDate to = jdbc.queryForObject("SELECT to_date FROM opd.leave WHERE id = ?", Date.class, leaveId)
+            .toLocalDate();
+        if (to.isBefore(today())) {
+            throw invalid("leaveId", "PastDate");
+        }
+        if (jdbc.update("UPDATE opd.leave SET cancelled_at = ?, lock_version = lock_version + 1 "
+                + "WHERE id = ? AND cancelled_at IS NULL", Timestamp.from(clock.instant()), leaveId) == 1) {
+            record(userId, "LEAVE_CANCELLED", "leave", leaveId, doctorId);
+        }
+    }
+
+    /**
      * Free start times for a day, in token slots inside that weekday's sessions. None on leave or for an inactive
      * doctor; a time is taken by any appointment starting inside it that is not cancelled or a no-show.
      *
@@ -171,7 +192,7 @@ public class ScheduleService {
         int length = settings.integer(SettingKeys.LIMITS_TOKEN_SLOT).filter(minutes -> minutes > 0)
             .orElseThrow(() -> invalid("tokenSlot", "NotSet"));
         Boolean onLeave = jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM opd.leave WHERE doctor_id = ? "
-            + "AND ? BETWEEN from_date AND to_date)", Boolean.class, doctorId, Date.valueOf(date));
+            + "AND cancelled_at IS NULL AND ? BETWEEN from_date AND to_date)", Boolean.class, doctorId, Date.valueOf(date));
         if (!active || Boolean.TRUE.equals(onLeave) || date.isBefore(today())) {
             return List.of();
         }

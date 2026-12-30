@@ -164,7 +164,7 @@ public class AppointmentService {
         // Refuses an unknown doctor before anything else is read for one.
         List<LocalTime> free = schedules.slots(doctorId, date);
         Boolean onLeave = jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM opd.leave WHERE doctor_id = ? "
-            + "AND ? BETWEEN from_date AND to_date)", Boolean.class, doctorId, Date.valueOf(date));
+            + "AND cancelled_at IS NULL AND ? BETWEEN from_date AND to_date)", Boolean.class, doctorId, Date.valueOf(date));
         List<CalendarView.Session> sessions = jdbc.query("SELECT start_time, end_time FROM opd.schedule "
                 + "WHERE active AND doctor_id = ? AND weekday = ? ORDER BY start_time",
             (rs, i) -> new CalendarView.Session(rs.getTime("start_time").toLocalTime(),

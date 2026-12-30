@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { isLocaleCode } from '../../core/i18n'
 import { formatDate } from '../../core/i18n/formats'
 import { useOnline } from '../../core/useOnline'
 import { errorKey, fieldErrorKeys, isConflict } from '../settings/formatError'
 import {
+  type UpcomingLeave,
   createSchedulesApi,
   type ScheduleDay,
   type ScheduleDoctor,
@@ -90,6 +91,25 @@ const addLeave = () =>
     })
     saved.value = result.toMove
     Object.assign(leave, { from: '', to: '', reason: '' })
+  }, 'leave')
+
+/** The leave waiting for its second click. */
+const cancelling = ref<number | null>(null)
+
+/** The button that was clicked is gone afterwards, so the focus is put on the one that took its place. */
+async function askToCancel(id: number | null, focus: string) {
+  cancelling.value = id
+  await nextTick()
+  document.querySelector<HTMLElement>(`[data-test="${focus}"]`)?.focus()
+}
+
+const leaveLabel = (key: string, l: UpcomingLeave) =>
+  t(key, { name: l.doctorName, from: date(l.from), to: date(l.to) })
+
+const cancelLeave = (id: number) =>
+  change(async () => {
+    await api.cancelLeave(id)
+    cancelling.value = null
   }, 'leave')
 
 const removeLabel = (doctor: ScheduleDoctor, day: number, s: Session) =>
@@ -263,6 +283,36 @@ onMounted(() =>
           <strong>{{ l.doctorName }}</strong> · {{ date(l.from) }} – {{ date(l.to) }} ·
           {{ l.reason }} ·
           {{ l.toMove > 0 ? t('schedules.toMove', { count: l.toMove }) : t('schedules.noClashes') }}
+          <template v-if="cancelling === l.id">
+            <v-btn
+              variant="text"
+              size="small"
+              color="error"
+              :disabled="!online || busy"
+              :data-test="`confirm-cancel-${l.id}`"
+              :aria-label="leaveLabel('schedules.confirmCancelLeaveOf', l)"
+              @click="cancelLeave(l.id)"
+              >{{ t('schedules.confirmCancelLeave') }}</v-btn
+            >
+            <v-btn
+              variant="text"
+              size="small"
+              :data-test="`keep-leave-${l.id}`"
+              :aria-label="leaveLabel('schedules.keepLeaveOf', l)"
+              @click="askToCancel(null, `cancel-leave-${l.id}`)"
+              >{{ t('schedules.keepLeave') }}</v-btn
+            >
+          </template>
+          <v-btn
+            v-else
+            variant="text"
+            size="small"
+            :disabled="!online || busy"
+            :data-test="`cancel-leave-${l.id}`"
+            :aria-label="leaveLabel('schedules.cancelLeaveOf', l)"
+            @click="askToCancel(l.id, `keep-leave-${l.id}`)"
+            >{{ t('schedules.cancelLeave') }}</v-btn
+          >
         </li>
       </ul>
     </v-card>

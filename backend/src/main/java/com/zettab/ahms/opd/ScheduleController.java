@@ -56,6 +56,12 @@ public class ScheduleController {
         return service.addLeave(id, body, principal.userId());
     }
 
+    @DeleteMapping("/leave/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void cancelLeave(@PathVariable long id, @AuthenticationPrincipal AhmsPrincipal principal) {
+        service.cancelLeave(id, principal.userId());
+    }
+
     @GetMapping("/doctors/{id}/slots")
     public List<LocalTime> slots(@PathVariable long id,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
