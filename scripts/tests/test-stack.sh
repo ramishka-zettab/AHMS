@@ -76,14 +76,20 @@ check "a PDF report can be made in the image" "[ -n '$REPORT' ] && [ \"\$(auth -
 HSTS="$(headers $URL/api/v1/auth/probe | grep -i '^strict-transport-security:')"
 check "an API response carries one transport security header" "[ \"$(echo "$HSTS" | wc -l)\" -eq 1 ] && ! echo '$HSTS' | grep -qi includeSubDomains"
 
-# a slow upload, looked at while it is still arriving
-head -c 3000000 /dev/zero > "$WORK/slow"
-auth -o /dev/null --limit-rate 300k --data-binary @"$WORK/slow" $URL/api/v1/patients/1/documents &
-UPLOAD=$!
-sleep 6
-BUFFERED="$(compose exec -T web sh -c 'ls -l /proc/[0-9]*/fd 2>/dev/null | grep -c _temp/ || true')"
-kill "$UPLOAD" 2>/dev/null || true; wait "$UPLOAD" 2>/dev/null || true
-check "uploads are not written to disk by the proxy" "[ '$BUFFERED' = 0 ]"
+# patient files may be buffered by the proxy, so its temporary folder must be memory, not disk
+check "the proxy keeps temporary files in memory only" "compose exec -T web sh -c 'grep -q \" /tmp tmpfs \" /proc/mounts && [ \$(nginx -T 2>/dev/null | grep -E \"_temp_path\" | grep -vc \" /tmp/\") = 0 ]'"
+
+# more unfinished requests than the backend has threads (200): they must wait in the proxy
+PIDS=""
+for _ in $(seq 1 230); do
+  (printf x; sleep 25) | c -o /dev/null -X POST -H 'Content-Type: application/json' -T - $URL/api/v1/auth/refresh &
+  PIDS="$PIDS $!"
+done
+sleep 8
+ANSWER="$(curl -sk --max-time 8 -o /dev/null -w '%{http_code}' $URL/api/v1/auth/probe || true)"
+kill $PIDS 2>/dev/null || true; wait $PIDS 2>/dev/null || true
+check "unfinished requests do not stall the backend" "[ '$ANSWER' != 000 ]"
+sleep 5
 
 head -c 23000000 /dev/zero > "$WORK/big"
 check "a body over the upload limit is refused" "[ \"\$(auth -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' --data-binary @$WORK/big $URL/api/v1/patients)\" = 413 ]"

@@ -55,6 +55,7 @@ server {
 
     location ~ ^/api/v1/auth/(login|password-reset)$ {
         limit_req zone=login burst=${LOGIN_BURST} nodelay;
+        client_max_body_size 16k;
         include /etc/nginx/proxy_app.conf;
     }
 

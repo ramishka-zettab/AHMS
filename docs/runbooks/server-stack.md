@@ -28,7 +28,8 @@ To start or update a staging or production server.
 ## What the proxy does
 TLS, redirect from HTTP, security headers, the upload size limit, and request limits. All computers in the hospital
 usually share one public address, so raise `LOGIN_RATE`, `API_RATE` or the bursts if staff see "too many requests".
-Access logs leave out query strings, and only critical proxy errors are logged, because both can hold patient names.
+Bodies passing through are buffered in memory (`PROXY_TMP_SIZE`, default 256m), never on disk; raise it if large
+uploads at the same time fail with error 500. The host can still swap memory out, so turn swap off or encrypt it. Access logs leave out query strings, and only critical proxy errors are logged, because both can hold patient names.
 
 ## If it goes wrong
 `docker compose ... logs app` and `logs web`. To roll back, check out the previous release and run step 1; if that
