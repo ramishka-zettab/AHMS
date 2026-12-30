@@ -25,6 +25,7 @@ All notable changes to this project are recorded here.
 
 ### Changed
 
+- AHMS-190: the default for paper prescriptions (Q13) now keeps a photo of the paper, as the system plan says, instead of making it optional. The hospital has not approved it yet.
 - AHMS-261: adding or removing the wards of a user who manages roles now needs `role.manage`, as other changes to that user already do ([API](docs/api/ward-assignment.md)).
 - `CLAUDE.md` and `AGENTS.md` now say that `scripts/setup` also starts file storage and that `scripts/reset-db` also deletes stored documents (follow-up to AHMS-63).
 - AHMS-273: on a shared computer, one person's waiting offline entries no longer stop anyone else's from uploading.
