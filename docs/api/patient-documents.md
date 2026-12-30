@@ -40,7 +40,7 @@ Both keys are granted to Reception and Doctor. A limited grant of any of them ge
 
 `STORAGE_ENDPOINT`, `STORAGE_BUCKET`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, optionally `STORAGE_PUBLIC_ENDPOINT` (the address browsers use; it is part of the link's signature) and `STORAGE_REGION`. All blank turns storage off; setting only some stops the start. SeaweedFS creates the bucket on the first upload; another S3 server needs it created first.
 
-For production (AHMS-45): the server is not yet chosen; the proxy in front of it must add `X-Content-Type-Options: nosniff` and set `X-Forwarded-Host` itself; backups must include the file storage.
+For production (AHMS-45): the server is not yet chosen; the proxy in front of it must add `X-Content-Type-Options: nosniff` and set `X-Forwarded-Host` itself, and allow a 21 MB request body (`spring.servlet.multipart`; nginx defaults to 1 MB); backups must include the file storage.
 
 ## Audit
 

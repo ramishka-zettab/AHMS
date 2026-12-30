@@ -94,7 +94,7 @@ springdoc:
 ahms.reports:
   max-rows: 5000
 
-# AHMS-80: engineering limits of the catalogue import (not hospital values). The upload size is under spring.servlet.
+# AHMS-80: engineering limits of the catalogue import (not hospital values). max-file-size is its upload limit.
 ahms.catalogue.import:
   max-rows: 2000
   max-file-size: 2MB
