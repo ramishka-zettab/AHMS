@@ -1,7 +1,14 @@
 package com.zettab.ahms.pharmacy.catalogue;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.zettab.ahms.pharmacy.LotState;
+import com.zettab.ahms.pharmacy.MovementType;
+import com.zettab.ahms.pharmacy.NewLot;
+import com.zettab.ahms.pharmacy.StockLine;
+import com.zettab.ahms.pharmacy.StockPosting;
+import com.zettab.ahms.pharmacy.StockService;
 import com.zettab.ahms.refdata.NewRefItem;
 import com.zettab.ahms.refdata.RefLabels;
 import com.zettab.ahms.refdata.ReferenceDataService;
@@ -13,12 +20,18 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** Head Office store item import and stock view (AHMS-142). Synthetic data only. */
 class Store1ApiIT extends PostgresIntegrationTest {
@@ -39,6 +52,12 @@ class Store1ApiIT extends PostgresIntegrationTest {
 
     @Autowired
     ReferenceDataService referenceData;
+
+    @Autowired
+    StockService stock;
+
+    @Autowired
+    TransactionTemplate transaction;
 
     private final HttpClient http = HttpClient.newHttpClient();
 
@@ -183,5 +202,76 @@ class Store1ApiIT extends PostgresIntegrationTest {
         assertThat(carton(name)).isNotNull();
         assertThat(carton(twice)).isNull();
         assertThat(carton(inactive)).isNull();
+    }
+
+    private long id(String name) {
+        return jdbc.queryForObject("SELECT id FROM pharmacy.item WHERE name_en = ?", Long.class, name);
+    }
+
+    private void receive(long item, String location, String lotNo, LocalDate expiry, String ml) {
+        stock.post(new StockPosting(UUID.randomUUID().toString(), "TEST", "1", "tester", null,
+            List.of(StockLine.intoLot(MovementType.RECEIPT,
+                new NewLot(item, location, lotNo, expiry, LotState.AVAILABLE), new BigDecimal(ml), "ML",
+                new BigDecimal("2")))));
+    }
+
+    @Test
+    void showsOnlyStore1StockEarliestExpiryFirstWithTheExpiringFlag() throws Exception {
+        String name = medicine();
+        String elsewhere = medicine();
+        upload(IMPORT, RECEIVE, KEEPER, HEADER, name + ",BOTTLE,24,10");
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Colombo"));
+        receive(id(name), "S1", "LATE", today.plusYears(5), "700");
+        receive(id(name), "S1", "SOON", today.plusDays(30), "400");
+        receive(id(name), "PH", "COUNTER", today.plusDays(10), "900");
+        receive(id(name), "S2", "OTHER", today.plusDays(10), "900");
+        receive(id(elsewhere), "PH", "ONLY-PH", today.plusYears(5), "900");
+
+        String list = get(BASE + "/items?size=100&q=" + name.replace(" ", "%20"), VIEW, KEEPER).body();
+        assertThat(list).contains("\"onHand\":1100", "\"low\":false", "\"totalItems\":1");
+        String lots = get(BASE + "/items/" + id(name) + "/lots", VIEW, KEEPER).body();
+        assertThat(lots).doesNotContain("COUNTER", "OTHER");
+        assertThat(lots.indexOf("SOON")).isPositive().isLessThan(lots.indexOf("LATE"));
+        assertThat(lots.substring(lots.indexOf("SOON"), lots.indexOf("LATE"))).contains("\"expiring\":true");
+        assertThat(lots.substring(lots.indexOf("LATE"))).contains("\"expiring\":false");
+
+        assertThat(get(BASE + "/items?q=" + elsewhere.replace(" ", "%20"), VIEW, KEEPER).body())
+            .contains("\"totalItems\":0");
+        assertThat(get(BASE + "/items/" + id(elsewhere) + "/lots", VIEW, KEEPER).statusCode()).isEqualTo(404);
+    }
+
+    @Test
+    void waitsForAMedicineBeingChangedAndUsesItsNewUnits() throws Exception {
+        String name = medicine();
+        long item = id(name);
+        CompletableFuture<HttpResponse<String>> import1 = transaction.execute(status -> {
+            jdbc.queryForList("SELECT id FROM pharmacy.item WHERE id = ? FOR UPDATE", item);
+            jdbc.update("UPDATE pharmacy.item_unit_conversion SET factor_to_base = 200 "
+                + "WHERE item_id = ? AND unit_code = 'BOTTLE'", item);
+            CompletableFuture<HttpResponse<String>> running = CompletableFuture.supplyAsync(() -> {
+                try {
+                    return upload(IMPORT, RECEIVE, KEEPER, HEADER, name + ",BOTTLE,24,10");
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+            });
+            try {
+                Thread.sleep(1500);
+            } catch (InterruptedException e) {
+                throw new IllegalStateException(e);
+            }
+            assertThat(running).isNotDone();
+            return running;
+        });
+
+        assertThat(import1.get(20, TimeUnit.SECONDS).statusCode()).isEqualTo(200);
+        assertThat(reorder(name, "S1")).isEqualByComparingTo("2000");
+    }
+
+    @Test
+    void theDatabaseRefusesACartonOfNothing() throws Exception {
+        long item = id(medicine());
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO pharmacy.store1_item (item_id, unit_code, carton_size) "
+            + "VALUES (?, 'BOTTLE', 0)", item)).hasMessageContaining("store1_item_carton_size_positive");
     }
 }

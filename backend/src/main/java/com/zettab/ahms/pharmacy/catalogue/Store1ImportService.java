@@ -17,6 +17,7 @@ import java.util.Set;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * The Head Office store's item list: which catalogue medicines Store 1 keeps, how they come in cartons and when they
@@ -126,8 +127,11 @@ class Store1ImportService {
         Long itemId = null;
         String name = values.get("name_en");
         if (name != null) {
+            // Locked against a change of its units or a deactivation until saved. The check is read-only and may not.
+            String lock = TransactionSynchronizationManager.isCurrentTransactionReadOnly() ? "" : " FOR SHARE";
             List<Map<String, Object>> found = jdbc.queryForList(
-                "SELECT id, active FROM pharmacy.item WHERE form_code IS NOT NULL AND lower(name_en) = lower(?)", name);
+                "SELECT id, active FROM pharmacy.item WHERE form_code IS NOT NULL AND lower(name_en) = lower(?)" + lock,
+                name);
             if (found.isEmpty()) {
                 issues.add(FieldIssue.of("nameEn", "unknownMedicine"));
             } else if (!(Boolean) found.get(0).get("active")) {

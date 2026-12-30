@@ -20,10 +20,11 @@ const online = useOnline()
 
 const query = ref('')
 /** The term the pages belong to; the box may hold a new one not yet searched. */
-let submitted = ''
+const submitted = ref('')
 const items = ref<Page<Store1Item> | null>(null)
 const detail = ref<ItemLots | null>(null)
-const failure = ref('')
+const listFailure = ref('')
+const detailFailure = ref('')
 const importing = ref(false)
 /** Count the loads, so an answer for something no longer shown is dropped. */
 let listSeq = 0
@@ -40,31 +41,34 @@ const importSource = {
 async function load(page = 0) {
   const mine = ++listSeq
   try {
-    const result = await api.items(submitted, page)
+    const result = await api.items(submitted.value, page)
     if (mine !== listSeq) return
     items.value = result
-    failure.value = ''
+    listFailure.value = ''
   } catch (error) {
-    if (mine === listSeq) failure.value = errorKey(error)
+    if (mine === listSeq) listFailure.value = errorKey(error)
   }
 }
 
 function find() {
-  submitted = query.value.trim()
+  submitted.value = query.value.trim()
+  // A batch answer still on its way belongs to the old results.
+  detailSeq++
   detail.value = null
+  detailFailure.value = ''
   void load()
 }
 
 async function open(itemId: number) {
   const mine = ++detailSeq
   detail.value = null
+  detailFailure.value = ''
   try {
     const result = await api.lots(itemId)
     if (mine !== detailSeq) return
     detail.value = result
-    failure.value = ''
   } catch (error) {
-    if (mine === detailSeq) failure.value = errorKey(error)
+    if (mine === detailSeq) detailFailure.value = errorKey(error)
   }
 }
 
@@ -76,7 +80,12 @@ onMounted(() => void load())
 <template>
   <h1 class="text-h4 mb-2">{{ t('menu.store1') }}</h1>
   <p class="mb-4">{{ t('stock.ledger.typedNote') }}</p>
-  <v-alert v-if="failure" type="error" class="mb-4" data-test="error">{{ t(failure) }}</v-alert>
+  <v-alert v-if="listFailure" type="error" class="mb-4" data-test="error">{{
+    t(listFailure)
+  }}</v-alert>
+  <v-alert v-if="detailFailure" type="error" class="mb-4" data-test="batch-error">{{
+    t(detailFailure)
+  }}</v-alert>
 
   <v-btn
     v-if="mayImport && !importing"
@@ -106,7 +115,7 @@ onMounted(() => void load())
       <v-btn type="submit" color="primary">{{ t('stock.ledger.find') }}</v-btn>
     </form>
     <p v-if="items && !items.items.length" class="mt-2" data-test="no-items">
-      {{ t('store1.noItems') }}
+      {{ t(submitted ? 'store1.noMatch' : 'store1.noItems') }}
     </p>
     <v-table v-if="items && items.items.length" class="mt-3" density="compact">
       <thead>

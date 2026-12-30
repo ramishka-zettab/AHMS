@@ -42,8 +42,12 @@ const done = ref(false)
 const busy = ref(false)
 const errors = ref<string[]>([])
 
-const fieldName = (field: string) =>
-  te(`medicines.field.${field}`) ? t(`medicines.field.${field}`) : field
+/** A list with its own meaning for a column says so under its own texts. */
+const fieldName = (field: string) => {
+  const own = `${texts.value}.field.${field}`
+  if (te(own)) return t(own)
+  return te(`medicines.field.${field}`) ? t(`medicines.field.${field}`) : field
+}
 const message = (key: string) => (te(key) ? t(key) : t('validation.invalid'))
 
 function choose(event: Event) {

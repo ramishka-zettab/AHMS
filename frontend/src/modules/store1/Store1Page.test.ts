@@ -5,7 +5,7 @@ import { createAppVuetify } from '../../app/vuetify'
 import { useAuthStore } from '../../core/auth/authStore'
 import { ApiRequestError, UNKNOWN_ERROR } from '../../core/http/apiError'
 import { createAppI18n } from '../../core/i18n'
-import { testUser } from '../../test/mountApp'
+import { mountApp, testUser } from '../../test/mountApp'
 import type { Store1Api, Store1Item } from './api'
 import Store1Page from './Store1Page.vue'
 
@@ -98,5 +98,87 @@ describe('Store1Page', () => {
     const wrapper = await render(fakeApi({ items }), ['store1.view'])
 
     expect(wrapper.find('[data-test="error"]').exists()).toBe(true)
+  })
+
+  it('says a search found nothing, not that the store is empty', async () => {
+    const api = fakeApi()
+    const wrapper = await render(api, ['store1.view'])
+    vi.mocked(api.items).mockResolvedValue({
+      items: [],
+      page: 0,
+      size: 20,
+      totalItems: 0,
+      totalPages: 0,
+    })
+
+    await wrapper.get('[data-test="query"] input').setValue('zzz')
+    await wrapper.get('[data-test="search-form"]').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.get('[data-test="no-items"]').text()).toBe('No item matches this search.')
+  })
+
+  it('drops a batch answer that arrives after a new search', async () => {
+    let answer: (value: unknown) => void = () => {}
+    const lots = vi.fn().mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const wrapper = await render(fakeApi({ lots }), ['store1.view'])
+
+    await wrapper.get('[data-test="item-5"]').trigger('click')
+    await wrapper.get('[data-test="search-form"]').trigger('submit')
+    answer({ item: row.stock, lots: [] })
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="batches"]').exists()).toBe(false)
+  })
+
+  it('keeps the list error when a batch load succeeds', async () => {
+    const api = fakeApi()
+    const wrapper = await render(api, ['store1.view'])
+    vi.mocked(api.items).mockRejectedValue(new ApiRequestError(500, UNKNOWN_ERROR))
+
+    await wrapper.get('[data-test="search-form"]').trigger('submit')
+    await flushPromises()
+    await wrapper.get('[data-test="item-5"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="error"]').exists()).toBe(true)
+  })
+
+  it('sends the file, names the columns in its own words and stops when offline', async () => {
+    const checkImport = vi.fn().mockResolvedValue({
+      rowsRead: 1,
+      rowsOk: 0,
+      imported: 0,
+      unknownColumns: [],
+      missingColumns: [],
+      rejected: [
+        { row: 2, issues: [{ field: 'reorderLevel', messageKey: 'validation.PositiveOrZero' }] },
+      ],
+    })
+    const wrapper = await render(fakeApi({ checkImport }), ['store1.view', 'store1.receive'])
+    await wrapper.get('[data-test="open-import"]').trigger('click')
+    const file = new File(['x'], 'list.csv')
+    const input = wrapper.get('[data-test="file"]')
+    Object.defineProperty(input.element, 'files', { value: [file] })
+    await input.trigger('change')
+
+    await wrapper.get('[data-test="check"]').trigger('click')
+    await flushPromises()
+    expect(checkImport).toHaveBeenCalledWith(file)
+    expect(wrapper.get('[data-test="report"]').text()).toContain(
+      'Reorder level (in the row’s unit)',
+    )
+
+    const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    window.dispatchEvent(new Event('offline'))
+    await flushPromises()
+    expect(wrapper.get('[data-test="check"]').attributes('disabled')).toBeDefined()
+    onLine.mockRestore()
+  })
+
+  it('is closed to a user without the key', async () => {
+    const { router } = await mountApp('/stores/head-office', testUser({ permissions: [] }))
+
+    expect(router.currentRoute.value.name).toBe('no-access')
   })
 })

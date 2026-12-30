@@ -756,6 +756,7 @@ not map rules to tasks, so keys were chosen from the task titles and each owner 
 | 40 | A medicine's cost is above zero, its selling price is not below cost, its name is unique ignoring case, a reorder level is not negative, and the form cannot change once stock or a transfer refers to the item | **Built** (`V032`). `CHECK`, unique index, trigger | AHMS-80 |
 | 41 | Every export and print of a report is logged, and the log cannot be changed | **Built (V038, AHMS-146):** append-only triggers and `CHECK`s on `audit.print_log`; written in one transaction with the audit row | AHMS-146 |
 | 42 | A recorded price is never edited or deleted; a waiting one is decided once, and never approved by its proposer; one waiting change per item | **Built** (`V052`). Trigger, `CHECK`s and a partial unique index | AHMS-86 |
+| 43 | A Head Office store item's carton size is above zero | **Built** (`V053`). CHECK on `pharmacy.store1_item` | AHMS-142 |
 
 Rule 14 and rule 15 meet offline dispensing, where two computers may dispense the last units. Stock never goes below
 zero: `StockService` refuses the second upload as `INSUFFICIENT`, and the module that uploads it keeps both versions as
