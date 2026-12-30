@@ -6,9 +6,11 @@ spring:
     name: ahms-backend
   servlet:
     multipart:
-      max-file-size: 2MB            # AHMS-80 catalogue import; the only upload so far
-      max-request-size: 3MB
-      file-size-threshold: 2MB      # kept in memory, never written to a temporary file
+      # AHMS-63: the ceiling for any upload. Each feature has its own lower limit (patient documents: the
+      # limits.document_max_size setting; catalogue import: ahms.catalogue.import.max-file-size).
+      max-file-size: 20MB
+      max-request-size: 21MB
+      file-size-threshold: 20MB     # kept in memory: patient files are never written to a temporary file
   datasource:
     url: jdbc:postgresql://${DB_HOST}:${DB_PORT}/${DB_NAME}
     username: ${DB_USER}
@@ -24,7 +26,19 @@ spring:
   flyway:
     enabled: true
 
+server:
+  tomcat:
+    max-swallow-size: 21MB          # read a slightly oversized upload to the end, so it gets a 413, not a reset
+
 ahms:
+  # AHMS-63: S3-compatible file storage for patient documents. All blank turns it off.
+  storage:
+    endpoint: ${STORAGE_ENDPOINT:}
+    public-endpoint: ${STORAGE_PUBLIC_ENDPOINT:}   # the address browsers use; blank means the same as endpoint
+    bucket: ${STORAGE_BUCKET:}
+    access-key: ${STORAGE_ACCESS_KEY:}
+    secret-key: ${STORAGE_SECRET_KEY:}
+    region: ${STORAGE_REGION:}
   security:
     jwt-secret: ${JWT_SECRET}       # signs access tokens, 32 bytes or more; no default, so a missing value stops the start
     first-admin:                    # creates an ADMIN at start while no user holds that role; blank means off
@@ -80,4 +94,5 @@ ahms.reports:
 # AHMS-80: engineering limits of the catalogue import (not hospital values). The upload size is under spring.servlet.
 ahms.catalogue.import:
   max-rows: 2000
+  max-file-size: 2MB
   max-unpacked-bytes: 20971520

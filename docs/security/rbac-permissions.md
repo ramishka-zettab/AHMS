@@ -18,6 +18,8 @@ Roles: ADM Admin, REC Receptionist, DOC Doctor, NUR Nurse, THE Therapist, PHA Ph
 |---|---|---|---|
 | `patient.view` | See a patient's record | patient | ADM L, REC F, DOC F, NUR F, THE L, PHA L, CSH L |
 | `patient.create` | Register a new patient and edit demographics | patient | REC F |
+| `patient.document.view` | List and download a patient's documents | patient | REC F, DOC F |
+| `patient.document.upload` | Add a document to a patient's record | patient | REC F, DOC F |
 | `duplicate.review` | Review and merge possible duplicate patient records | patient | ADM F |
 | `appointment.manage` | Book, change and cancel appointments and manage the queue | patient | REC F |
 | `queue.serve` | Call the next patient in one's own queue. The queue screen also needs a full `patient.view` grant (AHMS-139, added after the plan) | patient | DOC F |

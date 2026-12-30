@@ -91,6 +91,8 @@
     }
   },
   "validation": {
+    "DocumentType": "Choose a PDF, JPG or PNG file.",
+    "DocumentTooLarge": "The file is too large.",
     "DateOrder": "The end date cannot be before the start date.",
     "TooManyRows": "Too many rows for one file. Choose a shorter period.",
     "invalid": "Invalid value",
@@ -426,7 +428,23 @@
     "save": "Save",
     "cancel": "Cancel",
     "overview": "Overview",
-    "allergyNoDetails": "Has allergies, details not on file"
+    "allergyNoDetails": "Has allergies, details not on file",
+    "documents": {
+      "title": "Documents",
+      "subtitle": "Stored in private storage; links expire after a few minutes",
+      "document": "Document",
+      "added": "Added",
+      "by": "By",
+      "size": "Size",
+      "download": "Download",
+      "downloadName": "Download {name}",
+      "upload": "Upload a document",
+      "hint": "PDF, JPG or PNG up to {max} MB",
+      "empty": "No documents uploaded.",
+      "emptyFile": "This file is empty.",
+      "unavailable": "File storage is not available. Try again later.",
+      "offline": "No connection. Documents cannot be uploaded or downloaded."
+    }
   },
   "settings": {
     "title": "Settings",

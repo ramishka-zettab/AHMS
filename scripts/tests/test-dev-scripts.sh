@@ -50,12 +50,18 @@ check "setup generates OFFLINE_RECOVERY_KEY" rsa_3072
 check "setup writes OFFLINE_RECOVERY_KEY as one line" "[ \"\$(grep -c '^OFFLINE_RECOVERY_KEY=' .env)\" = 1 ] && value OFFLINE_RECOVERY_KEY | grep -qE '^[A-Za-z0-9+/]+={0,2}\$' && [ \$(value OFFLINE_RECOVERY_KEY | wc -c) -gt 2000 ]"
 check "setup starts compose and waits for healthy" "grep -q 'compose .*up -d --wait' \"$STUB_LOG\""
 
+check "setup points the backend at the local storage" "[ \"\$(value STORAGE_ENDPOINT)\" = http://127.0.0.1:8333 ] && [ \"\$(value STORAGE_BUCKET)\" = ahms-documents ]"
+check "setup generates the storage keys" "[ \"\$(value STORAGE_ACCESS_KEY | wc -c)\" -gt 20 ] && [ \"\$(value STORAGE_SECRET_KEY | wc -c)\" -gt 40 ]"
+check "setup leaves the public storage address blank" "[ -z \"\$(value STORAGE_PUBLIC_ENDPOINT)\" ]"
+STORAGE1="$(value STORAGE_SECRET_KEY)"
+
 # --- setup: second run keeps secrets
 PW1="$(value DB_PASSWORD)"; JWT1="$(value JWT_SECRET)"; RECOVERY1="$(value OFFLINE_RECOVERY_KEY)"
 bash scripts/setup >/dev/null
 check "setup keeps an existing DB_PASSWORD" "[ \"\$(value DB_PASSWORD)\" = \"$PW1\" ]"
 check "setup keeps an existing JWT_SECRET" "[ \"\$(value JWT_SECRET)\" = \"$JWT1\" ]"
 
+check "setup keeps an existing STORAGE_SECRET_KEY" "[ \"\$(value STORAGE_SECRET_KEY)\" = \"$STORAGE1\" ]"
 check "setup keeps an existing OFFLINE_RECOVERY_KEY" "[ \"\$(value OFFLINE_RECOVERY_KEY)\" = \"$RECOVERY1\" ]"
 
 # --- setup: CRLF .env with a blank DB_PASSWORD and no JWT_SECRET line
@@ -92,7 +98,7 @@ check "setup fills JWT_SECRET=''" "[ \"\$(value JWT_SECRET | wc -c)\" -gt 40 ]"
 
 # --- compose file renders (only where Docker really exists)
 if [ -z "${STUB_ONLY:-}" ] && "$REAL_DOCKER" compose version >/dev/null 2>&1; then
-  check "docker compose config renders" "DB_NAME=x DB_USER=x DB_PASSWORD=x \"$REAL_DOCKER\" compose -f \"$REPO/infra/docker-compose.yml\" config >/dev/null"
+  check "docker compose config renders" "DB_NAME=x DB_USER=x DB_PASSWORD=x STORAGE_ACCESS_KEY=x STORAGE_SECRET_KEY=x \"$REAL_DOCKER\" compose -f \"$REPO/infra/docker-compose.yml\" config >/dev/null"
 else
   echo "SKIP: docker compose config (no Docker on this machine)"
 fi

@@ -50,7 +50,7 @@ and Tamil labels are draft wording for the hospital's language reviewer.
 | `hospital.address` | TEXT | unset | 1 to 500 | |
 | `hospital.phone` | TEXT | unset | 1 to 40 | |
 | `hospital.email` | EMAIL | unset | 3 to 254 | |
-| `hospital.logo` | DOCUMENT | unset, cannot be set until file storage exists (AHMS-63) | | |
+| `hospital.logo` | DOCUMENT | unset, cannot be set yet: there is no logo upload | | |
 | `money.currency` | TEXT | LKR | 3 | |
 | `money.tax_rate` | DECIMAL | 0 | 0 to 100 | percent |
 | `money.rounding` | DECIMAL | 1 | 0.01 to 1000 | money |

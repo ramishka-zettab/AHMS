@@ -50,12 +50,16 @@ JOIN (VALUES
     ('ADMIN', 'settings.edit', false),
 
     ('RECEPTION', 'patient.view', false),
+    ('RECEPTION', 'patient.document.view', false),
+    ('RECEPTION', 'patient.document.upload', false),
     ('RECEPTION', 'patient.create', false),
     ('RECEPTION', 'appointment.manage', false),
     ('RECEPTION', 'bed.allocate', true),
     ('RECEPTION', 'dayprint.print', false),
 
     ('DOCTOR', 'patient.view', false),
+    ('DOCTOR', 'patient.document.view', false),
+    ('DOCTOR', 'patient.document.upload', false),
     ('DOCTOR', 'consultation.view', false),
     ('DOCTOR', 'queue.serve', false),
     ('DOCTOR', 'admission.create', false),

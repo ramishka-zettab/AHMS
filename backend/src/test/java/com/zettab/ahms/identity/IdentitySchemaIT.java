@@ -67,6 +67,9 @@ class IdentitySchemaIT extends PostgresIntegrationTest {
         {"report.financial", "F....LL.."},
         // AHMS-146
         {"report.view", "F....FFFF"},
+        // AHMS-63
+        {"patient.document.view", ".FF......"},
+        {"patient.document.upload", ".FF......"},
         {"user.manage", "F........"},
         {"role.manage", "F........"},
         {"audit.view", "F........"},
@@ -276,7 +279,7 @@ class IdentitySchemaIT extends PostgresIntegrationTest {
     @Test
     void catalogueIsExactlyThePlanKeys() {
         List<String> keys = jdbc.queryForList("SELECT key FROM core.permission ORDER BY key", String.class);
-        assertThat(keys).hasSize(52).containsExactlyElementsOf(expectedKeys());
+        assertThat(keys).hasSize(54).containsExactlyElementsOf(expectedKeys());
     }
 
     @Test
@@ -380,6 +383,17 @@ class IdentitySchemaIT extends PostgresIntegrationTest {
     }
 
     @Test
+    void existingRolesGetThePatientDocumentKeys() {
+        rolledBack(() -> {
+            jdbc.update("DELETE FROM core.role_permission WHERE permission_id IN "
+                + "(SELECT id FROM core.permission WHERE key LIKE 'patient.document.%')");
+            runScript("V045__patient_document_permissions.sql");
+            runScript("V045__patient_document_permissions.sql");
+            assertThat(actualGrants()).isEqualTo(expectedGrants());
+        });
+    }
+
+    @Test
     void aQueueServeGrantThatAdminRemovedIsNotPutBack() {
         rolledBack(() -> {
             jdbc.update("DELETE FROM core.role_permission WHERE permission_id = "
@@ -395,7 +409,7 @@ class IdentitySchemaIT extends PostgresIntegrationTest {
             jdbc.update("UPDATE core.permission SET description = 'changed' WHERE key = 'patient.view'");
             Map<String, Boolean> before = actualGrants();
             runScript("R__core_permission_catalogue.sql");
-            assertThat(jdbc.queryForObject("SELECT count(*) FROM core.permission", Integer.class)).isEqualTo(52);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM core.permission", Integer.class)).isEqualTo(54);
             assertThat(jdbc.queryForObject(
                 "SELECT description FROM core.permission WHERE key = 'patient.view'", String.class))
                 .isNotEqualTo("changed");

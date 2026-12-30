@@ -29,6 +29,9 @@ One word for one thing, on screen and on paper. Look here before translating a l
 | Search | සොයන්න | தேடு | `audit.search` |
 | Online | සබැඳිව | இணைப்பில் | `shell.online` |
 | Offline | නොබැඳිව | இணைப்பு இல்லை | `shell.offline` |
+| Documents | ලේඛන | ஆவணங்கள் | `patients.documents.title` |
+| Upload a document | ලේඛනයක් උඩුගත කරන්න | ஆவணத்தைப் பதிவேற்று | `patients.documents.upload` |
+| Download | බාගන්න | பதிவிறக்கு | `patients.documents.download` |
 | Stock ledger | තොග ලෙජරය | இருப்புப் பேரேடு | `stock.ledger.title` |
 | Stock alerts | තොග අනතුරු ඇඟවීම් | இருப்பு எச்சரிக்கைகள் | `stock.alerts.title` |
 | Batch | කාණ්ඩය | தொகுதி | `stock.column.batch` |

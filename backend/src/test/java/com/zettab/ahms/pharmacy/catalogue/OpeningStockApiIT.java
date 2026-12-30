@@ -196,4 +196,16 @@ class OpeningStockApiIT extends PostgresIntegrationTest {
         assertThat(response.body()).contains("\"unknownColumns\":[\"cost\"]", "\"imported\":0");
         assertThat(lots(name)).isZero();
     }
+
+    /** The server now accepts larger uploads for patient documents, so the import keeps its own limit. */
+    @Test
+    void anOversizedFileIs413() throws Exception {
+        String body = "--x\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.csv\"\r\n\r\n"
+            + "a".repeat(2 * 1024 * 1024 + 1) + "\r\n--x--\r\n";
+
+        for (String path : new String[] {PATH + "/check", PATH + "/import"}) {
+            assertThat(send("POST", path, GRANT, null, "multipart/form-data; boundary=x",
+                body.getBytes(StandardCharsets.UTF_8)).statusCode()).as(path).isEqualTo(413);
+        }
+    }
 }
