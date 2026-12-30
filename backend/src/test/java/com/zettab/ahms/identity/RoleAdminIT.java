@@ -63,6 +63,15 @@ class RoleAdminIT extends PostgresIntegrationTest {
         return HttpClient.newHttpClient().send(b.build(), HttpResponse.BodyHandlers.ofString());
     }
 
+    /** A request by a real account, with the grants it had when the request started. */
+    private HttpResponse<String> sendAs(long caller, String method, String path, String body) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+            .method(method, HttpRequest.BodyPublishers.ofString(body))
+            .header("Content-Type", "application/json")
+            .header("X-Test-User", String.valueOf(caller)).header("X-Test-Grants", ADMIN).build();
+        return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
     private static String unique() {
         return "Role " + UUID.randomUUID();
     }
@@ -370,6 +379,33 @@ class RoleAdminIT extends PostgresIntegrationTest {
             () -> send("POST", ROLES, ADMIN, body(unique(), "\"audit.view\":\"FULL\"", "", 0)), () -> { });
 
         assertThat(response.statusCode()).isEqualTo(201);
+    }
+
+    /** AHMS-292: the caller is checked after the wait, not before it. */
+    @Test
+    void aCallerDisabledWhileARoleChangeWaitsIsRefused() throws Exception {
+        String name = unique();
+        long id = create(name, "\"audit.view\":\"FULL\"", "").get("id").asLong();
+        String added = unique();
+
+        assertRefusedWhenDisabledMeanwhile("POST", ROLES, body(added, "\"audit.view\":\"FULL\"", "", 0));
+        assertRefusedWhenDisabledMeanwhile("PUT", ROLES + "/" + id,
+            body(name, "\"settings.edit\":\"FULL\"", "", 0));
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM core.role WHERE name = ?", Integer.class, added)).isZero();
+        assertThat(role(id).get("grants").has("audit.view")).isTrue();
+    }
+
+    private void assertRefusedWhenDisabledMeanwhile(String method, String path, String body) throws Exception {
+        long caller = newUser(roleId("ADMIN"));
+        try {
+            HttpResponse<String> response = whileHolding("SELECT pg_advisory_xact_lock(1370001)",
+                () -> sendAs(caller, method, path, body), () -> jdbc.update("UPDATE core.app_user "
+                    + "SET status = 'DISABLED', disabled_reason = 'LONG_LEAVE' WHERE id = ?", caller));
+            assertThat(response.statusCode()).as(method).isEqualTo(403);
+        } finally {
+            jdbc.update("DELETE FROM core.user_role WHERE user_id = ?", caller);
+        }
     }
 
     @Test
