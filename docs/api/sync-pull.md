@@ -23,7 +23,7 @@ Leave `since` out the first time. A computer pulls after its queue has uploaded 
 - **Restore:** each change version has a random token (`sync.change_version`) that the cursor carries, so a restored server answers an older cursor with `reset`, even after it has handed out the same numbers again.
 - **Window:** patients registered, changed, booked or seen in the last `offline.history_months` months (12): a booking or visit counts as a change of the patient (`V036`). If the setting is unset, no records are sent. An hourly job (`ahms.sync.todays-appointments-cron`) also marks the patients with an appointment today that is not cancelled, once a day each, so a booking made before the window still counts on its day (AHMS-272). Admissions are not built, so "admitted" (Q3) is not a rule yet, and there is one kind of record, so no setting chooses kinds.
 - **Page size:** `ahms.sync.pull-page-size` (100).
-- **Audit:** a pull that returns records, or sends a module list naming patients, writes `SYNC_PULLED` (user, device, address, `records` = changed records, `snapshotRecords` = patients in the lists sent). Counts only. A list that has not changed is not sent and not audited.
+- **Audit:** a pull that returns records, or sends a module list naming patients, writes `SYNC_PULLED` (user, device, address, `records` = changed records, `snapshotRecords` = patients in the module lists sent). Counts only. The module lists are not sent one by one: when anything in `snapshots` changes, all of them are sent again, and the patients in them are counted and audited, also when their own list is unchanged. When nothing changes, nothing is sent or audited.
 
 ## Adding a kind of record
 1. The owning module adds a `SyncRecordFeed` bean: name, who may hold it, how to load one.

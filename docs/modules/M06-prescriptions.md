@@ -14,7 +14,7 @@ Not built yet: the entry screen is the second part of AHMS-116.
 `/api/v1/prescriptions`, see [prescriptions](../api/prescriptions.md).
 
 ## Entities
-`clinical.prescription` and `clinical.prescription_line` (`V049`), see [database](../database.md). Number type `RX`.
+`clinical.prescription` and `clinical.prescription_line` (`V051`), see [database](../database.md). Number type `RX`.
 
 ## Rules
 - A prescription is saved already checked; an unchecked one cannot exist.

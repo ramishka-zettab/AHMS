@@ -14,7 +14,7 @@ Issue: AHMS-116. Claude artifacts were not readable; built from the issue and th
 
 Module `com.zettab.ahms.prescription`, tables in schema `clinical`, API `/api/v1/prescriptions`. Other modules are used through their services only.
 
-### `V048__clinical_prescription.sql` (re-check the number before the PR; AHMS-121 uses V050+)
+### `V051__clinical_prescription.sql` (planned as V048, see "What changed from the plan")
 
 `clinical.prescription`: `id` identity; `entry_key uuid` unique (client-made, makes retries safe); `rx_no varchar(60)` unique; `paper_no varchar(8)` null, `~ '^P-[0-9]{6}$'`; `patient_id`, `visit_id`, `doctor_id` not null FKs (`patient.patient`, `opd.visit`, `opd.doctor_profile`), indexed, patient copied from the visit; `status varchar(20)` default `CHECKED`, in (`CHECKED`,`ENTERED_IN_ERROR`); `event_at`, `entered_at`, `entered_by`, `checked_at`, `checked_by` not null; `error_reason varchar(500)`, `error_at`, `error_by` all set exactly when `ENTERED_IN_ERROR`; `created_at default now()` (never set in code); `lock_version`.
 Partial unique index `prescription_paper_no_key (paper_no) where status <> 'ENTERED_IN_ERROR'`.
@@ -66,7 +66,7 @@ Each step: failing test, then code.
 
 ### PR 1 (backend), branch `feature/AHMS-116-prescription-entry`
 
-1. Schema and seeds (`V048`, `R__core_number_sequence.sql`, `R__core_reference_data.sql`) → `PrescriptionSchemaIT`: one test per constraint and trigger, paper number free after entered in error, seeds present.
+1. Schema and seeds (`V051`, `R__core_number_sequence.sql`, `R__core_reference_data.sql`) → `PrescriptionSchemaIT`: one test per constraint and trigger, paper number free after entered in error, seeds present.
 2. `PaperNumber` → `PaperNumberTest`.
 3. `VisitService.get/latestOf/on`, `CatalogueService.prescribable()` (no prices), `TempNumbers.permanentOf/temporaryOf` → a test each in the existing ITs. Reuse `WalkInService.today`, `DoctorProfileService.list`, `PatientRecordService.names/idOfPid`.
 4. Controller, service, DTOs → `PrescriptionIT`: 401/403/limited/missing verify; required fields and checked; external route; duplicate paper number (also typed differently, and concurrent); repeated `entryKey`; patient from visit; queue order; audit without clinical text; no price in entry-data; entered in error. Plus `EndpointGuardArchTest`, `PermissionKeysExistIT`.
@@ -93,4 +93,4 @@ The Jira issue moves to Done after the last PR merges.
 - Signatures: `permanentOf(deviceId, docType, temp)`, `temporaryOf(docType, numbers)` (one query per page), `VisitService.on(patientId, day)`, and `CatalogueService.medicines(ids)` besides `prescribable()`.
 - `entry-data` lists active doctors plus any inactive one who saw a patient today.
 - `days` and `qty` are decimals in the request, so that a fraction of a day is refused rather than cut off.
-- The migration is `V049__clinical_prescription.sql`: AHMS-73 took `V048` on `dev` while this was being built.
+- The migration is `V051__clinical_prescription.sql`, not V048: on `dev`, AHMS-73 took `V048` and another change took `V049` while this was being built, and `V050` is held by open PR #155.
