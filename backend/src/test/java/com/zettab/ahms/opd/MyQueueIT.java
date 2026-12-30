@@ -212,6 +212,69 @@ class MyQueueIT extends PostgresIntegrationTest {
             .containsExactly("QUEUE_CALLED", "QUEUE_SEEN", "QUEUE_CALLED");
     }
 
+    private List<String> views(long patientId) {
+        return jdbc.queryForList("SELECT details::text FROM audit.audit_event WHERE action = "
+            + "'PATIENT_RECORD_VIEWED' AND entity = 'patient' AND entity_id = ? AND user_id = ?", String.class,
+            String.valueOf(patientId), String.valueOf(user));
+    }
+
+    @Test
+    void eachPatientShownIsAuditedOnceHoweverOftenTheScreenAsks() throws Exception {
+        long waiting = patient("PAYING");
+        long booked = patient("PAYING");
+        walkIn(waiting, doctor);
+        book(booked, doctor, null);
+
+        mine();
+        mine();
+        callNext("null");
+
+        for (long id : List.of(waiting, booked)) {
+            assertThat(views(id)).singleElement().asString().contains("my-queue").doesNotContain("Visit Test");
+        }
+        long later = patient("PAYING");
+        walkIn(later, doctor);
+        mine();
+        assertThat(views(later)).hasSize(1);
+        assertThat(views(waiting)).hasSize(1);
+    }
+
+    @Test
+    void theCountsCarryNoPatientDataAndAreNotAudited() throws Exception {
+        long first = patient("PAYING");
+        walkIn(first, doctor);
+        walkIn(patient("PAYING"), doctor);
+        book(patient("PAYING"), doctor, null);
+        walkIn(patient("PAYING"), otherDoctor);
+
+        HttpResponse<String> response = call("GET", "/counts", user, GRANTS, null);
+
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        assertThat(JSON.readTree(response.body()))
+            .isEqualTo(JSON.readTree("{\"doctorId\":" + doctor + ",\"total\":3,\"waiting\":2,\"seen\":0}"));
+        assertThat(views(first)).isEmpty();
+        long nobody = OpdFixtures.user(jdbc);
+        assertThat(JSON.readTree(call("GET", "/counts", nobody, GRANTS, null).body()).get("doctorId").isNull())
+            .isTrue();
+        assertThat(call("GET", "/counts", user, "appointment.manage:F,patient.view:F", null).statusCode())
+            .isEqualTo(403);
+        assertThat(call("GET", "/counts", null, null, null).statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    void anotherDoctorsTokenAsTheCurrentOneIsRefusedAndChangesNothing() throws Exception {
+        walkIn(patient("PAYING"), doctor);
+        walkIn(patient("PAYING"), otherDoctor);
+        walkIn(patient("PAYING"), otherDoctor);
+        long theirs = queue.callNext(otherDoctor, null, "it").current().tokenId();
+        String state = "SELECT concat(id, status) FROM opd.queue_token WHERE doctor_id IN (?, ?) ORDER BY id";
+        List<String> before = jdbc.queryForList(state, String.class, doctor, otherDoctor);
+
+        assertThat(callNext(String.valueOf(theirs)).statusCode()).isEqualTo(409);
+
+        assertThat(jdbc.queryForList(state, String.class, doctor, otherDoctor)).isEqualTo(before);
+    }
+
     @Test
     void theDoctorsQueueKeyDoesNotOpenReceptionsQueue() throws Exception {
         HttpRequest request = HttpRequest.newBuilder(

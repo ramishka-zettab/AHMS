@@ -3,6 +3,7 @@ package com.zettab.ahms.opd;
 import com.zettab.ahms.security.AhmsPrincipal;
 import com.zettab.ahms.security.MissingPermissionException;
 import com.zettab.ahms.security.ScopeViolationException;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -29,15 +30,22 @@ public class MyQueueController {
     }
 
     @GetMapping
-    public MyQueue mine(@AuthenticationPrincipal AhmsPrincipal principal) {
+    public MyQueue mine(@AuthenticationPrincipal AhmsPrincipal principal, HttpServletRequest request) {
         requirePatientView(principal);
-        return queue.mine(principal.userId());
+        return queue.mine(principal.userId(), request.getRemoteAddr());
+    }
+
+    @GetMapping("/counts")
+    public MyQueueCounts counts(@AuthenticationPrincipal AhmsPrincipal principal) {
+        requirePatientView(principal);
+        return queue.counts(principal.userId());
     }
 
     @PostMapping("/call-next")
-    public MyQueue callNext(@RequestBody CallNextRequest body, @AuthenticationPrincipal AhmsPrincipal principal) {
+    public MyQueue callNext(@RequestBody CallNextRequest body, @AuthenticationPrincipal AhmsPrincipal principal,
+            HttpServletRequest request) {
         requirePatientView(principal);
-        return queue.callMine(body.currentTokenId(), principal.userId());
+        return queue.callMine(body.currentTokenId(), principal.userId(), request.getRemoteAddr());
     }
 
     private static void requirePatientView(AhmsPrincipal principal) {

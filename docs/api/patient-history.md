@@ -31,7 +31,7 @@ A key of `details` with no value is left out. `REGISTRATION` is dated when the p
 
 ## Screen (AHMS-139)
 
-`/patients/{id}/history` (`consultation.view`, needs the server): the timeline with a type filter and paging, the patient's allergies on top, and no entry field. It is opened from the patient profile and from a row of the doctor's queue. **Print history** reads every page of the filtered timeline and prints it with the browser, in the language on screen; names and clinical text are printed as typed. Each page read is audited as a view; there is no separate print audit row.
+`/patients/{id}/history` (`consultation.view`, needs the server): the timeline with a type filter and paging, the patient's allergies on top, and no entry field. It is opened from the patient profile and from a row of the doctor's queue. **Print history** reads the patient again and every page of the filtered timeline (nothing prints if either fails, or if the session is locked) and prints it with the browser, in the language on screen; names and clinical text are printed as typed. Each page read is audited as a view; there is no separate print audit row.
 
 ## Who may read it
 

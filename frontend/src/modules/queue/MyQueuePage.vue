@@ -62,6 +62,9 @@ const sections = computed(() => {
   }))
 })
 
+// The history API refuses a limited grant.
+const readsHistory = computed(() => auth.hasFull('consultation.view'))
+
 const code = computed(() => (isLocaleCode(locale.value) ? locale.value : 'en'))
 const time = (value: string) => formatDateTime(value, code.value)
 const sex = (value: string) => gender.options.value.find((o) => o.value === value)?.title ?? value
@@ -104,8 +107,7 @@ usePolling(load, () => auth.locked)
               <th scope="col">{{ t('myQueue.column.sex') }}</th>
               <th scope="col">{{ t(`myQueue.time.${section.key}`) }}</th>
               <th scope="col">{{ t('myQueue.column.type') }}</th>
-              <th scope="col">{{ t('myQueue.column.allergies') }}</th>
-              <th v-if="auth.has('consultation.view')" scope="col">
+              <th v-if="readsHistory" scope="col">
                 {{ t('myQueue.column.history') }}
               </th>
             </tr>
@@ -115,17 +117,22 @@ usePolling(load, () => auth.locked)
               <td>
                 <strong>{{ row.tokenNo }}</strong>
               </td>
-              <td>{{ row.patientName }} ({{ row.pid }})</td>
+              <!-- The allergies sit under the name, so a tablet shows them without scrolling sideways. -->
+              <td class="py-1">
+                <div>{{ row.patientName }} ({{ row.pid }})</div>
+                <div
+                  class="d-flex flex-wrap ga-1"
+                  role="group"
+                  :aria-label="t('myQueue.column.allergies')"
+                >
+                  <AllergyChips :status="row.allergyStatus" :allergies="row.allergies" />
+                </div>
+              </td>
               <td>{{ formatNumber(row.age, code) }}</td>
               <td>{{ sex(row.sexCode) }}</td>
               <td>{{ time(row.time) }}</td>
               <td>{{ t(`queue.visitType.${row.visitType}`) }}</td>
-              <td>
-                <div class="d-flex flex-wrap ga-1">
-                  <AllergyChips :status="row.allergyStatus" :allergies="row.allergies" />
-                </div>
-              </td>
-              <td v-if="auth.has('consultation.view')">
+              <td v-if="readsHistory">
                 <v-btn
                   size="small"
                   variant="text"

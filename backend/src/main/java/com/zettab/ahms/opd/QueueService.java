@@ -48,16 +48,19 @@ public class QueueService {
     private final NumberSequenceService numbers;
     private final SettingsService settings;
     private final AuditService audit;
+    private final MyQueueViewLog views;
     private final Clock clock;
 
     QueueService(JdbcTemplate jdbc, VisitService visits, PatientRecordService patients,
-            NumberSequenceService numbers, SettingsService settings, AuditService audit, Clock clock) {
+            NumberSequenceService numbers, SettingsService settings, AuditService audit,
+            MyQueueViewLog views, Clock clock) {
         this.jdbc = jdbc;
         this.visits = visits;
         this.patients = patients;
         this.numbers = numbers;
         this.settings = settings;
         this.audit = audit;
+        this.views = views;
         this.clock = clock;
     }
 
@@ -161,22 +164,17 @@ public class QueueService {
     }
 
     /** The signed-in user's own queue for today (AHMS-139). Empty, with no doctor id, without a doctor profile. */
-    @Transactional(readOnly = true)
-    public MyQueue mine(String userId) {
+    @Transactional
+    public MyQueue mine(String userId, String ip) {
         Doctor doctor = doctorOf(userId).orElse(null);
         if (doctor == null) {
             return new MyQueue(null, null, null, List.of(), List.of(), List.of());
         }
         List<Token> tokens = jdbc.query(TOKENS + "AND t.doctor_id = ?", this::map, today(), doctor.id());
-        List<Arrival> booked = jdbc.query("SELECT id, patient_id, starts_at, visit_type FROM opd.appointment "
-                + "WHERE status = 'BOOKED' AND doctor_id = ? AND (starts_at AT TIME ZONE ?)::date = ? "
-                + "ORDER BY starts_at, id",
-            (rs, i) -> new Arrival(rs.getLong("id"), rs.getLong("patient_id"),
-                rs.getTimestamp("starts_at").toInstant(), rs.getString("visit_type")),
-            doctor.id(), NumberSequenceService.HOSPITAL_ZONE.getId(), today());
+        List<Arrival> booked = arrivals(doctor.id());
         Map<Long, PatientBrief> briefs = patients.briefs(Stream.concat(tokens.stream().map(Token::patientId),
             booked.stream().map(Arrival::patientId)).distinct().toList());
-        return new MyQueue(doctor.id(), doctor.room(),
+        MyQueue queue = new MyQueue(doctor.id(), doctor.room(),
             current(doctor.id(), tokens).map(t -> mineEntry(t, t.arrivedAt(), briefs)).orElse(null),
             waiting(doctor.id(), tokens).stream().map(t -> mineEntry(t, t.arrivedAt(), briefs)).toList(),
             booked.stream().map(b -> {
@@ -189,6 +187,24 @@ public class QueueService {
                 .sorted(Comparator.comparing(Token::seenAt).thenComparingLong(Token::id))
                 .map(t -> mineEntry(t, t.seenAt(), briefs))
                 .toList());
+        views.record(userId, ip, Stream.of(Stream.ofNullable(queue.current()), queue.waiting().stream(),
+            queue.toArrive().stream(), queue.seen().stream()).flatMap(rows -> rows)
+            .map(MyQueueEntry::patientId).toList());
+        return queue;
+    }
+
+    /** The figures of {@link #mine} without any patient data. */
+    @Transactional(readOnly = true)
+    public MyQueueCounts counts(String userId) {
+        Doctor doctor = doctorOf(userId).orElse(null);
+        if (doctor == null) {
+            return new MyQueueCounts(null, 0, 0, 0);
+        }
+        List<Token> tokens = jdbc.query(TOKENS + "AND t.doctor_id = ?", this::map, today(), doctor.id());
+        int waiting = waiting(doctor.id(), tokens).size();
+        int seen = (int) tokens.stream().filter(t -> t.status().equals("SEEN")).count();
+        int current = current(doctor.id(), tokens).isPresent() ? 1 : 0;
+        return new MyQueueCounts(doctor.id(), current + waiting + arrivals(doctor.id()).size() + seen, waiting, seen);
     }
 
     /**
@@ -197,10 +213,20 @@ public class QueueService {
      * @throws DoctorNotFoundException when the account has no doctor profile
      */
     @Transactional
-    public MyQueue callMine(Long currentTokenId, String userId) {
+    public MyQueue callMine(Long currentTokenId, String userId, String ip) {
         Doctor doctor = doctorOf(userId).orElseThrow(DoctorNotFoundException::new);
         callNext(doctor.id(), currentTokenId, userId);
-        return mine(userId);
+        return mine(userId, ip);
+    }
+
+    /** Today's bookings of one doctor that have not been checked in. */
+    private List<Arrival> arrivals(long doctorId) {
+        return jdbc.query("SELECT id, patient_id, starts_at, visit_type FROM opd.appointment "
+                + "WHERE status = 'BOOKED' AND doctor_id = ? AND (starts_at AT TIME ZONE ?)::date = ? "
+                + "ORDER BY starts_at, id",
+            (rs, i) -> new Arrival(rs.getLong("id"), rs.getLong("patient_id"),
+                rs.getTimestamp("starts_at").toInstant(), rs.getString("visit_type")),
+            doctorId, NumberSequenceService.HOSPITAL_ZONE.getId(), today());
     }
 
     private Optional<Doctor> doctorOf(String userId) {

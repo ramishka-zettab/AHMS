@@ -425,7 +425,8 @@
     "recordAllergy": "Record allergy",
     "save": "Save",
     "cancel": "Cancel",
-    "overview": "Overview"
+    "overview": "Overview",
+    "allergyNoDetails": "Has allergies, details not on file"
   },
   "settings": {
     "title": "Settings",

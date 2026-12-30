@@ -10,7 +10,7 @@ import { testUser } from '../../test/mountApp'
 import type { ReferenceDataApi } from '../reference-data/api'
 import type { MyQueueApi } from './myQueueApi'
 import MyQueuePage from './MyQueuePage.vue'
-import type { MyQueue, MyQueueEntry } from './types'
+import { REFRESH_MS, type MyQueue, type MyQueueEntry } from './types'
 
 const t = messages.en.myQueue
 const p = messages.en.patients
@@ -61,12 +61,16 @@ const referenceApi = {
   }),
 } as unknown as ReferenceDataApi
 
-async function show(api: MyQueueApi, permissions = ['queue.serve', 'consultation.view']) {
-  const pinia = createPinia()
+async function show(
+  api: MyQueueApi,
+  permissions = ['queue.serve', 'consultation.view'],
+  limitedPermissions: string[] = [],
+  pinia = createPinia(),
+) {
   useAuthStore(pinia).apply({
     accessToken: 'a',
     refreshToken: 'r',
-    user: testUser({ permissions }),
+    user: testUser({ permissions, limitedPermissions }),
   })
   const router = createRouter({
     history: createMemoryHistory(),
@@ -155,6 +159,54 @@ describe('my OPD queue', () => {
     )
 
     expect(wrapper.get('[data-test="call-next"]').attributes('disabled')).toBeDefined()
+  })
+
+  it('keeps the allergies under the name, so a tablet shows them without scrolling', async () => {
+    const wrapper = await show(fakeApi())
+
+    const table = wrapper.get('[data-test="current"]')
+    const headers = table.findAll('th').map((th) => th.text())
+    expect(headers).not.toContain(t.column.allergies)
+    const cell = table.findAll('tbody td')[1]!
+    expect(cell.text()).toContain('Sample 1')
+    const allergies = cell.get('[role="group"]')
+    expect(allergies.attributes('aria-label')).toBe(t.column.allergies)
+    expect(allergies.text()).toContain('Yashtimadhu: rash')
+  })
+
+  it('asks for nothing while the screen is locked', async () => {
+    vi.useFakeTimers()
+    const api = fakeApi()
+    const pinia = createPinia()
+    await show(api, undefined, [], pinia)
+    await vi.advanceTimersByTimeAsync(REFRESH_MS)
+    expect(api.mine).toHaveBeenCalledTimes(2)
+
+    useAuthStore(pinia).locked = true
+    await vi.advanceTimersByTimeAsync(3 * REFRESH_MS)
+
+    expect(api.mine).toHaveBeenCalledTimes(2)
+    vi.useRealTimers()
+  })
+
+  it('offers no history to a holder of only a limited grant', async () => {
+    const wrapper = await show(fakeApi(), undefined, ['consultation.view'])
+
+    expect(wrapper.find('[data-test="history-1"]').exists()).toBe(false)
+  })
+
+  it('says there are allergies when none is on file', async () => {
+    const wrapper = await show(
+      fakeApi({
+        mine: vi
+          .fn()
+          .mockResolvedValue(queue({ current: entry(1, { allergyStatus: 'RECORDED' }) })),
+      }),
+    )
+
+    const current = wrapper.get('[data-test="current"]').text()
+    expect(current).toContain(p.allergyNoDetails)
+    expect(current).not.toContain(p.allergyNotRecorded)
   })
 
   it('links a row to the history only for a user who may read it', async () => {

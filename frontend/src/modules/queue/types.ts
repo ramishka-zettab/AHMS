@@ -77,5 +77,13 @@ export interface MyQueue {
   seen: MyQueueEntry[]
 }
 
+/** The home page's figures. No patient data. */
+export interface MyQueueCounts {
+  doctorId: number | null
+  total: number
+  waiting: number
+  seen: number
+}
+
 /** How often the board and the waiting-room screen ask the server again. */
 export const REFRESH_MS = 10_000

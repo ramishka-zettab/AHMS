@@ -23,6 +23,23 @@ class RoleAccessIT extends AuthItSupport {
         jdbc.update("DELETE FROM core.role WHERE code LIKE 'CUSTOM\\_%'");
     }
 
+    /** AHMS-139: the screens hide what needs a full grant from a holder of a limited one. */
+    @Test
+    void theSessionNamesThePermissionsHeldOnlyInLimitedForm() throws Exception {
+        String role = "{\"name\":\"Reader " + UUID.randomUUID() + "\",\"grants\":{\"consultation.view\":"
+            + "\"LIMITED\",\"patient.view\":\"FULL\"},\"stores\":{},\"lockVersion\":0}";
+        HttpResponse<String> created = send("POST", ROLES, role,
+            "X-Test-User", "admin-1", "X-Test-Grants", "role.manage:F");
+        assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
+        account = newAccount();
+        jdbc.update("INSERT INTO core.user_role (user_id, role_id) VALUES (?, ?)",
+            account.id(), json(created).get("id").asLong());
+
+        JsonNode user = signIn(account).get("user");
+
+        assertThat(user.get("limitedPermissions").toString()).isEqualTo("[\"consultation.view\"]");
+    }
+
     @Test
     void aSignedInUserWithANewRoleReachesOnlyWhatItPermits() throws Exception {
         String role = "{\"name\":\"Auditor " + UUID.randomUUID()

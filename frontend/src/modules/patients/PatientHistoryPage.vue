@@ -61,7 +61,7 @@ async function load(page = 0) {
   failure.value = ''
   try {
     const [profile, events] = await Promise.all([
-      patient.value ?? patients.get(props.id),
+      patients.get(props.id),
       api.history(props.id, types.value, page, PAGE_SIZE),
     ])
     if (mine !== latest) return
@@ -74,23 +74,34 @@ async function load(page = 0) {
   }
 }
 
+/** Every page of the filtered timeline; stops early when a later load has overtaken this one. */
+async function allEvents(mine: number) {
+  const events: HistoryEvent[] = []
+  for (let page = 0, pages = 1; page < pages && mine === latest; page++) {
+    const next = await api.history(props.id, types.value, page, PRINT_PAGE_SIZE)
+    events.push(...next.items)
+    pages = next.totalPages
+  }
+  return events
+}
+
 /** Prints the whole filtered timeline, not only the page on screen. A part of it is never printed. */
 async function print() {
   if (printing.value) return
   const mine = ++latest
   printing.value = true
+  printEvents.value = null
   failure.value = ''
   try {
-    const events: HistoryEvent[] = []
-    for (let page = 0, pages = 1; page < pages; page++) {
-      const next = await api.history(props.id, types.value, page, PRINT_PAGE_SIZE)
-      if (mine !== latest) return
-      events.push(...next.items)
-      pages = next.totalPages
+    // The allergies are read again too: paper must not carry what was true when the screen was opened.
+    const [profile, events] = await Promise.all([patients.get(props.id), allEvents(mine)])
+    if (mine !== latest) return
+    patient.value = profile
+    if (!auth.locked) {
+      printEvents.value = events
+      await nextTick()
+      if (!auth.locked) window.print()
     }
-    printEvents.value = events
-    await nextTick()
-    window.print()
   } catch (e) {
     if (mine === latest) failure.value = errorKey(e)
   }
@@ -159,7 +170,8 @@ const allergyText = computed(() => {
   const p = patient.value
   if (!p) return ''
   if (p.allergyStatus === 'NONE_KNOWN') return t('patients.allergyNone')
-  if (!p.allergies.length) return t('patients.allergyNotRecorded')
+  if (p.allergyStatus === 'NOT_RECORDED') return t('patients.allergyNotRecorded')
+  if (!p.allergies.length) return t('patients.allergyNoDetails')
   return p.allergies.map((a) => [a.substance, a.reaction].filter(Boolean).join(': ')).join(', ')
 })
 
@@ -167,6 +179,14 @@ function filter(chosen: string[]) {
   types.value = chosen
   void load()
 }
+
+// What was prepared for paper does not outlive a lock.
+watch(
+  () => auth.locked,
+  (locked) => {
+    if (locked) printEvents.value = null
+  },
+)
 
 watch(
   () => props.id,

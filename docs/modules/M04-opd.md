@@ -100,7 +100,8 @@ Screen `/my-queue` (`queue.serve`), needs the server. The API also needs a full 
 
 | Endpoint (under `/api/v1/opd/my-queue`) | What it does |
 |---|---|
-| `GET /` | the signed-in doctor's day: `current`, `waiting` (calling order), `toArrive` (booked today, not checked in) and `seen`; each row with patient, age, sex, time, paying or not and active allergies. `doctorId` is null for an account with no doctor profile |
+| `GET /` | the signed-in doctor's day: `current`, `waiting` (calling order), `toArrive` (booked today, not checked in) and `seen`; each row with patient, age, sex, time, paying or not and active allergies. `doctorId` is null for an account with no doctor profile. Audited once per patient and day ([audit](audit.md)) |
+| `GET /counts` | `doctorId`, `total`, `waiting` and `seen` for the home page: no patient data, not audited |
 | `POST /call-next` | body `{currentTokenId}`; marks that token seen and calls the next, by the same rules and audit rows as the queue board; 409 if the queue has moved, 404 without a doctor profile |
 
 - **Whose queue:** always the signed-in user's profile; no doctor id is read from the request. An inactive profile still shows its own patients, so that they can be finished.

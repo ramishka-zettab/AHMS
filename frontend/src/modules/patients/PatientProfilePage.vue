@@ -187,7 +187,7 @@ watch(
         }}</v-chip>
       </div>
       <v-btn
-        v-if="auth.has('consultation.view')"
+        v-if="auth.hasFull('consultation.view') && auth.hasFull('patient.view')"
         class="mt-3"
         variant="outlined"
         :to="{ name: 'patient-history', params: { id: patient.id } }"

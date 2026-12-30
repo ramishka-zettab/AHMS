@@ -280,6 +280,7 @@ public class AuthService {
                 + "JOIN core.role r ON r.id = ur.role_id WHERE ur.user_id = ? ORDER BY r.code",
             (rs, i) -> new SessionResponse.Role(rs.getString("code"), rs.getString("name")), userId);
         List<String> permissions = principal.grants().keySet().stream().sorted().toList();
+        List<String> limited = permissions.stream().filter(principal::isLimited).toList();
         long idleSeconds = settings.idleTimeout().toSeconds();
         String accessToken = accessTokens.issue(userId, sessionId, settings.accessTokenLifetime());
         return jdbc.queryForObject("SELECT username, display_name, mfa_enabled FROM core.app_user WHERE id = ?",
@@ -288,7 +289,7 @@ public class AuthService {
                     && settings.mfaApplies(roles.stream().map(SessionResponse.Role::code).collect(Collectors.toSet()));
                 return new SessionResponse(accessToken, refreshToken, new SessionResponse.User(
                     String.valueOf(userId), rs.getString("username"), rs.getString("display_name"), roles,
-                    permissions, idleSeconds, mfaRequired), lockState);
+                    permissions, limited, idleSeconds, mfaRequired), lockState);
             }, userId);
     }
 

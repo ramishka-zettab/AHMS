@@ -80,12 +80,17 @@ const referenceApi = {
 
 const forbidden = new ApiRequestError(403, UNKNOWN_ERROR)
 
-async function mountIn(component: object, props: object, permissions = ['patient.view']) {
+async function mountIn(
+  component: object,
+  props: object,
+  permissions = ['patient.view'],
+  limitedPermissions: string[] = [],
+) {
   const pinia = createPinia()
   useAuthStore(pinia).apply({
     accessToken: 'a',
     refreshToken: 'r',
-    user: testUser({ permissions }),
+    user: testUser({ permissions, limitedPermissions }),
   })
   const router = createRouter({
     history: createMemoryHistory(),
@@ -211,14 +216,17 @@ describe('patient profile', () => {
   })
 
   it('links to the clinical history only with consultation.view', async () => {
-    const link = async (permissions: string[]) =>
-      (await mountIn(PatientProfilePage, { id: 7, api: fakeApi(), referenceApi }, permissions))
-        .wrapper
+    const props = () => ({ id: 7, api: fakeApi(), referenceApi })
+    const link = async (permissions: string[], limited: string[] = []) =>
+      (await mountIn(PatientProfilePage, props(), permissions, limited)).wrapper
 
     const reader = await link(['patient.view', 'consultation.view'])
     expect(reader.get('[data-test="history"]').attributes('href')).toBe('/patients/7/history')
     reader.unmount()
     expect((await link(['patient.view'])).find('[data-test="history"]').exists()).toBe(false)
+    // A nurse's limited grant is refused by the history API.
+    const nurse = await link(['patient.view', 'consultation.view'], ['consultation.view'])
+    expect(nurse.find('[data-test="history"]').exists()).toBe(false)
   })
 
   it('offers no changes without patient.create', async () => {

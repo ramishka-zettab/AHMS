@@ -6,7 +6,7 @@ import java.util.List;
 record SessionResponse(String accessToken, String refreshToken, User user, String lock) {
 
     record User(String id, String username, String displayName, List<Role> roles, List<String> permissions,
-            long idleTimeoutSeconds, boolean mfaRequired) {
+            List<String> limitedPermissions, long idleTimeoutSeconds, boolean mfaRequired) {
     }
 
     record Role(String code, String name) {

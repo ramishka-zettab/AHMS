@@ -5,7 +5,7 @@ import { useAuthStore } from '../../core/auth/authStore'
 import { formatDate, formatLkr, formatNumber } from '../../core/i18n/formats'
 import type { LocaleCode } from '../../core/i18n'
 import { createMyQueueApi, type MyQueueApi } from '../../modules/queue/myQueueApi'
-import type { MyQueue } from '../../modules/queue/types'
+import type { MyQueueCounts } from '../../modules/queue/types'
 
 const props = defineProps<{ myQueueApi?: MyQueueApi }>()
 
@@ -24,16 +24,11 @@ const SAMPLE_AMOUNT = 12500.5
 const today = computed(() => formatDate(new Date(), code.value))
 
 // A doctor's figures for today. Without a connection or a doctor profile there are none to show.
-const day = ref<MyQueue | null>(null)
-const seen = computed(() => day.value?.seen.length ?? 0)
-const total = computed(() => {
-  const d = day.value
-  return d ? (d.current ? 1 : 0) + d.waiting.length + d.toArrive.length + d.seen.length : 0
-})
+const day = ref<MyQueueCounts | null>(null)
 onMounted(async () => {
   if (!auth.has('queue.serve') || !auth.has('patient.view')) return
   try {
-    const result = await (props.myQueueApi ?? createMyQueueApi()).mine()
+    const result = await (props.myQueueApi ?? createMyQueueApi()).counts()
     if (result.doctorId !== null) day.value = result
   } catch {
     day.value = null
@@ -54,14 +49,14 @@ onMounted(async () => {
     <v-col cols="12" sm="6">
       <v-card :to="{ name: 'my-queue' }" class="pa-4" data-test="my-opd">
         <div class="text-subtitle-1">{{ t('home.myOpd') }}</div>
-        <div class="text-h4">{{ formatNumber(total, code) }}</div>
-        <div>{{ t('home.seen', { count: formatNumber(seen, code) }) }}</div>
+        <div class="text-h4">{{ formatNumber(day.total, code) }}</div>
+        <div>{{ t('home.seen', { count: formatNumber(day.seen, code) }) }}</div>
       </v-card>
     </v-col>
     <v-col cols="12" sm="6">
       <v-card :to="{ name: 'my-queue' }" class="pa-4" data-test="waiting-for-me">
         <div class="text-subtitle-1">{{ t('home.waitingForMe') }}</div>
-        <div class="text-h4">{{ formatNumber(day.waiting.length, code) }}</div>
+        <div class="text-h4">{{ formatNumber(day.waiting, code) }}</div>
       </v-card>
     </v-col>
   </v-row>

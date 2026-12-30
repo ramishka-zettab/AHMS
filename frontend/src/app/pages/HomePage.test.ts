@@ -9,16 +9,9 @@ import { testUser } from '../../test/mountApp'
 import { createAppVuetify } from '../vuetify'
 import HomePage from './HomePage.vue'
 
-const day = {
-  doctorId: 5,
-  room: '2',
-  current: {},
-  waiting: [{}, {}],
-  toArrive: [{}],
-  seen: [{}, {}, {}],
-}
+const day = { doctorId: 5, total: 7, waiting: 2, seen: 3 }
 
-async function show(mine: ReturnType<typeof vi.fn>, permissions: string[]) {
+async function show(counts: ReturnType<typeof vi.fn>, permissions: string[]) {
   const pinia = createPinia()
   useAuthStore(pinia).apply({
     accessToken: 'a',
@@ -33,7 +26,7 @@ async function show(mine: ReturnType<typeof vi.fn>, permissions: string[]) {
     ],
   })
   const wrapper = mount(HomePage, {
-    props: { myQueueApi: { mine } as unknown as MyQueueApi },
+    props: { myQueueApi: { counts } as unknown as MyQueueApi },
     global: { plugins: [pinia, createAppVuetify(), createAppI18n('en'), router] },
   })
   await flushPromises()
@@ -58,19 +51,19 @@ describe('home figures for a doctor', () => {
   })
 
   it('asks for nothing without queue.serve', async () => {
-    const mine = vi.fn()
-    const wrapper = await show(mine, ['patient.view'])
+    const counts = vi.fn()
+    const wrapper = await show(counts, ['patient.view'])
 
-    expect(mine).not.toHaveBeenCalled()
+    expect(counts).not.toHaveBeenCalled()
     expect(wrapper.find('[data-test="my-opd"]').exists()).toBe(false)
   })
 
   it('shows no figures to a user with no doctor profile or when they cannot be read', async () => {
-    for (const mine of [
+    for (const counts of [
       vi.fn().mockResolvedValue({ ...day, doctorId: null }),
       vi.fn().mockRejectedValue(new Error('offline')),
     ]) {
-      const wrapper = await show(mine, DOCTOR)
+      const wrapper = await show(counts, DOCTOR)
       expect(wrapper.find('[data-test="my-opd"]').exists()).toBe(false)
     }
   })

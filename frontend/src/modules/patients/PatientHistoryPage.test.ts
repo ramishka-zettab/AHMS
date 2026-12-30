@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { VSelect } from 'vuetify/components'
 import { createAppVuetify } from '../../app/vuetify'
+import { useAuthStore } from '../../core/auth/authStore'
 import { ApiRequestError, UNKNOWN_ERROR } from '../../core/http/apiError'
 import { createAppI18n, messages } from '../../core/i18n'
 import type { ReferenceDataApi } from '../reference-data/api'
@@ -63,7 +64,12 @@ const referenceApi = {
   getList: vi.fn().mockResolvedValue({ key: 'x', name: 'x', items: [] }),
 } as unknown as ReferenceDataApi
 
-async function show(api: HistoryApi, locale: 'en' | 'si' = 'en') {
+async function show(
+  api: HistoryApi,
+  locale: 'en' | 'si' = 'en',
+  records: PatientsApi = patientsApi,
+  pinia = createPinia(),
+) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -72,8 +78,8 @@ async function show(api: HistoryApi, locale: 'en' | 'si' = 'en') {
     ],
   })
   const wrapper = mount(PatientHistoryPage, {
-    props: { id: 7, api, patientsApi, referenceApi },
-    global: { plugins: [createPinia(), createAppVuetify(), createAppI18n(locale), router] },
+    props: { id: 7, api, patientsApi: records, referenceApi },
+    global: { plugins: [pinia, createAppVuetify(), createAppI18n(locale), router] },
     attachTo: document.body,
   })
   await flushPromises()
@@ -162,6 +168,72 @@ describe('patient history', () => {
 
     expect(window.print).not.toHaveBeenCalled()
     expect(wrapper.find('[data-test="error"]').exists()).toBe(true)
+  })
+
+  const records = (...answers: (PatientDetails | Error)[]) => {
+    const get = vi.fn()
+    for (const answer of answers) {
+      if (answer instanceof Error) get.mockRejectedValueOnce(answer)
+      else get.mockResolvedValueOnce(answer)
+    }
+    return { get } as unknown as PatientsApi & { get: ReturnType<typeof vi.fn> }
+  }
+  const changed = {
+    ...patient,
+    allergies: [{ ...patient.allergies[0]!, substance: 'Penicillin' }],
+  }
+
+  it('reads the allergies again with the events, on screen and for printing', async () => {
+    const api = records(patient, changed, patient)
+    const wrapper = await show(fakeApi(), 'en', api)
+
+    wrapper.findComponent(VSelect).vm.$emit('update:modelValue', ['VISIT'])
+    await flushPromises()
+    expect(wrapper.get('[data-test="banner"]').text()).toContain('Penicillin')
+
+    await wrapper.get('[data-test="print"]').trigger('click')
+    await flushPromises()
+    expect(api.get).toHaveBeenCalledTimes(3)
+    expect(printed()).toContain('Yashtimadhu')
+    expect(printed()).not.toContain('Penicillin')
+  })
+
+  it('prints nothing when the patient cannot be read again', async () => {
+    const api = records(patient, new ApiRequestError(500, UNKNOWN_ERROR))
+    const wrapper = await show(fakeApi(), 'en', api)
+
+    await wrapper.get('[data-test="print"]').trigger('click')
+    await flushPromises()
+
+    expect(window.print).not.toHaveBeenCalled()
+    expect(printed()).toBe('')
+    expect(wrapper.find('[data-test="error"]').exists()).toBe(true)
+  })
+
+  it('does not print when the session was locked while the pages were being read', async () => {
+    const pinia = createPinia()
+    const history = vi.fn((_id: number, _types: string[], _page: number, size: number) => {
+      if (size === 100) useAuthStore(pinia).locked = true
+      return Promise.resolve(page([visit]))
+    })
+    const wrapper = await show(fakeApi(history as never), 'en', patientsApi, pinia)
+
+    await wrapper.get('[data-test="print"]').trigger('click')
+    await flushPromises()
+
+    expect(window.print).not.toHaveBeenCalled()
+    expect(printed()).toBe('')
+  })
+
+  it('says there are allergies when none is on file, on screen and on paper', async () => {
+    const none = { ...patient, allergies: [] }
+    const wrapper = await show(fakeApi(), 'en', records(none, none))
+    const label = messages.en.patients.allergyNoDetails
+
+    expect(wrapper.get('[data-test="banner"]').text()).toContain(label)
+    await wrapper.get('[data-test="print"]').trigger('click')
+    await flushPromises()
+    expect(printed()).toContain(label)
   })
 
   it('shows a refusal and no timeline', async () => {
