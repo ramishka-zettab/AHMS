@@ -46,6 +46,7 @@ All notable changes to this project are recorded here.
 - AHMS-265: the medicine list import now rejects hidden or filtered-out rows, cells the spreadsheet turned into a date or time, and names held as a number that may show differently, so nothing is saved that was not seen.
 
 ### Fixed
+- AHMS-30: looking up temporary patient numbers now needs a full `patient.view`, and reading the duplicate review queue is recorded in the audit log for each patient shown (security review findings).
 - AHMS-286: the patient search hint is no longer cut off on a computer screen: from 1280 px it lists what can be searched, and narrower screens show "Search".
 - AHMS-285: a user administration test no longer depends on an administrator left behind by another test class.
 - AHMS-283: on a phone the patient search hint and long allergy or privacy chips are no longer cut off: narrow screens show a short hint, the search box has its own row below 600 px, and the chips wrap.
