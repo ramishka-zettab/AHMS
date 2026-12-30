@@ -1,6 +1,7 @@
 package com.zettab.ahms.sync;
 
 import com.zettab.ahms.security.AhmsPrincipal;
+import com.zettab.ahms.security.ScopeViolationException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import org.springframework.http.HttpStatus;
@@ -16,7 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * What the patient banner needs to show "TMP-REC1-0001 → PID000123" until the printed documents are reissued.
- * Reading needs {@code patient.view}; marking the documents as reissued needs {@code patient.create}.
+ * Reading needs a full {@code patient.view}, like other patient reads; marking the documents as reissued needs {@code patient.create}.
  */
 @RestController
 @RequestMapping("/api/v1/sync/temp-numbers")
@@ -31,7 +32,11 @@ public class TempNumberController {
     /** The temporary numbers of a permanent number that still wait for their documents to be reissued. */
     @GetMapping
     @PreAuthorize("hasPermission(null, 'patient.view')")
-    public List<TempNumberMapping> pending(@RequestParam String permanentNumber) {
+    public List<TempNumberMapping> pending(@RequestParam String permanentNumber,
+            @AuthenticationPrincipal AhmsPrincipal principal) {
+        if (principal.isLimited("patient.view")) {
+            throw new ScopeViolationException("patient records need a full patient.view grant");
+        }
         return tempNumbers.pendingFor(permanentNumber);
     }
 
