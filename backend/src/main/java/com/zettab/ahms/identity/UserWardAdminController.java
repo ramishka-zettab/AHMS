@@ -42,7 +42,7 @@ public class UserWardAdminController {
     @ResponseStatus(HttpStatus.CREATED)
     public void add(@PathVariable long userId, @Valid @RequestBody NewUserWard body,
             @AuthenticationPrincipal AhmsPrincipal principal, HttpServletRequest request) {
-        service.add(userId, body.wardCode(), principal.userId(), request.getRemoteAddr());
+        service.add(userId, body.wardCode(), principal, request.getRemoteAddr());
     }
 
     @DeleteMapping("/{wardCode}")
@@ -50,6 +50,6 @@ public class UserWardAdminController {
     public void remove(@PathVariable long userId,
             @PathVariable @Size(max = UserWardService.MAX_CODE_LENGTH) @Pattern(regexp = UserWardService.CODE_PATTERN) String wardCode,
             @AuthenticationPrincipal AhmsPrincipal principal, HttpServletRequest request) {
-        service.remove(userId, wardCode, principal.userId(), request.getRemoteAddr());
+        service.remove(userId, wardCode, principal, request.getRemoteAddr());
     }
 }

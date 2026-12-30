@@ -21,6 +21,7 @@ All notable changes to this project are recorded here.
 
 ### Changed
 
+- AHMS-261: adding or removing the wards of a user who manages roles now needs `role.manage`, as other changes to that user already do ([API](docs/api/ward-assignment.md)).
 - `CLAUDE.md` and `AGENTS.md` now say that `scripts/setup` also starts file storage and that `scripts/reset-db` also deletes stored documents (follow-up to AHMS-63).
 - AHMS-273: on a shared computer, one person's waiting offline entries no longer stop anyone else's from uploading.
 - AHMS-273: the server now orders offline changes per user on each computer (optional `previousSeq` in the upload), so one person's waiting entry will not hold up a colleague's once computers send it. An edit that arrives late from another person on the same computer is shown as a clash instead of silently overwriting the newer one (`V042`) ([design](docs/superpowers/specs/2026-12-30-ahms-273-recover-offline-entries-design.md)).
