@@ -42,6 +42,9 @@ const row = (id: number, overrides = {}) => ({
   ...overrides,
 })
 
+/** A quick-registration API whose notice cannot be read. */
+const noNotice = { privacyNotice: () => Promise.reject(new Error('no answer')) }
+
 function fakeApi(overrides: Record<string, unknown> = {}) {
   return {
     doctors: vi.fn().mockResolvedValue([doctor(5), doctor(6, false)]),
@@ -96,7 +99,7 @@ async function mountPage(component: Component, props: Record<string, unknown>, l
 }
 
 const walkIn = (api = fakeApi()) =>
-  mountPage(WalkInPage, { api, patientsApi, referenceApi, quickApi: {} })
+  mountPage(WalkInPage, { api, patientsApi, referenceApi, quickApi: noNotice })
 
 async function pickPatientAndDoctor(wrapper: Awaited<ReturnType<typeof walkIn>>) {
   await wrapper.find('[data-test="query"] input').setValue('Sam')
@@ -127,7 +130,7 @@ describe('walk-in for a patient passed in the address', () => {
   const open = (location: string, get = vi.fn().mockResolvedValue(details)) =>
     mountPage(
       WalkInPage,
-      { api: fakeApi(), patientsApi: { ...patientsApi, get }, referenceApi, quickApi: {} },
+      { api: fakeApi(), patientsApi: { ...patientsApi, get }, referenceApi, quickApi: noNotice },
       location,
     )
 
@@ -335,7 +338,14 @@ describe('quick registration', () => {
     return wrapper
   }
 
-  const saved = () => ({ registerQuick: vi.fn().mockResolvedValue({ id: 8, pid: 'PID-T8' }) })
+  const saved = () => ({
+    privacyNotice: vi.fn().mockResolvedValue({
+      version: 4,
+      approved: false,
+      text: { en: 'Notice', si: 'Notice', ta: 'Notice' },
+    }),
+    registerQuick: vi.fn().mockResolvedValue({ id: 8, pid: 'PID-T8' }),
+  })
 
   it('sends the typed details and hands back the new patient', async () => {
     const quickApi = saved()
@@ -345,7 +355,15 @@ describe('quick registration', () => {
         firstName: 'Sample',
         lastName: 'Person',
         ageYears: 40,
-        privacyNotice: { signed: false, signedBy: 'GUARDIAN', guardianName: 'Other Person' },
+        privacyNotice: {
+          signed: false,
+          signedBy: 'GUARDIAN',
+          guardianName: 'Other Person',
+          guardianRelationshipCode: null,
+          noticeVersion: 4,
+          photoConsent: false,
+          researchConsent: false,
+        },
       }),
     )
     expect(wrapper.emitted('registered')![0]![0]).toMatchObject({
@@ -361,7 +379,15 @@ describe('quick registration', () => {
     const wrapper = await fillAndSave(quickApi, 'PATIENT')
     expect(quickApi.registerQuick).toHaveBeenCalledWith(
       expect.objectContaining({
-        privacyNotice: { signed: false, signedBy: 'PATIENT', guardianName: null },
+        privacyNotice: {
+          signed: false,
+          signedBy: 'PATIENT',
+          guardianName: null,
+          guardianRelationshipCode: null,
+          noticeVersion: 4,
+          photoConsent: false,
+          researchConsent: false,
+        },
       }),
     )
     wrapper.unmount()
@@ -373,7 +399,7 @@ describe('quick registration', () => {
       fieldErrors: [{ field: 'mobile', messageKey: 'validation.PhoneDigits' }],
     })
     const wrapper = await fillAndSave(
-      { registerQuick: vi.fn().mockRejectedValue(refused) },
+      { ...saved(), registerQuick: vi.fn().mockRejectedValue(refused) },
       'PATIENT',
     )
     expect(wrapper.text()).toContain(messages.en.validation.PhoneDigits)
@@ -394,7 +420,7 @@ describe('walk-in check-in, search and type', () => {
       api: fakeApi(),
       patientsApi: many,
       referenceApi,
-      quickApi: {},
+      quickApi: noNotice,
     })
     await wrapper.find('[data-test="query"] input').setValue('Sam')
     await wrapper.find('[data-test="search-form"]').trigger('submit')

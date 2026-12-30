@@ -360,7 +360,10 @@
       "reaction": "Reaction",
       "signed": "The privacy notice is signed",
       "signedBy": "Signed by",
-      "guardianName": "Name of the person who signed"
+      "guardianName": "Name of the person who signed",
+      "guardianRelationshipCode": "Their relationship to the patient",
+      "photoConsent": "Consent to clinical photographs (optional)",
+      "researchConsent": "Consent to research use (optional)"
     },
     "language": {
       "EN": "English",
@@ -383,6 +386,8 @@
     "ageHint": "Use when the date of birth is not known.",
     "addressHint": "Give an address or a city.",
     "privacyNotice": "Give the patient or their guardian the privacy notice to read and sign.",
+    "noticeDraft": "Draft wording, not yet approved by the hospital.",
+    "noticeUnavailable": "The privacy notice could not be shown. Give the patient the printed notice.",
     "addAllergy": "Add another allergy",
     "removeAllergy": "Remove this allergy",
     "possibleDuplicates": "Possible duplicates",

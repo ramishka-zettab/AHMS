@@ -21,7 +21,6 @@ import {
   LANGUAGES,
   PATIENT_TYPES,
   PREVIEW_DELAY_MS,
-  SIGNERS,
   STEPS,
   emptyAllergy,
   emptyForm,
@@ -31,6 +30,7 @@ import {
   toPreview,
   toRequest,
 } from './form'
+import PrivacyConsent from './PrivacyConsent.vue'
 
 const props = defineProps<{ api?: RegistrationApi; referenceApi?: ReferenceDataApi }>()
 const api = props.api ?? createRegistrationApi()
@@ -455,17 +455,18 @@ onBeforeUnmount(() => {
             </tr>
           </tbody>
         </v-table>
-        <p class="mb-2">{{ t('registration.privacyNotice') }}</p>
-        <v-checkbox v-model="form.signed" :label="t('registration.field.signed')" />
-        <v-select
-          v-model="form.signedBy"
-          :items="options(SIGNERS, 'signer')"
-          :label="t('registration.field.signedBy')"
-        />
-        <v-text-field
-          v-if="form.signedBy && form.signedBy !== 'PATIENT'"
-          v-model="form.guardianName"
-          :label="t('registration.field.guardianName')"
+        <PrivacyConsent
+          v-model:signed="form.signed"
+          v-model:signed-by="form.signedBy"
+          v-model:guardian-name="form.guardianName"
+          v-model:guardian-relationship-code="form.guardianRelationshipCode"
+          v-model:notice-version="form.noticeVersion"
+          v-model:photo-consent="form.photoConsent"
+          v-model:research-consent="form.researchConsent"
+          :load="api.privacyNotice"
+          :offline="offline"
+          :language="form.language"
+          :reference-api="refApi"
         />
       </template>
     </v-form>

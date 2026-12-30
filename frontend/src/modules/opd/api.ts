@@ -1,5 +1,6 @@
 import type { AxiosInstance } from 'axios'
 import { createAppHttpClient } from '../../core/config'
+import { fetchPrivacyNotice } from '../registration/api'
 import type { QueueTicket, VisitType } from '../queue/types'
 
 const BASE = '/api/v1/opd'
@@ -76,11 +77,20 @@ export interface QuickRegisterRequest {
   mobile: string
   language: string | null
   patientType: string | null
-  privacyNotice: { signed: boolean; signedBy: string | null; guardianName: string | null }
+  privacyNotice: {
+    signed: boolean
+    signedBy: string | null
+    guardianName: string | null
+    guardianRelationshipCode: string | null
+    noticeVersion: number | null
+    photoConsent: boolean
+    researchConsent: boolean
+  }
 }
 
 export function createQuickRegisterApi(client: AxiosInstance = createAppHttpClient()) {
   return {
+    privacyNotice: () => fetchPrivacyNotice(client),
     async registerQuick(body: QuickRegisterRequest): Promise<{ id: number; pid: string }> {
       return (await client.post<{ id: number; pid: string }>('/api/v1/patients/quick', body)).data
     },
