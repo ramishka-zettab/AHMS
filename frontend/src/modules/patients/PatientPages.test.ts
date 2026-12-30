@@ -9,7 +9,7 @@ import { ApiRequestError, UNKNOWN_ERROR } from '../../core/http/apiError'
 import { createAppI18n, messages } from '../../core/i18n'
 import { testUser } from '../../test/mountApp'
 import type { ReferenceDataApi } from '../reference-data/api'
-import type { PatientDetails, PatientsApi } from './api'
+import type { AllergyStatus, PatientDetails, PatientsApi } from './api'
 import PatientListPage from './PatientListPage.vue'
 import PatientProfilePage from './PatientProfilePage.vue'
 import { searchTerm } from './searchTerm'
@@ -206,6 +206,23 @@ describe('patient list', () => {
 describe('patient profile', () => {
   const mountProfile = (api = fakeApi(), permissions = ['patient.view', 'patient.create']) =>
     mountIn(PatientProfilePage, { id: 7, api, referenceApi }, permissions)
+
+  // A chip is one fixed-height line unless told otherwise, so long text is cut off on a phone.
+  const nuts = { substance: 'Nuts', allergyTypeCode: null, severityCode: null, reaction: 'Rash' }
+  it.each([
+    ['NOT_RECORDED', []],
+    ['NONE_KNOWN', []],
+    ['RECORDED', []],
+    ['RECORDED', [nuts]],
+  ])('lets the banner chips wrap (%s, %o)', async (allergyStatus, allergies) => {
+    const patient = details({ allergyStatus: allergyStatus as AllergyStatus, allergies })
+    const api = fakeApi({ get: vi.fn().mockResolvedValue(patient) })
+    const { wrapper } = await mountProfile(api)
+    const chips = wrapper.findAll('.v-chip')
+    expect(chips.length).toBeGreaterThan(1)
+    for (const chip of chips)
+      expect(chip.classes()).toEqual(expect.arrayContaining(['h-auto', 'text-wrap']))
+  })
 
   it('shows the banner with PID, allergy and privacy flags', async () => {
     const { wrapper } = await mountProfile()
