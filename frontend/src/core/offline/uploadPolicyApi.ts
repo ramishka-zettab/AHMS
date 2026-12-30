@@ -1,8 +1,8 @@
 import { createAppHttpClient } from '../config'
+import type { UploadPolicy } from './device'
 
-/** `GET /api/v1/sync/upload-policy`: how long a change may wait before this computer warns. */
-export async function fetchWarnAfterHours(): Promise<number> {
+/** `GET /api/v1/sync/upload-policy`: when to warn about waiting changes, and what their copies are sealed with. */
+export async function fetchUploadPolicy(): Promise<UploadPolicy> {
   const client = createAppHttpClient()
-  return (await client.get<{ warnAfterHours: number }>('/api/v1/sync/upload-policy')).data
-    .warnAfterHours
+  return (await client.get<UploadPolicy>('/api/v1/sync/upload-policy')).data
 }

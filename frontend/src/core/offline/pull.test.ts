@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { dumpDatabase, resetOfflineStore } from '../../test/offline'
 import { saveDevice } from './device'
 import { getRecord, listRecords, putRecord } from './localStore'
-import { addEntry, settleEntry } from './outbox'
+import { addEntry, noteEntry, settleEntry } from './outbox'
 import { createPuller, type PullPage } from './pull'
 import { closeVault, openVault } from './vault'
 
@@ -117,6 +117,13 @@ describe('pull', () => {
     expect(fetchPage).not.toHaveBeenCalled()
 
     await settleEntry(entry.seq, { status: 'UPLOADED' })
+    await puller.run()
+    expect(fetchPage).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not wait for entries handed over for approval: their records are gone', async () => {
+    const entry = await register()
+    await noteEntry(entry.seq, { handOver: true })
     await puller.run()
     expect(fetchPage).toHaveBeenCalledTimes(1)
   })

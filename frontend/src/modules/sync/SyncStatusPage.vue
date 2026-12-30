@@ -70,6 +70,7 @@ function changeName(entry: EntryHeader): string {
 
 function stateText(entry: EntryHeader): string {
   if (entry.code === 'REFUSED_BY_REVIEW') return t('syncStatus.changeState.REFUSED_BY_REVIEW')
+  if (entry.status === 'PENDING' && entry.held) return t('syncStatus.changeState.HELD')
   return t(`syncStatus.changeState.${entry.status}`, { code: entry.code ?? '' })
 }
 

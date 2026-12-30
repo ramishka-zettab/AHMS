@@ -33,13 +33,17 @@ until it has been fetched once there is no warning.
 
 Know before relying on it:
 - Clearing the browser's data deletes waiting entries, and the computer must then be registered under a new name.
-- One user's waiting entry waits until they sign in there (also a disabled user's, AHMS-273). It holds up nobody else.
+- One user's waiting entry holds up nobody else. It uploads when they sign in there (also a disabled user's). With a
+  [recovery key](#recovery-key-ahms-273), whoever is signed in also sends its copy for approval after `offline.admin_alert`
+  hours ([copies](#copies-on-computers-ahms-273)).
 - A password changed elsewhere (an administrator's reset link, or the user's own change on another computer) needs the previous one once. A change made
   on this computer moves the store at once.
 - After a password change, offline sign-in needs the **previous** password until the previous-password prompt has been completed online. If it
-  was forgotten while entries are waiting, that user cannot sign in offline on that computer at all.
-- **A forgotten previous password with entries waiting means those entries are never uploaded.** Those entries stay `PENDING` and
-  unreadable. Other users' entries still upload. Recovery is being built in AHMS-273.
+  was forgotten while entries are waiting, they can hand those over for approval (below) and then work offline again. Where
+  that is refused, that user cannot sign in offline on that computer.
+- **A forgotten previous password** with entries waiting: the user can send their copies for an administrator's approval,
+  after which they cannot be read there again. It is refused without a recovery key or a usable copy of every waiting
+  entry; those entries then stay `PENDING` and unreadable ([copies](#copies-on-computers-ahms-273)).
 - Encryption protects a copied profile or disk only as far as the password is hard to guess. It does not protect an unlocked screen.
 - A user must have signed in online once on a computer before they can sign in there without the server
   ([sign-in API](../api/auth.md#signing-in-without-the-server)).
@@ -56,7 +60,7 @@ with the list of its files (not the `.eot`, `.ttf` and `.woff` fonts); it answer
 Waiting entries whose author cannot upload them will be recovered through an administrator's review. This part is the
 server's key, the policy that hands out its public half, [holding](../api/sync-upload.md#held-changes-ahms-273) a copy
 that is uploaded, and an administrator's [approval or refusal](../api/sync-conflicts.md#held-changes-ahms-273), made in the
-**Waiting for approval** panel of `/sync/clashes`. **Computers make no copies yet** (a later part of AHMS-273).
+**Waiting for approval** panel of `/sync/clashes`. [Computers](#copies-on-computers-ahms-273) make the copies and send them.
 
 | Setting (environment) | What it holds |
 |---|---|
@@ -70,6 +74,8 @@ that is uploaded, and an administrator's [approval or refusal](../api/sync-confl
 - **Changing it:** move the old value to `OFFLINE_RECOVERY_OLD_KEYS`, set a new `OFFLINE_RECOVERY_KEY`, restart. Computers get
   the new public key with their next upload policy. Keep an old key while any copy sealed with it may still arrive or wait
   for review: a computer can be offline for a long time.
+- Blanking or deleting the key before a handed-over copy is sent leaves that author's later entries on that computer
+  blocked until the key is restored.
 - `GET /api/v1/sync/upload-policy` returns `{ "warnAfterHours", "reviewAfterHours", "recoveryKey": { "id", "publicKey" } }`,
   `recoveryKey` being `null` without a key. `reviewAfterHours` is `offline.admin_alert`. `publicKey` is base64 SPKI;
   `id` is the first 16 bytes of its SHA-256, in hex.
@@ -81,6 +87,27 @@ that is uploaded, and an administrator's [approval or refusal](../api/sync-confl
 - Additional authenticated data: five fields in this order, each written as its UTF-8 byte length (4 bytes, big-endian) then
   its UTF-8 bytes: `ahms.offline-copy.v1`, the computer's short name, `seq` in decimal (no sign or leading zeros), the
   idempotency key, the author's user id (`enteredBy` of the upload). Text must be well-formed Unicode.
+
+## Copies on computers (AHMS-273)
+How the app (`frontend/src/core/offline`) uses the key. With no key in the upload policy no copy is made or sent.
+
+- **Made once**, when the entry is saved, from the payload text as stored. It is kept beside the encrypted entry, and the
+  same copy is sent every time. An entry saved without one (before this feature, or before the computer had the key) gets
+  one the next time its author's store is open. A copy that cannot be made never stops the save.
+- **Sent for another user** when the entry has waited `offline.admin_alert` hours and whoever is signed in can reach the
+  server: only the number, key, author and copy, one entry to a request, oldest first for each author. A held copy is sent
+  again at every upload, to learn what was decided. `HELD` is not final: the entry stays.
+- **Sent by the author** who has forgotten the previous password: **I have forgotten it** then asks a second time, makes
+  a new store and hands the waiting entries over (**Send them for approval**). It is refused, as before, while an entry
+  has no copy, the server has no key, or the server could not open one.
+- **The author still uploads normally** when they can read the entry. An entry approved while someone else was signed in
+  is sent readably once more when its author is back, to get the record's number.
+- **An entry is changed only by the server's answer.** `APPLIED` and `REJECTED` settle it; `HELD`, `CANNOT_OPEN`,
+  `SEQUENCE_GAP`, `SEQUENCE_ALREADY_USED`, `IDEMPOTENCY_KEY_REUSED`, errors and no answer keep it. No entry is deleted.
+- **Key changes:** a copy stays sealed with the key it was made with, so keep old keys (above). It is made again only
+  when the server answered `CANNOT_OPEN`, the computer has another key since, and its author's store is open.
+- **Limit:** the public key is kept readable on the computer. Someone who can change the browser's data there could put
+  their own key in its place and read copies made afterwards; someone who can do that can also change the app.
 
 ## API group
 `/api/v1/devices`, all endpoints need `settings.edit`:
