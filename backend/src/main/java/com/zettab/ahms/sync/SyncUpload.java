@@ -16,6 +16,8 @@ public final class SyncUpload {
 
     /**
      * @param seq            the device's running number for this change, starting at 1 and never reused
+     * @param previousSeq    the number of the same user's previous change on this device, 0 for none. Null when the
+     *                       device does not send it: the change is then ordered after every change of the device
      * @param idempotencyKey a unique key the device made up for this change; sending it again changes nothing
      * @param type           the change type a handler owns
      * @param eventAt        when it happened on the device, as ISO-8601 text; any value that cannot be read as a
@@ -27,7 +29,7 @@ public final class SyncUpload {
      */
     public record Change(
         Long seq, String idempotencyKey, String type, JsonNode eventAt, JsonNode enteredAt, JsonNode payload,
-        String enteredBy) { }
+        String enteredBy, Long previousSeq) { }
 
     public enum Status {
         /** Applied now. */

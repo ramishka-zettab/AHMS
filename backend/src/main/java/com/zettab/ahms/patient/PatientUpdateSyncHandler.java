@@ -58,8 +58,8 @@ class PatientUpdateSyncHandler implements SyncChangeHandler {
         PatientDetails current = service.get(id);
         String entityId = String.valueOf(id);
         // Staleness first: what the record holds now must not decide whether an out-of-date edit is kept.
-        boolean stale = request.version() != null && !edits.isBasedOn(ctx.deviceId(), PatientConflictHandler.ENTITY,
-            entityId, request.version(), current.version());
+        boolean stale = request.version() != null && !edits.isBasedOn(ctx.deviceId(), ctx.principal().userId(),
+            ctx.seq(), PatientConflictHandler.ENTITY, entityId, request.version(), current.version());
         List<FieldIssue> issues = stale ? service.checkStorable(request) : service.check(current, request);
         if (!issues.isEmpty()) {
             throw new InvalidInputException(issues);
@@ -73,7 +73,8 @@ class PatientUpdateSyncHandler implements SyncChangeHandler {
             new PatientUpdateRequest(current.version(), request.mobile(), request.email(), request.address(),
                 request.cityCode(), request.patientType(), request.emergencyContact()),
             ctx.principal().userId(), ctx.ipAddress());
-        edits.record(ctx.deviceId(), PatientConflictHandler.ENTITY, entityId, current.version(), after.version());
+        edits.record(ctx.deviceId(), ctx.principal().userId(), ctx.seq(), PatientConflictHandler.ENTITY, entityId,
+            current.version(), after.version());
         return current.pid();
     }
 

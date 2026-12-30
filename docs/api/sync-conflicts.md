@@ -25,5 +25,5 @@ Errors: `400` wrong choice, field or correction reference; `403` may not see the
 ## For module developers
 - A `SyncChangeHandler` reports a clash by throwing `SyncConflictException(ConflictDraft)`; its work is rolled back.
 - The module registers one `SyncConflictHandler` per entity name: who may see it, and either `current` + `apply` (records) or `verifyCorrection` (stock and money; it gets the clash, so it can refuse a correction that belongs to another one). One entity name covers one data scope, so the two stores need two names.
-- A record handler also uses `DeviceEdits`, so a computer's second offline edit of a record is not a clash with its first.
+- A record handler also uses `DeviceEdits`, so a user's second offline edit of a record on one computer is not a clash with their first. Another user's edit on that computer, or an edit with a higher `seq` than the change being applied, is not part of the run (AHMS-273).
 - Today only patients have a handler (`patient.update`). Pharmacy, stores and billing add the stock and money handlers with their own issues; until then those kinds are proven by test handlers only.

@@ -144,6 +144,69 @@ class SyncConflictIT extends PostgresIntegrationTest {
         assertThat(mobile(p)).isEqualTo("0744444444");
     }
 
+    // ---- two people on one computer (AHMS-273)
+
+    @Test
+    void anOlderEditArrivingAfterAColleaguesNewerOneIsAClash() throws Exception {
+        Patient p = patient();
+        String device = device();
+        String author = user;
+        user = anotherUser();
+        uploadAfter(device, 2, 0, update(p, 0, "0722222222"));
+        user = author;
+
+        JsonNode late = uploadAfter(device, 1, 0, update(p, 0, "0711111111"));
+
+        assertThat(late.get("code").asString()).isEqualTo("VERSION_CONFLICT");
+        assertThat(mobile(p)).isEqualTo("0722222222");
+    }
+
+    @Test
+    void aColleaguesEditIsNotPartOfTheSameRun() throws Exception {
+        Patient p = patient();
+        String device = device();
+        uploadAfter(device, 1, 0, update(p, 0, "0711111111"));
+        user = anotherUser();
+
+        JsonNode unseen = uploadAfter(device, 2, 0, update(p, 0, "0722222222"));
+        // Made on top of the first author's version, so it applies; it starts a run of its own.
+        JsonNode seen = uploadAfter(device, 3, 2, update(p, 1, "0733333333"));
+        JsonNode stillUnseen = uploadAfter(device, 4, 3, update(p, 0, "0744444444"));
+
+        assertThat(unseen.get("code").asString()).isEqualTo("VERSION_CONFLICT");
+        assertThat(seen.get("status").asString()).isEqualTo("APPLIED");
+        assertThat(stillUnseen.get("code").asString()).isEqualTo("VERSION_CONFLICT");
+        assertThat(mobile(p)).isEqualTo("0733333333");
+    }
+
+    @Test
+    void anAuthorsTwoEditsInARowAreNotAClashWhenTheyNameThePreviousNumber() throws Exception {
+        Patient p = patient();
+        String device = device();
+
+        uploadAfter(device, 2, 0, update(p, 0, "0711111111"));
+        JsonNode second = uploadAfter(device, 5, 2, update(p, 0, "0722222222"));
+
+        assertThat(second.get("status").asString()).isEqualTo("APPLIED");
+        assertThat(mobile(p)).isEqualTo("0722222222");
+        assertThat(conflicts(device)).isZero();
+    }
+
+    @Test
+    void aRememberedEditWithNoAuthorOrALaterNumberIsNoRun() throws Exception {
+        for (String change : List.of("user_id = NULL, last_seq = NULL", "last_seq = 99")) {
+            Patient p = patient();
+            String device = device();
+            uploadAfter(device, 1, 0, update(p, 0, "0711111111"));
+            assertThat(jdbc.update("UPDATE sync.device_edit SET " + change + " WHERE device_id = ?", device))
+                .isEqualTo(1);
+
+            JsonNode second = uploadAfter(device, 2, 1, update(p, 0, "0722222222"));
+
+            assertThat(second.get("code").asString()).as(change).isEqualTo("VERSION_CONFLICT");
+        }
+    }
+
     @Test
     void anUpdateForNobodyIsRefusedAndDoesNotBlockTheQueue() throws Exception {
         JsonNode result = upload(device(), 1, "patient.update",
@@ -409,6 +472,23 @@ class SyncConflictIT extends PostgresIntegrationTest {
         String name = "C" + UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase();
         credentials.put(name, devices.register(name, "Reception", false, "conflict-it").credential());
         return name;
+    }
+
+    private String anotherUser() {
+        return String.valueOf(jdbc.queryForObject(
+            "INSERT INTO core.app_user (username, display_name) VALUES (?, 'Sync conflict test') RETURNING id",
+            Long.class, "conflict-" + UUID.randomUUID()));
+    }
+
+    private JsonNode uploadAfter(String device, long seq, long previousSeq, Object payload) throws Exception {
+        String body = JSON.writeValueAsString(Map.of("deviceId", device, "changes", List.of(Map.of(
+            "seq", seq, "previousSeq", previousSeq, "idempotencyKey", UUID.randomUUID().toString(),
+            "type", "patient.update", "eventAt", "2026-12-18T08:00:00Z", "enteredAt", "2026-12-18T08:00:00Z",
+            "payload", payload, "enteredBy", user))));
+        HttpResponse<String> response = call("POST", "/api/v1/sync/upload", body, RECEPTION,
+            "X-Device-Credential", credentials.get(device));
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        return JSON.readTree(response.body()).get("results").get(0);
     }
 
     private JsonNode upload(String device, long seq, String type, Object payload, String grants) throws Exception {

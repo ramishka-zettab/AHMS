@@ -517,6 +517,121 @@ class SyncUploadIT extends PostgresIntegrationTest {
         assertThat(upload(batch(many.toArray(String[]::new)), "u-sync", GRANTS).statusCode()).isEqualTo(400);
     }
 
+    // ---- order per author (AHMS-273)
+
+    /** A change that names the same author's previous number on this computer. */
+    private static String after(long previousSeq, String user, long seq, String key) {
+        return change(seq, key, "test.note", key).replace("\"u-sync\"", "\"" + user + "\"")
+            .replace("{\"seq\":", "{\"previousSeq\":" + previousSeq + ",\"seq\":");
+    }
+
+    private JsonNode okAs(String user, String... changes) throws Exception {
+        HttpResponse<String> response = upload(batch(changes), user, GRANTS);
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        return JSON.readTree(response.body());
+    }
+
+    private static List<String> codes(JsonNode response) {
+        List<String> out = new ArrayList<>();
+        response.get("results").forEach(r -> out.add(r.get("code").isNull() ? "OK" : r.get("code").asString()));
+        return out;
+    }
+
+    private long cursor() {
+        return jdbc.queryForObject("SELECT last_seq FROM sync.device_cursor WHERE device_id = ?", Long.class, device);
+    }
+
+    @Test
+    void aColleaguesMissingNumbersHoldUpNobodyAndTheCursorNeverGoesDown() throws Exception {
+        JsonNode theirs = okAs("u-b", after(0, "u-b", 3, "b3"));
+
+        assertThat(statuses(theirs)).containsExactly("APPLIED");
+        assertThat(theirs.get("ackedSeq").asLong()).isEqualTo(3);
+
+        JsonNode mine = okAs("u-a", after(0, "u-a", 1, "a1"), after(1, "u-a", 2, "a2"));
+
+        assertThat(statuses(mine)).containsExactly("APPLIED", "APPLIED");
+        assertThat(mine.get("ackedSeq").asLong()).isEqualTo(3);
+        assertThat(cursor()).isEqualTo(3);
+        assertThat(SyncTestHandlers.APPLIED).extracting(ChangeContext::seq).containsExactly(3L, 1L, 2L);
+    }
+
+    @Test
+    void anAuthorsOwnGapStillStopsTheBatch() throws Exception {
+        okAs("u-a", after(0, "u-a", 1, "a1"));
+
+        JsonNode early = okAs("u-a", after(3, "u-a", 5, "a5"), after(5, "u-a", 6, "a6"));
+
+        assertThat(statuses(early)).containsExactly("NOT_PROCESSED", "NOT_PROCESSED");
+        assertThat(codes(early)).containsExactly("SEQUENCE_GAP", "EARLIER_CHANGE_STOPPED");
+
+        JsonNode inOrder = okAs("u-a", after(1, "u-a", 3, "a3"), after(3, "u-a", 5, "a5"));
+
+        assertThat(statuses(inOrder)).containsExactly("APPLIED", "APPLIED");
+    }
+
+    @Test
+    void aReusedNumberOrARestoredProfileIsRefused() throws Exception {
+        okAs("u-a", after(0, "u-a", 1, "a1"), after(1, "u-a", 4, "a4"));
+
+        // A restored profile: the author's previous number is behind what the server settled.
+        assertThat(codes(okAs("u-a", after(1, "u-a", 5, "old")))).containsExactly("SEQUENCE_ALREADY_USED");
+        assertThat(codes(okAs("u-a", after(0, "u-a", 2, "restored")))).containsExactly("SEQUENCE_ALREADY_USED");
+        // A number another change already holds, the author's own or a colleague's.
+        assertThat(codes(okAs("u-a", after(0, "u-a", 1, "again")))).containsExactly("SEQUENCE_ALREADY_USED");
+        assertThat(codes(okAs("u-b", after(0, "u-b", 4, "taken")))).containsExactly("SEQUENCE_ALREADY_USED");
+
+        assertThat(SyncTestHandlers.APPLIED).hasSize(2);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM sync.idempotency WHERE device_id = ?", Integer.class,
+            device)).isEqualTo(2);
+        assertThat(cursor()).isEqualTo(4);
+    }
+
+    @Test
+    void aChangeThatNamesNoPreviousNumberKeepsThePerComputerRule() throws Exception {
+        okAs("u-b", after(0, "u-b", 3, "b3"));
+
+        assertThat(codes(ok(batch(change(2, "k2", "test.note", "a"))))).containsExactly("SEQUENCE_ALREADY_USED");
+        assertThat(codes(ok(batch(change(5, "k5", "test.note", "a"))))).containsExactly("SEQUENCE_GAP");
+        assertThat(statuses(ok(batch(change(4, "k4", "test.note", "a"))))).containsExactly("APPLIED");
+    }
+
+    @Test
+    void aPreviousNumberThatIsNotBeforeTheChangeIsInvalid() throws Exception {
+        for (long previous : new long[] {-1, 2, 3}) {
+            assertThat(upload(batch(after(previous, "u-sync", 2, "k")), "u-sync", GRANTS).statusCode())
+                .as("previousSeq " + previous).isEqualTo(400);
+        }
+        assertNothingRecorded();
+    }
+
+    @Test
+    void parallelUploadsWithPreviousNumbersApplyEachChangeOnce() throws Exception {
+        String a = batch(after(0, "u-a", 1, "a1"), after(1, "u-a", 3, "a3"));
+        String b = batch(after(0, "u-b", 2, "b2"), after(2, "u-b", 4, "b4"));
+        CountDownLatch go = new CountDownLatch(1);
+        List<CompletableFuture<JsonNode>> calls = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            String user = i % 2 == 0 ? "u-a" : "u-b";
+            String body = i % 2 == 0 ? a : b;
+            calls.add(CompletableFuture.supplyAsync(() -> {
+                try {
+                    go.await();
+                    return JSON.readTree(upload(body, user, GRANTS).body());
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+            }));
+        }
+        go.countDown();
+        for (CompletableFuture<JsonNode> call : calls) {
+            assertThat(statuses(call.get())).containsExactly("APPLIED", "APPLIED");
+        }
+
+        assertThat(SyncTestHandlers.APPLIED).hasSize(4);
+        assertThat(cursor()).isEqualTo(4);
+    }
+
     @Test
     void anAnonymousUploadIsRefused() throws Exception {
         assertThat(upload(batch(change(1, "k1", "test.note", "a")), null, null).statusCode()).isEqualTo(401);

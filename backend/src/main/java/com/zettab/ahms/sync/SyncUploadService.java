@@ -38,7 +38,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Takes uploaded offline changes from a device: ordered by the device's running number, safe to repeat (every
+ * Takes uploaded offline changes from a device: ordered by the device's running number (per author when the device
+ * says which number was that author's previous one), safe to repeat (every
  * change has an idempotency key) and resumable (send the batch again, settled changes just answer again).
  *
  * <p>Each change settles in its own transaction, together with its idempotency row, the device cursor and its
@@ -183,11 +184,12 @@ public class SyncUploadService {
             return new Settled(new Result(change.seq(), Status.valueOf(stored.status()), stored.code(),
                 stored.entityId(), true), false);
         }
-        if (change.seq() <= last) {
-            return refusedWithoutRecord(change, CODE_SEQUENCE_USED);
+        String order = orderRefusal(principal.userId(), deviceId, change, last);
+        if (CODE_SEQUENCE_GAP.equals(order)) {
+            return new Settled(new Result(change.seq(), Status.NOT_PROCESSED, order, null, false), true);
         }
-        if (change.seq() > last + 1) {
-            return new Settled(new Result(change.seq(), Status.NOT_PROCESSED, CODE_SEQUENCE_GAP, null, false), true);
+        if (order != null) {
+            return refusedWithoutRecord(change, order);
         }
 
         SyncChangeHandler handler = handlers.get(change.type());
@@ -209,7 +211,8 @@ public class SyncUploadService {
             // the change (unless the handler registers the record and maps the number itself). The idempotency hash above was taken from the payload as sent, so a repeat still matches.
             JsonNode payload = handler.remapsTempNumbers()
                 ? tempNumbers.rewrite(deviceId, change.payload()) : change.payload();
-            ChangeContext context = new ChangeContext(principal, deviceId, ip, payload, eventAt, enteredAt);
+            ChangeContext context =
+                new ChangeContext(principal, deviceId, change.seq(), ip, payload, eventAt, enteredAt);
             entityId = handler.apply(context);   // a ChangeRejectedException rolls this transaction back
         }
 
@@ -220,6 +223,33 @@ public class SyncUploadService {
                 eventAt);
         }
         return new Settled(new Result(change.seq(), status, refusal, entityId, false), false);
+    }
+
+    /**
+     * Null when the change is next in order, else {@code SEQUENCE_GAP} or {@code SEQUENCE_ALREADY_USED}. Call it
+     * while holding the device's cursor row, so no other upload can settle a number in between.
+     *
+     * @param last the highest number settled for the device
+     */
+    private String orderRefusal(String userId, String deviceId, Change change, long last) {
+        if (change.previousSeq() == null) {
+            // A device that does not name the previous number: one unbroken series for the whole computer.
+            if (change.seq() <= last) {
+                return CODE_SEQUENCE_USED;
+            }
+            return change.seq() > last + 1 ? CODE_SEQUENCE_GAP : null;
+        }
+        // One series per author, so a colleague's waiting change holds up nobody.
+        long authorLast = jdbc.queryForObject(
+            "SELECT coalesce(max(seq), 0) FROM sync.idempotency WHERE device_id = ? AND user_id = ?", Long.class,
+            deviceId, userId);
+        if (change.previousSeq() > authorLast) {
+            return CODE_SEQUENCE_GAP;
+        }
+        boolean used = jdbc.queryForObject(
+            "SELECT EXISTS (SELECT 1 FROM sync.idempotency WHERE device_id = ? AND seq = ?)", Boolean.class,
+            deviceId, change.seq());
+        return change.previousSeq() < authorLast || change.seq() <= authorLast || used ? CODE_SEQUENCE_USED : null;
     }
 
     /** After an applied change committed (not a repeat of a settled one): never fails the upload. */
@@ -248,7 +278,9 @@ public class SyncUploadService {
             deviceId, change.idempotencyKey(), change.seq(), change.type(), hash, status.name(), code, entityId,
             storableTime(code, eventAt), storableTime(code, enteredAt), utc(received),
             principal.userId());
-        jdbc.update("UPDATE sync.device_cursor SET last_seq = ?, updated_at = ? WHERE device_id = ?", change.seq(),
+        // Highest number seen: another author's lower numbers may arrive later.
+        jdbc.update("UPDATE sync.device_cursor SET last_seq = greatest(last_seq, ?), updated_at = ? "
+            + "WHERE device_id = ?", change.seq(),
             utc(received), deviceId);
 
         Map<String, String> details = new HashMap<>();
@@ -360,6 +392,10 @@ public class SyncUploadService {
                 if (isBlank(c.idempotencyKey()) || c.idempotencyKey().length() > MAX_TEXT
                         || !keys.add(c.idempotencyKey())) {
                     issues.add(FieldIssue.of(at + "idempotencyKey", "NotBlank"));
+                }
+                if (c.previousSeq() != null && (c.previousSeq() < 0
+                        || (c.seq() != null && c.previousSeq() >= c.seq()))) {
+                    issues.add(FieldIssue.of(at + "previousSeq", "Min"));
                 }
                 if (isBlank(c.enteredBy())) {
                     issues.add(FieldIssue.of(at + "enteredBy", "NotBlank"));
