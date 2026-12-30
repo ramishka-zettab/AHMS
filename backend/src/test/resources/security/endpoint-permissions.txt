@@ -124,6 +124,10 @@ GET /api/v1/reference-data/{key} SIGNED_IN
 GET /api/v1/reports report.view
 GET /api/v1/reports/{code} report.view
 POST /api/v1/reports/{code}/exports report.view
+GET /api/v1/stores/store1/items store1.view
+POST /api/v1/stores/store1/items/import store1.receive
+POST /api/v1/stores/store1/items/import/check store1.receive
+GET /api/v1/stores/store1/items/{itemId}/lots store1.view
 GET /api/v1/stores/transfers transfer.receive
 POST /api/v1/stores/transfers transfer.request
 GET /api/v1/stores/transfers/{id} transfer.receive

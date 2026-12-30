@@ -53,6 +53,8 @@ class Store1ImportService {
     /** Reads and checks the file again, then saves the good rows. */
     @Transactional
     public ImportReport importFile(byte[] file, String actor, String ip) {
+        // One import at a time: two lists naming the same items in another order would deadlock.
+        jdbc.query("SELECT pg_advisory_xact_lock(hashtext(?))", rs -> null, "STORE1_ITEMS_IMPORT");
         Plan plan = plan(file);
         for (Line line : plan.good()) {
             jdbc.update("INSERT INTO pharmacy.store1_item (item_id, unit_code, carton_size) VALUES (?, ?, ?) "

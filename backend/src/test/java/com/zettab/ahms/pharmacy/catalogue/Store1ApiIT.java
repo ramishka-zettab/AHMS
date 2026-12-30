@@ -268,6 +268,32 @@ class Store1ApiIT extends PostgresIntegrationTest {
         assertThat(reorder(name, "S1")).isEqualByComparingTo("2000");
     }
 
+    /** Two lists naming the same items in another order would otherwise deadlock. */
+    @Test
+    void importsOneFileAtATime() throws Exception {
+        String name = medicine();
+        CompletableFuture<HttpResponse<String>> second = transaction.execute(status -> {
+            jdbc.query("SELECT pg_advisory_xact_lock(hashtext(?))", rs -> null, "STORE1_ITEMS_IMPORT");
+            CompletableFuture<HttpResponse<String>> running = CompletableFuture.supplyAsync(() -> {
+                try {
+                    return upload(IMPORT, RECEIVE, KEEPER, HEADER, name + ",BOTTLE,24,10");
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+            });
+            try {
+                Thread.sleep(1500);
+            } catch (InterruptedException e) {
+                throw new IllegalStateException(e);
+            }
+            assertThat(running).isNotDone();
+            return running;
+        });
+
+        assertThat(second.get(20, TimeUnit.SECONDS).statusCode()).isEqualTo(200);
+        assertThat(carton(name)).isEqualByComparingTo("24");
+    }
+
     @Test
     void theDatabaseRefusesACartonOfNothing() throws Exception {
         long item = id(medicine());
