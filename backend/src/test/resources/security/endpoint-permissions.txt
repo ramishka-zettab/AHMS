@@ -107,6 +107,12 @@ GET /api/v1/pharmacy/stock/items inventory.view
 GET /api/v1/pharmacy/stock/items/{itemId}/ledger inventory.view
 GET /api/v1/pharmacy/stock/items/{itemId}/lots inventory.view
 GET /api/v1/pharmacy/stock/lots inventory.view
+POST /api/v1/prescriptions prescription.enter
+GET /api/v1/prescriptions/entry-data prescription.enter
+GET /api/v1/prescriptions/queue pharmacy.dispense
+POST /api/v1/prescriptions/visit-lookup prescription.enter
+GET /api/v1/prescriptions/{id} pharmacy.dispense
+POST /api/v1/prescriptions/{id}/entered-in-error prescription.verify
 GET /api/v1/reference-data SIGNED_IN
 GET /api/v1/reference-data/{key} SIGNED_IN
 GET /api/v1/reports report.view
