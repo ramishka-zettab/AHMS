@@ -183,6 +183,10 @@ BEGIN
         RAISE EXCEPTION 'a bed stays in its room' USING ERRCODE = 'restrict_violation';
     END IF;
     IF NOT NEW.active THEN
+        IF TG_OP = 'UPDATE' AND EXISTS (SELECT 1 FROM ipd.bed_allocation
+                WHERE bed_id = NEW.id AND upper_inf(during)) THEN
+            RAISE EXCEPTION 'an occupied bed cannot be deactivated' USING ERRCODE = 'check_violation';
+        END IF;
         RETURN NEW;
     END IF;
     SELECT w.ward_type INTO kind FROM ipd.room r JOIN ipd.ward w ON w.id = r.ward_id
@@ -213,14 +217,16 @@ $$;
 CREATE TRIGGER admission_protect BEFORE UPDATE ON ipd.admission
     FOR EACH ROW EXECUTE FUNCTION ipd.admission_protect();
 
--- A new allocation: open-ended, for an open admission, in a ward of its kind. The admission row is share-locked so a
+-- A new allocation: open-ended and already started, for an open admission, in a bed in use in a ward of its kind. The admission row is share-locked so a
 -- discharge cannot slip past it, and the bed row is locked so a parallel allocation waits and then gets the exclusion
--- error rather than a deadlock. Afterwards only the end may be set, once.
+-- error rather than a deadlock. Afterwards only the end may be set, once, and not in the future: an end that is still
+-- to come would free the patient's bed on paper while keeping it taken.
 CREATE FUNCTION ipd.bed_allocation_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
     patient_kind varchar(20);
     admission_status varchar(20);
     bed_kind varchar(20);
+    in_use boolean;
 BEGIN
     IF TG_OP = 'UPDATE' THEN
         IF (NEW.id, NEW.admission_id, NEW.bed_id, NEW.created_by, NEW.created_at)
@@ -229,18 +235,27 @@ BEGIN
             OR NOT upper_inf(OLD.during) OR upper_inf(NEW.during) THEN
             RAISE EXCEPTION 'only closing an open allocation is allowed' USING ERRCODE = 'restrict_violation';
         END IF;
+        IF upper(NEW.during) > clock_timestamp() THEN
+            RAISE EXCEPTION 'an allocation is closed no later than now' USING ERRCODE = 'check_violation';
+        END IF;
         RETURN NEW;
     END IF;
     IF NOT upper_inf(NEW.during) THEN
         RAISE EXCEPTION 'an allocation must start open-ended' USING ERRCODE = 'check_violation';
+    END IF;
+    IF lower(NEW.during) > clock_timestamp() THEN
+        RAISE EXCEPTION 'an allocation cannot start in the future' USING ERRCODE = 'check_violation';
     END IF;
     SELECT a.ward_type, a.status INTO patient_kind, admission_status
         FROM ipd.admission a WHERE a.id = NEW.admission_id FOR SHARE;
     IF admission_status <> 'ADMITTED' THEN
         RAISE EXCEPTION 'not an open admission' USING ERRCODE = 'check_violation';
     END IF;
-    SELECT w.ward_type INTO bed_kind FROM ipd.bed b JOIN ipd.room r ON r.id = b.room_id
+    SELECT w.ward_type, b.active AND r.active AND w.active INTO bed_kind, in_use FROM ipd.bed b JOIN ipd.room r ON r.id = b.room_id
         JOIN ipd.ward w ON w.id = r.ward_id WHERE b.id = NEW.bed_id FOR NO KEY UPDATE OF b;
+    IF NOT in_use THEN
+        RAISE EXCEPTION 'the bed, its room or its ward is not in use' USING ERRCODE = 'check_violation';
+    END IF;
     IF bed_kind <> patient_kind THEN
         RAISE EXCEPTION 'ward kind does not match the admission' USING ERRCODE = 'check_violation';
     END IF;
@@ -270,6 +285,12 @@ BEGIN
             WHERE admission_id = NEW.id AND upper_inf(during)) THEN
         RAISE EXCEPTION 'a discharged admission still holds a bed' USING ERRCODE = 'restrict_violation';
     END IF;
+    -- After a change of kind, the bed held at commit must be in a ward of the new kind.
+    IF NEW.ward_type <> OLD.ward_type AND EXISTS (SELECT 1 FROM ipd.bed_allocation al
+            JOIN ipd.bed b ON b.id = al.bed_id JOIN ipd.room r ON r.id = b.room_id JOIN ipd.ward w ON w.id = r.ward_id
+            WHERE al.admission_id = NEW.id AND upper_inf(al.during) AND w.ward_type <> NEW.ward_type) THEN
+        RAISE EXCEPTION 'ward kind does not match the admission' USING ERRCODE = 'check_violation';
+    END IF;
     RETURN NULL;
 END;
 $$;
@@ -289,3 +310,31 @@ END;
 $$;
 CREATE CONSTRAINT TRIGGER bed_move_check AFTER INSERT ON ipd.bed_move
     DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION ipd.bed_move_check();
+
+-- Leave is history: it starts on an open admission, and afterwards only the expected return may change and the return
+-- be recorded, once. A returned leave never changes.
+CREATE FUNCTION ipd.leave_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    admission_status varchar(20);
+BEGIN
+    IF TG_OP = 'UPDATE' THEN
+        IF OLD.returned_at IS NOT NULL
+            OR (NEW.id, NEW.admission_id, NEW.left_at, NEW.reason, NEW.recorded_by, NEW.created_at)
+                IS DISTINCT FROM (OLD.id, OLD.admission_id, OLD.left_at, OLD.reason, OLD.recorded_by, OLD.created_at)
+        THEN
+            RAISE EXCEPTION 'only the return of an open leave may be recorded' USING ERRCODE = 'restrict_violation';
+        END IF;
+        RETURN NEW;
+    END IF;
+    SELECT status INTO admission_status FROM ipd.admission WHERE id = NEW.admission_id FOR SHARE;
+    IF admission_status <> 'ADMITTED' THEN
+        RAISE EXCEPTION 'not an open admission' USING ERRCODE = 'check_violation';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+CREATE TRIGGER leave_guard BEFORE INSERT OR UPDATE ON ipd.leave FOR EACH ROW EXECUTE FUNCTION ipd.leave_guard();
+
+-- The triggers also stop a superuser; this removes the rights from the table owner, as for other history tables.
+REVOKE DELETE, TRUNCATE ON ipd.admission, ipd.bed_allocation, ipd.leave FROM PUBLIC, CURRENT_USER;
+REVOKE UPDATE, DELETE, TRUNCATE ON ipd.bed_move FROM PUBLIC, CURRENT_USER;

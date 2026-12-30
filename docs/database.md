@@ -417,9 +417,13 @@ erDiagram
 
 - An allocation is a `tstzrange`, active while it has no end. Exclusion constraints (`btree_gist`, installed in `ipd`)
   stop two overlapping allocations of one bed or of one admission.
-- It starts open-ended, only for an open admission in a ward of the same kind. It can only be closed, and by the commit
-  there must be a discharge or a `bed_move` to a later allocation. A discharged admission holds no bed.
-- A paying room has one active bed. A ward's code and kind, a room's ward and a bed's room never change.
+- It starts open-ended and no later than now, only for an open admission, on a bed in use (bed, room and ward active)
+  in a ward of the same kind. It can only be closed, no later than now, and by the commit there must be a discharge or a
+  `bed_move` to a later allocation. A discharged admission holds no bed; a change of kind needs a move in the same
+  transaction.
+- Admissions, allocations, moves and leave are never deleted. A leave starts on an open admission and only its return
+  is recorded afterwards.
+- A paying room has one active bed, and an occupied bed cannot be deactivated. A ward's code and kind, a room's ward and a bed's room never change.
 - A patient has one open admission; an admission has one open leave, which does not release the bed.
 - `bed.state` is kept in step by the workflows (AHMS-79). The admission number format is undecided (AHMS-82), and
   `package_id`, `advance_payment_id` and `core.user_ward.ward_code` have no foreign key yet.
