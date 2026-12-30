@@ -215,6 +215,8 @@ describe('prescription entry', () => {
     api.enteredInError.mockResolvedValue(undefined)
     referenceApi.getList.mockResolvedValue({ items: [] })
     setOnline(true)
+    // jsdom has no scrolling.
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
   })
   afterEach(() => {
     vi.useRealTimers()
@@ -293,6 +295,84 @@ describe('prescription entry', () => {
     await check(wrapper, 'checked')
     await press(wrapper, 'remove-1')
     expect(isChecked(wrapper)).toBe(false)
+  })
+
+  it('clears the check when the patient or the paper number changes', async () => {
+    const wrapper = await open()
+    await fill(wrapper)
+
+    await type(wrapper, 'paper', '124')
+    await settle()
+    expect(isChecked(wrapper)).toBe(false)
+
+    await check(wrapper, 'checked')
+    await check(wrapper, 'no-paper')
+    expect(isChecked(wrapper)).toBe(false)
+
+    await check(wrapper, 'checked')
+    await press(wrapper, 'change')
+    expect(isChecked(wrapper)).toBe(false)
+
+    await check(wrapper, 'checked')
+    await select(wrapper, 'visit', 12)
+    expect(isChecked(wrapper)).toBe(false)
+  })
+
+  const lateAnswer = {
+    pid: 'PID-Z',
+    patientName: 'Sample Z',
+    visits: [{ visitId: 30, visitNo: 'V30', date: '2026-12-20', doctorId: 6 }],
+  }
+
+  it('drops a patient search that answers after another patient was chosen', async () => {
+    let answerLookup!: (value: unknown) => void
+    api.lookup.mockReturnValue(new Promise((resolve) => (answerLookup = resolve)))
+    const wrapper = await open()
+    await type(wrapper, 'pid', 'PID-Z')
+    await press(wrapper, 'find-pid')
+
+    await fill(wrapper)
+    answerLookup(lateAnswer)
+    await settle()
+
+    expect(wrapper.find('[data-test="chosen"]').text()).toContain('Sample A')
+    expect(isChecked(wrapper)).toBe(true)
+    await submit(wrapper)
+    expect(api.enter.mock.calls[0]![0]).toMatchObject({ visitId: 11, doctorId: 5 })
+    expect(wrapper.find('[data-test="done"]').text()).toContain('Sample A (PID-A)')
+  })
+
+  it('drops the late error of a search that was overtaken', async () => {
+    let fail!: (error: unknown) => void
+    api.lookup.mockReturnValue(new Promise((_, reject) => (fail = reject)))
+    const wrapper = await open()
+    await type(wrapper, 'pid', 'PID-Z')
+    await press(wrapper, 'find-pid')
+
+    await select(wrapper, 'visit', 11)
+    fail(answer(404))
+    await settle()
+
+    expect(wrapper.find('[data-test="error"]').exists()).toBe(false)
+  })
+
+  it('takes the answer of the newest patient search only', async () => {
+    let answerFirst!: (value: unknown) => void
+    api.lookup
+      .mockReturnValueOnce(new Promise((resolve) => (answerFirst = resolve)))
+      .mockResolvedValueOnce({ ...lateAnswer, pid: 'PID-Y', patientName: 'Sample Y' })
+    const wrapper = await open()
+    await type(wrapper, 'pid', 'PID-Z')
+    // Submitted directly twice: the form stays until a patient is chosen.
+    const search = wrapper.find('[data-test="pid"]').element.closest('form')!
+    search.dispatchEvent(new Event('submit'))
+    await type(wrapper, 'pid', 'PID-Y')
+    search.dispatchEvent(new Event('submit'))
+    await settle()
+    answerFirst(lateAnswer)
+    await settle()
+
+    expect(wrapper.find('[data-test="chosen"]').text()).toContain('Sample Y')
   })
 
   it.each([
@@ -443,6 +523,7 @@ describe('prescription entry', () => {
 
     await type(wrapper, 'paper', '051')
     await settle()
+    await check(wrapper, 'checked')
     await submit(wrapper)
     await press(wrapper, 'next')
     await fill(wrapper, '051')
@@ -533,6 +614,25 @@ describe('prescription entry', () => {
 
     expect(api.enteredInError).toHaveBeenCalledWith(9, 'Typed twice')
     expect(wrapper.find('[data-test="ready"]').text()).toContain(m.readyEmpty)
+  })
+
+  it('goes back to the last page when marking empties the one shown', async () => {
+    const first = { ...queuedRow, id: 8, rxNo: 'RX-000008' }
+    api.queue.mockResolvedValue({ items: [first], page: 0, totalPages: 2 })
+    const wrapper = await open()
+    api.queue.mockResolvedValue({ items: [queuedRow], page: 1, totalPages: 2 })
+    await press(wrapper, 'ready-next')
+    api.queue.mockImplementation((page: number) =>
+      Promise.resolve({ items: page ? [] : [first], page, totalPages: 1 }),
+    )
+
+    await press(wrapper, 'mark-9')
+    await wrapper.find('[data-test="reason"] textarea').setValue('Typed twice')
+    await wrapper.find('[data-test="error-form"]').trigger('submit')
+    await settle()
+
+    expect(api.queue).toHaveBeenLastCalledWith(0)
+    expect(wrapper.find('[data-test="ready"]').text()).toContain('RX-000008')
   })
 
   it('says when the prescription is no longer waiting', async () => {

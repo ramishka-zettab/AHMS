@@ -63,6 +63,8 @@ interface Done {
   number: string
   paperNo: string | null
   queued: boolean
+  /** Who it was saved for, whatever the screen holds by the time the save ends. */
+  patient: Patient
 }
 
 const data = ref<EntryData | null>(null)
@@ -159,9 +161,13 @@ async function load() {
   }
 }
 
+/** Counts patient searches and other choices; a search answer overtaken by one of them is dropped. */
+let findSeq = 0
+
 function chooseToday(visitId: number | null) {
   const visit = data.value?.visits.find((v) => v.visitId === visitId)
   if (!visit) return
+  findSeq++
   found.value = []
   patient.value = { pid: visit.pid, name: visit.patientName, visitId: visit.visitId }
   doctorId.value = visit.doctorId
@@ -182,39 +188,43 @@ function choose(chosen: Omit<Patient, 'visitId'>, visits: VisitLookup['visits'])
 }
 
 /** Without the server: today's visits kept here, else the number as typed, for the server to check. */
-async function findHere(number: string) {
+async function findHere(number: string, seq: number) {
   const visits = (data.value?.visits ?? [])
     .filter((v) => v.pid === number)
     .map((v) => ({ ...v, date: data.value!.date }))
     .reverse()
   const name = visits[0]?.patientName ?? (await storedPatientName(number))
-  choose({ pid: number, name }, visits)
+  if (seq === findSeq) choose({ pid: number, name }, visits)
 }
 
 async function findPatient() {
   const number = pid.value.trim().toUpperCase()
   if (!number || busy.value) return
   error.value = null
+  const seq = ++findSeq
   try {
     if (offline.value) {
-      if (outbox.allowed.value) await findHere(number)
+      if (outbox.allowed.value) await findHere(number, seq)
       return
     }
     try {
       const answer = await api.lookup(number)
+      if (seq !== findSeq) return
       if (!answer.visits.length) error.value = t('prescriptions.noVisit')
       else choose({ pid: answer.pid, name: answer.patientName }, answer.visits)
     } catch (e) {
       if (!canFallBack(e)) throw e
-      await findHere(number)
+      await findHere(number, seq)
     }
   } catch (e) {
+    if (seq !== findSeq) return
     const missing = e instanceof ApiRequestError && e.status === 404
     error.value = t(missing ? 'prescriptions.patientNotFound' : errorKey(e))
   }
 }
 
 function change() {
+  findSeq++
   patient.value = null
   found.value = []
   doctorId.value = null
@@ -233,12 +243,13 @@ async function queueForUpload(
   if (auth.user?.id !== author) return
   const saved = await outbox.run({ ...body, visitId: who.visitId, pid: who.pid, tempNumber })
   if (!saved) return
-  done.value = { number: tempNumber, paperNo: body.paperNo, queued: true }
+  done.value = { number: tempNumber, paperNo: body.paperNo, queued: true, patient: who }
 }
 
 async function save() {
   if (busy.value || !ready.value || cannotSave.value) return
   busy.value = true
+  findSeq++
   error.value = null
   paperRefusal.value = null
   // Taken before the first wait: a change of connection or user changes what is on screen.
@@ -260,7 +271,7 @@ async function save() {
     else {
       try {
         const saved = await api.enter({ ...body, visitId: who.visitId })
-        done.value = { number: saved.rxNo, paperNo: saved.paperNo, queued: false }
+        done.value = { number: saved.rxNo, paperNo: saved.paperNo, queued: false, patient: who }
         kickUpload()
       } catch (e) {
         // The same key is sent again, so a reply lost after the server saved adds nothing.
@@ -293,8 +304,9 @@ function next() {
 
 // The button pressed is far down a long form: without this the next thing to read can be above the screen.
 watch(done, () => window.scrollTo({ top: 0 }), { flush: 'post' })
-// "Checked against the paper" holds only for the lines that were checked.
+// "Checked against the paper" holds only for the lines, patient and paper that were checked.
 watch(lines, () => (checked.value = false), { deep: true })
+watch([() => patient.value?.pid, paper, noPaper], () => (checked.value = false))
 watch([paper, noPaper], () => (paperRefusal.value = null))
 // Changed content is a new entry.
 watch(
@@ -338,7 +350,7 @@ onMounted(() => {
     <v-alert v-else type="info" class="mb-3" data-test="write-number">{{
       t('prescriptions.writeNumber', { number: done.number })
     }}</v-alert>
-    <p class="mb-1">{{ patient?.name }} ({{ patient?.pid }})</p>
+    <p class="mb-1">{{ done.patient.name }} ({{ done.patient.pid }})</p>
     <p v-if="done.queued" class="mb-3" data-test="queued">{{ t('prescriptions.queued') }}</p>
     <v-btn color="primary" data-test="next" @click="next">{{ t('prescriptions.next') }}</v-btn>
   </v-card>

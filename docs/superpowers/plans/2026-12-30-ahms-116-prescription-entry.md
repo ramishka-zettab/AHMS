@@ -97,6 +97,8 @@ The Jira issue moves to Done after the last PR merges.
 
 ## What changed from the plan (PR 2)
 
+- "Checked every line against the paper" also clears when the patient, the paper number or "no printed number"
+  changes, not only when a line does (review round 1).
 - Saving on the screen also needs `prescription.verify`, as the server does; without it the screen says so.
 - A typed PID without a connection takes the patient's visit of today when the computer holds it, else `visitId` is
   null. The patient's name is shown when the computer holds the patient, so that a mistyped number is noticed.

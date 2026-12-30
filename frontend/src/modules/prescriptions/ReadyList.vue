@@ -38,7 +38,13 @@ async function load(page = list.value?.page ?? 0) {
   const seq = ++loadSeq
   try {
     const found = await props.api.queue(page)
-    if (seq === loadSeq) list.value = found
+    if (seq !== loadSeq) return
+    // The last row of the last page is gone: show the last page there still is.
+    if (!found.items.length && page > 0) {
+      await load(Math.max(0, Math.min(page, found.totalPages) - 1))
+      return
+    }
+    list.value = found
   } catch (e) {
     if (seq === loadSeq) error.value = t(errorKey(e))
   }
