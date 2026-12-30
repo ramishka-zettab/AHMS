@@ -235,9 +235,9 @@ public class SyncUploadService {
         if (copy) {
             // A copy never stops the batch: whatever needs this change is refused as a gap by its own number.
             Optional<Settled> stored = stored(held, change, copyHash);
-            return stored.isPresent() ? stored.get() : hold(principal, ip, deviceId, change, copyHash, false);
+            return stored.isPresent() ? stored.get() : hold(principal, ip, deviceId, change, held, copyHash, false);
         }
-        if (refusedByReview(principal.userId(), deviceId, change, held)) {
+        if (refusedByReview(deviceId, change, held)) {
             return refusedByReview(change);
         }
         boolean ownHeld = held.stream().anyMatch(h -> HeldChanges.OPEN.equals(h.status()) && h.seq() == change.seq()
@@ -315,25 +315,26 @@ public class SyncUploadService {
     /**
      * Whether an administrator refused exactly this entry, so that its author's readable upload gets the same answer.
      * A refused row holding other content (a forged one) does not count, nor does a refusal while another copy of the
-     * same entry still waits. Waiting content that differs changes nothing: anyone can seal it.
+     * same entry still waits: one held before the refusal, as {@link #hold} keeps none afterwards. Waiting content that
+     * differs changes nothing: anyone can seal it.
      */
-    private boolean refusedByReview(String userId, String deviceId, Change change, List<HeldChanges.Held> held) {
-        List<HeldChanges.Held> own = held.stream()
-            .filter(h -> h.seq() == change.seq() && h.authorId().equals(userId)).toList();
-        return holdsEntry(own, HeldChanges.REFUSED, userId, deviceId, change)
-            && !holdsEntry(own, HeldChanges.OPEN, userId, deviceId, change);
+    private boolean refusedByReview(String deviceId, Change change, List<HeldChanges.Held> held) {
+        return holdsEntry(held, HeldChanges.REFUSED, deviceId, change, change.type(), change.payload())
+            && !holdsEntry(held, HeldChanges.OPEN, deviceId, change, change.type(), change.payload());
     }
 
-    /** Whether one of the rows in this status holds the type and payload the user sent. */
-    private boolean holdsEntry(List<HeldChanges.Held> rows, String status, String userId, String deviceId,
-            Change change) {
+    /** Whether one of the author's rows for this number, in this status, holds this type and payload. */
+    private boolean holdsEntry(List<HeldChanges.Held> held, String status, String deviceId, Change change,
+            String type, JsonNode payload) {
         SealedCopy.Binding binding =
-            new SealedCopy.Binding(deviceId, change.seq(), change.idempotencyKey(), userId);
-        JsonNode sent = tempNumbers.rewrite(deviceId, change.payload());
-        return rows.stream().filter(h -> status.equals(h.status()))
+            new SealedCopy.Binding(deviceId, change.seq(), change.idempotencyKey(), change.enteredBy());
+        JsonNode wanted = tempNumbers.rewrite(deviceId, payload);
+        return held.stream()
+            .filter(h -> status.equals(h.status()) && h.seq() == change.seq()
+                && h.authorId().equals(change.enteredBy()))
             .flatMap(h -> heldChanges.open(h.sealed(), binding).stream())
-            .anyMatch(entry -> entry.type().equals(change.type())
-                && tempNumbers.rewrite(deviceId, entry.payload()).equals(sent));
+            .anyMatch(entry -> entry.type().equals(type)
+                && tempNumbers.rewrite(deviceId, entry.payload()).equals(wanted));
     }
 
     /** No idempotency row: a refused number stays out of the series, and the answer comes from the held row. */
@@ -476,7 +477,7 @@ public class SyncUploadService {
                 new Result(change.seq(), Status.NOT_PROCESSED, CODE_WAITS_FOR_HELD, null, false), true);
         }
         Optional<Settled> stored = stored(held, change, copyHash);
-        Settled kept = stored.isPresent() ? stored.get() : hold(principal, ip, deviceId, change, copyHash, true);
+        Settled kept = stored.isPresent() ? stored.get() : hold(principal, ip, deviceId, change, held, copyHash, true);
         return new Settled(kept.result(), true);
     }
 
@@ -505,12 +506,19 @@ public class SyncUploadService {
      *
      * @param inOrder whether the change was already found in order; else the number in the copy is checked
      */
-    private Settled hold(AhmsPrincipal principal, String ip, String deviceId, Change change, String copyHash,
-            boolean inOrder) {
+    private Settled hold(AhmsPrincipal principal, String ip, String deviceId, Change change,
+            List<HeldChanges.Held> held, String copyHash, boolean inOrder) {
         HeldCopy entry = heldChanges.open(change.sealed(), new SealedCopy.Binding(deviceId, change.seq(),
             change.idempotencyKey(), change.enteredBy())).orElse(null);
         if (entry == null) {
             return new Settled(new Result(change.seq(), Status.NOT_PROCESSED, CODE_CANNOT_OPEN, null, false), false);
+        }
+        // A refusal sticks: the same entry sealed again is not kept, so it can neither lift the refusal nor be
+        // approved. A readable change gets here only while an earlier copy still waits, so it goes on waiting.
+        if (holdsEntry(held, HeldChanges.REFUSED, deviceId, change, entry.type(), entry.payload())) {
+            return inOrder
+                ? new Settled(new Result(change.seq(), Status.NOT_PROCESSED, CODE_WAITS_FOR_HELD, null, false), true)
+                : refusedByReview(change);
         }
         if (!inOrder) {
             String order =

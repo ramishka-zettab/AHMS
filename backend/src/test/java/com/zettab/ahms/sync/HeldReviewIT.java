@@ -443,6 +443,35 @@ class HeldReviewIT extends PostgresIntegrationTest {
     }
 
     @Test
+    void theRefusedContentSealedAgainIsRefusedOnArrivalAndKeptNowhere() throws Exception {
+        hold(1, "k1", note("a", 0));
+        decide("k1", "/refuse", ADMIN, REVIEW);
+        Map<String, Object> again = sealed(1, "k1", note("a", 0), author);
+
+        assertThat(answers(ok(SENDER, again))).containsExactly("REJECTED:REFUSED_BY_REVIEW");
+        assertThat(answers(ok(author, readable(1, "k1", author, note("a", 0)))))
+            .containsExactly("REJECTED:REFUSED_BY_REVIEW");
+        assertThat(count("sync.held_change")).isEqualTo(1);
+        assertThat(APPLIED).isEmpty();
+    }
+
+    @Test
+    void aCopySealedAfterARefusalNeverJoinsOneThatWasAlreadyWaiting() throws Exception {
+        hold(1, "k1", note("a", 0));
+        long first = id("k1");
+        hold(1, "k1", note("a", 0));
+        assertThat(post(first + "/refuse", ADMIN, REVIEW).statusCode()).isEqualTo(200);
+
+        assertThat(answers(ok(SENDER, sealed(1, "k1", note("a", 0), author))))
+            .containsExactly("REJECTED:REFUSED_BY_REVIEW");
+        decide("k1", "/refuse", ADMIN, REVIEW);
+        assertThat(answers(ok(author, readable(1, "k1", author, note("a", 0)))))
+            .containsExactly("REJECTED:REFUSED_BY_REVIEW");
+        assertThat(count("sync.held_change")).isEqualTo(2);
+        assertThat(APPLIED).isEmpty();
+    }
+
+    @Test
     void theDependentsOfARefusedRegistrationStopWaiting() throws Exception {
         String temp = temp(1);
         hold(1, "k1", registration(temp, 0));
@@ -502,13 +531,19 @@ class HeldReviewIT extends PostgresIntegrationTest {
 
     /** Seals the entry and has the sender hand it over; returns what was sent. */
     private Map<String, Object> hold(long seq, String key, Map<String, Object> entry, String by) throws Exception {
+        Map<String, Object> change = sealed(seq, key, entry, by);
+        assertThat(answers(ok(SENDER, change))).containsExactly("HELD");
+        return change;
+    }
+
+    /** The entry as a computer hands it over: sealed afresh, so each call gives another copy. */
+    private Map<String, Object> sealed(long seq, String key, Map<String, Object> entry, String by) throws Exception {
         Map<String, Object> change = new LinkedHashMap<>();
         change.put("seq", seq);
         change.put("idempotencyKey", key);
         change.put("enteredBy", by);
         change.put("sealed", SealedCopies.seal(recoveryKeys.current().orElseThrow(),
             new SealedCopy.Binding(device, seq, key, by), JSON.writeValueAsString(entry).getBytes(UTF_8)));
-        assertThat(answers(ok(SENDER, change))).containsExactly("HELD");
         return change;
     }
 

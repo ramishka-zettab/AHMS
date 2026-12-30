@@ -105,6 +105,7 @@ that computer while online. An entry the server always fails on still blocks its
 - **A refused registration** ends its dependents' wait because the wait looks at open rows only.
 - **A readable resend after an approval is still compared by hash,** so a forged copy that was approved cannot answer `APPLIED` for the real entry; it is `IDEMPOTENCY_KEY_REUSED`. This relies on the copy holding exactly the readable payload.
 - **A copy keeps its own answer** when its key is settled: refused stays `REFUSED_BY_REVIEW`; still open beside an approved copy stays `HELD`.
+- **A refusal sticks.** The refused content sealed again is answered `REFUSED_BY_REVIEW` and not kept, so only a copy already held before the refusal can lift it or still be approved. Other content under the same number and key is still held, and lifts nothing. (PR 8 may reseal; this is why it is safe.) The comparison needs the key that sealed the refused copy.
 - **Only an account number written one way is an author.** `007` would pass the "not the author" check and load account 7, so it is `AUTHOR_UNKNOWN`.
 - **For PR 7:** `REFUSED_BY_REVIEW` needs a message on the computer's conflict queue.
 - **For PR 8:** seal from the stored payload text, unchanged.
