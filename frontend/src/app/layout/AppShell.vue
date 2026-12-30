@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
+import { useDisplay } from 'vuetify'
 import { IdleTimer } from '../../core/auth/idleLock'
 import { useAuthStore } from '../../core/auth/authStore'
 import { DEFAULT_IDLE_TIMEOUT_SECONDS } from '../../core/auth/session'
@@ -21,6 +22,10 @@ const auth = useAuthStore()
 const router = useRouter()
 const items = computed(() => MENU.filter((item) => !item.permission || auth.has(item.permission)))
 useLocalStatusRefresh()
+// On a narrow screen the side menu would squeeze the page, so it lies over it and starts closed.
+const { smAndDown: narrow, xs: phone } = useDisplay()
+// null leaves open or closed to the drawer: open when it sits beside the page, closed when it lies over it.
+const menuOpen = ref<boolean | null>(null)
 
 const SECONDS = 1000
 const idleTimeoutMs = computed(
@@ -95,13 +100,25 @@ onBeforeUnmount(() => {
 <template>
   <v-app>
     <v-app-bar flat border>
-      <v-app-bar-title>{{ t('app.name') }}</v-app-bar-title>
-      <GlobalSearch class="mr-4" />
-      <ConnectionPill class="mr-4" />
-      <LanguageSwitcher class="mr-4" />
+      <v-app-bar-nav-icon
+        v-if="narrow"
+        data-test="menu-toggle"
+        :aria-label="t('shell.menu')"
+        :aria-expanded="!!menuOpen"
+        @click="menuOpen = !menuOpen"
+      />
+      <v-app-bar-title v-if="!narrow">{{ t('app.name') }}</v-app-bar-title>
+      <!-- A narrow bar has no room for the app name: the patient search needs it. -->
+      <GlobalSearch :class="narrow ? 'mr-2' : 'mr-4'" />
+      <ConnectionPill :class="narrow ? 'ml-auto mr-2' : 'mr-4'" />
+      <LanguageSwitcher v-if="!phone" :class="narrow ? 'mr-2' : 'mr-4'" />
       <UserMenu />
     </v-app-bar>
-    <v-navigation-drawer permanent width="220">
+    <v-navigation-drawer v-model="menuOpen" :permanent="!narrow" :temporary="narrow" width="220">
+      <!-- On a phone the top bar has no room for these. -->
+      <template v-if="phone" #prepend>
+        <LanguageSwitcher class="ma-2" />
+      </template>
       <v-list nav>
         <v-list-item
           v-for="item in items"

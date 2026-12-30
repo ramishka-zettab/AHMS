@@ -72,7 +72,7 @@ usePolling(load, () => auth.locked)
 </script>
 
 <template>
-  <div class="d-flex align-center mb-4">
+  <div class="d-flex flex-wrap align-center ga-2 mb-4">
     <h1 class="text-h4">{{ t('queue.title') }}</h1>
     <v-spacer />
     <v-btn :to="{ name: 'queue-display' }" variant="outlined">{{ t('queue.openDisplay') }}</v-btn>
