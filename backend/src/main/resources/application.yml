@@ -35,6 +35,9 @@ ahms:
     viewer-api:
       enabled: false              # audit search/export/chain-status API; needs the audit.view permission; off by default, turning it on in staging or prod is a separate decision, see docs/modules/audit.md
   sync:
+    recovery:                     # keys for recovering offline entries (AHMS-273), see docs/modules/sync-device.md
+      key: ${OFFLINE_RECOVERY_KEY:}           # base64 PKCS#8 RSA 3072 private key; blank means off
+      old-keys: ${OFFLINE_RECOVERY_OLD_KEYS:} # comma-separated earlier keys, only for opening
     max-batch-size: 100           # most changes one upload may carry; a device sends bigger queues in parts
     pull-page-size: 100           # most records one pull returns; a device asks again while hasMore is true
     todays-appointments-cron: "0 5 * * * *"   # hourly: keeps today's appointment patients in the offline window; "-" turns it off

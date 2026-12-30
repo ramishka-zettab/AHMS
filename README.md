@@ -32,7 +32,7 @@ cd backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=local
 cd frontend && npm ci && npm run dev
 ```
 
-`scripts/setup` copies `.env.example` to `.env` and generates `DB_PASSWORD` and `JWT_SECRET` locally. Never commit `.env`.
+`scripts/setup` copies `.env.example` to `.env` and generates `DB_PASSWORD`, `JWT_SECRET` and `OFFLINE_RECOVERY_KEY` ([recovery key](docs/modules/sync-device.md#recovery-key-ahms-273)) locally. Never commit `.env`.
 
 ### First administrator
 A new database has no users. When `FIRST_ADMIN_USERNAME` and `FIRST_ADMIN_PASSWORD` are set and no user has the ADMIN role, the backend creates that administrator at start. The password must meet the password rule (10 characters unless changed). Remove both values after the first sign-in; they are ignored once an administrator exists. Details and recovery: [docs/api/auth.md](docs/api/auth.md).

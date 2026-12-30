@@ -34,7 +34,7 @@ cd "$WORK/repo"
 value() { grep -E "^$1=" .env | head -1 | cut -d= -f2-; }
 
 # --- .env.example has no secrets
-for key in DB_PASSWORD JWT_SECRET JIRA_API_TOKEN; do
+for key in DB_PASSWORD JWT_SECRET OFFLINE_RECOVERY_KEY OFFLINE_RECOVERY_OLD_KEYS JIRA_API_TOKEN; do
   check ".env.example leaves $key blank" "[ -z \"\$(grep -E '^$key=' .env.example | cut -d= -f2-)\" ] && grep -qE '^$key=' .env.example"
 done
 check ".env.example has no STORAGE_ value" "! grep -E '^STORAGE_[A-Z_]+=.+' .env.example"
@@ -44,19 +44,26 @@ bash scripts/setup >/dev/null
 check "setup creates .env" "[ -f .env ]"
 check "setup generates DB_PASSWORD" "[ \"\$(value DB_PASSWORD | wc -c)\" -gt 20 ]"
 check "setup generates JWT_SECRET" "[ \"\$(value JWT_SECRET | wc -c)\" -gt 40 ]"
+# the backend reads it as base64 PKCS#8 on one line; openssl must be able to read it back as a 3072 bit RSA key
+rsa_3072() { value OFFLINE_RECOVERY_KEY | openssl base64 -d -A | openssl pkey -inform DER -noout -text 2>/dev/null | grep -q '3072 bit'; }
+check "setup generates OFFLINE_RECOVERY_KEY" rsa_3072
+check "setup writes OFFLINE_RECOVERY_KEY as one line" "[ \"\$(grep -c '^OFFLINE_RECOVERY_KEY=' .env)\" = 1 ] && value OFFLINE_RECOVERY_KEY | grep -qE '^[A-Za-z0-9+/]{2000,}={0,2}\$'"
 check "setup starts compose and waits for healthy" "grep -q 'compose .*up -d --wait' \"$STUB_LOG\""
 
 # --- setup: second run keeps secrets
-PW1="$(value DB_PASSWORD)"; JWT1="$(value JWT_SECRET)"
+PW1="$(value DB_PASSWORD)"; JWT1="$(value JWT_SECRET)"; RECOVERY1="$(value OFFLINE_RECOVERY_KEY)"
 bash scripts/setup >/dev/null
 check "setup keeps an existing DB_PASSWORD" "[ \"\$(value DB_PASSWORD)\" = \"$PW1\" ]"
 check "setup keeps an existing JWT_SECRET" "[ \"\$(value JWT_SECRET)\" = \"$JWT1\" ]"
+
+check "setup keeps an existing OFFLINE_RECOVERY_KEY" "[ \"\$(value OFFLINE_RECOVERY_KEY)\" = \"$RECOVERY1\" ]"
 
 # --- setup: CRLF .env with a blank DB_PASSWORD and no JWT_SECRET line
 printf 'DB_NAME=ahms\r\nDB_PASSWORD=\r\n' > .env
 bash scripts/setup >/dev/null
 check "setup fills a blank DB_PASSWORD in a CRLF .env" "[ \"\$(value DB_PASSWORD | wc -c)\" -gt 20 ]"
 check "setup adds a missing JWT_SECRET" "[ \"\$(value JWT_SECRET | wc -c)\" -gt 40 ]"
+check "setup adds a missing OFFLINE_RECOVERY_KEY" rsa_3072
 check "setup keeps other keys in a CRLF .env" "[ \"\$(value DB_NAME)\" = ahms ]"
 
 # --- stale-volume warning uses the volume name the compose file really declares
