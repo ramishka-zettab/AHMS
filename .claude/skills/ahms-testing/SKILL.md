@@ -21,7 +21,8 @@ Both run in CI. The manual counterpart is [docs/testing/sc3-offline-manual.md](.
 ## Running SC3 locally
 
 Needs Chrome (`CHROME_PATH` if it is not in the usual place) and a backend over a **throwaway** database, started with
-`AHMS_SYNC_DEVICE_API_ENABLED=true` and a first admin. The run adds a user, a computer and four patients.
+`AHMS_SYNC_DEVICE_API_ENABLED=true` and a first admin. The run adds two users, a doctor's
+schedule, a computer, patients and visits.
 
 ```bash
 cd frontend
@@ -37,8 +38,9 @@ Never point it at a shared or real database, and never commit the credentials.
 3. Break it once on purpose (drop or change the upload in `forward`) and see the test fail.
 4. Add the same action and check to the manual script.
 
-Today `ACTIONS` holds patient registrations only, saved through `/dev/offline-sample`; another kind of action needs its
-own save step and server check. Use the harness's helpers (`setUp`, `startChrome`, `signIn`, `setUpComputer`,
+`ACTIONS` holds patient registrations saved through `/dev/offline-sample`. An action done on its own screen is a second
+`test()` in the file with its own save step and server check, as the walk-in check-in is (`click`, `fill` and `pick` drive
+the screen). Use the harness's helpers (`setUp`, `startChrome`, `signIn`, `setUpComputer`,
 `saveEntry`, `stopServer`, `startServer`, `until`) instead of new ones.
 
 ## Rules
