@@ -19,7 +19,7 @@ already do. "Built" below means "in a migration on `dev`"; everything else is pl
   (plan, Architecture). The same holds in SQL: a module's migration creates and changes only its own schema's objects.
 - A foreign key to another schema is allowed only when the referenced table already exists in an earlier migration
   (for example `core.app_user`). Otherwise the column is a plain code column with a comment, as
-  `core.user_store_scope.location_code` is (it holds a `pharmacy.stock_location` code; no foreign key yet), and `core.user_ward.ward_code` until the ward table arrives with the inpatient module.
+  `core.user_store_scope.location_code` is (it holds a `pharmacy.stock_location` code; no foreign key yet), and `core.user_ward.ward_code` (it holds an `ipd.ward` code; no foreign key yet).
 
 ### Names
 - `snake_case`, singular table names (`app_user`, `audit_event`). Reserved words are avoided (`user` is `app_user`;
@@ -410,6 +410,19 @@ erDiagram
 ```
 
 ### ipd (inpatient)
+
+**Built** (`V048`, AHMS-73): `ward` (kind `PAYING` or `NON_PAYING`, optional sex), `room` (AC or not), `bed` (state
+`FREE`, `RESERVED`, `OCCUPIED`, `CLEANING`, `BLOCKED`), `admission` (`ADMITTED` or `DISCHARGED`), `bed_allocation`,
+`bed_move` and `leave`. Nothing is seeded.
+
+- An allocation is a `tstzrange`, active while it has no end. Exclusion constraints (`btree_gist`, installed in `ipd`)
+  stop two overlapping allocations of one bed or of one admission.
+- It starts open-ended, only for an open admission in a ward of the same kind. It can only be closed, and by the commit
+  there must be a discharge or a `bed_move` to a later allocation. A discharged admission holds no bed.
+- A paying room has one active bed. A ward's code and kind, a room's ward and a bed's room never change.
+- A patient has one open admission; an admission has one open leave, which does not release the bed.
+- `bed.state` is kept in step by the workflows (AHMS-79). The admission number format is undecided (AHMS-82), and
+  `package_id`, `advance_payment_id` and `core.user_ward.ward_code` have no foreign key yet.
 ```mermaid
 erDiagram
     PATIENT ||--o{ ADMISSION : has
@@ -417,6 +430,9 @@ erDiagram
     ROOM ||--o{ BED : has
     ADMISSION ||--o{ BED_ALLOCATION : "sleeps in"
     BED ||--o{ BED_ALLOCATION : "is held by"
+    ADMISSION ||--o{ BED_MOVE : has
+    BED_ALLOCATION ||--o| BED_MOVE : "is left by"
+    ADMISSION ||--o{ LEAVE : "goes on"
     ADMISSION ||--o{ NURSING_NOTE : has
     ADMISSION ||--o{ VITAL_OBSERVATION : has
     ADMISSION ||--o{ MEDICATION_ADMINISTRATION : has
@@ -693,7 +709,7 @@ not map rules to tasks, so keys were chosen from the task titles and each owner 
 | 6 | A user's ward scope for nurses is stored per user | New table and loader | AHMS-240 |
 | 7 | Patient number is unique and permanent; likely duplicates are flagged, never merged automatically | **Built (V010)** for the unique, permanent PID: `UNIQUE` plus a trigger that blocks any change. **Built (V012)** for duplicates: flags in `patient.duplicate_flag`, decided by a reviewer, no merge | AHMS-46, AHMS-56 |
 | 8 | Every readable number is unique, issued once, never reused; temporary offline numbers map to the permanent one on upload | `UNIQUE` columns; sequence service; mapping table | AHMS-149, AHMS-25 |
-| 9 | A bed never has two active allocations at once, online or offline; released only by the discharge workflow | Exclusion constraint on active allocation periods plus a transaction; concurrency test | AHMS-73, AHMS-91, AHMS-127 |
+| 9 | A bed never has two active allocations at once, online or offline; released only by the discharge workflow | **Built (V048, AHMS-73):** exclusion constraint on allocation periods; released only by a discharge or a recorded move; concurrency test. The workflows are AHMS-91 and AHMS-127 | AHMS-73, AHMS-91, AHMS-127 |
 | 10 | Inpatient orders stay blocked until allergy status is set | Application check on a stored status | AHMS-87, AHMS-103 |
 | 11 | A skipped medication dose always has a reason | `CHECK` (skipped needs reason) | AHMS-103, AHMS-97 |
 | 12 | A finalised clinical note is locked; changes add a version (`version`, `amends_id`); errors are voided with a reason, never deleted | Status `CHECK`, no update path, new row per amendment | AHMS-90 |

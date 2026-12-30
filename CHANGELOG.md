@@ -7,6 +7,7 @@ All notable changes to this project are recorded here.
 ### Added
 
 - `JIRA_EMAIL` in `.env.example` (blank), so developers know where to put the Jira account email that goes with `JIRA_API_TOKEN`.
+- AHMS-73: inpatient database tables (wards, rooms, beds, admissions, bed allocations, moves and leave), so a bed can never be given to two patients at once. See the [plan](docs/superpowers/plans/2026-12-30-ahms-73-inpatient-schema.md).
 - AHMS-68: registration now stores which version of the privacy notice was signed, by whom (with a guardian's relationship) and which staff member recorded it, shows the notice in the patient's language, and takes optional photo and research consent separately. The notice wording is a **draft** the hospital has not approved (`V045`, [plan](docs/superpowers/plans/2026-12-30-ahms-68-privacy-consent.md)).
 - AHMS-273: the server can now hold an offline entry sent as a sealed copy, when its author cannot upload it, until an administrator decides or the author uploads it; changes that need a held patient registration wait for it instead of being refused. Computers send no copies and there is no review screen yet (`V044`, [API](docs/api/sync-upload.md#held-changes-ahms-273)).
 - AHMS-139: end-to-end test of the doctor's queue and view-only history in a real browser, which the issue asked for and the first change did not have. It runs with the SC3 acceptance job.
