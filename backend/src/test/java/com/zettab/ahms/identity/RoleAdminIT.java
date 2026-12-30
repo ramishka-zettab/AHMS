@@ -365,6 +365,14 @@ class RoleAdminIT extends PostgresIntegrationTest {
     }
 
     @Test
+    void aRoleCreationWaitsForAUserChangeInProgress() throws Exception {
+        HttpResponse<String> response = whileHolding("SELECT pg_advisory_xact_lock(1370001)",
+            () -> send("POST", ROLES, ADMIN, body(unique(), "\"audit.view\":\"FULL\"", "", 0)), () -> { });
+
+        assertThat(response.statusCode()).isEqualTo(201);
+    }
+
+    @Test
     void aLinkBeingMadeWhileARoleStartsManagingRolesIsCancelled() throws Exception {
         String name = unique();
         long id = create(name, "\"audit.view\":\"FULL\"", "").get("id").asLong();

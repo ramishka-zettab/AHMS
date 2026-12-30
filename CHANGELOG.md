@@ -28,6 +28,7 @@ All notable changes to this project are recorded here.
 
 ### Changed
 
+- AHMS-292: creating or editing a role now re-checks the caller after it has waited its turn, so a caller who was disabled or lost `role.manage` meanwhile is refused.
 - AHMS-287: a change to a user, their wards or store access now re-checks the caller after it has waited its turn, so a permission removed or an account disabled meanwhile is refused.
 - AHMS-284: changing the store access of a user who holds `role.manage` now needs `role.manage`, as other changes to that user do.
 - AHMS-190: the default for paper prescriptions (Q13) now keeps a photo of the paper, as the system plan says, instead of making it optional. The hospital has not approved it yet.

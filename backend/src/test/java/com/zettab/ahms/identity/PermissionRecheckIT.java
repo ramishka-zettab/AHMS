@@ -22,6 +22,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class PermissionRecheckIT extends PostgresIntegrationTest {
 
     private static final String USERS = "/api/v1/admin/users";
+    private static final String ROLES = "/api/v1/admin/roles";
     private static final String SCOPES = "/api/v1/admin/store-scope";
     private static final String CLAIMED = "user.manage:F,user.scope.assign:F,role.manage:F";
     private static final String DOMAIN = "@recheck.test";
@@ -147,6 +148,48 @@ class PermissionRecheckIT extends PostgresIntegrationTest {
             .as("give").isEqualTo(403);
 
         assertThat(snapshot(manager) + snapshot(disabledManager) + snapshot(nurse)).isEqualTo(before);
+    }
+
+    /** AHMS-292: creating and editing roles check the caller again too. */
+    @Test
+    void aCallerWithoutRoleManageAnyMoreNeitherCreatesNorEditsARole() throws Exception {
+        assertNoRoleChange(userManager());
+    }
+
+    @Test
+    void aDisabledCallerNeitherCreatesNorEditsARole() throws Exception {
+        long caller = user(roleId("ADMIN"));
+        jdbc.update("UPDATE core.app_user SET status = 'DISABLED', disabled_reason = 'LONG_LEAVE' WHERE id = ?",
+            caller);
+
+        assertNoRoleChange(caller);
+    }
+
+    private void assertNoRoleChange(long caller) throws Exception {
+        long target = roleId(roleCode(userManager()));
+        String before = roleSnapshot(target);
+        long roles = jdbc.queryForObject("SELECT count(*) FROM core.role", Long.class);
+        String name = "Recheck " + UUID.randomUUID();
+
+        assertThat(send("POST", ROLES, caller, "{\"name\":\"" + name + "\",\"grants\":{\"audit.view\":\"FULL\"},\"stores\":{},\"lockVersion\":0}"))
+            .as("create").isEqualTo(403);
+        assertThat(send("PUT", ROLES + "/" + target, caller,
+            "{\"name\":\"" + name + "\",\"grants\":{\"role.manage\":\"FULL\"},\"stores\":{},\"lockVersion\":0}"))
+            .as("edit").isEqualTo(403);
+
+        assertThat(roleSnapshot(target)).isEqualTo(before);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM core.role", Long.class)).isEqualTo(roles);
+    }
+
+    private String roleCode(long userId) {
+        return jdbc.queryForObject("SELECT r.code FROM core.role r JOIN core.user_role ur ON ur.role_id = r.id "
+            + "WHERE ur.user_id = ?", String.class, userId);
+    }
+
+    private String roleSnapshot(long role) {
+        return jdbc.queryForObject("SELECT concat_ws('|', name, lock_version, (SELECT string_agg(permission_id::text, "
+            + "',' ORDER BY permission_id) FROM core.role_permission WHERE role_id = r.id)) FROM core.role r "
+            + "WHERE id = ?", String.class, role);
     }
 
     @Test
