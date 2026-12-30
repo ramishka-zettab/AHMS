@@ -68,6 +68,36 @@ public class SyncTestHandlers {
         });
     }
 
+    /** A registration: its payload names the temporary number of the record it creates. */
+    @Bean
+    SyncChangeHandler registrationHandler() {
+        SyncChangeHandler body = handler("test.register", context -> {
+            APPLIED.add(context);
+            return "R-" + context.payload().get("tempNumber").asString();
+        });
+        return new SyncChangeHandler() {
+            @Override
+            public String changeType() {
+                return body.changeType();
+            }
+
+            @Override
+            public String requiredPermission() {
+                return body.requiredPermission();
+            }
+
+            @Override
+            public String ownTempNumber(tools.jackson.databind.JsonNode payload) {
+                return payload.path("tempNumber").asString(null);
+            }
+
+            @Override
+            public String apply(ChangeContext context) {
+                return body.apply(context);
+            }
+        };
+    }
+
     private static SyncChangeHandler handler(String type, java.util.function.Function<ChangeContext, String> body) {
         return new SyncChangeHandler() {
             @Override

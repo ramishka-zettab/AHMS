@@ -1,5 +1,7 @@
 package com.zettab.ahms.sync;
 
+import tools.jackson.databind.JsonNode;
+
 /**
  * How one kind of offline change reaches the module that owns it. A module registers one handler bean per change
  * type and calls its own service, so validation, data scope and audit are the same as for an online request.
@@ -21,6 +23,15 @@ public interface SyncChangeHandler {
      */
     default boolean remapsTempNumbers() {
         return true;
+    }
+
+    /**
+     * The temporary number a change of this type gives its new record, or null. When such a change is held for review,
+     * later changes that use the number wait for it instead of being refused (AHMS-273). Must not throw on a malformed
+     * payload.
+     */
+    default String ownTempNumber(JsonNode payload) {
+        return null;
     }
 
     /**

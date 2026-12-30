@@ -598,14 +598,29 @@ erDiagram
         varchar idempotency_key PK
         bigint seq "unique per device"
         varchar status "APPLIED or REJECTED"
+        varchar temp_number "of a refused registration"
         char payload_hash "SHA-256; the payload is never stored"
         timestamptz event_at
         timestamptz entered_at
     }
     DEVICE_CURSOR ||--o{ IDEMPOTENCY : "settled changes of"
+    HELD_CHANGE {
+        bigint id PK
+        varchar device_id
+        varchar idempotency_key "several rows may share it"
+        bigint seq "several rows may share it"
+        char copy_hash "unique with device and key"
+        varchar author_id
+        varchar sender_id
+        varchar temp_number "of a held registration"
+        jsonb sealed_copy "encrypted; cleared when applied"
+        varchar status "OPEN, APPROVED, REFUSED or BY_AUTHOR"
+    }
+    DEVICE_CURSOR ||--o{ HELD_CHANGE : "held changes of"
 ```
 Built (V007, AHMS-157): `DEVICE_CURSOR` and `IDEMPOTENCY` back the sync upload API ([sync-upload](api/sync-upload.md)).
 `V015` (AHMS-248) lets `event_at` and `entered_at` be NULL only on an `INVALID_TIME` refusal (CHECK `idempotency_time_present_unless_invalid_time`), because a refused time can be beyond what PostgreSQL stores.
+Built (`V044`, AHMS-273): `sync.idempotency.temp_number` keeps the temporary number of a refused registration. `sync.held_change` holds [sealed offline changes](api/sync-upload.md#held-changes-ahms-273) for review, never a readable payload. A row is unverified, so several may share a key or a number; only the same copy is stored once. Rows cannot be deleted, what was received cannot be rewritten, only an `OPEN` row can be settled, and the copy is kept while open or refused and cleared once applied.
 `SYNC_BATCH` and `CHANGE_LOG` stay planned; the upload keeps one row per change instead.
 
 Built (V023, AHMS-28): `sync.conflict` holds both versions of a clash (`device_values`, `server_values` as JSON, which can contain personal data), its kind (`RECORD`, `STOCK`, `MONEY`) and the decision. Rows cannot be deleted, the two versions cannot be rewritten, and a stock or money clash can only be resolved as `CORRECTED` with a correction reference. `sync.device_edit` remembers each computer's own run of offline edits of a record; since `V042` (AHMS-273) with its author (`user_id`) and the latest change number (`last_seq`), and a row without them counts as no run. Uploads are ordered per author; `sync.device_cursor.last_seq` is still the number up to which every change of the device is settled. See [sync-conflicts](api/sync-conflicts.md).

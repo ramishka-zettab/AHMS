@@ -39,6 +39,7 @@ ahms:
       key: ${OFFLINE_RECOVERY_KEY:}           # base64 PKCS#8 RSA 3072 private key; blank means off
       old-keys: ${OFFLINE_RECOVERY_OLD_KEYS:} # comma-separated earlier keys, only for opening
     max-batch-size: 100           # most changes one upload may carry; a device sends bigger queues in parts
+    max-sealed-copy-length: 65536 # most characters of one sealed copy's parts together (AHMS-273); a registration needs a few thousand
     pull-page-size: 100           # most records one pull returns; a device asks again while hasMore is true
     todays-appointments-cron: "0 5 * * * *"   # hourly: keeps today's appointment patients in the offline window; "-" turns it off
     future-tolerance: 5m          # how far ahead of the server clock a device's event/entered time may be

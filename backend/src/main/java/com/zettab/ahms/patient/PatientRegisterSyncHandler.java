@@ -51,11 +51,18 @@ class PatientRegisterSyncHandler implements SyncChangeHandler {
     }
 
     @Override
+    public String ownTempNumber(JsonNode payload) {
+        JsonNode temp = payload == null ? null : payload.get("tempNumber");
+        return temp == null || !temp.isString() || temp.asString().isBlank()
+                || temp.asString().length() > TEMP_NUMBER_MAX || temp.asString().indexOf('\u0000') >= 0
+            ? null : temp.asString();
+    }
+
+    @Override
     public String apply(ChangeContext ctx) {
         JsonNode payload = ctx.payload();
-        JsonNode temp = payload == null ? null : payload.get("tempNumber");
-        if (temp == null || !temp.isString() || temp.asString().isBlank()
-                || temp.asString().length() > TEMP_NUMBER_MAX || temp.asString().indexOf('\u0000') >= 0) {
+        String temp = ownTempNumber(payload);
+        if (temp == null) {
             throw new InvalidInputException(List.of(FieldIssue.of("tempNumber", "invalid")));
         }
         JsonNode quickNode = payload.get("quick");
@@ -83,11 +90,11 @@ class PatientRegisterSyncHandler implements SyncChangeHandler {
         String userId = ctx.principal().userId();
         PatientRegistrationView view = service.registerOffline(full, quickRequest, userId, ctx.deviceId(),
             ctx.ipAddress(), ctx.eventAt());
-        if (temp.asString().equals(view.pid())) {
+        if (temp.equals(view.pid())) {
             // sync.temp_number_map refuses temp = permanent; refuse it here, so it is not a server error.
             throw new InvalidInputException(List.of(FieldIssue.of("tempNumber", "invalid")));
         }
-        tempNumbers.map(ctx.deviceId(), PatientRegistrationService.PATIENT_DOC_TYPE, temp.asString(), view.pid(),
+        tempNumbers.map(ctx.deviceId(), PatientRegistrationService.PATIENT_DOC_TYPE, temp, view.pid(),
             userId, ctx.ipAddress());
         return view.pid();
     }
