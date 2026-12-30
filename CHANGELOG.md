@@ -23,6 +23,7 @@ All notable changes to this project are recorded here.
 
 ### Fixed
 - AHMS-278: the doctor, date and time fields of the booking and reschedule forms are now stacked on screens narrower than the large breakpoint, so the doctor's name and the date are no longer cut off on a tablet.
+- AHMS-21: the ten raw material shelf life settings are now listed together on the Settings screen; two medicine settings shared their sort order and appeared between them.
 - AHMS-265: a medicine name pasted with non-breaking spaces at its ends is no longer saved with stray spaces.
 - AHMS-156: after a page reload on a registered computer the lock screen said it was locked for inactivity. It now says the page was reloaded.
 - AHMS-100: the walk-in doctor list shows the title as part of the name, and Today's visits shows patient names as registered instead of in capitals.
