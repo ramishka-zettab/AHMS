@@ -57,7 +57,10 @@ describe('registration form', () => {
 
   it('needs the guardian name when someone else signs', () => {
     const form = { ...filled(), signedBy: 'GUARDIAN' }
-    expect(missingFields(3, form, today)).toEqual(['privacyNotice.guardianName'])
+    expect(missingFields(3, form, today)).toEqual([
+      'privacyNotice.guardianName',
+      'privacyNotice.guardianRelationshipCode',
+    ])
   })
 
   it('builds the request, leaving blanks and unused allergy rows out', () => {
@@ -70,7 +73,15 @@ describe('registration form', () => {
       nic: null,
       allergies: [],
       emergencyContact: { name: 'Bo', relationshipCode: 'SPOUSE', phone: '0700000001' },
-      privacyNotice: { signed: true, signedBy: 'PATIENT', guardianName: null },
+      privacyNotice: {
+        signed: true,
+        signedBy: 'PATIENT',
+        guardianName: null,
+        guardianRelationshipCode: null,
+        noticeVersion: null,
+        photoConsent: false,
+        researchConsent: false,
+      },
     })
   })
 

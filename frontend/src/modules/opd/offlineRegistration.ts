@@ -44,7 +44,12 @@ export async function checkQuickRegistration(
   const { signed, signedBy, guardianName } = r.privacyNotice
   if (!signed) problem('privacyNotice.signed', 'AssertTrue')
   if (!signedBy) problem('privacyNotice.signedBy', 'NotNull')
-  else if (signedBy !== 'PATIENT') text('privacyNotice.guardianName', guardianName)
+  else if (signedBy !== 'PATIENT') {
+    text('privacyNotice.guardianName', guardianName)
+    if (!r.privacyNotice.guardianRelationshipCode) {
+      problem('privacyNotice.guardianRelationshipCode', 'NotNull')
+    }
+  }
   if (rules && r.ageYears !== null && r.ageYears < rules.adultAgeYears && signedBy !== 'GUARDIAN') {
     problem('privacyNotice.signedBy', 'GuardianRequired')
   }

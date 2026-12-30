@@ -43,7 +43,7 @@ class PatientRegistrationValidatorTest {
         EmergencyContactInput emergencyContact = new EmergencyContactInput("Contact", "SPOUSE", "0712345679");
         String allergyStatus = "RECORDED";
         List<AllergyInput> allergies = List.of(new AllergyInput("Substance", "TYPE_A", "SEV_A", "Rash"));
-        PrivacyNoticeInput privacyNotice = new PrivacyNoticeInput(true, "PATIENT", null);
+        PrivacyNoticeInput privacyNotice = new PrivacyNoticeInput(true, "PATIENT", null, null, null, null, null);
 
         RegisterPatientRequest build() {
             return new RegisterPatientRequest(titleCode, firstName, lastName, sexCode, dateOfBirth, ageYears, nic,
@@ -143,9 +143,9 @@ class PatientRegistrationValidatorTest {
     @Test
     void guardianNameIsBoundedForEverySigner() {
         String tooLong = "x".repeat(201);
-        assertThat(validate(r -> r.privacyNotice = new PrivacyNoticeInput(true, "PATIENT", tooLong)))
+        assertThat(validate(r -> r.privacyNotice = new PrivacyNoticeInput(true, "PATIENT", tooLong, null, null, null, null)))
             .contains(issue("privacyNotice.guardianName", "Size"));
-        assertThat(validate(r -> r.privacyNotice = new PrivacyNoticeInput(true, "PATIENT", "x".repeat(200))))
+        assertThat(validate(r -> r.privacyNotice = new PrivacyNoticeInput(true, "PATIENT", "x".repeat(200), null, null, null, null)))
             .isEmpty();
     }
 
@@ -163,7 +163,7 @@ class PatientRegistrationValidatorTest {
                 "allergies[0].substance"),
             Arguments.of((Consumer<Req>) r -> r.allergies = List.of(new AllergyInput("S", null, null, nul)),
                 "allergies[0].reaction"),
-            Arguments.of((Consumer<Req>) r -> r.privacyNotice = new PrivacyNoticeInput(true, "PATIENT", nul),
+            Arguments.of((Consumer<Req>) r -> r.privacyNotice = new PrivacyNoticeInput(true, "PATIENT", nul, null, null, null, null),
                 "privacyNotice.guardianName"));
     }
 
@@ -187,13 +187,13 @@ class PatientRegistrationValidatorTest {
 
     @Test
     void privacyNoticeMustBeSigned() {
-        assertThat(validate(r -> r.privacyNotice = new PrivacyNoticeInput(false, "PATIENT", null)))
+        assertThat(validate(r -> r.privacyNotice = new PrivacyNoticeInput(false, "PATIENT", null, null, null, null, null)))
             .contains(issue("privacyNotice.signed", "AssertTrue"));
-        assertThat(validate(r -> r.privacyNotice = new PrivacyNoticeInput(null, "PATIENT", null)))
+        assertThat(validate(r -> r.privacyNotice = new PrivacyNoticeInput(null, "PATIENT", null, null, null, null, null)))
             .contains(issue("privacyNotice.signed", "AssertTrue"));
-        assertThat(validate(r -> r.privacyNotice = new PrivacyNoticeInput(true, "GUARDIAN", null)))
+        assertThat(validate(r -> r.privacyNotice = new PrivacyNoticeInput(true, "GUARDIAN", null, "SPOUSE", null, null, null)))
             .contains(issue("privacyNotice.guardianName", "NotNull"));
-        assertThat(validate(r -> r.privacyNotice = new PrivacyNoticeInput(true, "GUARDIAN", " ")))
+        assertThat(validate(r -> r.privacyNotice = new PrivacyNoticeInput(true, "GUARDIAN", " ", "SPOUSE", null, null, null)))
             .contains(issue("privacyNotice.guardianName", "NotBlank"));
     }
 
@@ -206,12 +206,22 @@ class PatientRegistrationValidatorTest {
             .contains(issue("privacyNotice.signedBy", "GuardianRequired"));
         assertThat(validate(r -> {
             r.dateOfBirth = TODAY;
-            r.privacyNotice = new PrivacyNoticeInput(true, "GUARDIAN", "Guardian Name");
+            r.privacyNotice = new PrivacyNoticeInput(true, "GUARDIAN", "Guardian Name", "SPOUSE", null, null, null);
         })).isEmpty();
         assertThat(validate(r -> {
             r.dateOfBirth = TODAY;
-            r.privacyNotice = new PrivacyNoticeInput(true, "NEXT_OF_KIN", "Kin Name");
+            r.privacyNotice = new PrivacyNoticeInput(true, "NEXT_OF_KIN", "Kin Name", "SPOUSE", null, null, null);
         })).contains(issue("privacyNotice.signedBy", "GuardianRequired"));
+    }
+
+    @Test
+    void whoeverSignsForThePatientSaysHowTheyAreRelated() {
+        assertThat(validate(r -> r.privacyNotice =
+            new PrivacyNoticeInput(true, "NEXT_OF_KIN", "Kin Name", null, null, null, null)))
+            .contains(issue("privacyNotice.guardianRelationshipCode", "NotNull"));
+        assertThat(validate(r -> r.privacyNotice =
+            new PrivacyNoticeInput(true, "NEXT_OF_KIN", "Kin Name", "NOPE", null, null, null)))
+            .contains(issue("privacyNotice.guardianRelationshipCode", "UnknownCode"));
     }
 
     static Stream<Arguments> codeFields() {
@@ -267,7 +277,7 @@ class PatientRegistrationValidatorTest {
         String mobile = "0712345678";
         String language = "EN";
         String patientType = "NON_PAYING";
-        PrivacyNoticeInput privacyNotice = new PrivacyNoticeInput(true, "PATIENT", null);
+        PrivacyNoticeInput privacyNotice = new PrivacyNoticeInput(true, "PATIENT", null, null, null, null, null);
     }
 
     private static List<FieldIssue> validateQuick(Consumer<QuickBuilder> change) {
