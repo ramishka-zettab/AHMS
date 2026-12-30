@@ -199,7 +199,8 @@ public class SyncUploadService {
         if (!known.isEmpty()) {
             Stored stored = known.get(0);
             // A copy, and a change decided from a copy, cannot be compared by the hash of a readable payload.
-            boolean compareHash = !copy && (held == null || HeldChanges.BY_AUTHOR.equals(held.status()));
+            boolean compareHash = !copy && (held == null || HeldChanges.OPEN.equals(held.status())
+                || HeldChanges.BY_AUTHOR.equals(held.status()));
             if (stored.seq() != change.seq() || (copy && !stored.userId().equals(change.enteredBy()))
                     || (compareHash && !stored.payloadHash().equals(hash))) {
                 return refusedWithoutRecord(change, CODE_KEY_REUSED);
@@ -251,8 +252,8 @@ public class SyncUploadService {
 
         Status status = refusal == null ? Status.APPLIED : Status.REJECTED;
         record(principal, ip, deviceId, change, eventAt, enteredAt, hash, status, refusal, entityId);
-        if (held != null && HeldChanges.OPEN.equals(held.status())) {
-            // Also a row that is not this entry: the key now has its settled answer.
+        // Only the author's own upload ends a held row: another user's use of the key leaves the copy for review.
+        if (held != null && HeldChanges.OPEN.equals(held.status()) && held.authorId().equals(principal.userId())) {
             heldChanges.settleByAuthor(deviceId, change.idempotencyKey(), principal.userId(), utc(now()), refusal,
                 entityId);
         }

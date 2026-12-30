@@ -84,5 +84,6 @@ that computer while online. An entry the server always fails on still blocks its
 ### To settle in PR 6
 - A decision writes the `sync.idempotency` row (`user_id` = author) with the held row, under the device cursor lock, and advances the cursor; replays answer from that row.
 - The row's `(device, seq)` may since have been settled by another entry, because readable uploads ignore held rows. Approving it must not fail on the `sync.idempotency` unique constraint.
+- A key can be settled by another user's upload while a held row under it stays open. Approving that row must not fail on the `(device, key)` unique constraint either.
 - Refused and forged rows stay out of the series: a refusal must not move the author's last settled number. Either write no `sync.idempotency` row for a refusal and answer its replays from the held row, or leave such rows out of the series query. Until then a refused held change has no replay answer.
 - Approving a number moves the author's last settled number past any lower one not yet uploaded, which would then be `SEQUENCE_ALREADY_USED`. Approve in number order, or keep approvals out of the series too. An approved forged row with a high number would block its author.

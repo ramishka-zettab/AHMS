@@ -276,13 +276,25 @@ class HeldChangeIT extends PostgresIntegrationTest {
     }
 
     @Test
+    void anotherUsersUploadUnderTheSameKeyLeavesTheAuthorsCopyAlone() throws Exception {
+        ok(SENDER, copy(1, "k1", note("a", 0)));
+
+        assertThat(answers(ok(SENDER, readable(2, "k1", SENDER, note("x", 0))))).containsExactly("APPLIED");
+
+        assertThat(held("k1")).containsEntry("status", "OPEN");
+        assertThat(held("k1").get("sealed_copy")).isNotNull();
+        assertThat(answers(ok(SENDER, readable(2, "k1", SENDER, note("changed", 0)))))
+            .containsExactly("REJECTED:IDEMPOTENCY_KEY_REUSED");
+    }
+
+    @Test
     void aForgedRegistrationDoesNotHoldBackTheRealOneNorWhatFollowsIt() throws Exception {
         String temp = "TMP-" + device + "-0001";
         ok(SENDER, copy(1, "forged", SENDER, seal(1, "forged", SENDER,
             entry("test.register", Map.of("tempNumber", temp), 0))));
 
-        assertThat(answers(ok(AUTHOR, readable(2, "k2", AUTHOR, entry("test.register", Map.of("tempNumber", temp), 0)))))
-            .containsExactly("APPLIED");
+        Map<String, Object> real = readable(2, "k2", AUTHOR, entry("test.register", Map.of("tempNumber", temp), 0));
+        assertThat(answers(ok(AUTHOR, real))).containsExactly("APPLIED");
         // The real registration has its permanent number (the test handler does not map it itself).
         tempNumbers.map(device, "PATIENT", temp, "PID-" + device, AUTHOR, null);
 

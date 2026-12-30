@@ -76,7 +76,7 @@ All five are required: `type` is non-blank text of at most 100 characters; `payl
 
 **A held change is unverified.** Anyone on a registered computer can seal an entry in another user's name, so a held row may let numbering continue but never refuses a readable upload:
 - `previousSeq` is accepted when it is the author's last settled `seq`, or the `seq` of an open held change of that author above it. Higher than that and not held: `SEQUENCE_GAP`; lower than the last settled: `SEQUENCE_ALREADY_USED`. A held row never moves the series by itself, however high its number.
-- A readable upload ignores held rows when judging whether a `seq` is used, and one that reuses a held row's key with another `seq` or author is applied as usual; the held row becomes `BY_AUTHOR`.
+- A readable upload ignores held rows when judging whether a `seq` is used, and one that reuses a held row's key with another `seq` or author is applied as usual. The held row becomes `BY_AUTHOR` only when it is in the uploader's name; another user's stays open with its copy.
 - A copy is still refused (`SEQUENCE_ALREADY_USED`) on a number another held row already has.
 
 **Dependencies.** When a held change is a registration, its temporary number is stored (`SyncChangeHandler.ownTempNumber`), only when it has the form that computer makes them (`TMP-<computer>-<count>`), so an unverified copy cannot make ordinary values wait. A later readable change from that computer whose payload equals that number is not given to its handler, which would refuse it for good: with `sealed` it is held too (if no held row has its `seq`), otherwise the answer is `NOT_PROCESSED` `WAITS_FOR_HELD_CHANGE`. A number that already has its permanent number, or that the change registers itself, is not waited for.
