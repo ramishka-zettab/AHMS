@@ -67,6 +67,10 @@ Photo (file upload), a settings screen for the registration rules.
 
 When the server cannot be reached, the registration screen on a set-up computer queues the registration as a `patient.register` change ([sync upload](sync-upload.md)) and shows a temporary number.
 
+## Reading the duplicate review queue
+
+`GET /api/v1/patients/duplicates` and `GET /api/v1/patients/duplicates/{id}` need `duplicate.review`. Each patient shown is written to the audit log as `PATIENT_RECORD_VIEWED` with `view: duplicate-review` (AHMS-30).
+
 ## Preview likely duplicates
 
 `POST /api/v1/patients/duplicates/preview` needs `patient.create` and a **full** `patient.view` grant, because the answer names other patients; an absent or limited grant gets 403. Used by the wizard while the front desk types. It reads only: nothing is saved, flagged, merged or audited. It is a POST so that no personal data is put in a URL.

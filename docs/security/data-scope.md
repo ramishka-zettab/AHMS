@@ -33,6 +33,8 @@ Added by AHMS-126. Two checks run on the server for every `/api` request. Hiding
    - `ownRecordsOnly(key)` is true when the key is held only in the limited form (for example the therapist).
    - `requireStore` and `requireWard` throw `ScopeViolationException`.
 
+Every endpoint and the permission it needs is also listed in `backend/src/test/resources/security/endpoint-permissions.txt` (SC23, AHMS-30). `EndpointRoleMatrixIT` fails when the list and the code differ, runs every seeded role through each guard, and checks that only `OPEN` endpoints answer without sign-in. Change the list by hand when an endpoint is added or re-guarded.
+
 A refusal returns 403 in the standard error shape (`FORBIDDEN`, `error.http.403`); nobody signed in returns 401 (`UNAUTHORIZED`, `error.http.401`). Every refusal writes an audit row with action `ACCESS_REFUSED` and reason `MISSING_PERMISSION` or `OUTSIDE_SCOPE`.
 
 ### Patient records (AHMS-60)

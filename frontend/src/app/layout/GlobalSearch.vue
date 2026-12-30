@@ -11,8 +11,8 @@ const router = useRouter()
 const auth = useAuthStore()
 const allowed = computed(() => auth.has('patient.view'))
 const text = ref('')
-// The full hint does not fit a narrow search box.
-const { smAndDown: narrow } = useDisplay()
+// The full sentence fits no search box here, and below this width not even the list of what can be searched.
+const { lgAndUp: wide } = useDisplay()
 
 /** The text is handed over in memory, never in the address. */
 function search() {
@@ -26,7 +26,7 @@ function search() {
   <v-text-field
     v-model="text"
     class="global-search"
-    :placeholder="t(narrow ? 'shell.searchShort' : 'shell.search')"
+    :placeholder="t(wide ? 'shell.searchHint' : 'shell.searchShort')"
     :aria-label="t('shell.search')"
     :disabled="!allowed"
     density="compact"
