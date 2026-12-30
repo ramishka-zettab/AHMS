@@ -2,6 +2,7 @@ package com.zettab.ahms.identity;
 
 import com.zettab.ahms.audit.AuditEvent;
 import com.zettab.ahms.audit.AuditService;
+import com.zettab.ahms.security.AhmsPrincipal;
 import com.zettab.ahms.security.ScopeLevel;
 import com.zettab.ahms.shared.paging.PageQuery;
 import com.zettab.ahms.shared.paging.PageResult;
@@ -14,7 +15,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-/** Store access set on a user (AHMS-141). It applies from the user's next request and is audited before and after. */
+/** Store access set on a user (AHMS-141). It applies from the user's next request and is audited before and after. Changing
+ * the stores of a user who holds {@code role.manage} needs {@code role.manage} too (AHMS-284). */
 @Service
 public class StoreScopeService {
 
@@ -38,12 +40,14 @@ public class StoreScopeService {
     }
 
     @Transactional
-    public UserScopeView save(long userId, StoreScopeRequest request, String actor, String ip) {
+    public UserScopeView save(long userId, StoreScopeRequest request, AhmsPrincipal actor, String ip) {
         Stores.requireKnown(request.stores());
+        UserChanges.lock(jdbc);
         // The lock keeps two admins from recording the same "before".
         if (jdbc.queryForList("SELECT id FROM core.app_user WHERE id = ? FOR UPDATE", Long.class, userId).isEmpty()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
+        UserChanges.requireMayTouch(jdbc, actor, userId);
         String before = Stores.describe(own(userId));
         request.stores().forEach((code, level) -> {
             jdbc.update("DELETE FROM core.user_store_scope WHERE user_id = ? AND location_code = ?", userId, code);
@@ -52,7 +56,7 @@ public class StoreScopeService {
                     userId, code, level.name());
             }
         });
-        audit.record(new AuditEvent(actor, null, ip, "STORE_SCOPE_CHANGED", "user_store_scope", String.valueOf(userId),
+        audit.record(new AuditEvent(actor.userId(), null, ip, "STORE_SCOPE_CHANGED", "user_store_scope", String.valueOf(userId),
             null, null, Map.of("before", before, "after", Stores.describe(own(userId)))));
         return jdbc.queryForObject(SELECT_USER + " WHERE id = ?",
             (rs, i) -> view(userId, rs.getString("username"), rs.getString("display_name")), userId);

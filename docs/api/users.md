@@ -25,7 +25,7 @@ Errors use the shape in [conventions](conventions.md). Users are never deleted.
   `security.reset_link_validity` (30 minutes by default); "Reset password" makes a new one. Whoever holds it can set the
   password.
 - **Who manages roles.** Giving a role that holds `role.manage`, or changing roles of, disabling, enabling or resetting a
-  user who has one, needs `role.manage` (`403`), as does changing your own roles. [Changing the wards](ward-assignment.md) of a user who holds `role.manage` also needs it (changing your own wards adds no rule of its own).
+  user who has one, needs `role.manage` (`403`), as does changing your own roles. [Changing the wards](ward-assignment.md) of a user who holds `role.manage` also needs it (changing your own wards adds no rule of its own), and so does changing their [store access](roles.md).
   With `user.manage` and `user.scope.assign`, any other role can be given to other users.
 - **Links are cancelled** when a user's roles change or they are disabled, both the links for them and the ones they made;
   also when a role gains or loses `role.manage`, `user.manage` or `user.scope.assign`.

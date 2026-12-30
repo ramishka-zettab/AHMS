@@ -25,6 +25,7 @@ All notable changes to this project are recorded here.
 
 ### Changed
 
+- AHMS-284: changing the store access of a user who holds `role.manage` now needs `role.manage`, as other changes to that user do.
 - AHMS-261: adding or removing the wards of a user who manages roles now needs `role.manage`, as other changes to that user already do ([API](docs/api/ward-assignment.md)).
 - `CLAUDE.md` and `AGENTS.md` now say that `scripts/setup` also starts file storage and that `scripts/reset-db` also deletes stored documents (follow-up to AHMS-63).
 - AHMS-273: on a shared computer, one person's waiting offline entries no longer stop anyone else's from uploading.
