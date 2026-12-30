@@ -236,6 +236,12 @@ class TempNumbersIT extends PostgresIntegrationTest {
     }
 
     @Test
+    void aLimitedPatientViewCannotLookUpTemporaryNumbers() throws Exception {
+        assertThat(send("GET", "/api/v1/sync/temp-numbers?permanentNumber=PID000134", null, "u-adm", "patient.view:L")
+            .statusCode()).isEqualTo(403);
+    }
+
+    @Test
     void thePermissionsAreChecked() throws Exception {
         String path = "/api/v1/sync/temp-numbers?permanentNumber=PID000134";
 

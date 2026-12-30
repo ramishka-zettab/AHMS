@@ -29,6 +29,8 @@
     <archunit.version>1.5.1</archunit.version>
     <bouncycastle.version>1.87</bouncycastle.version>
     <poi.version>6.0.1</poi.version>
+    <!-- AHMS-30: CVE-2026-118028 (critical) in the Spring Boot managed 11.0.27. Remove when the parent has 11.0.29. -->
+    <tomcat.version>11.0.29</tomcat.version>
   </properties>
 
   <dependencies>

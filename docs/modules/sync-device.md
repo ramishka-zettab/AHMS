@@ -33,13 +33,17 @@ until it has been fetched once there is no warning.
 
 Know before relying on it:
 - Clearing the browser's data deletes waiting entries, and the computer must then be registered under a new name.
-- One user's waiting entry waits until they sign in there (also a disabled user's, AHMS-273). It holds up nobody else.
+- One user's waiting entry holds up nobody else. It uploads when they sign in there (also a disabled user's). With a
+  [recovery key](#recovery-key-ahms-273), whoever is signed in also sends its copy for approval after `offline.admin_alert`
+  hours ([copies](#copies-on-computers-ahms-273)).
 - A password changed elsewhere (an administrator's reset link, or the user's own change on another computer) needs the previous one once. A change made
   on this computer moves the store at once.
 - After a password change, offline sign-in needs the **previous** password until the previous-password prompt has been completed online. If it
-  was forgotten while entries are waiting, that user cannot sign in offline on that computer at all.
-- **A forgotten previous password with entries waiting means those entries are never uploaded.** Those entries stay `PENDING` and
-  unreadable. Other users' entries still upload. Recovery is being built in AHMS-273.
+  was forgotten while entries are waiting, they can hand those over for approval (below) and then work offline again. Where
+  that is refused, that user cannot sign in offline on that computer.
+- **A forgotten previous password** with entries waiting: the user can send their copies for an administrator's approval,
+  after which they cannot be read there again. It is refused without a recovery key or a usable copy of every waiting
+  entry; those entries then stay `PENDING` and unreadable ([copies](#copies-on-computers-ahms-273)).
 - Encryption protects a copied profile or disk only as far as the password is hard to guess. It does not protect an unlocked screen.
 - A user must have signed in online once on a computer before they can sign in there without the server
   ([sign-in API](../api/auth.md#signing-in-without-the-server)).
@@ -70,6 +74,8 @@ that is uploaded, and an administrator's [approval or refusal](../api/sync-confl
 - **Changing it:** move the old value to `OFFLINE_RECOVERY_OLD_KEYS`, set a new `OFFLINE_RECOVERY_KEY`, restart. Computers get
   the new public key with their next upload policy. Keep an old key while any copy sealed with it may still arrive or wait
   for review: a computer can be offline for a long time.
+- Blanking or deleting the key before a handed-over copy is sent leaves that author's later entries on that computer
+  blocked until the key is restored.
 - `GET /api/v1/sync/upload-policy` returns `{ "warnAfterHours", "reviewAfterHours", "recoveryKey": { "id", "publicKey" } }`,
   `recoveryKey` being `null` without a key. `reviewAfterHours` is `offline.admin_alert`. `publicKey` is base64 SPKI;
   `id` is the first 16 bytes of its SHA-256, in hex.

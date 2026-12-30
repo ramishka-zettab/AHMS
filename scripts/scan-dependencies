@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Fails on a known HIGH or CRITICAL vulnerability in what the application ships or is built with (AHMS-30).
+# Needs Docker, and the backend jar: cd backend && ./mvnw -DskipTests package
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+# Trivy 0.77.0, pinned by digest: its images and action were once replaced under the same tag (GHSA-69fq-xp46-6x23).
+TRIVY="aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36"
+CACHE="ahms_trivy_cache"
+
+jars=(backend/target/*.jar)
+if [ ! -f "${jars[0]}" ]; then
+  echo "No jar in backend/target: run 'cd backend && ./mvnw -DskipTests package' first." >&2
+  exit 1
+fi
+# With no lockfile Trivy finds nothing and succeeds.
+if [ ! -f frontend/package-lock.json ]; then
+  echo "frontend/package-lock.json is missing: the frontend would not be scanned." >&2
+  exit 1
+fi
+
+scan() {
+  docker run --rm -v "$CACHE:/root/.cache" -v "$PWD/$1:/src:ro" "$TRIVY" "$2" \
+    --scanners vuln --severity HIGH,CRITICAL --exit-code 1 --no-progress "${@:3}" /src
+}
+
+status=0
+scan backend/target rootfs || status=1
+scan frontend fs --include-dev-deps || status=1
+exit "$status"
