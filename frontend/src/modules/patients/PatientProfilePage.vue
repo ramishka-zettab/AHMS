@@ -8,6 +8,7 @@ import { useReferenceList } from '../reference-data/useReferenceList'
 import { PATIENT_TYPES, emptyAllergy, labelKeyOf } from '../registration/form'
 import AllergyChips from './AllergyChips.vue'
 import { createPatientsApi, type PatientDetails, type PatientsApi } from './api'
+import PatientDocuments from './PatientDocuments.vue'
 
 const props = defineProps<{ id: number; api?: PatientsApi; referenceApi?: ReferenceDataApi }>()
 const api = props.api ?? createPatientsApi()
@@ -267,5 +268,12 @@ watch(
         </tr>
       </tbody>
     </v-table>
+
+    <PatientDocuments
+      v-if="auth.has('patient.document.view')"
+      :key="patient.id"
+      :patient-id="patient.id"
+      :api="api"
+    />
   </template>
 </template>

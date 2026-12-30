@@ -18,6 +18,8 @@ Roles: ADM Admin, REC Receptionist, DOC Doctor, NUR Nurse, THE Therapist, PHA Ph
 |---|---|---|---|
 | `patient.view` | See a patient's record | patient | ADM L, REC F, DOC F, NUR F, THE L, PHA L, CSH L |
 | `patient.create` | Register a new patient and edit demographics | patient | REC F |
+| `patient.document.view` | List and download a patient's documents | patient | REC F, DOC F |
+| `patient.document.upload` | Add a document to a patient's record | patient | REC F, DOC F |
 | `duplicate.review` | Review and merge possible duplicate patient records | patient | ADM F |
 | `appointment.manage` | Book, change and cancel appointments and manage the queue | patient | REC F |
 | `queue.serve` | Call the next patient in one's own queue. The queue screen also needs a full `patient.view` grant (AHMS-139, added after the plan) | patient | DOC F |
@@ -94,7 +96,7 @@ Read on 2026-12-30 from the [V10] prototype, screen "Roles and permissions" (AHM
 | `settings.edit` | Edit settings (prices, rules, taxes, limits) | `settings.edit` |
 | `dayprint` | End-of-day print | `dayprint.print` |
 
-Store 1 and Store 2 access is None, View or Full for each created role. It says which of the `store1.*` and `store2.*` keys the `store.*` entries stand for. The builder has no entry for stock counts (`store1.count`, `store2.count`) or for the pharmacy counter stock (`inventory.*`).
+Store 1 and Store 2 access is None, View or Full for each created role. It says which of the `store1.*` and `store2.*` keys the `store.*` entries stand for. The builder has no entry for stock counts (`store1.count`, `store2.count`), for the pharmacy counter stock (`inventory.*`) or for patient documents (`patient.document.*`).
 
 ### Default access grid
 
@@ -121,7 +123,7 @@ Role codes as in the key table, plus GOV Clinical governance (not seeded: Releas
 | Audit log | ADM F, GOV L | `audit.view` |
 | Clinical templates | DOC L, THE L, PHA L, GOV F | `settings.clinical.approve` |
 
-`sync.status.view` and `conflict.resolve` have no area in the grid.
+`sync.status.view`, `conflict.resolve`, `patient.document.view` and `patient.document.upload` have no area in the grid.
 
 - **Clinical templates** covers writing and signing off templates and consent wording. Only the sign-off has a key (`settings.clinical.approve`). No template editor exists yet; the feature that adds one adds its key.
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Deletes the LOCAL database volume and starts a fresh, empty database.
+# Deletes the LOCAL database and file storage volumes and starts them fresh and empty.
 # Usage: scripts/reset-db [--yes]
 set -euo pipefail
 
@@ -13,7 +13,8 @@ if [ ! -f "$ENV_FILE" ]; then
 fi
 
 if [ "${1:-}" != "--yes" ]; then
-  echo "This deletes the Docker volume ahms_pgdata: ALL data in the local AHMS database."
+  echo "This deletes the Docker volumes ahms_pgdata and ahms_storage: ALL data in the local AHMS database,"
+  echo "and every stored patient document."
   read -r -p "Type 'yes' to continue: " answer || answer=""
   if [ "$answer" != "yes" ]; then
     echo "Aborted. Nothing was changed." >&2
@@ -37,4 +38,4 @@ fi
 
 "${COMPOSE[@]}" down -v
 "${COMPOSE[@]}" up -d --wait
-echo "Local database was reset and is healthy."
+echo "Local database and file storage were reset and are healthy."

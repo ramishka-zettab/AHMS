@@ -50,7 +50,7 @@ and Tamil labels are draft wording for the hospital's language reviewer.
 | `hospital.address` | TEXT | unset | 1 to 500 | |
 | `hospital.phone` | TEXT | unset | 1 to 40 | |
 | `hospital.email` | EMAIL | unset | 3 to 254 | |
-| `hospital.logo` | DOCUMENT | unset, cannot be set until file storage exists (AHMS-63) | | |
+| `hospital.logo` | DOCUMENT | unset, cannot be set yet: there is no logo upload | | |
 | `money.currency` | TEXT | LKR | 3 | |
 | `money.tax_rate` | DECIMAL | 0 | 0 to 100 | percent |
 | `money.rounding` | DECIMAL | 1 | 0.01 to 1000 | money |
@@ -62,6 +62,7 @@ and Tamil labels are draft wording for the hospital's language reviewer.
 | `security.reset_link_validity` | INTEGER | 30 | 5 to 1440 | minutes |
 | `security.lockout_attempts` | INTEGER | unset: **nobody is locked out** | 3 to 20 | times |
 | `security.access_token_lifetime` | INTEGER | 15 | 1 to 60 | minutes |
+| `security.document_link_validity` | INTEGER | 5 | 1 to 60 | minutes |
 | `ward.round_times` (clinical) | TIME_LIST | pending 06:00, 10:00, 14:00, 18:00, 22:00 | 1 to 24 | |
 | `ward.vitals_interval` (clinical) | INTEGER | pending 4 | 1 to 24 | hours |
 | `ward.meal_times` (clinical) | TIME_LIST | unset | 1 to 8 | |
@@ -77,6 +78,7 @@ and Tamil labels are draft wording for the hospital's language reviewer.
 | `limits.default_advance` | DECIMAL | 30 | 0 to 100 | percent |
 | `limits.token_slot` | INTEGER | 10 | 1 to 240 | minutes |
 | `limits.late_arrival` | INTEGER | 15 | 0 to 240 | minutes |
+| `limits.document_max_size` | INTEGER | 10 | 1 to 20 | MB |
 | `limits.follow_up_window` | INTEGER | unset | 1 to 3650 | days |
 | `limits.duplicate_same_name` | INTEGER | 55 | 0 to 1000 | points |
 | `limits.duplicate_similar_name` | INTEGER | 30 | 0 to 1000 | points |

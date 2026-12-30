@@ -12,6 +12,8 @@ All endpoints need a **full** `patient.view` grant. The plan does not yet say wh
 
 Audit: `PATIENT_UPDATED` (pid, changed field names, before and after hash), `ALLERGY_NONE_KNOWN`, `ALLERGY_RECORDED` (pid, allergy id), and `PATIENT_RECORD_VIEWED` (pid, `view: profile`) each time `GET /api/v1/patients/{id}` returns a profile. A refused or unknown-patient request records no view. No values are written. The search list is not audited.
 
+Documents on a patient have their own endpoints and permissions: [patient-documents](patient-documents.md).
+
 ## Not done
 
 - Ward narrowing for nurses (needs admissions, AHMS-73) and session narrowing for therapists (AHMS-69).

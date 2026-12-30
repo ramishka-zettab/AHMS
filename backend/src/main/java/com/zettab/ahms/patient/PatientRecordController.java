@@ -74,7 +74,8 @@ public class PatientRecordController {
         return service.recordAllergy(id, body, principal.userId(), request.getRemoteAddr());
     }
 
-    static void requireAllPatients(AhmsPrincipal principal) {
+    /** Also for the patient module's other endpoints, such as documents. */
+    public static void requireAllPatients(AhmsPrincipal principal) {
         if (!principal.holds(VIEW) || principal.isLimited(VIEW)) {
             throw new ScopeViolationException("patient records need a full " + VIEW + " grant");
         }
