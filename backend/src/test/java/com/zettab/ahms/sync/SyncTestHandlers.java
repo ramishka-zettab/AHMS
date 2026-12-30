@@ -7,11 +7,13 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 
 /** Stand-ins for module services: they record what the sync layer asked them to apply. */
 @TestConfiguration
+@Import(ReviewTestHandlers.class)
 public class SyncTestHandlers {
 
     public static final String WRITE_PERMISSION = "test.sync.write";

@@ -7,6 +7,8 @@ All notable changes to this project are recorded here.
 ### Added
 
 - AHMS-258: a signed-in user can change their own password from the user menu by giving the current one, so they no longer need a reset link from an admin. Their other sessions end. The endpoint needs no permission (new `@SignedInEndpoint` marker), so no role can lose it.
+- AHMS-273: an administrator with full `conflict.resolve` rights can now list, open, approve and refuse held offline entries. An approved entry is applied as its author, never with the administrator's rights, and every opening is audited. There is no screen yet ([API](docs/api/sync-conflicts.md#held-changes-ahms-273), [design](docs/superpowers/specs/2026-12-30-ahms-273-recover-offline-entries-design.md)).
+- `JIRA_EMAIL` in `.env.example` (blank), so developers know where to put the Jira account email that goes with `JIRA_API_TOKEN`.
 - AHMS-68: registration now stores which version of the privacy notice was signed, by whom (with a guardian's relationship) and which staff member recorded it, shows the notice in the patient's language, and takes optional photo and research consent separately. The notice wording is a **draft** the hospital has not approved (`V045`, [plan](docs/superpowers/plans/2026-12-30-ahms-68-privacy-consent.md)).
 - AHMS-273: the server can now hold an offline entry sent as a sealed copy, when its author cannot upload it, until an administrator decides or the author uploads it; changes that need a held patient registration wait for it instead of being refused. Computers send no copies and there is no review screen yet (`V044`, [API](docs/api/sync-upload.md#held-changes-ahms-273)).
 - AHMS-139: end-to-end test of the doctor's queue and view-only history in a real browser, which the issue asked for and the first change did not have. It runs with the SC3 acceptance job.
@@ -20,6 +22,7 @@ All notable changes to this project are recorded here.
 
 ### Changed
 
+- AHMS-261: adding or removing the wards of a user who manages roles now needs `role.manage`, as other changes to that user already do ([API](docs/api/ward-assignment.md)).
 - `CLAUDE.md` and `AGENTS.md` now say that `scripts/setup` also starts file storage and that `scripts/reset-db` also deletes stored documents (follow-up to AHMS-63).
 - AHMS-273: on a shared computer, one person's waiting offline entries no longer stop anyone else's from uploading.
 - AHMS-273: the server now orders offline changes per user on each computer (optional `previousSeq` in the upload), so one person's waiting entry will not hold up a colleague's once computers send it. An edit that arrives late from another person on the same computer is shown as a clash instead of silently overwriting the newer one (`V042`) ([design](docs/superpowers/specs/2026-12-30-ahms-273-recover-offline-entries-design.md)).
@@ -34,7 +37,9 @@ All notable changes to this project are recorded here.
 - AHMS-265: the medicine list import now rejects hidden or filtered-out rows, cells the spreadsheet turned into a date or time, and names held as a number that may show differently, so nothing is saved that was not seen.
 
 ### Fixed
+- AHMS-271: on screens narrower than 960 px the side menu is closed and opens over the page from a menu button, so it no longer squeezes every screen on a phone. Below 600 px the language buttons are in that menu, because the top bar cannot hold them. Below 960 px the top bar drops the app name and shortens a long user name, so the patient search stays usable. The Queue screen's display button now wraps under the title, so the screen no longer scrolls sideways on a phone in Tamil. Sinhala and Tamil for the button label are drafts (Q7).
 - AHMS-274: `scripts/tests/test-dev-scripts.sh` now runs under the bash 3.2 that macOS ships, and fails when it stops part-way instead of reporting success, so the setup and reset scripts can be checked on a developer's Mac.
+- AHMS-275: an offline upload with a NUL character in the computer's name, an entry's key, type or author is refused as invalid (`400`) with nothing recorded, instead of failing as a server error that the computer retried forever
 - AHMS-278: the doctor, date and time fields of the booking and reschedule forms are now stacked on screens narrower than the large breakpoint, so the doctor's name and the date are no longer cut off on a tablet.
 - AHMS-21: the ten raw material shelf life settings are now listed together on the Settings screen; two medicine settings shared their sort order and appeared between them.
 - AHMS-265: a medicine name pasted with non-breaking spaces at its ends is no longer saved with stray spaces.
