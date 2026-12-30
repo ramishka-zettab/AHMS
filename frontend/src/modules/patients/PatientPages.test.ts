@@ -284,3 +284,28 @@ describe('patient profile', () => {
     expect(wrapper.find('[data-test="banner"]').exists()).toBe(false)
   })
 })
+
+describe('documents on the profile (AHMS-63)', () => {
+  const api = () =>
+    fakeApi({
+      documents: vi.fn().mockResolvedValue({
+        maxSizeMb: 10,
+        documents: { items: [], page: 0, size: 20, totalItems: 0, totalPages: 0 },
+      }),
+    })
+
+  it('shows the card only with the view permission', async () => {
+    const nurse = api()
+    const without = await mountIn(PatientProfilePage, { id: 7, api: nurse, referenceApi })
+    expect(without.wrapper.find('[data-test="documents"]').exists()).toBe(false)
+    expect(nurse.documents).not.toHaveBeenCalled()
+
+    const clerk = api()
+    const withIt = await mountIn(PatientProfilePage, { id: 7, api: clerk, referenceApi }, [
+      'patient.view',
+      'patient.document.view',
+    ])
+    expect(withIt.wrapper.find('[data-test="documents"]').exists()).toBe(true)
+    expect(clerk.documents).toHaveBeenCalledWith(7, 0)
+  })
+})

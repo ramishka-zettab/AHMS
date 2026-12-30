@@ -293,4 +293,16 @@ class PatientSchemaIT extends PostgresIntegrationTest {
             + "preferred_language, patient_type_default) VALUES (?, 'Test', 'MALE', 'EN', 'PAYING')", pid()))
             .hasMessageContaining("date_of_birth");
     }
+
+    @Test
+    void aDocumentIsOneOfTheThreeTypesAndHasAName() {
+        long user = user();
+        long p = patient(pid());
+        String insert = "INSERT INTO patient.patient_document (patient_id, storage_key, name, content_type, "
+            + "size_bytes, uploaded_by) VALUES (?, ?, ?, ?, 10, ?)";
+        assertThatThrownBy(() -> jdbc.update(insert, p, "key/" + UUID.randomUUID(), "a.html", "text/html", user))
+            .hasMessageContaining("patient_document_content_type");
+        assertThatThrownBy(() -> jdbc.update(insert, p, "key/" + UUID.randomUUID(), "  ", "image/png", user))
+            .hasMessageContaining("patient_document_name_not_blank");
+    }
 }

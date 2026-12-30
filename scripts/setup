@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-command local setup: creates .env, generates local secrets, starts the database.
+# One-command local setup: creates .env, generates local secrets, starts the database and file storage.
 # Safe to run again: existing values in .env are never overwritten.
 set -euo pipefail
 
@@ -49,6 +49,12 @@ recovery_key() {
 fill_if_blank DB_PASSWORD openssl rand -hex 24
 fill_if_blank JWT_SECRET openssl rand -hex 32
 fill_if_blank OFFLINE_RECOVERY_KEY recovery_key
+# File storage (AHMS-63): the local server's address, and keys that it and the backend share.
+STORAGE_PORT="$(grep -E '^STORAGE_PORT=' "$ENV_FILE" | tail -1 | cut -d= -f2- | tr -d '[:space:]\r' || true)"
+fill_if_blank STORAGE_ENDPOINT echo "http://127.0.0.1:${STORAGE_PORT:-8333}"
+fill_if_blank STORAGE_BUCKET echo ahms-documents
+fill_if_blank STORAGE_ACCESS_KEY openssl rand -hex 12
+fill_if_blank STORAGE_SECRET_KEY openssl rand -hex 24
 
 # A new password cannot open an existing database volume (PostgreSQL only reads it on first start).
 if [ "$NEW_DB_PASSWORD" = 1 ] && docker volume inspect ahms_pgdata >/dev/null 2>&1; then
@@ -57,4 +63,4 @@ if [ "$NEW_DB_PASSWORD" = 1 ] && docker volume inspect ahms_pgdata >/dev/null 2>
 fi
 
 "${COMPOSE[@]}" up -d --wait
-echo "Database is healthy on 127.0.0.1 (port from DB_PORT in .env)."
+echo "Database and file storage are healthy on 127.0.0.1 (ports from DB_PORT and STORAGE_PORT in .env)."

@@ -72,8 +72,10 @@ class SettingSchemaIT extends PostgresIntegrationTest {
         "limits.shelf_life_resin|INTEGER|LIMITS|-|-|1|3650|DAYS",
         "limits.shelf_life_binder|INTEGER|LIMITS|-|-|1|3650|DAYS",
         "limits.shelf_life_fresh_leaves|INTEGER|LIMITS|-|-|1|3650|DAYS",
+        "limits.document_max_size|INTEGER|LIMITS|10|-|1|20|-",
         "limits.medicine_conversion_max|INTEGER|LIMITS|500|-|1|100000|-",
         "limits.household_measures_in_orders|CHOICE|LIMITS|NO|-|-|-|-",
+        "security.document_link_validity|INTEGER|SECURITY|5|-|1|60|MINUTES",
         "offline.upload_warning|INTEGER|OFFLINE|4|-|1|168|HOURS",
         "offline.admin_alert|INTEGER|OFFLINE|24|-|1|720|HOURS",
         "offline.history_months|INTEGER|OFFLINE|12|-|1|120|-");

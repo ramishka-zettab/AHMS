@@ -7,6 +7,8 @@ INSERT INTO core.permission (key, description, area)
 VALUES
     ('patient.view',            'See a patient''s record', 'patient'),
     ('patient.create',          'Register a new patient and edit demographics', 'patient'),
+    ('patient.document.view',   'List and download a patient''s documents', 'patient'),
+    ('patient.document.upload', 'Add a document to a patient''s record', 'patient'),
     ('duplicate.review',        'Review and merge possible duplicate patient records', 'patient'),
     ('appointment.manage',      'Book, change and cancel appointments and manage the queue', 'patient'),
     ('queue.serve',             'Call the next patient in one''s own queue', 'patient'),
