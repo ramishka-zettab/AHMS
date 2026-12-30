@@ -510,6 +510,17 @@ class HeldChangeIT extends PostgresIntegrationTest {
         assertThat(count("sync.held_change")).isZero();
     }
 
+    /** A copy's key and author are stored as sent, so they are checked like a readable change's (AHMS-275). */
+    @Test
+    void aNulCharacterInACopysKeyOrAuthorRefusesTheBatch() throws Exception {
+        String author = AUTHOR + "\u0000";
+
+        assertThat(post(SENDER, copy(1, "k\u0000", note("a", 0))).statusCode()).isEqualTo(400);
+        assertThat(post(SENDER, copy(1, "k1", author, seal(1, "k1", author, note("a", 0)))).statusCode())
+            .isEqualTo(400);
+        assertNothingRecorded();
+    }
+
     @Test
     void aHeldPatientRegistrationKeepsItsTemporaryNumber() throws Exception {
         ok(SENDER, copy(1, "k1", entry("patient.register", Map.of("tempNumber", "TMP-" + device + "-0001"), 0)));

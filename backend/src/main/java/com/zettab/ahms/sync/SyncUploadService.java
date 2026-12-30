@@ -533,7 +533,7 @@ public class SyncUploadService {
 
     private void validate(String userId, Request request) {
         List<FieldIssue> issues = new ArrayList<>();
-        if (request == null || isBlank(request.deviceId()) || request.deviceId().length() > MAX_TEXT) {
+        if (request == null || isUnusable(request.deviceId()) || request.deviceId().length() > MAX_TEXT) {
             issues.add(FieldIssue.of("deviceId", "NotBlank"));
         }
         List<Change> changes = request == null ? null : request.changes();
@@ -556,7 +556,7 @@ public class SyncUploadService {
                 } else {
                     previous = c.seq();
                 }
-                if (isBlank(c.idempotencyKey()) || c.idempotencyKey().length() > MAX_TEXT
+                if (isUnusable(c.idempotencyKey()) || c.idempotencyKey().length() > MAX_TEXT
                         || !keys.add(c.idempotencyKey())) {
                     issues.add(FieldIssue.of(at + "idempotencyKey", "NotBlank"));
                 }
@@ -564,7 +564,7 @@ public class SyncUploadService {
                         || (c.seq() != null && c.previousSeq() >= c.seq()))) {
                     issues.add(FieldIssue.of(at + "previousSeq", "Min"));
                 }
-                if (isBlank(c.enteredBy()) || c.enteredBy().length() > MAX_TEXT) {
+                if (isUnusable(c.enteredBy()) || c.enteredBy().length() > MAX_TEXT) {
                     issues.add(FieldIssue.of(at + "enteredBy", "NotBlank"));
                     continue;
                 }
@@ -574,7 +574,7 @@ public class SyncUploadService {
                 if (isCopy(userId, c)) {
                     continue;   // the rest is read from the copy
                 }
-                if (isBlank(c.type()) || c.type().length() > MAX_TEXT) {
+                if (isUnusable(c.type()) || c.type().length() > MAX_TEXT) {
                     issues.add(FieldIssue.of(at + "type", "NotBlank"));
                 }
                 if (c.eventAt() == null || c.eventAt().isNull()) {
@@ -598,8 +598,12 @@ public class SyncUploadService {
             .filter(Objects::nonNull).mapToLong(String::length).sum();
     }
 
-    private static boolean isBlank(String value) {
-        return value == null || value.isBlank();
+    /**
+     * Blank, or holding a NUL character. PostgreSQL cannot store a NUL, so the change would fail on every retry
+     * (AHMS-275).
+     */
+    private static boolean isUnusable(String value) {
+        return value == null || value.isBlank() || value.indexOf('\u0000') >= 0;
     }
 
     private static String sha256(String text) {
