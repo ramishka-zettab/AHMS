@@ -34,6 +34,7 @@ All notable changes to this project are recorded here.
 
 ### Fixed
 - AHMS-274: `scripts/tests/test-dev-scripts.sh` now runs under the bash 3.2 that macOS ships, and fails when it stops part-way instead of reporting success, so the setup and reset scripts can be checked on a developer's Mac.
+- AHMS-275: an offline upload with a NUL character in the computer's name, an entry's key, type or author is refused as invalid (`400`) with nothing recorded, instead of failing as a server error that the computer retried forever
 - AHMS-278: the doctor, date and time fields of the booking and reschedule forms are now stacked on screens narrower than the large breakpoint, so the doctor's name and the date are no longer cut off on a tablet.
 - AHMS-21: the ten raw material shelf life settings are now listed together on the Settings screen; two medicine settings shared their sort order and appeared between them.
 - AHMS-265: a medicine name pasted with non-breaking spaces at its ends is no longer saved with stray spaces.
