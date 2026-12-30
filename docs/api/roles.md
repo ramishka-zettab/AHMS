@@ -9,7 +9,7 @@ Code: `com.zettab.ahms.identity`, screen `/admin/roles`. Errors use the [standar
 | `POST /api/v1/admin/roles` | `role.manage` | creates a role; 201 |
 | `PUT /api/v1/admin/roles/{id}` | `role.manage` | replaces name, grants and stores |
 | `GET /api/v1/admin/store-scope?page&size` | `user.scope.assign` | users with their `own` and `fromRoles` store levels |
-| `PATCH /api/v1/admin/store-scope/{userId}` | `user.scope.assign` | sets the user's own level for the stores named, body `{"stores":{"S1":"VIEW"}}`; others stay |
+| `PATCH /api/v1/admin/store-scope/{userId}` | `user.scope.assign` | sets the user's own level for the stores named, body `{"stores":{"S1":"VIEW"}}`; others stay; for a user who holds `role.manage` the caller needs it too (403, nothing changed) |
 
 Role body: `{"name":"...","grants":{"audit.view":"FULL"},"stores":{"S1":"VIEW"},"lockVersion":0}`.
 
