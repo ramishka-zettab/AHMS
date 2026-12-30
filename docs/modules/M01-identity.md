@@ -15,6 +15,7 @@ one screen, with history and an audit row for each change. Permissions are in
 |---|---|---|
 | `/admin/settings` | `settings.edit` (Admin) | Change settings by section, see each one's history |
 | `/login`, `/reset-password` | everyone | Sign in; set a password from a one-time link ([auth API](../api/auth.md)) |
+| `/account/password` | every signed-in user | Change your own password (from the user menu) |
 | `/clinical-settings` | `settings.clinical.approve` (Doctor) | Approve or reject a waiting clinical value |
 
 ## API group
