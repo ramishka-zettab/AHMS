@@ -92,6 +92,11 @@ async function mountIn(component: object, props: object, permissions = ['patient
     routes: [
       { path: '/', component: { render: () => null } },
       { path: '/patients/:id', name: 'patient-profile', component: { render: () => null } },
+      {
+        path: '/patients/:id/history',
+        name: 'patient-history',
+        component: { render: () => null },
+      },
     ],
   })
   const wrapper = mount(component, {
@@ -203,6 +208,17 @@ describe('patient profile', () => {
     for (const text of ['Ann Sample', 'PID-T7', '46', t.allergyNotRecorded, t.privacySigned]) {
       expect(banner).toContain(text)
     }
+  })
+
+  it('links to the clinical history only with consultation.view', async () => {
+    const link = async (permissions: string[]) =>
+      (await mountIn(PatientProfilePage, { id: 7, api: fakeApi(), referenceApi }, permissions))
+        .wrapper
+
+    const reader = await link(['patient.view', 'consultation.view'])
+    expect(reader.get('[data-test="history"]').attributes('href')).toBe('/patients/7/history')
+    reader.unmount()
+    expect((await link(['patient.view'])).find('[data-test="history"]').exists()).toBe(false)
   })
 
   it('offers no changes without patient.create', async () => {

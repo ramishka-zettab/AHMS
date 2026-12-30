@@ -25,7 +25,6 @@
     "patients": "Patients",
     "duplicates": "Possible duplicates",
     "appointments": "Appointments",
-    "consultations": "Consultations",
     "beds": "Beds and wards",
     "pharmacy": "Pharmacy",
     "billing": "Billing",
@@ -47,7 +46,8 @@
     "stockLedger": "Stock ledger",
     "stockAlerts": "Stock alerts",
     "schedules": "Doctor schedules",
-    "doctors": "Doctors"
+    "doctors": "Doctors",
+    "myQueue": "My OPD queue"
   },
   "home": {
     "subtitle": "Hospital management system",
@@ -66,7 +66,10 @@
       "CASHIER": "Cashier home: invoices and payments will appear here.",
       "STORE1_KEEPER": "Head Office store home: stock and transfers will appear here.",
       "STORE2_KEEPER": "Manufacturing store home: materials, production and transfers will appear here."
-    }
+    },
+    "myOpd": "My OPD today",
+    "seen": "Seen: {count}",
+    "waitingForMe": "Waiting for me"
   },
   "notFound": {
     "title": "Page not found",
@@ -1096,5 +1099,64 @@
     "cancelLeaveOf": "Cancel leave: {name}, {from} to {to}",
     "confirmCancelLeaveOf": "Yes, cancel this leave: {name}, {from} to {to}",
     "keepLeaveOf": "Keep it: {name}, {from} to {to}"
+  },
+  "myQueue": {
+    "title": "My OPD queue",
+    "room": "Room {room}",
+    "noProfile": "Your account has no doctor profile. Ask an administrator to add one.",
+    "current": "With you now",
+    "waiting": "Waiting",
+    "toArrive": "Still to arrive",
+    "seen": "Seen today",
+    "none": "Nobody.",
+    "callNext": "Mark seen, call next",
+    "column": {
+      "token": "Token",
+      "patient": "Patient",
+      "age": "Age",
+      "sex": "Sex",
+      "type": "Type",
+      "allergies": "Allergies",
+      "history": "History"
+    },
+    "time": {
+      "current": "Arrived",
+      "waiting": "Arrived",
+      "toArrive": "Booked for",
+      "seen": "Seen at"
+    }
+  },
+  "history": {
+    "title": "Patient history",
+    "open": "Clinical history",
+    "back": "Patient profile",
+    "filter": "Show only",
+    "all": "All events",
+    "empty": "Nothing to show.",
+    "print": "Print history",
+    "printedOn": "Printed {date}",
+    "type": {
+      "REGISTRATION": "Registration",
+      "ALLERGY": "Allergy",
+      "VISIT": "Visit"
+    },
+    "doctor": "Doctor",
+    "status": "Status",
+    "source": "Came by",
+    "quickRegistration": "Quick registration",
+    "allergyState": {
+      "ACTIVE": "Active",
+      "INACTIVE": "Inactive",
+      "ENTERED_IN_ERROR": "Entered in error"
+    },
+    "visitStatus": {
+      "OPEN": "Open",
+      "IN_CONSULTATION": "In consultation",
+      "COMPLETED": "Completed"
+    },
+    "visitSource": {
+      "WALK_IN": "Walk-in",
+      "APPOINTMENT": "Appointment"
+    }
   }
 }
