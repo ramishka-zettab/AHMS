@@ -42,9 +42,11 @@ export interface UploaderOptions {
   drained?: () => void
 }
 
-async function toChange(entry: Entry): Promise<UploadChange> {
+/** `previousSeq` is the same author's entry before this one here: the server orders each author's changes by it. */
+function toChange(entry: Entry, previousSeq: number): UploadChange {
   return {
     seq: entry.seq,
+    previousSeq,
     idempotencyKey: entry.idempotencyKey,
     type: entry.type,
     eventAt: entry.eventAt,
@@ -98,30 +100,31 @@ export function createUploader({ send, session, online, drained }: UploaderOptio
   let timer: ReturnType<typeof setTimeout> | undefined
   let delay = RETRY_FIRST_MS
 
-  /** Sends the oldest waiting entries that the signed-in user made. */
+  /** Sends the signed-in user's oldest waiting entries, whatever other users still have waiting. */
   async function round(): Promise<Outcome> {
     const device = await loadDevice()
     if (!device) return 'done'
-    const waiting = (await listEntries()).filter((e) => e.status === 'PENDING')
+    const all = await listEntries()
+    const waiting = all.filter((e) => e.status === 'PENDING')
     uploadState.pending = waiting.length
     uploadState.waitingFor = null
     const userId = session()
     const first = waiting[0]
     if (!first || !userId || !online() || openUserId.value !== userId) return 'done'
-    if (first.userId !== userId) {
+    const batch = waiting.filter((e) => e.userId === userId).slice(0, BATCH_SIZE)
+    if (!batch.length) {
       uploadState.waitingFor = await vaultUsername(first.userId)
       return 'waiting'
     }
-    // Only up to the first entry of someone else: the server takes each computer's changes in order.
-    const other = waiting.findIndex((e) => e.userId !== userId)
-    const batch = waiting.slice(0, other < 0 ? BATCH_SIZE : Math.min(other, BATCH_SIZE))
     let entries: Entry[]
     try {
       entries = await Promise.all(batch.map(readEntry))
     } catch {
       return openUserId.value === userId ? 'attention' : 'done'
     }
-    const changes = await Promise.all(entries.map(toChange))
+    // Entries are listed oldest first and are never deleted, so the author's previous one is the last before it.
+    const mine = all.filter((e) => e.userId === userId).map((e) => e.seq)
+    const changes = entries.map((e) => toChange(e, mine[mine.indexOf(e.seq) - 1] ?? 0))
     if (session() !== userId) return 'done'
     uploadState.status = 'uploading'
     let response: UploadResponse

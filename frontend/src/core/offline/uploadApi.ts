@@ -12,6 +12,8 @@ export interface UploadChange {
   eventAt: string
   enteredAt: string
   payload: unknown
+  /** The same author's previous number on this computer, 0 for none. */
+  previousSeq: number
   /** Who entered it. The server refuses the batch unless that is who uploads it. */
   enteredBy: string
 }

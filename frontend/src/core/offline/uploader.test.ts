@@ -62,6 +62,7 @@ describe('uploader', () => {
     expect(send).toHaveBeenCalledWith('u1', 'REC1', [
       {
         seq: 1,
+        previousSeq: 0,
         idempotencyKey: entry.idempotencyKey,
         type: 'patient.register',
         eventAt: entry.eventAt,
@@ -198,16 +199,36 @@ describe('uploader', () => {
     expect(seqs.flat()).toEqual(Array.from({ length: 30 }, (_, i) => i + 1))
   })
 
-  it('stops at another user’s entry and says whom it waits for', async () => {
+  it('uploads past another user’s waiting entry, then says whom that one waits for', async () => {
     await register(1)
     await openVault(B, 'b')
     await register(2)
     await openVault(A, 'pw')
     await register(3)
     await uploader.run()
-    expect(sentSeqs()).toEqual([[1]])
-    expect(await statuses()).toEqual(['UPLOADED', 'PENDING', 'PENDING'])
-    expect(uploadState).toMatchObject({ status: 'waiting', waitingFor: 'b.silva', pending: 2 })
+    expect(sentSeqs()).toEqual([[1, 3]])
+    expect(await statuses()).toEqual(['UPLOADED', 'PENDING', 'UPLOADED'])
+    expect(uploadState).toMatchObject({ status: 'waiting', waitingFor: 'b.silva', pending: 1 })
+  })
+
+  it('names each change’s previous number of the same user, across batches and runs', async () => {
+    const previous = () =>
+      send.mock.calls.flatMap((call) => call[2].map((c) => [c.seq, c.previousSeq]))
+    await register(1)
+    await openVault(B, 'b')
+    await register(2)
+    await openVault(A, 'pw')
+    await register(3)
+    await register(4)
+    await uploader.run()
+    await register(5)
+    await uploader.run()
+    expect(previous()).toEqual([
+      [1, 0],
+      [3, 1],
+      [4, 3],
+      [5, 4],
+    ])
   })
 
   it('sends nothing when the user changes between building and sending', async () => {
