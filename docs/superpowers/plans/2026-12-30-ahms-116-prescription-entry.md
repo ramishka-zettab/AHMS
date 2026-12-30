@@ -94,3 +94,16 @@ The Jira issue moves to Done after the last PR merges.
 - `entry-data` lists active doctors plus any inactive one who saw a patient today.
 - `days` and `qty` are decimals in the request, so that a fraction of a day is refused rather than cut off.
 - The migration is `V051__clinical_prescription.sql`, not V048: on `dev`, AHMS-73 took `V048` and another change took `V049` while this was being built, and `V050` is held by open PR #155.
+
+## What changed from the plan (PR 2)
+
+- Saving on the screen also needs `prescription.verify`, as the server does; without it the screen says so.
+- A typed PID without a connection takes the patient's visit of today when the computer holds it, else `visitId` is
+  null. The patient's name is shown when the computer holds the patient, so that a mistyped number is noticed.
+- A paper number still waiting to upload is blocked online too; the day's stored paper numbers only offline, because
+  "entered in error" frees a number before the next pull.
+- The ready list has three columns (number, patient, action): with six, the action was out of sight at 768 px.
+- The page scrolls to the top after saving and on "Next prescription", or the message could be above the screen.
+- `medicine_frequency`, `medicine_when` and unit labels show in English in Sinhala and Tamil: the seed has no other
+  labels, and an admin adds them under Reference data.
+- The browser check used headless Chrome at 768 px driven by a script, not the Claude in Chrome extension.

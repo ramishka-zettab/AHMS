@@ -79,7 +79,7 @@ export async function storedDoctors(): Promise<OfflineDoctor[]> {
 }
 
 /** The signed-in user's own waiting entries of one type. */
-async function waiting<T>(type: string): Promise<{ payload: T; eventAt: string }[]> {
+export async function waiting<T>(type: string): Promise<{ payload: T; eventAt: string }[]> {
   const rows = (await listEntries()).filter(
     (r) => r.status === 'PENDING' && r.userId === openUserId.value,
   )

@@ -83,6 +83,22 @@ describe('uploader', () => {
     expect(await getRecord('patient', 'p')).toEqual({ pid: 'PID1' })
   })
 
+  it('swaps the temporary number of an uploaded prescription for its RX number', async () => {
+    await putRecord('note', '1', { rx: 'RX-REC1-0001' })
+    await addEntry({
+      entity: 'prescription',
+      type: 'pharmacy.prescription',
+      payload: { tempNumber: 'RX-REC1-0001' },
+    })
+    send.mockImplementationOnce(async (_user, _device, changes) => ({
+      results: changes.map((c) => result(c.seq, { entityId: 'RX-000007' })),
+    }))
+
+    await uploader.run()
+
+    expect(await getRecord('note', '1')).toEqual({ rx: 'RX-000007' })
+  })
+
   it('says when a run has ended, also a run started by the retry timer', async () => {
     const drained = vi.fn()
     uploader = createUploader({ send, session: () => signedIn, online: () => online, drained })

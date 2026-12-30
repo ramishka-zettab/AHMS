@@ -20,6 +20,7 @@ import StockAlertsPage from '../modules/stock/StockAlertsPage.vue'
 import StockLedgerPage from '../modules/stock/StockLedgerPage.vue'
 import RolesPage from '../modules/roles/RolesPage.vue'
 import MedicinesPage from '../modules/medicines/MedicinesPage.vue'
+import PrescriptionEntryPage from '../modules/prescriptions/PrescriptionEntryPage.vue'
 import UsersPage from '../modules/users/UsersPage.vue'
 import RegistrationPage from '../modules/registration/RegistrationPage.vue'
 import ClinicalSettingsPage from '../modules/settings/ClinicalSettingsPage.vue'
@@ -143,6 +144,12 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         name: 'clinicalSettings',
         component: ClinicalSettingsPage,
         meta: { permission: 'settings.clinical.approve' },
+      },
+      {
+        path: '/pharmacy/prescriptions',
+        name: 'prescriptions',
+        component: PrescriptionEntryPage,
+        meta: { permission: 'prescription.enter' },
       },
       {
         path: '/pharmacy/medicines',

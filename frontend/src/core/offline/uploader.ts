@@ -15,7 +15,7 @@ const LOCK_NAME = 'ahms-upload'
 /** These refusals mean this computer and the server disagree; the entry must not be treated as refused. */
 const DISAGREEMENTS = ['SEQUENCE_ALREADY_USED', 'IDEMPOTENCY_KEY_REUSED']
 /** Change types whose result id is the permanent number that replaces the payload's `tempNumber`. */
-const RETURNS_PERMANENT_NUMBER = ['patient.register']
+const RETURNS_PERMANENT_NUMBER = ['patient.register', 'pharmacy.prescription']
 /** HTTP statuses that are worth another try, besides no answer and server errors. */
 const RETRYABLE = [0, 408, 429]
 
