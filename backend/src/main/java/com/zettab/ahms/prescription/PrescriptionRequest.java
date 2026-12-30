@@ -28,13 +28,19 @@ public record PrescriptionRequest(@NotNull UUID entryKey, Long visitId, @NotNull
     /** PostgreSQL cannot store a NUL character in text. */
     private static final String STORABLE = "[^\\x00]*";
 
+    /** A space of any kind: what {@code strip()} removes, and the non-breaking ones that {@code @NotBlank} lets by. */
+    private static final String SPACE = "\\p{javaWhitespace}\\p{IsWhite_Space}";
+
+    /** Storable text that is more than spaces. */
+    static final String WRITTEN = "[" + SPACE + "]*+[^\\x00" + SPACE + "][^\\x00]*+";
+
     PrescriptionRequest atVisit(long visit) {
         return new PrescriptionRequest(entryKey, visit, doctorId, paperNo, noPaperNumber, checked, lines);
     }
 
     /** @param days whole days; a decimal type so that a fraction is refused, not cut off */
     public record Line(@NotNull Long itemId,
-            @NotBlank @Size(max = 200) @Pattern(regexp = STORABLE) String dose,
+            @NotBlank @Size(max = 200) @Pattern(regexp = WRITTEN) String dose,
             @Size(max = 49) @Pattern(regexp = STORABLE) String frequencyCode,
             @Size(max = 49) @Pattern(regexp = STORABLE) String whenCode,
             @NotNull @Positive @Digits(integer = 5, fraction = 0) BigDecimal days,

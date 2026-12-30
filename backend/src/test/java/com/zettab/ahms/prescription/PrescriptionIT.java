@@ -416,4 +416,22 @@ class PrescriptionIT extends PostgresIntegrationTest {
             .isEqualTo(404);
         assertThat(send("POST", "/visit-lookup", PHARMACIST, Map.of("pid", " ")).statusCode()).isEqualTo(400);
     }
+
+    /** Unicode spaces that {@code strip()} removes would otherwise reach the database as empty text. */
+    @Test
+    void aDoseOrReasonOfOnlyUnicodeSpacesIsAFieldError() throws Exception {
+        long id = saved(prescription(null)).get("id").asLong();
+        for (String blank : new String[] {"\u2003", "\u001f\u2003", "\u00a0"}) {
+            Map<String, Object> line = line(item);
+            line.put("dose", blank);
+            Map<String, Object> body = prescription(null);
+            body.put("lines", List.of(line));
+            assertThat(issues(body)).extracting(i -> i.split(" ")[0]).containsOnly("lines[0].dose");
+
+            HttpResponse<String> response =
+                send("POST", "/" + id + "/entered-in-error", PHARMACIST, Map.of("reason", blank));
+            assertThat(response.statusCode()).as(response.body()).isEqualTo(400);
+        }
+        assertThat(prescriptions()).isEqualTo(1);
+    }
 }

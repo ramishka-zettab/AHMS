@@ -313,4 +313,17 @@ class PrescriptionSyncIT extends PostgresIntegrationTest {
         assertThat(modules.has("prescriptionEntry")).isTrue();
         return modules.get("prescriptionEntry");
     }
+
+    @Test
+    void aDoseOfOnlyUnicodeSpacesIsRefusedNotAServerError() throws Exception {
+        Map<String, Object> breaking = payload(pid(), 1, null);
+        breaking.put("lines", List.of(Map.of("itemId", item, "dose", "\u2003", "days", 5, "qty", "50")));
+        Map<String, Object> nonBreaking = payload(pid(), 2, null);
+        nonBreaking.put("lines", List.of(Map.of("itemId", item, "dose", "\u00a0", "days", 5, "qty", "50")));
+
+        assertThat(upload(GRANT, change(breaking), change(nonBreaking), change(payload(pid(), 3, null))))
+            .extracting(PrescriptionSyncIT::outcome)
+            .containsExactly("REJECTED VALIDATION_FAILED", "REJECTED VALIDATION_FAILED", "APPLIED");
+        assertThat(saved(patient)).hasSize(1);
+    }
 }
