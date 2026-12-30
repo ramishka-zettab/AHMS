@@ -39,6 +39,7 @@ A new database has no users. When `FIRST_ADMIN_USERNAME` and `FIRST_ADMIN_PASSWO
 
 To wipe the local database and stored documents and start empty: `scripts/reset-db` (asks for confirmation; `--yes` skips it).
 To check the scripts without Docker: `bash scripts/tests/test-dev-scripts.sh`.
+To scan dependencies for known high and critical vulnerabilities (as CI does): `cd backend && ./mvnw -DskipTests package`, then `scripts/scan-dependencies`.
 
 ## Tests
 
