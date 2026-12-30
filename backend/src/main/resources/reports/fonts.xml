@@ -18,4 +18,10 @@
     <pdfEncoding><![CDATA[Identity-H]]></pdfEncoding>
     <pdfEmbedded><![CDATA[true]]></pdfEmbedded>
   </fontFamily>
+  <!-- AHMS-121: each character is printed in the first of these that has it, so one field may mix scripts. -->
+  <fontSet name="AHMS Label">
+    <family familyName="Noto Sans" primary="true"/>
+    <family familyName="Noto Sans Sinhala"/>
+    <family familyName="Noto Sans Tamil"/>
+  </fontSet>
 </fontFamilies>

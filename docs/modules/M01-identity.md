@@ -57,6 +57,7 @@ and Tamil labels are draft wording for the hospital's language reviewer.
 | `money.rounding` | DECIMAL | 1 | 0.01 to 1000 | money |
 | `money.consultation_price_item` | INTEGER | unset | price-list item id | |
 | `money.consultation_follow_up_price_item` | INTEGER | unset | price-list item id | |
+| `money.non_paying_charges_<kind>` (7: `bed`, `meals`, `therapy`, `pharmacy`, `service`, `package`, `oil`; [M12](M12-billing.md#settings-used)) | CHOICE: `YES`, `NO` | unset (charges nothing) | | |
 | `security.idle_timeout` | INTEGER | 15 | 1 to 480 | minutes |
 | `security.mfa` | CHOICE: `ALL`, `ADMIN_CASHIER`, `OPTIONAL` | unset | | |
 | `security.password_min_length` | INTEGER | 10 | 8 to 128 | characters |

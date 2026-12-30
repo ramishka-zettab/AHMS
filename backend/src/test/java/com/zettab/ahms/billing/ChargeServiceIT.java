@@ -23,6 +23,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 @Import(ChargeServiceIT.Stubs.class)
@@ -46,6 +47,7 @@ class ChargeServiceIT extends PostgresIntegrationTest {
         }
 
         @Bean
+        @Primary   // over the settings-backed bean: these tests choose the chargeable kinds themselves
         NonPayingChargePolicy nonPayingChargePolicy() {
             return CHARGEABLE_FOR_NON_PAYING::contains;
         }

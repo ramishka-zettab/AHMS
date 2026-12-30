@@ -36,7 +36,7 @@ reversing needs its own permission key.
    refused, never rounded (rounding policy is a finance decision, see Open decisions).
 4. **Non-paying.** The caller passes the `payerType` recorded on the visit or admission. For `NON_PAYING`,
    `NonPayingChargePolicy.isChargeable(kind)` decides; by default nothing is charged and `emit` returns empty with no
-   row (Q10, Q28).
+   row (Q10, Q28). An admin turns a kind on under "Settings used".
 5. Joins the caller's transaction: the charge commits or rolls back with the action that caused it.
 
 ### `reverse` rules
@@ -61,10 +61,15 @@ Patient, visit, admission, price item and invoice ids have no foreign keys yet; 
 - **Money is `numeric(14,2)`**, `Money` in code; the currency is not stored on the row (LKR today, a setting).
 
 ## Settings used
-None are read directly. Two ports stand in for modules not built yet; each has a placeholder inside
-`ChargeService` that is used only while no real bean of that type exists:
+`money.non_paying_charges_<kind>` (`YES` or `NO`, unset at first), for `bed`, `meals`, `therapy`, `pharmacy`
+(medicines), `service`, `package` and `oil`. `YES` makes `emit` charge a non-paying patient for that kind; `NO` or
+unset sends no charge. There is no setting for consultation: Q10 says it is free and OPD sends no charge for it.
+A change applies to charges sent afterwards, not to earlier ones. No setting covers a doctor's fee: billing has no
+kind of its own for it, so a module that sends one as `SERVICE` follows the `service` setting.
+
+One port stands in for a module not built yet, with a placeholder inside `ChargeService` that is used only while no
+real bean of that type exists:
 - `PriceLookup`: the price list (AHMS-86). Placeholder knows no prices, so every `emit` is refused until it exists.
-- `NonPayingChargePolicy`: settings for it do not exist yet (AHMS-255). Placeholder charges a non-paying patient nothing.
 
 ## Offline mode
 Not decided yet; the sync design (AHMS-98). The idempotency key is what lets an offline retry be safe.
