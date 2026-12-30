@@ -423,7 +423,7 @@ erDiagram
   transaction.
 - Admissions, allocations, moves and leave are never deleted. A leave starts on an open admission and only its return
   is recorded afterwards.
-- A paying room has one active bed, and an occupied bed cannot be deactivated. A ward's code and kind, a room's ward and a bed's room never change.
+- A paying room has one active bed, and an occupied bed, its room and its ward cannot be deactivated. A ward's code and kind, a room's ward and a bed's room never change.
 - A patient has one open admission; an admission has one open leave, which does not release the bed.
 - `bed.state` is kept in step by the workflows (AHMS-79). The admission number format is undecided (AHMS-82), and
   `package_id`, `advance_payment_id` and `core.user_ward.ward_code` have no foreign key yet.

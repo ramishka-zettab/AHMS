@@ -159,6 +159,10 @@ BEGIN
     IF (NEW.code, NEW.ward_type) IS DISTINCT FROM (OLD.code, OLD.ward_type) THEN
         RAISE EXCEPTION 'ward code and kind cannot change' USING ERRCODE = 'restrict_violation';
     END IF;
+    IF OLD.active AND NOT NEW.active AND EXISTS (SELECT 1 FROM ipd.bed_allocation al JOIN ipd.bed b ON b.id = al.bed_id
+            JOIN ipd.room r ON r.id = b.room_id WHERE r.ward_id = NEW.id AND upper_inf(al.during)) THEN
+        RAISE EXCEPTION 'an occupied ward cannot be deactivated' USING ERRCODE = 'check_violation';
+    END IF;
     RETURN NEW;
 END;
 $$;
@@ -168,6 +172,10 @@ CREATE FUNCTION ipd.room_protect() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF NEW.ward_id <> OLD.ward_id THEN
         RAISE EXCEPTION 'a room stays in its ward' USING ERRCODE = 'restrict_violation';
+    END IF;
+    IF OLD.active AND NOT NEW.active AND EXISTS (SELECT 1 FROM ipd.bed_allocation al JOIN ipd.bed b ON b.id = al.bed_id
+            WHERE b.room_id = NEW.id AND upper_inf(al.during)) THEN
+        RAISE EXCEPTION 'an occupied room cannot be deactivated' USING ERRCODE = 'check_violation';
     END IF;
     RETURN NEW;
 END;
@@ -188,6 +196,13 @@ BEGIN
             RAISE EXCEPTION 'an occupied bed cannot be deactivated' USING ERRCODE = 'check_violation';
         END IF;
         RETURN NEW;
+    END IF;
+    -- Only a bed joining or rejoining the room can break the rule. A change of state takes no room lock, so two
+    -- admissions to one shared room cannot deadlock on it.
+    IF TG_OP = 'UPDATE' THEN
+        IF OLD.active THEN
+            RETURN NEW;
+        END IF;
     END IF;
     SELECT w.ward_type INTO kind FROM ipd.room r JOIN ipd.ward w ON w.id = r.ward_id
         WHERE r.id = NEW.room_id FOR UPDATE OF r;
@@ -252,7 +267,8 @@ BEGIN
         RAISE EXCEPTION 'not an open admission' USING ERRCODE = 'check_violation';
     END IF;
     SELECT w.ward_type, b.active AND r.active AND w.active INTO bed_kind, in_use FROM ipd.bed b JOIN ipd.room r ON r.id = b.room_id
-        JOIN ipd.ward w ON w.id = r.ward_id WHERE b.id = NEW.bed_id FOR NO KEY UPDATE OF b;
+        JOIN ipd.ward w ON w.id = r.ward_id WHERE b.id = NEW.bed_id
+        FOR NO KEY UPDATE OF b FOR SHARE OF r, w;   -- so neither can be deactivated until this commits
     IF NOT in_use THEN
         RAISE EXCEPTION 'the bed, its room or its ward is not in use' USING ERRCODE = 'check_violation';
     END IF;

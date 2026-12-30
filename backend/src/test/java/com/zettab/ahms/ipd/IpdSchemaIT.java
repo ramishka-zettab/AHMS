@@ -366,4 +366,14 @@ class IpdSchemaIT extends PostgresIntegrationTest {
             + "AND table_name IN ('admission', 'bed_allocation', 'bed_move', 'leave') "
             + "AND privilege_type IN ('DELETE', 'TRUNCATE')", String.class)).isEmpty();
     }
+
+    @Test
+    void theRoomAndWardOfAnOccupiedBedStayInUse() {
+        refused("an occupied room cannot be deactivated", () -> jdbc.update(
+            "UPDATE ipd.room SET active = false WHERE id = (SELECT room_id FROM ipd.bed WHERE id = ?)",
+            stay().bed()));
+        refused("an occupied ward cannot be deactivated", () -> jdbc.update(
+            "UPDATE ipd.ward SET active = false WHERE id = (SELECT r.ward_id FROM ipd.room r "
+                + "JOIN ipd.bed b ON b.room_id = r.id WHERE b.id = ?)", stay().bed()));
+    }
 }
