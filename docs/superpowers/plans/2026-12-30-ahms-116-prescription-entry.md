@@ -93,3 +93,4 @@ The Jira issue moves to Done after the last PR merges.
 - Signatures: `permanentOf(deviceId, docType, temp)`, `temporaryOf(docType, numbers)` (one query per page), `VisitService.on(patientId, day)`, and `CatalogueService.medicines(ids)` besides `prescribable()`.
 - `entry-data` lists active doctors plus any inactive one who saw a patient today.
 - `days` and `qty` are decimals in the request, so that a fraction of a day is refused rather than cut off.
+- The migration is `V049__clinical_prescription.sql`: AHMS-73 took `V048` on `dev` while this was being built.
