@@ -12,7 +12,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
@@ -44,14 +43,9 @@ public class ChargeService {
     private final NonPayingChargePolicy nonPaying;
     private final AuditService audit;
 
-    /**
-     * The price list (AHMS-86) is not built yet. Until a real {@link PriceLookup} bean exists, the placeholder
-     * refuses to guess: no prices are known.
-     */
-    ChargeService(JdbcTemplate jdbc, ObjectProvider<PriceLookup> prices,
-                  NonPayingChargePolicy nonPaying, AuditService audit) {
+    ChargeService(JdbcTemplate jdbc, PriceLookup prices, NonPayingChargePolicy nonPaying, AuditService audit) {
         this.jdbc = jdbc;
-        this.prices = prices.getIfAvailable(() -> (priceItemId, on) -> Optional.empty());
+        this.prices = prices;
         this.nonPaying = nonPaying;
         this.audit = audit;
     }

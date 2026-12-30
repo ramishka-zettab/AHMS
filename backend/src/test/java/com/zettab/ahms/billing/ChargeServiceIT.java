@@ -39,6 +39,7 @@ class ChargeServiceIT extends PostgresIntegrationTest {
     @TestConfiguration(proxyBeanMethods = false)
     static class Stubs {
         @Bean
+        @Primary   // over the price list: these tests choose their own prices
         PriceLookup priceLookup() {
             return (item, on) -> item == CENT_ITEM ? Optional.of(Money.of("0.55"))
                 : item != ITEM ? Optional.empty()
