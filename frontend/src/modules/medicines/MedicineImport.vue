@@ -15,11 +15,26 @@ const MEDICINE_COLUMNS = {
 const STOCK_COLUMNS = { required: 'name_en, batch_no, expiry_date, quantity, unit', optional: '' }
 
 /** `stock`: the file brings opening stock for medicines already listed, instead of new medicines. */
-const props = defineProps<{ api: MedicinesApi; online: boolean; stock?: boolean }>()
+/** `source`: another list that is imported the same way, with its own texts, columns and calls. */
+const props = defineProps<{
+  api?: MedicinesApi
+  online: boolean
+  stock?: boolean
+  source?: {
+    texts: string
+    columns: { required: string; optional: string }
+    check: (file: File) => Promise<ImportReport>
+    add: (file: File) => Promise<ImportReport>
+  }
+}>()
 const emit = defineEmits<{ imported: []; close: [] }>()
 const { t, te } = useI18n()
-const columns = computed(() => (props.stock ? STOCK_COLUMNS : MEDICINE_COLUMNS))
-const texts = computed(() => (props.stock ? 'medicines.openingStock' : 'medicines.import'))
+const columns = computed(
+  () => props.source?.columns ?? (props.stock ? STOCK_COLUMNS : MEDICINE_COLUMNS),
+)
+const texts = computed(
+  () => props.source?.texts ?? (props.stock ? 'medicines.openingStock' : 'medicines.import'),
+)
 
 const file = ref<File | null>(null)
 const report = ref<ImportReport | null>(null)
@@ -27,8 +42,12 @@ const done = ref(false)
 const busy = ref(false)
 const errors = ref<string[]>([])
 
-const fieldName = (field: string) =>
-  te(`medicines.field.${field}`) ? t(`medicines.field.${field}`) : field
+/** A list with its own meaning for a column says so under its own texts. */
+const fieldName = (field: string) => {
+  const own = `${texts.value}.field.${field}`
+  if (te(own)) return t(own)
+  return te(`medicines.field.${field}`) ? t(`medicines.field.${field}`) : field
+}
 const message = (key: string) => (te(key) ? t(key) : t('validation.invalid'))
 
 function choose(event: Event) {
@@ -45,8 +64,9 @@ async function send(save: boolean) {
   busy.value = true
   errors.value = []
   try {
-    const check = props.stock ? props.api.checkStock : props.api.checkImport
-    const add = props.stock ? props.api.importStock : props.api.importFile
+    const check =
+      props.source?.check ?? (props.stock ? props.api!.checkStock : props.api!.checkImport)
+    const add = props.source?.add ?? (props.stock ? props.api!.importStock : props.api!.importFile)
     const result = await (save ? add(chosen) : check(chosen))
     // The user may have chosen another file meanwhile.
     if (file.value !== chosen) return

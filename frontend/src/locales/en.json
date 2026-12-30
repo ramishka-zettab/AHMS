@@ -966,6 +966,7 @@
       "dispensedFactor": "Stored units in one dispensed unit",
       "costPrice": "Cost (LKR)",
       "salePrice": "Selling price (LKR)",
+      "cartonSize": "Units per carton",
       "reorderLevel": "Reorder level (stored units)",
       "row": "Row",
       "batchNo": "Batch number",
@@ -1263,6 +1264,18 @@
     "visitSource": {
       "WALK_IN": "Walk-in",
       "APPOINTMENT": "Appointment"
+    }
+  },
+  "store1": {
+    "noItems": "No items in the Head Office store yet.",
+    "noMatch": "No item matches this search.",
+    "carton": "Carton",
+    "perCarton": "{size} {unit} per carton",
+    "import": {
+      "field": { "reorderLevel": "Reorder level (in the row’s unit)" },
+      "title": "Import item list",
+      "hint": "The Head Office item list: a CSV or XLSX file with these column headings. Check it first; only good rows are saved. name_en is a medicine already in the catalogue. carton_size and reorder_level are counted in unit. No stock is added.",
+      "imported": "Store items saved: {count}"
     }
   },
   "priceList": {
