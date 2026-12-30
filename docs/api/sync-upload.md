@@ -15,7 +15,8 @@ The header `X-Device-Credential` carries the secret the computer got when it was
 - `previousSeq` (optional, AHMS-273): the `seq` of the same user's previous change on this computer, `0` for none. It must be from `0` to `seq - 1`. It orders the change within its author's own series (see Rules). Without it the computer has one series for everyone.
 - `idempotencyKey`: a unique key the device makes up per change (at most 100 characters).
 - `eventAt` is when it happened, `enteredAt` when the user entered it. Both reach the module's service and the audit row; the audit row's own `at` is when the server settled it.
-- `enteredBy`: the id of the user who entered the change. It must be the signed-in user, so the permission check and the audit record name the author.
+- `enteredBy`: the id of the user who entered the change (at most 100 characters). Only that user can have it applied, so the permission check and the audit record name the author. Anyone else can only hand over its sealed copy, which is held.
+- `sealed` (optional, AHMS-273): the entry as a [sealed copy](../modules/sync-device.md#recovery-key-ahms-273), `{ "keyId", "wrappedKey", "iv", "data" }`. The four strings together are at most `ahms.sync.max-sealed-copy-length` characters (65536), else the batch is `400 VALIDATION_FAILED`. See [Held changes](#held-changes-ahms-273).
 - At most `ahms.sync.max-batch-size` changes per request (100). A device sends a longer queue in parts.
 
 ## Response (200)
@@ -25,17 +26,18 @@ The header `X-Device-Credential` carries the secret the computer got when it was
 |---|---|---|
 | `APPLIED` | applied (or applied earlier: `replayed: true`) | done |
 | `REJECTED` | refused, final; the same answer comes back if sent again. Codes: `VERSION_CONFLICT`, `STOCK_SHORTFALL`, `MONEY_CONFLICT` (both versions are kept for a person, [sync-conflicts](sync-conflicts.md)), a module's own code, `FORBIDDEN`, `UNKNOWN_CHANGE_TYPE`, `INVALID_TIME`, `IDEMPOTENCY_KEY_REUSED`, `SEQUENCE_ALREADY_USED` | move it to the conflict queue |
-| `NOT_PROCESSED` | not tried: `SEQUENCE_GAP` (a number is missing) or `EARLIER_CHANGE_STOPPED` | send again |
+| `NOT_PROCESSED` | not tried: `SEQUENCE_GAP` (a number is missing), `EARLIER_CHANGE_STOPPED`, `CANNOT_OPEN` (the sealed copy cannot be used) or `WAITS_FOR_HELD_CHANGE` (it uses the temporary number of a held registration) | send again |
+| `HELD` | the sealed copy is kept for review; nothing is applied. Not final | keep the entry; the author still uploads it readably when they can |
 | `ERROR` | the server failed on it (`SERVER_ERROR`); the batch stops here | send again |
 
 `ackedSeq` is the number up to which every change of the device is settled: it stops before a number a colleague has not uploaded yet, so it can be lower than a change just applied. **Resume** by sending every change that has no settled answer. Sending the whole batch again is also safe: settled changes answer with `replayed: true` and nothing is applied twice.
 
-Malformed batches (empty, too long, numbers not increasing, repeated keys, blank fields) get `400 VALIDATION_FAILED`. No sign-in gives `401`. A missing or wrong credential, a credential of another or revoked computer, or any change whose `enteredBy` is not the signed-in user gives `403`, and nothing in the batch is recorded.
+Malformed batches (empty, too long, numbers not increasing, repeated keys, blank fields, a sealed copy over its size limit) get `400 VALIDATION_FAILED`. No sign-in gives `401`. A missing or wrong credential, a credential of another or revoked computer, or any change without `sealed` whose `enteredBy` is not the signed-in user gives `403`, and nothing in the batch is recorded.
 
 ## Rules
-- **Ordered per author (AHMS-273):** with `previousSeq`, the server compares it with the highest `seq` it has settled for that user on that computer (0 if none). Higher: `SEQUENCE_GAP`, one of the user's own changes is missing. Lower, or a `seq` that is not above that number or already belongs to another change: `SEQUENCE_ALREADY_USED` (for example a restored browser profile). Otherwise the change is applied, even while another user's lower numbers are still waiting.
+- **Ordered per author (AHMS-273):** with `previousSeq`, the server compares it with the highest `seq` it has settled for that user on that computer (0 if none). `previousSeq` may also be the `seq` of one of the user's open held changes above that number ([held changes](#held-changes-ahms-273)). Higher: `SEQUENCE_GAP`, one of the user's own changes is missing. Lower, or a `seq` that is not above that number or already belongs to another change: `SEQUENCE_ALREADY_USED` (for example a restored browser profile). Otherwise the change is applied, even while another user's lower numbers are still waiting.
 - **Without `previousSeq`:** one series per computer: a change is applied only when its `seq` is the next one after `ackedSeq`.
-- **Stop:** the batch stops at the first change that cannot be settled now.
+- **Stop:** the batch stops at the first change that cannot be settled now (`SEQUENCE_GAP`, `ERROR`). A sealed copy that is held, refused or `CANNOT_OPEN` does not stop it: a later change that needs one of these is a `SEQUENCE_GAP` by its own `previousSeq`. A readable change that waits for a held registration (`HELD` or `WAITS_FOR_HELD_CHANGE`) does stop it, so nothing overtakes it.
 - **Idempotent:** `sync.idempotency` keeps one row per `(device, key)` with a hash of the payload (never the payload: it can hold patient data). The same key with different content is `IDEMPOTENCY_KEY_REUSED`.
 - **One transaction per change:** the module's work, the idempotency row, the device cursor (`sync.device_cursor`) and the audit row commit together. The cursor holds `ackedSeq`. Uploads from one device queue on the cursor row, so parallel uploads of the same batch apply each change once.
 - **Module rules still apply:** every change type has a `SyncChangeHandler` bean owned by its module, which calls the module's own service. The sync layer checks the handler's `requiredPermission()` for the signed-in user; data scope, validation and audit are the module's. A module refusal throws `ChangeRejectedException(code)`; an `InvalidInputException` or `AccessDeniedException` from the module's service counts the same (codes `VALIDATION_FAILED`, `FORBIDDEN`). Its work is rolled back and the change is recorded as `REJECTED`. Any other exception is a server failure (`ERROR`): the batch stops and the change is sent again.
@@ -50,6 +52,35 @@ Malformed batches (empty, too long, numbers not increasing, repeated keys, blank
 - **Handlers:** `patient.register`, `patient.update` and `opd.walk-in` ([M04-opd](../modules/M04-opd.md#offline-mode)) exist; each module issue adds its own. `patient.update` takes `{ "pid", "details": { "version", "mobile", "email", "address", "cityCode", "patientType", "emergencyContact" } }`, where `version` is the one the computer edited. It needs `patient.create` and a full `patient.view`; an unknown PID is `NOT_FOUND`.
 - Migration `V007` was the next free number on `dev` when this was merged; whoever merges second renumbers on rebase, as `docs/database.md` says.
 
+## Held changes (AHMS-273)
+An entry whose author cannot upload it is sent as a sealed copy and **held** until an administrator decides (approval and the screen are not built yet) or the author uploads it.
+
+**When a change is held.** It has `sealed`, and either `enteredBy` is not the signed-in user, or there is no `payload` (an author who cannot read their own entry, for example after forgetting the previous password). Then only `seq`, `idempotencyKey`, `enteredBy` and `sealed` are used; send nothing else. `type`, `payload`, `eventAt`, `enteredAt` and `previousSeq` come from the opened copy, and any sent beside it are ignored. An author's own change with `payload` is applied as usual and `sealed` is ignored, except for the dependency below.
+
+**Sealed plaintext.** The UTF-8 bytes of a JSON object, encrypted as described under [recovery key](../modules/sync-device.md#recovery-key-ahms-273), bound to the computer's short name, `seq`, `idempotencyKey` and `enteredBy`:
+
+```json
+{ "type": "patient.register", "payload": { },
+  "eventAt": "2026-12-18T08:00:00Z", "enteredAt": "2026-12-18T08:05:00Z", "previousSeq": 9 }
+```
+All five are required: `type` is non-blank text of at most 100 characters; `payload`, `eventAt` and `enteredAt` are not `null` and are exactly what a readable upload would send; `previousSeq` is a whole number from 0 to `seq - 1`, the author's previous number on the computer. It is in the copy so a colleague cannot skip one of the author's entries. Other fields are ignored.
+
+**Answers.**
+- Held: `HELD`. No `sync.idempotency` row and no payload is stored or audited; `sync.held_change` keeps the encrypted copy, and `SYNC_CHANGE_HELD` is audited under the sender (author, type, `seq` and times only). Permission, change type and time window are not judged yet; a time outside the window is stored as NULL.
+- The copy cannot be used (recovery off, unknown key, another computer, number, key or author, changed data, or content that is not as above): `NOT_PROCESSED` `CANNOT_OPEN`, nothing recorded.
+- The same copy sent again while held: `HELD`, `replayed: true`, no second row or audit. Sealing the entry again gives a different copy and another row, so a computer should seal an entry once.
+- The author uploads it readably (same `seq` and key) while held: applied or refused as usual, as the author. Every open held row in the author's name under that key becomes `BY_AUTHOR` and its copy is cleared; rows in another name are not touched. The content is not compared with a copy.
+- After it is settled: the stored answer, `replayed: true`. `entityId` is given only to the author.
+- A copy whose key is already settled for another `seq` or author: `IDEMPOTENCY_KEY_REUSED`.
+- `ackedSeq` counts settled changes only, so it stops before a held one. A computer that sends no `previousSeq` therefore cannot pass a held change.
+
+**A held change is unverified.** Anyone on a registered computer can seal an entry in another user's name, so a held row may let numbering continue but never keeps anything out:
+- Several rows may share a `seq` or a key. A copy is refused (`SEQUENCE_ALREADY_USED`) only when the number is settled or by the `previousSeq` rule, never because a held row has it.
+- For a new entry, `previousSeq` is accepted when it is the author's last settled `seq`, or the `seq` of an open held change of that author above it. Higher than that and not held: `SEQUENCE_GAP`; lower than the last settled: `SEQUENCE_ALREADY_USED`. A held row never moves the series by itself, however high its number.
+- A readable upload ignores other rows when judging its number and key. The author's upload of an entry held in their name (same `seq` and key) applies even after later entries of theirs have settled, unless that `seq` itself is settled.
+
+**Dependencies.** When a held change is a registration, its temporary number is stored (`SyncChangeHandler.ownTempNumber`), only when it is a patient number of that computer (`TMP-<computer>-<at least 4 digits>`), so an unverified copy cannot make ordinary values, walk-in tokens (`W-<computer>-001`) or receipt numbers wait. A later readable change from that computer whose payload equals that number is not given to its handler, which would refuse it for good: with `sealed` it is held too, otherwise the answer is `NOT_PROCESSED` `WAITS_FOR_HELD_CHANGE`. Either way the batch stops there. A number that already has its permanent number, that the change registers itself, or whose registration was already refused to the same author on that computer (it never gets one: `sync.idempotency.temp_number`) is not waited for, so the change reaches its handler. Another user's refusal does not end the wait.
+
 ## Upload policy
 `GET /api/v1/sync/upload-policy` (any signed-in user; no permission key, no device credential) returns what a computer
 needs to know about its waiting changes:
@@ -59,6 +90,6 @@ needs to know about its waiting changes:
   "recoveryKey": { "id": "9f2c41d07a5b3e6c8d1f0a2b4c6e8f10", "publicKey": "MIIBojANBgkq..." } }
 ```
 - `warnAfterHours`: the setting `offline.upload_warning`; the computer warns after this.
-- `reviewAfterHours`: the setting `offline.admin_alert`; how long an entry waits before a copy goes for review (AHMS-273, not used by computers yet).
+- `reviewAfterHours`: the setting `offline.admin_alert`; how long an entry waits before a copy goes for review (AHMS-273, not used by computers yet; the server holds a copy whenever it is sent).
 - `recoveryKey`: the public key copies are sealed with, or `null` when the server has none. Format and rotation:
   [sync-device](../modules/sync-device.md#recovery-key-ahms-273).
