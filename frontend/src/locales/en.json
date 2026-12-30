@@ -50,7 +50,8 @@
     "stockAlerts": "Stock alerts",
     "schedules": "Doctor schedules",
     "doctors": "Doctors",
-    "myQueue": "My OPD queue"
+    "myQueue": "My OPD queue",
+    "priceList": "Price list"
   },
   "home": {
     "subtitle": "Hospital management system",
@@ -1262,6 +1263,70 @@
     "visitSource": {
       "WALK_IN": "Walk-in",
       "APPOINTMENT": "Appointment"
+    }
+  },
+  "priceList": {
+    "title": "Price list",
+    "intro": "What can be charged, and its price from each date. A charge already made keeps its price.",
+    "offline": "You are offline. The price list cannot be changed until the connection is back.",
+    "addTitle": "Add an item",
+    "categoryLabel": "Category",
+    "nameEn": "Name (English)",
+    "nameSi": "Name (Sinhala)",
+    "nameTa": "Name (Tamil)",
+    "amount": "Price (LKR)",
+    "effectiveFrom": "From date",
+    "reason": "Reason",
+    "add": "Add item",
+    "added": "The item was added.",
+    "filter": "Show one category",
+    "empty": "No items yet.",
+    "name": "Item",
+    "priceToday": "Price today",
+    "waitingColumn": "Waiting for approval",
+    "actions": "Actions",
+    "notYet": "No price yet",
+    "pendingFrom": "{amount} from {date}",
+    "approve": "Approve",
+    "reject": "Reject",
+    "withdraw": "Withdraw",
+    "change": "Change price",
+    "history": "History",
+    "changeTitle": "Change the price of {name}",
+    "save": "Save price",
+    "close": "Close",
+    "changed": "The price was saved.",
+    "waiting": "The change is large, so it waits until a second person approves it.",
+    "approved": "The price was approved.",
+    "rejected": "The waiting price was removed.",
+    "historyTitle": "Prices of {name}",
+    "oldPrice": "Old price",
+    "statusColumn": "Status",
+    "by": "By",
+    "category": {
+      "CONSULTATION": "Consultation",
+      "BED": "Bed",
+      "SERVICE": "Service",
+      "THERAPY": "Therapy",
+      "PACKAGE": "Package",
+      "OIL": "Oil"
+    },
+    "status": {
+      "APPROVED": "Approved",
+      "PENDING": "Waiting",
+      "REJECTED": "Rejected",
+      "WITHDRAWN": "Withdrawn"
+    },
+    "decidedBy": {
+      "APPROVED": "Approved by {name}",
+      "PENDING": "Waiting",
+      "REJECTED": "Rejected by {name}",
+      "WITHDRAWN": "Withdrawn by {name}"
+    },
+    "conflict": {
+      "name": "An item with this name is already in the category.",
+      "pending": "A change of this price is already waiting. Reload the page.",
+      "decide": "This could not be done. It may be decided already, or its start date has passed: reject it and enter the price again."
     }
   }
 }

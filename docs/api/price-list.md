@@ -6,7 +6,7 @@ AHMS-86. What can be charged and its price from each date. Every call needs a **
 |---|---|
 | `GET /price-items` | every item with today's `price` (null before its first date) and the `pending` change, if any |
 | `POST /price-items` `{category, nameEn, nameSi, nameTa, price: {amount, effectiveFrom, reason}}` | 201 `{id}`. 409 when the name is already in the category |
-| `GET /price-items/{id}/prices` | history, latest start first, with `previousAmount`, who and when |
+| `GET /price-items/{id}/prices` | history, latest start first, with `previousAmount`, who (id and name) and when |
 | `POST /price-items/{id}/prices` `{amount, effectiveFrom, reason}` | 201. `status` is `APPROVED`, or `PENDING` when the change is above the setting. 409 while one is waiting |
 | `POST /prices/{versionId}/approve` | by a second person; 409 for the proposer, when already decided, or when the start date has passed |
 | `POST /prices/{versionId}/reject` | also how the proposer withdraws |
