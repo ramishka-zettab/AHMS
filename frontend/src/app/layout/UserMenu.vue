@@ -23,6 +23,11 @@ async function signOut() {
         disabled
         :title="auth.user.roles.map((role) => role.name).join(', ')"
       />
+      <v-list-item
+        class="change-password"
+        :title="t('auth.change.title')"
+        :to="{ name: 'change-password' }"
+      />
       <v-list-item class="sign-out" :title="t('auth.signOut')" @click="signOut" />
     </v-list>
   </v-menu>

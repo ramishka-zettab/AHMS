@@ -118,6 +118,7 @@
     "SettingNumber": "Enter a number.",
     "SettingTimes": "Enter times as HH:mm, in order, without repeats.",
     "SettingNotEditable": "This setting cannot be changed here.",
+    "CurrentPasswordWrong": "The current password is not correct.",
     "PasswordTooShort": "The password is too short.",
     "ResetLinkInvalid": "This link is not valid any more. Ask an administrator for a new one.",
     "DuplicateThreshold": "No two records can score this many points, so no duplicate would be flagged. Lower the threshold or raise the points.",
@@ -306,6 +307,12 @@
       "offlineUnknownUser": "The server cannot be reached, and this user has not signed in on this computer before. Connect to the server and sign in once."
     },
     "forgotPassword": "Forgotten your password? Ask an administrator for a reset link.",
+    "change": {
+      "title": "Change password",
+      "current": "Current password",
+      "submit": "Change password",
+      "done": "Your password has been changed. You have been signed out everywhere else."
+    },
     "reset": {
       "title": "Set a new password",
       "newPassword": "New password",

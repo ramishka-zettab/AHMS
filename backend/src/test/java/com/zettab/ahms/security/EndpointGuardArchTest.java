@@ -41,10 +41,14 @@ class EndpointGuardArchTest {
     private static final ArchRule EVERY_ENDPOINT_IS_GUARDED = ArchRuleDefinition.methods()
         .that(DescribedPredicate.describe("are web endpoints", EndpointGuardArchTest::isEndpoint))
         .should(new ArchCondition<JavaMethod>(
-            "be marked @PublicEndpoint or carry @PreAuthorize(\"hasPermission(null, '<key>')\") on the method or its class") {
+            "be marked @PublicEndpoint or @SignedInEndpoint, or carry @PreAuthorize(\"hasPermission(null, '<key>')\") on the method or its class") {
             @Override
             public void check(JavaMethod method, com.tngtech.archunit.lang.ConditionEvents events) {
                 if (method.isAnnotatedWith(PublicEndpoint.class) || method.getOwner().isAnnotatedWith(PublicEndpoint.class)) {
+                    return;
+                }
+                // Own-account endpoints: any signed-in user (AHMS-258).
+                if (method.isAnnotatedWith(SignedInEndpoint.class) && !method.isAnnotatedWith(PreAuthorize.class)) {
                     return;
                 }
                 // A method-level annotation replaces the class-level one, as Spring Security does.

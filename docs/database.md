@@ -227,7 +227,7 @@ erDiagram
         char refresh_hash UK "SHA-256"
         timestamptz last_seen_at
         timestamptz ended_at
-        varchar end_reason "LOGOUT, TOKEN_REUSE, PASSWORD_RESET"
+        varchar end_reason "LOGOUT, TOKEN_REUSE, PASSWORD_RESET, USER_DISABLED, PASSWORD_CHANGED"
         varchar lock_state "LOCKED, DISPLAY"
     }
     AUTH_USED_REFRESH_TOKEN {
