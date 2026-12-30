@@ -2,6 +2,8 @@
 
 AHMS-241. Lets an admin say which wards a user belongs to. The nurse data scope ("own ward only", see [data-scope](../security/data-scope.md#ward-assignment)) reads these rows at sign-in. All routes need the `user.manage` permission, are refused with 403 without it, and are under `/api/v1/admin/users/{userId}/wards`.
 
+Adding or removing a ward of a user who holds `role.manage` also needs `role.manage` (403, nothing changed), as other [changes to that user](users.md#rules) do (AHMS-261). Reading the list does not.
+
 | Method and path | Does | Success | Errors |
 |---|---|---|---|
 | `GET /api/v1/admin/users/{userId}/wards` | The user's ward codes, alphabetical, as a JSON array of text | 200 | 404 no such user |

@@ -134,6 +134,23 @@ class SyncUploadIT extends PostgresIntegrationTest {
         assertNothingRecorded();
     }
 
+    /** PostgreSQL cannot store a NUL character: without this check the change is answered ERROR on every retry. */
+    @Test
+    void aNulCharacterInAnIdentifyingFieldRefusesTheBatchAndRecordsNothing() throws Exception {
+        String good = change(1, "k1", "test.note", "a");
+        for (String bad : new String[] {
+            batch(good, change(2, "k\\u0000", "test.note", "b")),
+            batch(good, change(2, "k2", "test.note\\u0000", "b")),
+            batch(good, change(2, "k2", "test.note", "b").replace("\"u-sync\"", "\"u-sync\\u0000\"")),
+            batch(good).replace(device, device + "\\u0000")}) {
+            HttpResponse<String> response = upload(bad, "u-sync", GRANTS);
+
+            assertThat(response.statusCode()).as(bad).isEqualTo(400);
+            assertThat(response.body()).contains("VALIDATION_FAILED");
+        }
+        assertNothingRecorded();
+    }
+
     private void assertNothingRecorded() {
         assertThat(SyncTestHandlers.APPLIED).isEmpty();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM sync.idempotency WHERE device_id = ?", Integer.class,

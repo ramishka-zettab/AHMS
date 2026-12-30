@@ -3,6 +3,7 @@
     "name": "Ayurvedic Hospital Management System"
   },
   "shell": {
+    "searchShort": "Search",
     "menu": "Menu",
     "needsConnection": "Needs a connection",
     "needsConnectionText": "This screen cannot be used offline. It comes back when the connection does.",
