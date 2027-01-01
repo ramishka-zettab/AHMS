@@ -57,7 +57,7 @@ All notable changes to this project are recorded here.
 
 ### Fixed
 
-- AHMS-289: without `role.manage`, a user can no longer reset, disable, enable or change the roles or store access of an account that has more access than their own, or raise their own store level, so managing users cannot be used to take over a stronger account. Open reset links are now cancelled whenever a role's or a user's access changes.
+- AHMS-289: without `role.manage`, a user can no longer reset, disable, enable or change the roles or store access of an account that has more access than their own, or raise their own store level, so managing users cannot be used to take over a stronger account. Open reset links are now cancelled when a role's permissions or store access change, or a user's roles or store access.
 - AHMS-30: upgraded the embedded Tomcat to 11.0.29 for a critical vulnerability (CVE-2026-118028).
 - AHMS-282: a NUL character in an uploaded entry's time is replaced before it is written to the audit log, so the row, which can never be changed, stays readable by queries on its details
 - AHMS-30: looking up temporary patient numbers now needs a full `patient.view`, and reading the duplicate review queue is recorded in the audit log for each patient shown (security review findings).
