@@ -4,6 +4,7 @@ import com.zettab.ahms.audit.AuditEvent;
 import com.zettab.ahms.audit.AuditService;
 import com.zettab.ahms.identity.UserChanges;
 import com.zettab.ahms.security.AhmsPrincipal;
+import com.zettab.ahms.security.PrincipalLoader;
 import com.zettab.ahms.shared.error.FieldIssue;
 import com.zettab.ahms.shared.error.InvalidInputException;
 import java.time.Clock;
@@ -40,22 +41,37 @@ public class PasswordResetService {
     private final SignInSettings settings;
     private final Clock clock;
     private final TransactionTemplate tx;
+    private final PrincipalLoader principals;
 
     PasswordResetService(JdbcTemplate jdbc, AuditService audit, PasswordHasher hasher, SignInSettings settings,
-            Clock clock, PlatformTransactionManager txManager) {
+            Clock clock, PlatformTransactionManager txManager, PrincipalLoader principals) {
         this.jdbc = jdbc;
         this.audit = audit;
         this.hasher = hasher;
         this.settings = settings;
         this.clock = clock;
         this.tx = new TransactionTemplate(txManager);
+        this.principals = principals;
     }
 
     /**
      * A new link, which cancels the user's earlier one. 404 for an unknown user, 409 for a disabled one. Whoever holds
-     * the link can become that user, so a link for someone who manages roles needs {@code role.manage} as well (403).
+     * the link can become that user, so a link for someone who manages roles needs {@code role.manage} as well, and
+     * without it the creator must hold everything the user holds (403).
      */
     public ResetLinkView createLink(long userId, AhmsPrincipal creator, String ip) {
+        return link(userId, creator, ip, true);
+    }
+
+    /**
+     * The first link of an account the creator has just added. Its roles are ones the creator was allowed to give, so
+     * the creator does not have to hold them.
+     */
+    public ResetLinkView inviteLink(long userId, AhmsPrincipal creator, String ip) {
+        return link(userId, creator, ip, false);
+    }
+
+    private ResetLinkView link(long userId, AhmsPrincipal creator, String ip, boolean mustCover) {
         String actor = creator.userId();
         String token = SecretTokens.create();
         return tx.execute(status -> {
@@ -72,6 +88,9 @@ public class PasswordResetService {
             if (UserChanges.lostSinceRequestStarted(jdbc, actor, USER_MANAGE)
                     || roleManagerTarget && UserChanges.lostSinceRequestStarted(jdbc, actor, ROLE_MANAGE)) {
                 throw new AccessDeniedException("the permission was taken away");
+            }
+            if (mustCover) {
+                UserChanges.requireCovers(jdbc, principals, creator, userId);
             }
             if (DISABLED.equals(userStatus)) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT);
