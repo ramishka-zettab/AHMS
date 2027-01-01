@@ -37,6 +37,8 @@ class AccountTakeoverIT extends PostgresIntegrationTest {
         String users = "(SELECT id FROM core.app_user WHERE email LIKE '%" + DOMAIN + "')";
         jdbc.update("DELETE FROM core.user_role WHERE user_id IN " + users);
         jdbc.update("DELETE FROM core.user_store_scope WHERE user_id IN " + users);
+        // Other tests expect only the default roles.
+        jdbc.update("DELETE FROM core.role WHERE code LIKE 'TAKEOVER\\_%' OR code LIKE 'CUSTOM\\_%'");
     }
 
     private long user(String... roles) {
@@ -249,6 +251,20 @@ class AccountTakeoverIT extends PostgresIntegrationTest {
 
         assertThat(send("PUT", roles + "/" + role, "admin-1", ROLE_MANAGER, null,
             "{\"name\":\"" + name + "\",\"grants\":{\"patient.view\":\"FULL\"},\"stores\":{},\"lockVersion\":0}"))
+            .isEqualTo(200);
+
+        assertThat(openLinks(target)).isZero();
+    }
+
+    @Test
+    void addingStoreAccessToARoleCancelsTheOpenLinksOfItsHolders() throws Exception {
+        long target = user(roleWith("patient.view"));
+        long role = jdbc.queryForObject("SELECT role_id FROM core.user_role WHERE user_id = ?", Long.class, target);
+        String name = "Takeover " + UUID.randomUUID();
+        assertThat(link(target, "admin-1", MANAGER + ",patient.view:F")).isEqualTo(201);
+
+        assertThat(send("PUT", "/api/v1/admin/roles/" + role, "admin-1", ROLE_MANAGER, null, "{\"name\":\"" + name
+            + "\",\"grants\":{\"patient.view\":\"FULL\"},\"stores\":{\"S1\":\"FULL\"},\"lockVersion\":0}"))
             .isEqualTo(200);
 
         assertThat(openLinks(target)).isZero();
