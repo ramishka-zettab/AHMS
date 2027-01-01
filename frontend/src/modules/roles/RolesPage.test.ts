@@ -22,8 +22,13 @@ const role = (overrides: Partial<Role> = {}): Role => ({
 })
 
 const permissions = [
-  { key: 'patient.view', description: "See a patient's record", area: 'patient' },
-  { key: 'pharmacy.dispense', description: 'Dispense medicine', area: 'pharmacy' },
+  { key: 'patient.view', description: "See a patient's record", area: 'patient', limitable: true },
+  {
+    key: 'pharmacy.dispense',
+    description: 'Dispense medicine',
+    area: 'pharmacy',
+    limitable: true,
+  },
 ]
 
 const user = {
@@ -73,6 +78,30 @@ afterEach(() => {
 })
 
 describe('roles page', () => {
+  it('offers Limited only where it narrows something, or where the role already has it', async () => {
+    const full = {
+      key: 'patient.create',
+      description: 'Register',
+      area: 'patient',
+      limitable: false,
+    }
+    const api = fakeApi({ permissions: vi.fn().mockResolvedValue([...permissions, full]) })
+    const wrapper = await mountPage(api)
+    await wrapper.find('[data-test="new-role"]').trigger('click')
+    const options = (key: string) =>
+      wrapper.findAll(`[data-test="grant-${key}"] option`).map((o) => o.attributes('value'))
+    expect(options('patient.view')).toEqual(['', 'LIMITED', 'FULL'])
+    expect(options('patient.create')).toEqual(['', 'FULL'])
+
+    // A role saved before the rule still shows what it holds.
+    api.list = vi.fn().mockResolvedValue([role({ grants: { 'patient.create': 'LIMITED' } })])
+    const old = await mountPage(api)
+    await old.find('[data-test="role-1"]').trigger('click')
+    expect(
+      old.findAll('[data-test="grant-patient.create"] option').map((o) => o.attributes('value')),
+    ).toEqual(['', 'LIMITED', 'FULL'])
+  })
+
   it('creates a role with the chosen permissions and store access', async () => {
     const api = fakeApi()
     const wrapper = await mountPage(api)
