@@ -49,7 +49,8 @@ public class RoleService {
     @Transactional(readOnly = true)
     public List<PermissionView> permissions() {
         return jdbc.query("SELECT key, description, area FROM core.permission ORDER BY area, key",
-            (rs, i) -> new PermissionView(rs.getString("key"), rs.getString("description"), rs.getString("area")));
+            (rs, i) -> new PermissionView(rs.getString("key"), rs.getString("description"), rs.getString("area"),
+                LimitedGrants.KEYS.contains(rs.getString("key"))));
     }
 
     // One snapshot for all the queries: old grants with a new lockVersion would pass the check on save.
@@ -64,6 +65,7 @@ public class RoleService {
         UserChanges.lock(jdbc);
         // The permission may have been taken away, or the account disabled, while waiting for the lock.
         UserChanges.requireStillHolds(jdbc, actor, ROLE_MANAGE);
+        requireNarrowableLimits(request);
         // The code is permanent and only used by the system, so it is not derived from the name.
         Long id;
         try {
@@ -91,6 +93,7 @@ public class RoleService {
             && !ADMIN_MUST_KEEP.stream().allMatch(key -> request.grants().get(key) == GrantAccess.FULL)) {
             throw invalid("grants", "AdminMustKeep");
         }
+        requireNarrowableLimits(request);
         RoleView old = find(id);
         int rows;
         try {
@@ -130,6 +133,13 @@ public class RoleService {
             throw invalid("grants", "UnknownPermission");
         }
         return name;
+    }
+
+    private static void requireNarrowableLimits(RoleRequest request) {
+        if (request.grants().entrySet().stream()
+                .anyMatch(g -> g.getValue() == GrantAccess.LIMITED && !LimitedGrants.KEYS.contains(g.getKey()))) {
+            throw invalid("grants", "LimitedNotAllowed");
+        }
     }
 
     private static InvalidInputException invalid(String field, String code) {
