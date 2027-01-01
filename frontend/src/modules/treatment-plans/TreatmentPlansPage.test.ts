@@ -2,7 +2,7 @@ import { DOMWrapper, flushPromises, mount, type VueWrapper } from '@vue/test-uti
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createAppVuetify } from '../../app/vuetify'
-import { ApiRequestError } from '../../core/http/apiError'
+import { ApiRequestError, NETWORK_ERROR } from '../../core/http/apiError'
 import { createAppI18n, messages, type LocaleCode } from '../../core/i18n'
 import { menuLabels, mountApp, testUser } from '../../test/mountApp'
 import type { PatientPlans, Plan, PlanVersion, TreatmentPlansApi } from './api'
@@ -232,6 +232,19 @@ describe('treatment plans', () => {
     wrapper.findComponent({ name: 'PlanFormDialog' }).vm.$emit('close')
     await flushPromises()
     expect(api.lookup).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps the plans on screen when the server does not answer after a window is closed', async () => {
+    const lookup = vi
+      .fn()
+      .mockResolvedValueOnce(patient())
+      .mockRejectedValue(new ApiRequestError(0, NETWORK_ERROR))
+    const { wrapper } = await open(fakeApi(patient(), { lookup }))
+    await wrapper.find('[data-test="add"]').trigger('click')
+    wrapper.findComponent({ name: 'PlanFormDialog' }).vm.$emit('close')
+    await flushPromises()
+    expect(wrapper.find('[data-test="error"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('Test Patient')
   })
 
   it('says when no patient has the number', async () => {

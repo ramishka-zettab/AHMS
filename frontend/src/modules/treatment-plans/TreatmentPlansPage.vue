@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ApiRequestError } from '../../core/http/apiError'
+import { ApiRequestError, unanswered } from '../../core/http/apiError'
 import { useOnline } from '../../core/useOnline'
 import { PID_MAX } from '../packages/packageForm'
 import { errorKey } from '../settings/formatError'
@@ -35,7 +35,8 @@ async function load(wanted: string) {
   try {
     patient.value = await api.lookup(wanted)
   } catch (error) {
-    patient.value = null
+    // Without an answer, what is on screen for this patient is still the last known.
+    if (!unanswered(error) || patient.value?.pid !== wanted) patient.value = null
     failure.value =
       error instanceof ApiRequestError && error.status === NOT_FOUND
         ? 'treatmentPlans.unknownPatient'
