@@ -185,7 +185,12 @@ onMounted(load)
             @change="form.grants[permission.key] = valueOf($event) as GrantAccess | ''"
           >
             <option value="">{{ t('roles.levels.NONE') }}</option>
-            <option value="LIMITED">{{ t('roles.levels.LIMITED') }}</option>
+            <option
+              v-if="permission.limitable || form.grants[permission.key] === 'LIMITED'"
+              value="LIMITED"
+            >
+              {{ t('roles.levels.LIMITED') }}
+            </option>
             <option value="FULL">{{ t('roles.levels.FULL') }}</option>
           </select>
         </label>

@@ -26,11 +26,14 @@ Reset field errors: `token` `validation.ResetLinkInvalid` (unknown, used, replac
   and reads the grants again. Sign-out, disabling a user and role changes therefore apply at the next request.
 - **Idle.** A session with no contact for longer than `security.idle_timeout` is refused. While the user is active, the browser renews it
   once a third of that time has passed, so typing a long form keeps it alive.
+- **Maximum length.** A session older than `security.session_max_length` is refused, however much it is used, so a copied refresh token cannot
+  be renewed for ever. The user signs in again: the app shows the lock screen, which keeps typed work. This includes the waiting-room screen
+  below, which goes to sign-in.
 - **Lock.** When the idle lock comes up the browser calls `lock`, and the server then refuses every request of that session. A lock is never
   lifted or changed: unlocking is a normal sign-in, which makes a new session and ends the old one. A locked session can still be renewed, so a
   reloaded page can show the lock screen (`lock` in the answer), but the renewal does not count as contact and the session times out.
 - **Waiting-room screen.** `/queue/display` locks with `waitingRoom: true`. That session may only `GET /api/v1/opd/queue/display`, which keeps it
-  alive for as long as the screen is on.
+  alive while the screen is on, up to the maximum length.
 - **Screens that poll.** Any accepted request counts as contact, so a screen that reloads its data must stop while locked (the queue board does).
 - **Limits of the lock.** The browser starts it. Before it does, reloading the page renews the session, like any other activity. If the server
   cannot be reached when the screen locks, the browser sends the lock again at the next renewal or reload; until then the server does not know
@@ -43,7 +46,8 @@ Reset field errors: `token` `validation.ResetLinkInvalid` (unknown, used, replac
   browser tab copies the token and both tabs are signed out. Sign in separately in a second tab. The same happens when the answer to a renewal is lost,
   for example by reloading the page at that moment: sign in again.
 - **Lockout.** `security.lockout_attempts` wrong passwords in a row set the user to `LOCKED`. **While the setting is empty nobody is locked and
-  guessing is not limited: set it before go-live.** Sign-in has no other rate limit; add one at the reverse proxy (AHMS-45).
+  guessing is not limited: set it before go-live.** The server setup also limits sign-in and
+  password-reset calls per address at the proxy (`LOGIN_RATE`, `LOGIN_BURST`); that does not replace the lockout.
 - **Two-step sign-in.** `security.mfa` is read at sign-in and reported as `mfaRequired`, but there is no second step yet, so it does not stop anyone.
 - **Own password (AHMS-258).** The signed-in user gives the current password and a new one (screen `/account/password`, from the user
   menu). Field errors: `currentPassword` `validation.CurrentPasswordWrong` or `validation.Size`; `newPassword` as for a reset. The

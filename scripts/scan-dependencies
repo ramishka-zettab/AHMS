@@ -1,12 +1,27 @@
 #!/usr/bin/env bash
 # Fails on a known HIGH or CRITICAL vulnerability in what the application ships or is built with (AHMS-30).
 # Needs Docker, and the backend jar: cd backend && ./mvnw -DskipTests package
+# With --images it instead builds the two server images and fails the same way on what is inside them.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 # Trivy 0.77.0, pinned by digest: its images and action were once replaced under the same tag (GHSA-69fq-xp46-6x23).
 TRIVY="aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36"
 CACHE="ahms_trivy_cache"
+
+if [ "${1:-}" = --images ]; then
+  work="$(mktemp -d)"
+  trap 'rm -rf "$work"' EXIT
+  status=0
+  for name in backend web; do
+    docker build -q -f "infra/Dockerfile.$name" -t "ahms-scan-$name" . >/dev/null
+    docker save -o "$work/$name.tar" "ahms-scan-$name"
+    echo "== $name image"
+    docker run --rm -v "$CACHE:/root/.cache" -v "$work:/images:ro" "$TRIVY" image --input "/images/$name.tar" \
+      --scanners vuln --severity HIGH,CRITICAL --exit-code 1 --no-progress || status=1
+  done
+  exit "$status"
+fi
 
 jars=(backend/target/*.jar)
 if [ ! -f "${jars[0]}" ]; then

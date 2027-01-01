@@ -44,7 +44,7 @@ The full pinned version list is in [ADR-0001](docs/decisions/ADR-0001-stack.md).
 |---|---|
 | `backend/` | Spring Boot app, Flyway migrations, tests (`*Test` unit, `*IT` integration) |
 | `frontend/` | Vue app |
-| `infra/` | Docker Compose (local PostgreSQL and file storage); database backup and restore scripts in `backup/`; `nginx/` is an empty placeholder |
+| `infra/` | Docker Compose (local PostgreSQL and file storage; the server stack); server proxy config in `nginx/`; database backup and restore scripts in `backup/` |
 | `scripts/` | `setup`, `reset-db`, and `tests/` for the scripts |
 | `docs/` | Lasting docs; `decisions/` (ADRs), `superpowers/` (specs and plans) |
 | `automation/` | Local Jira runner and its dashboard |

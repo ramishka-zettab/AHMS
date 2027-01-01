@@ -115,6 +115,21 @@ describe('auth store', () => {
     expect(auth.permissions).toEqual([])
   })
 
+  it('locks instead of signing out when a sign-in has run out, so typed work stays', async () => {
+    vi.useFakeTimers()
+    vi.mocked(authApi.login).mockResolvedValue(session({ sessionSecondsLeft: 60 }))
+    vi.mocked(authApi.refresh).mockRejectedValue(refused(401))
+    const auth = useAuthStore()
+    await auth.login('dr.perera', 'pw')
+    vi.advanceTimersByTime(60_000)
+    expect(await auth.refresh()).toBeNull()
+    expect(auth.isSignedIn).toBe(true)
+    expect(auth.locked).toBe(true)
+    expect(auth.refused).toBe(true)
+    expect(auth.lockReason).toBe('ended')
+    vi.useRealTimers()
+  })
+
   it('stays signed in when the refresh fails only because the server cannot be reached', async () => {
     vi.mocked(authApi.login).mockResolvedValue(session())
     vi.mocked(authApi.refresh).mockRejectedValue(new ApiRequestError(0, NETWORK_ERROR))
@@ -288,6 +303,26 @@ describe('auth store', () => {
     await auth.login('dr.perera', 'pw')
     expect(await auth.refresh()).toBeNull()
     expect(auth.isSignedIn).toBe(true)
+  })
+
+  it('stays signed in when the proxy answers a renewal with too many requests', async () => {
+    vi.mocked(authApi.login).mockResolvedValue(session())
+    vi.mocked(authApi.refresh).mockRejectedValue(refused(429))
+    const auth = useAuthStore()
+    await auth.login('dr.perera', 'pw')
+    expect(await auth.refresh()).toBeNull()
+    expect(auth.isSignedIn).toBe(true)
+    expect(sessionStorage.getItem('ahms.refreshToken')).toBe('refresh-1')
+  })
+
+  it('does not mark a locked screen refused for too many requests', async () => {
+    vi.mocked(authApi.login).mockResolvedValue(session())
+    vi.mocked(authApi.refresh).mockRejectedValue(refused(429))
+    const auth = useAuthStore()
+    await auth.login('dr.perera', 'pw')
+    auth.lock()
+    expect(await auth.refresh()).toBeNull()
+    expect(auth.refused).toBe(false)
   })
 
   it('ends the old server session after an unlock, ignoring errors', async () => {

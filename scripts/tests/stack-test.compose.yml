@@ -1,0 +1,16 @@
+# Added by scripts/tests/test-stack.sh only: servers use a managed database, not this one.
+services:
+  db:
+    image: postgres:18.7
+    environment:
+      POSTGRES_DB: ${DB_NAME}
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 3s
+      retries: 40
+  app:
+    depends_on:
+      db:
+        condition: service_healthy

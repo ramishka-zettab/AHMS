@@ -155,6 +155,7 @@
     "UnknownPermission": "A chosen permission does not exist. Reload the page.",
     "UnknownStore": "A chosen store does not exist. Reload the page.",
     "AdminMustKeep": "The Admin role must keep managing roles, users and store access in full.",
+    "LimitedNotAllowed": "Limited cannot be chosen for one of these permissions. Choose None or Full.",
     "NameTaken": "This name is already used.",
     "EmailTaken": "A user with this email already exists.",
     "Unchanged": "That is already the current choice.",
@@ -360,7 +361,8 @@
       "body": "Locked after a period of inactivity, {name}. Enter your password to continue.",
       "unlock": "Unlock",
       "reload": "{name}, the page was reloaded, so what is saved on this computer is closed. Enter your password to continue.",
-      "reconnect": "{name}, the connection to the server is back. Enter your password to continue, so that what is waiting can upload."
+      "reconnect": "{name}, the connection to the server is back. Enter your password to continue, so that what is waiting can upload.",
+      "ended": "{name}, it is time to sign in again. Enter your password to continue where you were."
     }
   },
   "placeholder": {

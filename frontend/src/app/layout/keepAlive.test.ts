@@ -105,6 +105,15 @@ describe('session keep-alive', () => {
     expect(authApi.refresh).not.toHaveBeenCalled()
   })
 
+  it('locks at the next tick once the sign-in has run out, before the idle time', async () => {
+    app.auth.endsAt = Date.now() + 45_000
+    await advance(30)
+    expect(app.auth.locked).toBe(false)
+    await advance(30)
+    expect(app.auth.locked).toBe(true)
+    expect(app.auth.lockReason).toBe('ended')
+  })
+
   it('never renews while locked', async () => {
     await advance(10)
     activity()
