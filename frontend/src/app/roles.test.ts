@@ -49,6 +49,7 @@ const EXPECTED_MENU: Record<string, string[]> = {
   PHARMACIST: [
     m.home,
     m.patients,
+    m.prescriptions,
     m.pharmacy,
     m.stockLedger,
     m.stockAlerts,

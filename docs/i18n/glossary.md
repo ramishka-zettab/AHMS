@@ -64,6 +64,11 @@ One word for one thing, on screen and on paper. Look here before translating a l
 | Dose | මාත්‍රාව | மருந்தளவு | `label.dose` |
 | When | ගත යුතු වේලාව | எடுக்கும் நேரம் | `label.when` |
 | Rx no | වට්ටෝරු අංකය | மருந்துச்சீட்டு எண் | `label.rxNo` |
+| Prescriptions | බෙහෙත් වට්ටෝරු | மருந்துச்சீட்டுகள் | `menu.prescriptions` |
+| Paper number | වට්ටෝරු පත්‍රිකා අංකය | சீட்டின் எண் | `prescriptions.paperNo` |
+| Medicine | ඖෂධය | மருந்து | `prescriptions.medicine` |
+| Ready to dispense | නිකුත් කිරීමට සූදානම් | வழங்கத் தயார் | `prescriptions.ready` |
+| Entered in error | වැරදීමකින් ඇතුළත් කර ඇත | தவறாகப் பதிவானது | `prescriptions.markError` |
 
 ## Unsettled: a second translation is in use
 

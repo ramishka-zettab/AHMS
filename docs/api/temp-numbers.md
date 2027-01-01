@@ -29,4 +29,5 @@ Table `sync.temp_number_map` (`V013`): `device_id`, `doc_type`, `temp_number`, `
 ## Not done here
 - The visit and other handlers whose payloads carry the temporary number. (The `patient.register` handler is built: AHMS-49, see [patient-registration](patient-registration.md).)
 - After an uploaded `patient.register`, the computer swaps the number for the PID in the author's local records (AHMS-156); entries still waiting are left for the server to swap.
+- The same is done with the RX number after an uploaded `pharmacy.prescription` (AHMS-116).
 - A temporary number inside free text or a composed string is not rewritten; payloads must carry the number as its own field.
