@@ -28,7 +28,7 @@ dispensed (AHMS-121). The system records; it never suggests a medicine or a dose
 - Lines are written with their prescription and never changed, added or removed.
 - A saved prescription is never edited or deleted; only its status moves. `CHECKED` goes to `PART_DISPENSED`,
   `DISPENSED`, `SENT_BACK` or `ENTERED_IN_ERROR`; `PART_DISPENSED` to `DISPENSED`; `SENT_BACK` to `ENTERED_IN_ERROR`,
-  which frees its paper number. Nothing dispensed or sends back yet: the endpoints are the next part of AHMS-121.
+  which frees its paper number. Nothing dispenses or sends back yet: the endpoints are the next part of AHMS-121.
 - One paper number, one prescription.
 - A patient is found from today's visits or by the exact PID; there is no name search
   ([data scope](../security/data-scope.md)).
