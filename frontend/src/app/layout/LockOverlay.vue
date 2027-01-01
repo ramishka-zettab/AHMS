@@ -14,6 +14,7 @@ const BODY_KEYS = {
   idle: 'auth.lock.body',
   reload: 'auth.lock.reload',
   reconnect: 'auth.lock.reconnect',
+  ended: 'auth.lock.ended',
 }
 
 // The screen behind stays loaded, so the browser's own print would still put it on paper.
