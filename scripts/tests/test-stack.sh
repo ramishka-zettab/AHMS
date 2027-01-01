@@ -12,6 +12,7 @@ compose() {
     -f "$REPO/infra/docker-compose.server.yml" -f "$REPO/scripts/tests/stack-test.compose.yml" "$@"
 }
 cleanup() {
+  docker rm -f ahms-stacktest-filler >/dev/null 2>&1 || true
   compose down -v --remove-orphans >/dev/null 2>&1 || true
   rm -rf "$WORK"
   [ "$COMPLETED" -eq 1 ] || exit 1
@@ -150,6 +151,22 @@ check "query strings are not logged" "! compose logs web 2>&1 | grep -q SECRETNA
 codes=""; for _ in 1 2 3 4 5 6 7 8; do codes="$codes $(login wrong-password)"; done
 check "repeated sign-in attempts are limited" "echo '$codes' | grep -q 429"
 check "other requests are not held back by the sign-in limit" "[ \"\$(c -o /dev/null -w '%{http_code}' $URL/)\" = 200 ]"
+
+# an update may give the backend a new address; another container takes the old one to force that
+address() { docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$(compose ps -q app)"; }
+NETWORK="$(docker inspect -f '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}}{{end}}' "$(compose ps -q web)")"
+OLD="$(address)"
+compose rm -sf app >/dev/null 2>&1
+docker run -d --name ahms-stacktest-filler --network "$NETWORK" postgres:18.7 sleep 600 >/dev/null
+compose up -d --no-deps --wait --wait-timeout 300 app >"$WORK/up.log" 2>&1 || { tail -30 "$WORK/up.log"; exit 1; }
+NEW="$(address)"
+check "the recreated backend has a new address" "[ -n '$NEW' ] && [ '$NEW' != '$OLD' ]"
+for _ in $(seq 1 30); do
+  ANSWER="$(c -o /dev/null -w '%{http_code}' $URL/api/v1/auth/probe || true)"
+  [ "$ANSWER" = 401 ] && break
+  sleep 2
+done
+check "the proxy follows the backend to its new address" "[ '$ANSWER' = 401 ]"
 
 COMPLETED=1
 [ "$FAILS" -eq 0 ] || { echo "$FAILS check(s) failed"; compose logs --tail 40; exit 1; }

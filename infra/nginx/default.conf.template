@@ -25,6 +25,13 @@ map $uri $cache_control {
     default     "no-cache";
 }
 
+# An update can give the backend a new address, so it is looked up again while running, not only at start.
+resolver 127.0.0.11 valid=10s ipv6=off;   # Docker's DNS inside a compose network
+upstream backend {
+    zone backend 64k;
+    server app:8080 resolve;
+}
+
 server {
     listen 8080;
     server_name _;
