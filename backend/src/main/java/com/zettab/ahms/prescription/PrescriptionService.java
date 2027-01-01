@@ -57,7 +57,8 @@ public class PrescriptionService {
     /** Waiting to be dispensed, wholly or in part. */
     private static final String WAITING = "status IN ('CHECKED', 'PART_DISPENSED')";
     private static final String HEADER = "SELECT id, rx_no, paper_no, patient_id, doctor_id, event_at, status, "
-        + "error_reason FROM clinical.prescription";
+        + "error_reason, EXISTS (SELECT 1 FROM clinical.prescription_photo f WHERE f.prescription_id = p.id) "
+        + "AS has_photo FROM clinical.prescription p";
 
     private final JdbcTemplate jdbc;
     private final VisitService visits;
@@ -352,7 +353,7 @@ public class PrescriptionService {
         Map<String, String> temporary = tempNumbers.temporaryOf(DOC_TYPE, rows.stream().map(Header::rxNo).toList());
         return rows.stream().map(r -> new QueuedPrescription(r.id(), r.rxNo(), temporary.get(r.rxNo()), r.paperNo(),
             names.get(r.patientId()).pid(), names.get(r.patientId()).name(), r.doctorId(),
-            doctorNames.get(r.doctorId()), r.eventAt())).toList();
+            doctorNames.get(r.doctorId()), r.eventAt(), r.hasPhoto())).toList();
     }
 
     private Optional<Saved> byEntryKey(PrescriptionRequest request) {
@@ -394,7 +395,7 @@ public class PrescriptionService {
     private static Header header(ResultSet rs, int row) throws SQLException {
         return new Header(rs.getLong("id"), rs.getString("rx_no"), rs.getString("paper_no"), rs.getLong("patient_id"),
             rs.getLong("doctor_id"), rs.getTimestamp("event_at").toInstant(), rs.getString("status"),
-            rs.getString("error_reason"));
+            rs.getString("error_reason"), rs.getBoolean("has_photo"));
     }
 
     private static String blankToNull(String value) {
@@ -402,7 +403,7 @@ public class PrescriptionService {
     }
 
     private record Header(long id, String rxNo, String paperNo, long patientId, long doctorId, Instant eventAt,
-            String status, String errorReason) {
+            String status, String errorReason, boolean hasPhoto) {
     }
 
     private record LineRow(int lineNo, long itemId, String dose, String frequencyCode, String whenCode, String route,

@@ -265,4 +265,22 @@ class PrescriptionSchemaIT extends PostgresIntegrationTest {
         return jdbc.queryForList("SELECT i.code FROM core.ref_item i JOIN core.ref_list l ON l.id = i.list_id "
             + "WHERE l.list_key = ?", String.class, list);
     }
+
+    @Test
+    void aPhotoRowIsWrittenOnceAndOnlyForAnAllowedType() {
+        String photo = "INSERT INTO clinical.prescription_photo (prescription_id, storage_key, content_type, "
+            + "size_bytes, uploaded_by) VALUES (?, ?, ?, ?, (SELECT min(id) FROM core.app_user))";
+        rolledBack(() -> jdbc.update(photo, prescription(parents(), null), "k-" + unique(), "image/png", 10));
+        refused("prescription_photo_content_type",
+            () -> jdbc.update(photo, prescription(parents(), null), "k-" + unique(), "text/html", 10));
+        refused("prescription_photo_size_positive",
+            () -> jdbc.update(photo, prescription(parents(), null), "k-" + unique(), "image/png", 0));
+        for (String change : new String[] {"UPDATE clinical.prescription_photo SET size_bytes = 11",
+            "DELETE FROM clinical.prescription_photo"}) {
+            assertThatThrownBy(() -> rolledBack(() -> {
+                jdbc.update(photo, prescription(parents(), null), "k-" + unique(), "image/png", 10);
+                jdbc.execute(change);
+            })).isNotNull();
+        }
+    }
 }

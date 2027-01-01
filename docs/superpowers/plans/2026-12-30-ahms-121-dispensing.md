@@ -43,10 +43,12 @@ SC7 and SC8 as acceptance tests close slice 3.
 - Slice 1: send back is allowed only while nothing is dispensed, and a sent-back prescription can still be marked
   entered in error, which frees its paper number for the corrected entry. The queue and today's paper numbers already
   allow for the new statuses.
-- Slice 1 is two migrations (`V057` pharmacy, `V058` clinical), as `V056` went to AHMS-48. A prescription line keeps its unit factor from
+- Slice 1 is two migrations (`V063` pharmacy, `V064` clinical), numbered after the migrations that merged first. A prescription line keeps its unit factor from
   the time it was saved. The database refuses more than was prescribed, and send
   back or entered in error once a dispensing exists.
 - For slice 2: look up the entry key before inserting (the trigger refuses a retry on a `DISPENSED` prescription before
   the unique key does), and require a full `pharmacy.dispense` grant for dispense and send back.
 - For slice 3: `ReadyList.vue` offers "entered in error" on every queued row; the queue needs the status so it is not
   offered on a part-dispensed one.
+- For slice 2: patient history (AHMS-116) labels only "entered in error"; it must label a sent-back prescription
+  before anything can send one back.

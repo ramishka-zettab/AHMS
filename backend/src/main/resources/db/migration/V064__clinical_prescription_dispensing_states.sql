@@ -1,5 +1,5 @@
 -- AHMS-121: the statuses dispensing needs (PART_DISPENSED, DISPENSED, SENT_BACK). A prescription with a dispensing
--- (V057) is never sent back or marked entered in error.
+-- (V063) is never sent back or marked entered in error.
 
 ALTER TABLE clinical.prescription
     ADD COLUMN send_back_reason_code varchar(49),    -- core list prescription_send_back_reason

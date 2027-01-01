@@ -1,7 +1,7 @@
 # M06 · Prescriptions
 
 - **Jira epic:** not recorded here
-- **Built so far:** AHMS-116 entry and check (backend and screen), dispense queue, entered in error, offline entry and upload
+- **Built so far:** AHMS-116 entry and check (backend and screen), dispense queue, entered in error, offline entry and upload, photo of the paper, patient history
 
 ## Purpose
 The doctor writes on a paper pad. The pharmacist types it as written and checks it against the paper, so that it can be
@@ -13,7 +13,9 @@ dispensed (AHMS-121). The system records; it never suggests a medicine or a dose
 - The patient is one of today's visits, or found by the exact PID; then the prescribing doctor, the paper number or
   "no printed number", and the medicine lines. The check box clears when a line is changed, added or removed. Saving
   also needs `prescription.verify`.
-- After saving it shows the RX number, and asks to write it on a paper that has none.
+- After saving it shows the RX number, and asks to write it on a paper that has none. A photo of the paper can be added
+  there or from the ready list; saving never waits for it.
+- The doctor sees prescriptions in the patient's history (`/patients/{id}/history`).
 - **Ready to dispense** (with `pharmacy.dispense`) lists what is waiting; "Entered in error" (with
   `prescription.verify`) takes a reason.
 
@@ -21,7 +23,8 @@ dispensed (AHMS-121). The system records; it never suggests a medicine or a dose
 `/api/v1/prescriptions`, see [prescriptions](../api/prescriptions.md).
 
 ## Entities
-`clinical.prescription` and `clinical.prescription_line` (`V051`), `pharmacy.dispensing` and `dispensing_line` (`V057`), statuses in `V058`, see [database](../database.md). Number type `RX`.
+`clinical.prescription` and `clinical.prescription_line` (`V051`), `clinical.prescription_photo` (`V062`),
+`pharmacy.dispensing` and `dispensing_line` (`V063`), statuses in `V064`, see [database](../database.md). Number type `RX`.
 
 ## Rules
 - A prescription is saved already checked; an unchecked one cannot exist.
@@ -39,7 +42,7 @@ Reference lists `medicine_frequency`, `medicine_when` and `prescription_send_bac
 ## Offline mode
 Entry works offline and uploads later (`pharmacy.prescription`), with the temporary number `RX-<device>-0001`. The
 computer offers what was last pulled: today's visits and paper numbers only on the day they are of. A typed PID that is
-not among them is checked by the server on upload. The dispense queue and entered in error need the server.
+not among them is checked by the server on upload. The dispense queue, entered in error and the photo need the server.
 
 ## Charges emitted
 None. Dispensing charges (AHMS-121).

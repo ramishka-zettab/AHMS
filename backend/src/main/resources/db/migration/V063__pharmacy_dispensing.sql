@@ -64,7 +64,7 @@ BEGIN
         RAISE EXCEPTION 'the lot is not of the prescribed medicine' USING ERRCODE = 'restrict_violation';
     END IF;
     -- The prescription is in the medicine's dispensed unit, the line in its base unit. The factor is the one the
-    -- prescription was saved with (V058), so a later change of the catalogue's units does not move the limit.
+    -- prescription was saved with (V064), so a later change of the catalogue's units does not move the limit.
     IF EXISTS (SELECT 1 FROM clinical.prescription_line p
             WHERE p.prescription_id = NEW.prescription_id AND p.line_no = NEW.line_no
               AND NEW.qty + coalesce((SELECT sum(l.qty) FROM pharmacy.dispensing_line l

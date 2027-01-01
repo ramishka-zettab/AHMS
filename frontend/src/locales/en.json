@@ -1251,7 +1251,8 @@
     "type": {
       "REGISTRATION": "Registration",
       "ALLERGY": "Allergy",
-      "VISIT": "Visit"
+      "VISIT": "Visit",
+      "PRESCRIPTION": "Prescription"
     },
     "doctor": "Doctor",
     "status": "Status",
@@ -1270,7 +1271,11 @@
     "visitSource": {
       "WALK_IN": "Walk-in",
       "APPOINTMENT": "Appointment"
-    }
+    },
+    "prescriptionState": {
+      "ENTERED_IN_ERROR": "Entered in error"
+    },
+    "errorReason": "Reason"
   },
   "prescriptions": {
     "title": "Prescriptions",
@@ -1328,7 +1333,14 @@
     "errorReason": "Why was it entered in error?",
     "confirmError": "Mark as entered in error",
     "cancel": "Cancel",
-    "notWaiting": "This prescription is no longer waiting. The list has been refreshed."
+    "notWaiting": "This prescription is no longer waiting. The list has been refreshed.",
+    "noPhoto": "No photo of the paper yet",
+    "addPhoto": "Add photo of the paper",
+    "newPhoto": "Add another photo",
+    "viewPhoto": "View photo",
+    "photoAdded": "Photo saved.",
+    "photoLater": "Add the photo from the ready list after this prescription is sent.",
+    "photoLaterOther": "Someone who can dispense can add the photo after this prescription is sent."
   },
   "store1": {
     "dashboard": {
@@ -1365,7 +1377,9 @@
     "carton": "Carton",
     "perCarton": "{size} {unit} per carton",
     "import": {
-      "field": { "reorderLevel": "Reorder level (in the row’s unit)" },
+      "field": {
+        "reorderLevel": "Reorder level (in the row’s unit)"
+      },
       "title": "Import item list",
       "hint": "The Head Office item list: a CSV or XLSX file with these column headings. Check it first; only good rows are saved. name_en is a medicine already in the catalogue. carton_size and reorder_level are counted in unit. No stock is added.",
       "imported": "Store items saved: {count}"
