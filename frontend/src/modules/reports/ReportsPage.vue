@@ -35,6 +35,10 @@ let latest = 0
 const rangeItems = computed(() =>
   RANGES.map((value) => ({ value, title: t(`reports.range.${value}`) })),
 )
+/** True when the chosen report is of today and takes no period. */
+const snapshot = computed(
+  () => reports.value?.find((report) => report.code === code.value)?.snapshot === true,
+)
 const message = (field: string) =>
   fieldFailures.value[field] ? t(fieldFailures.value[field]!) : ''
 
@@ -43,7 +47,8 @@ function request(): ReportRequest | null {
   failure.value = ''
   fieldFailures.value = {}
   const base = { lang: locale.value, range: range.value }
-  if (range.value !== 'CUSTOM') return base
+  // A snapshot takes no period, so nothing about one can be missing.
+  if (snapshot.value || range.value !== 'CUSTOM') return base
   if (!from.value) fieldFailures.value.from = 'validation.NotNull'
   if (!to.value) fieldFailures.value.to = 'validation.NotNull'
   return from.value && to.value ? { ...base, from: from.value, to: to.value } : null
@@ -134,7 +139,7 @@ onMounted(loadList)
           :label="t('reports.report')"
         />
       </v-col>
-      <v-col cols="12" sm="6">
+      <v-col v-if="!snapshot" cols="12" sm="6">
         <v-select
           v-model="range"
           data-test="range"
@@ -143,7 +148,7 @@ onMounted(loadList)
           :error-messages="message('range')"
         />
       </v-col>
-      <template v-if="range === 'CUSTOM'">
+      <template v-if="!snapshot && range === 'CUSTOM'">
         <v-col cols="12" sm="6">
           <v-text-field
             v-model="from"
@@ -180,7 +185,9 @@ onMounted(loadList)
 
   <v-card v-if="view" class="pa-4">
     <h2 class="text-h6">{{ view.title }}</h2>
-    <p class="mb-2">{{ view.from }} – {{ view.to }}</p>
+    <p class="mb-2" data-test="period">
+      {{ snapshot ? t('reports.asOf', { date: view.to }) : `${view.from} – ${view.to}` }}
+    </p>
     <p v-if="!view.rows.items.length" data-test="no-rows">{{ t('reports.empty') }}</p>
     <v-table v-else density="compact">
       <thead>

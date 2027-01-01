@@ -32,6 +32,7 @@
     "pharmacy": "Pharmacy",
     "billing": "Billing",
     "store1": "Head Office store",
+    "store1Requests": "Store 1 requests",
     "store2": "Manufacturing store",
     "reports": "Reports",
     "sync": "Sync",
@@ -1072,6 +1073,7 @@
     "low": "Low stock"
   },
   "reports": {
+    "asOf": "As of {date}",
     "title": "Reports",
     "report": "Report",
     "from": "From",
@@ -1267,6 +1269,35 @@
     }
   },
   "store1": {
+    "dashboard": {
+      "items": "Items in Store 1",
+      "belowReorder": "Below reorder level",
+      "expiring": "Expired or expiring within {days} days",
+      "expiringNoLimit": "Batches with stock (no expiry warning is set)",
+      "toIssue": "Requests to issue",
+      "requests": "Requests from the pharmacy",
+      "expiringList": "Expired and expiring batches",
+      "noExpiring": "Nothing is expiring soon.",
+      "lowList": "Low stock",
+      "noLow": "Nothing is below its reorder level.",
+      "offline": "You are offline. These figures may be out of date."
+    },
+    "requests": {
+      "intro": "Requests from the pharmacy counter that are waiting. Earliest expiry is sent first.",
+      "none": "No requests are waiting.",
+      "asked": "Asked for",
+      "send": "Send",
+      "sendItem": "Quantity of {item} to send",
+      "issue": "Issue",
+      "reason": "Reason for rejecting",
+      "reject": "Reject",
+      "issued": "{number} was issued.",
+      "rejected": "{number} was rejected.",
+      "conflict": "Not done: there is not enough usable stock, or someone else changed the request. The list was read again.",
+      "badQuantity": "Enter what to send: zero or more, and more than zero on at least one line.",
+      "reasonNeeded": "Give a reason to reject the request.",
+      "offline": "You are offline. Requests cannot be issued until the connection is back."
+    },
     "noItems": "No items in the Head Office store yet.",
     "noMatch": "No item matches this search.",
     "carton": "Carton",
