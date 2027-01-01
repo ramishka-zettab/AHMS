@@ -51,7 +51,8 @@
     "schedules": "Doctor schedules",
     "doctors": "Doctors",
     "myQueue": "My OPD queue",
-    "priceList": "Price list"
+    "priceList": "Price list",
+    "therapies": "Therapy catalogue"
   },
   "home": {
     "subtitle": "Hospital management system",
@@ -1276,6 +1277,44 @@
       "title": "Import item list",
       "hint": "The Head Office item list: a CSV or XLSX file with these column headings. Check it first; only good rows are saved. name_en is a medicine already in the catalogue. carton_size and reorder_level are counted in unit. No stock is added.",
       "imported": "Store items saved: {count}"
+    }
+  },
+  "therapies": {
+    "title": "Therapy catalogue",
+    "intro": "The therapies the hospital gives. The price comes from the price list; a new price applies to new charges only.",
+    "offline": "You are offline. The therapy catalogue cannot be changed until the connection is back.",
+    "noRoomTypes": "There are no therapy room types yet. Add them under Reference data first.",
+    "noPriceItems": "The price list has no therapy items yet. Add one under Price list first.",
+    "add": "Add therapy",
+    "empty": "No therapies yet.",
+    "name": "Therapy",
+    "nameEn": "Name (English)",
+    "nameSi": "Name (Sinhala)",
+    "nameTa": "Name (Tamil)",
+    "minutes": "Minutes",
+    "roomType": "Room type",
+    "staff": "Staff needed",
+    "range": "{min} to {max}",
+    "priceItem": "Price list item",
+    "priceHint": "Change the amount on the Price list screen.",
+    "priceToday": "Price today",
+    "noPrice": "No price yet",
+    "oil": "Usual oil",
+    "temperature": "Usual temperature (°C)",
+    "status": "Status",
+    "active": "In use",
+    "inactive": "Not in use",
+    "activeLabel": "In use: can be planned for patients",
+    "actions": "Actions",
+    "edit": "Edit",
+    "editName": "Edit {name}",
+    "save": "Save",
+    "close": "Close",
+    "added": "The therapy was added.",
+    "changed": "The therapy was saved.",
+    "conflict": {
+      "name": "A therapy with this name already exists.",
+      "change": "Another therapy has this name, or someone else changed this therapy. Close, reload the page and try again."
     }
   },
   "priceList": {

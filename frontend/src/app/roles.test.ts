@@ -24,6 +24,7 @@ const EXPECTED_MENU: Record<string, string[]> = {
     m.audit,
     m.settings,
     m.priceList,
+    m.therapies,
     m.referenceData,
     m.numberSequences,
     m.thisComputer,
