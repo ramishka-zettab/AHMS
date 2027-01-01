@@ -95,6 +95,16 @@ check "restore refuses a protected key without its passphrase" "! restore_locked
 check "restore opens a protected key with its passphrase file" "BACKUP_PASSPHRASE_FILE='$WORK/pass phrase' restore_locked >/dev/null"
 check "the protected-key restore brings back the data" "[ \"\$(sql locked -c 'SELECT note FROM marker')\" = 'before backup' ]"
 
+# a restore that fails partway: only a superuser may create an event trigger, and it is restored after the tables
+createdb -O ahms partway_source
+PGUSER=ahms sql partway_source -c "CREATE TABLE early(id int)"
+sql partway_source -c "CREATE FUNCTION public.noop() RETURNS event_trigger LANGUAGE plpgsql AS 'BEGIN END'" \
+  -c "ALTER FUNCTION public.noop() OWNER TO ahms" -c "CREATE EVENT TRIGGER late ON ddl_command_end EXECUTE FUNCTION public.noop()"
+PARTWAY_FILE="$(PGDATABASE=partway_source BACKUP_DIR="$WORK/partway-backups" backup)"
+appdb partway
+check "a restore that fails partway exits non-zero" "! restore '$PARTWAY_FILE' partway >/dev/null 2>'$WORK/partway.err' && grep -qi 'event trigger' '$WORK/partway.err'"
+check "a restore that fails partway leaves no table behind" "[ -z \"\$(fingerprint partway)\" ]"
+
 touch -d '40 days ago' "$BACKUP_DIR/ahms-20000101T000000Z.dump.gpg"
 touch -d '10 days ago' "$BACKUP_DIR/ahms-20000102T000000Z.dump.gpg"
 touch -d '40 days ago' "$BACKUP_DIR/other.txt"
