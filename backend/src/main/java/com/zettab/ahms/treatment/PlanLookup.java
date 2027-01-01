@@ -10,13 +10,14 @@ import java.util.List;
  * @param packages    the patient's packages that were not cancelled, newest first
  * @param therapies   the therapies in use
  */
-public record PlanLookup(String pid, String patientName, String admissionNo, List<Package> packages,
+public record PlanLookup(String pid, String patientName, String sexCode, String admissionNo, List<Package> packages,
         List<Therapy> therapies, List<PlanView> plans) {
 
     public record Package(long id, String entitlementNo, String nameEn, String nameSi, String nameTa,
             int sessionsTotal, int sessionsUsed, LocalDate validFrom, LocalDate validTo) {
     }
 
-    public record Therapy(long id, String nameEn, String nameSi, String nameTa) {
+    public record Therapy(long id, String nameEn, String nameSi, String nameTa, int durationMinutes, String roomType,
+            int staffCount) {
     }
 }

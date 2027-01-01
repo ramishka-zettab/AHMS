@@ -122,8 +122,7 @@ public class TherapyService {
     }
 
     private boolean known(String list, String code, String current) {
-        return code.equals(current) || referenceData.find(list).stream().flatMap(l -> l.items().stream())
-            .anyMatch(item -> item.code().equals(code) && item.active());
+        return code.equals(current) || referenceData.isActive(list, code);
     }
 
     private TherapyView find(long id) {

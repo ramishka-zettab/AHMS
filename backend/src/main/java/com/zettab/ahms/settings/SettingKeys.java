@@ -42,6 +42,8 @@ public final class SettingKeys {
     public static final String WARD_VITALS_INTERVAL = "ward.vitals_interval";
     public static final String WARD_MEAL_TIMES = "ward.meal_times";
     public static final String WARD_THERAPY_SLOT_TIMES = "ward.therapy_slot_times";
+    public static final String WARD_THERAPY_BUFFER = "ward.therapy_buffer";
+    public static final String WARD_THERAPY_SAME_SEX = "ward.therapy_same_sex";
     public static final String LIMITS_DISCOUNT_AUTO_APPROVE = "limits.discount_auto_approve";
     public static final String LIMITS_PRICE_CHANGE_APPROVAL = "limits.price_change_approval";
     public static final String LIMITS_MINIMUM_ADVANCE = "limits.minimum_advance";

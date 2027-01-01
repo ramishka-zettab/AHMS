@@ -4,7 +4,7 @@ import com.zettab.ahms.audit.AuditEvent;
 import com.zettab.ahms.audit.AuditService;
 import com.zettab.ahms.ipd.AdmissionService;
 import com.zettab.ahms.numbering.NumberSequenceService;
-import com.zettab.ahms.patient.PatientName;
+import com.zettab.ahms.patient.PatientBrief;
 import com.zettab.ahms.patient.PatientRecordService;
 import com.zettab.ahms.shared.error.FieldIssue;
 import com.zettab.ahms.shared.error.InvalidInputException;
@@ -52,16 +52,17 @@ public class TreatmentPlanService {
     @Transactional
     public PlanLookup lookup(String pid, String userId, String ip) {
         long patient = patients.idOfPid(pid.strip()).orElseThrow(PlanNotFoundException::new);
-        PatientName name = patients.names(List.of(patient)).get(patient);
+        PatientBrief found = patients.briefs(List.of(patient)).get(patient);
         audit.record(new AuditEvent(userId, null, ip, "PATIENT_RECORD_VIEWED", "patient", String.valueOf(patient),
-            null, null, Map.of("view", "treatment-plans", "pid", name.pid())));
-        return new PlanLookup(name.pid(), name.name(),
+            null, null, Map.of("view", "treatment-plans", "pid", found.pid())));
+        return new PlanLookup(found.pid(), found.name(), found.sexCode(),
             openAdmission(patient).map(AdmissionService.Admission::admissionNo).orElse(null),
             entitlements.ofPatient(patient).stream().filter(e -> e.state() != EntitlementState.CANCELLED)
                 .map(e -> new PlanLookup.Package(e.id(), e.entitlementNo(), e.packageNameEn(), e.packageNameSi(),
                     e.packageNameTa(), e.sessionsTotal(), e.sessionsUsed(), e.validFrom(), e.validTo())).toList(),
             therapies.list().stream().filter(TherapyView::active)
-                .map(t -> new PlanLookup.Therapy(t.id(), t.nameEn(), t.nameSi(), t.nameTa())).toList(),
+                .map(t -> new PlanLookup.Therapy(t.id(), t.nameEn(), t.nameSi(), t.nameTa(), t.durationMinutes(),
+                    t.roomType(), t.staffCount())).toList(),
             jdbc.queryForList("SELECT id FROM treatment.treatment_plan WHERE patient_id = ? ORDER BY id DESC",
                 Long.class, patient).stream().map(this::view).toList());
     }

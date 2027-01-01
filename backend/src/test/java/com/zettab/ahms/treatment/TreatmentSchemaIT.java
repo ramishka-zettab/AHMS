@@ -112,9 +112,35 @@ class TreatmentSchemaIT extends PostgresIntegrationTest {
             therapy(), from, to, frequency);
     }
 
+    private long room() {
+        return id("INSERT INTO treatment.therapy_room (name, room_type_code) VALUES (?, 'TEST')", unique());
+    }
+
+    /** One hour from a full hour of the hospital's day, some days from now, with 15 minutes of buffer. */
+    private long session(long patient, long room, int plusDays, String time, String status, String reason) {
+        return id("INSERT INTO treatment.therapy_session (patient_id, therapy_id, room_id, starts_at, "
+            + "duration_minutes, buffer_minutes, status, reason_code, created_by) VALUES (?, ?, ?, "
+            + "(?::date + ?::time) AT TIME ZONE 'Asia/Colombo', 60, 15, ?, ?, 'test')", patient, therapy(), room,
+            today(plusDays), time, status, reason);
+    }
+
     private long session(long patient, String status, String reason) {
-        return id("INSERT INTO treatment.therapy_session (patient_id, therapy_id, starts_at, duration_minutes, status, "
-            + "reason_code, created_by) VALUES (?, ?, now(), 60, ?, ?, 'test')", patient, therapy(), status, reason);
+        return session(patient, room(), 0, "08:00", status, reason);
+    }
+
+    private long booked(long patient, long room, String time) {
+        return session(patient, room, 0, time, "SCHEDULED", null);
+    }
+
+    private long assign(long session, long therapist) {
+        jdbc.update("INSERT INTO treatment.session_therapist (session_id, therapist_id, busy) "
+            + "SELECT id, ?, busy FROM treatment.therapy_session WHERE id = ?", therapist, session);
+        return session;
+    }
+
+    private void to(String status, long session) {
+        jdbc.update("UPDATE treatment.therapy_session SET status = ?, reason_code = ? WHERE id = ?", status,
+            List.of("IN_PROGRESS", "DONE", "SCHEDULED").contains(status) ? null : "TEST", session);
     }
 
     private long use(long entitlement, long session) {
@@ -310,8 +336,8 @@ class TreatmentSchemaIT extends PostgresIntegrationTest {
             long patient = patient();
             long entitlement = entitlement(patient, 2);
             use(entitlement, session(patient, "DONE", null));
-            use(entitlement, onDay(session(patient, "PARTIAL", "TEST"), 1));
-            use(entitlement, onDay(session(patient, "DONE", null), 2));
+            use(entitlement, session(patient, room(), 1, "08:00", "PARTIAL", "TEST"));
+            use(entitlement, session(patient, room(), 2, "08:00", "DONE", null));
         });
     }
 
@@ -322,17 +348,10 @@ class TreatmentSchemaIT extends PostgresIntegrationTest {
             long patient = patient();
             long entitlement = entitlement(patient, 1);
             use(entitlement, session(patient, "DONE", null));
-            assertThat(use(entitlement, session(patient, "PARTIAL", "TEST"))).isPositive();
+            assertThat(use(entitlement, session(patient, room(), 0, "10:00", "PARTIAL", "TEST"))).isPositive();
             assertThat(jdbc.update("UPDATE treatment.package_entitlement SET valid_to = valid_to + 1 WHERE id = ?",
                 entitlement)).isEqualTo(1);
         });
-    }
-
-    /** Moves a session some days on, before it uses a package. */
-    private long onDay(long session, int plusDays) {
-        jdbc.update("UPDATE treatment.therapy_session SET starts_at = now() + ? * interval '1 day' WHERE id = ?",
-            plusDays, session);
-        return session;
     }
 
     @Test
@@ -357,9 +376,6 @@ class TreatmentSchemaIT extends PostgresIntegrationTest {
     @Test
     void aSessionThatUsedAPackageStaysGivenToThatPatient() {
         String cancel = "UPDATE treatment.therapy_session SET status = 'CANCELLED', reason_code = 'TEST' WHERE id = ?";
-        rolledBack(() -> assertThat(jdbc.update(cancel, session(patient(), "DONE", null))).isEqualTo(1));
-        rolledBack(() -> assertThat(jdbc.update("UPDATE treatment.therapy_session SET status = 'PARTIAL', "
-            + "reason_code = 'TEST' WHERE id = ?", usedSession())).isEqualTo(1));
         refused("a session that used a package", () -> jdbc.update(cancel, usedSession()));
         refused("a session that used a package", () -> jdbc.update(
             "UPDATE treatment.therapy_session SET patient_id = ? WHERE id = ?", patient(), usedSession()));
@@ -374,7 +390,7 @@ class TreatmentSchemaIT extends PostgresIntegrationTest {
             long patient = jdbc.queryForObject("SELECT patient_id FROM treatment.package_entitlement WHERE id = ?",
                 Long.class, entitlement);
             jdbc.update("UPDATE treatment.package_entitlement SET sessions_total = 2 WHERE id = ?", entitlement);
-            use(entitlement, onDay(session(patient, "DONE", null), 1));
+            use(entitlement, session(patient, room(), 1, "08:00", "DONE", null));
             jdbc.update(total, 1, entitlement);
         });
         refused("a used package keeps its patient", () -> jdbc.update(
@@ -473,6 +489,120 @@ class TreatmentSchemaIT extends PostgresIntegrationTest {
             plan(patient())));
         refused("rows are never deleted", () -> jdbc.update("DELETE FROM treatment.therapy_session WHERE id = ?",
             session(patient(), "SCHEDULED", null)));
+    }
+
+    /** AHMS-65: a session of 60 minutes with a buffer of 15 holds its room and therapist until 09:15. */
+    @Test
+    void aRoomHoldsOneSessionAtATime() {
+        rolledBack(() -> {
+            long room = room();
+            booked(patient(), room, "08:00");
+            assertThat(booked(patient(), room, "09:15")).isPositive();
+        });
+        refused("therapy_session_room_no_overlap", () -> {
+            long room = room();
+            booked(patient(), room, "08:00");
+            booked(patient(), room, "09:14");
+        });
+    }
+
+    @Test
+    void aTherapistGivesOneSessionAtATime() {
+        rolledBack(() -> {
+            long therapist = therapist("MALE");
+            assign(booked(patient(), room(), "08:00"), therapist);
+            assertThat(assign(booked(patient(), room(), "09:15"), therapist)).isPositive();
+        });
+        refused("session_therapist_no_overlap", () -> {
+            long therapist = therapist("MALE");
+            assign(booked(patient(), room(), "08:00"), therapist);
+            assign(booked(patient(), room(), "09:14"), therapist);
+        });
+    }
+
+    /** The buffer is for the room and the therapist, so a patient may go on to the next therapy. */
+    @Test
+    void aPatientHasOneSessionAtATime() {
+        rolledBack(() -> {
+            long patient = patient();
+            booked(patient, room(), "08:00");
+            assertThat(booked(patient, room(), "09:00")).isPositive();
+        });
+        refused("therapy_session_patient_no_overlap", () -> {
+            long patient = patient();
+            booked(patient, room(), "08:00");
+            booked(patient, room(), "08:59");
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"SKIPPED", "CANCELLED", "NO_SHOW"})
+    void aSessionThatDoesNotHappenFreesItsTime(String status) {
+        rolledBack(() -> {
+            long patient = patient();
+            long room = room();
+            long therapist = therapist("MALE");
+            to(status, assign(booked(patient, room, "08:00"), therapist));
+            assertThat(assign(booked(patient, room, "08:00"), therapist)).isPositive();
+        });
+    }
+
+    /** Moving a session must not slip past the therapist's other bookings. */
+    @Test
+    void aMovedSessionMovesItsTherapistsToo() {
+        refused("session_therapist_no_overlap", () -> {
+            long therapist = therapist("MALE");
+            assign(booked(patient(), room(), "08:00"), therapist);
+            long later = assign(booked(patient(), room(), "12:00"), therapist);
+            jdbc.update("UPDATE treatment.therapy_session SET starts_at = starts_at - interval '3 hours' "
+                + "WHERE id = ?", later);
+        });
+    }
+
+    @Test
+    void aBufferIsNotNegative() {
+        refused("therapy_session_buffer_minutes", () -> jdbc.update(
+            "UPDATE treatment.therapy_session SET buffer_minutes = -1 WHERE id = ?",
+            session(patient(), "SCHEDULED", null)));
+    }
+
+    /** Every pair of states: only the ones of the lifecycle (C24) are allowed. */
+    @Test
+    void aSessionFollowsItsLifecycle() {
+        List<String> states = List.of("SCHEDULED", "IN_PROGRESS", "DONE", "PARTIAL", "SKIPPED", "CANCELLED",
+            "NO_SHOW");
+        List<String> allowed = List.of("SCHEDULED-IN_PROGRESS", "SCHEDULED-SKIPPED", "SCHEDULED-CANCELLED",
+            "SCHEDULED-NO_SHOW", "IN_PROGRESS-DONE", "IN_PROGRESS-PARTIAL", "IN_PROGRESS-SKIPPED");
+        for (String from : states) {
+            for (String to : states) {
+                Runnable change = () -> to(to, session(patient(), from,
+                    List.of("PARTIAL", "SKIPPED", "CANCELLED", "NO_SHOW").contains(from) ? "TEST" : null));
+                if (from.equals(to) || allowed.contains(from + "-" + to)) {
+                    rolledBack(change);
+                } else {
+                    refused("a session cannot go from " + from + " to " + to, change);
+                }
+            }
+        }
+    }
+
+    @Test
+    void aSessionFollowsAPlanOfItsPatientAndTherapy() {
+        String follow = "UPDATE treatment.therapy_session s SET plan_line_id = l.id, therapy_id = l.therapy_id, "
+            + "patient_id = p.patient_id FROM treatment.treatment_plan_line l JOIN treatment.treatment_plan p "
+            + "ON p.id = l.plan_id WHERE l.id = ? AND s.id = ?";
+        rolledBack(() -> assertThat(jdbc.update(follow, line(1, 2, "DAILY"), session(patient(), "SCHEDULED", null)))
+            .isEqualTo(1));
+        for (String other : List.of("patient_id = " + "(SELECT max(id) FROM patient.patient)",
+                "therapy_id = (SELECT max(id) FROM treatment.therapy)")) {
+            refused("another patient or therapy", () -> {
+                long session = session(patient(), "SCHEDULED", null);
+                jdbc.update(follow, line(1, 2, "DAILY"), session);
+                patient();
+                therapy();
+                jdbc.update("UPDATE treatment.therapy_session SET " + other + " WHERE id = ?", session);
+            });
+        }
     }
 
     /** The hospital supplies the room types and oils, so the lists start empty. */

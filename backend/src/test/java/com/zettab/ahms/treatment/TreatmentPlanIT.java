@@ -112,8 +112,9 @@ class TreatmentPlanIT extends PackageItSupport {
             .containsExactly("IN_PACKAGE", "IN_PACKAGE", "SEPARATE");
         assertThat(audited("TREATMENT_PLAN_CREATED", plan.get("id").asLong())).isEqualTo(1);
 
-        entitlements.useSession(sold, id("INSERT INTO treatment.therapy_session (patient_id, therapy_id, starts_at, "
-            + "duration_minutes, status, created_by) VALUES (?, ?, now(), 60, 'DONE', 'test')", patient, therapy),
+        entitlements.useSession(sold, id("INSERT INTO treatment.therapy_session (patient_id, therapy_id, room_id, "
+            + "starts_at, duration_minutes, buffer_minutes, status, created_by) VALUES (?, ?, ?, now(), 60, 0, 'DONE', "
+            + "'test')", patient, therapy, room()),
             user());
         JsonNode found = lookup();
         assertThat(found.get("plans").get(0).get("comparison").get("days").findValuesAsString("state"))

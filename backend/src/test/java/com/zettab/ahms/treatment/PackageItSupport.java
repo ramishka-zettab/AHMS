@@ -92,6 +92,10 @@ abstract class PackageItSupport extends PostgresIntegrationTest {
             + "patient_type_default) VALUES (?, 'Test', 'M', DATE '1980-01-01', 'EN', 'PAYING')", number);
     }
 
+    long room() {
+        return id("INSERT INTO treatment.therapy_room (name, room_type_code) VALUES (?, 'TEST')", unique());
+    }
+
     long doctor() {
         return id("INSERT INTO opd.doctor_profile (user_id, registration_number) VALUES (?, ?)",
             id("INSERT INTO core.app_user (username, display_name) VALUES (?, 'Test doctor')",

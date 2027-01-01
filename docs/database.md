@@ -420,7 +420,9 @@ it; the sessions of one day use one package session together),
   a cancelled one is never used or changed again.
 - `V058` (AHMS-61): a change of a plan adds a `treatment_plan_version` with its start date, package and lines. Versions
   and lines are never changed or deleted, and the package belongs to the plan's patient.
-- Who gives a session, where, and the clash rules (AHMS-65) are not in the tables yet. `ipd.admission.package_id` still has no foreign key.
+- `V059` (AHMS-65): a session has a room and, in `session_therapist`, its therapists. Exclusion constraints refuse a second
+  session of a room or therapist within its minutes and buffer, and of a patient within its minutes. A session that does
+  not happen has an empty `busy` range, so it frees its time. A trigger allows only the state changes of the lifecycle. `ipd.admission.package_id` still has no foreign key.
 ```mermaid
 erDiagram
     PRICE_ITEM ||--o{ THERAPY : prices
@@ -428,6 +430,9 @@ erDiagram
     APP_USER ||--o| THERAPIST_PROFILE : "is a"
     PATIENT ||--o{ TREATMENT_PLAN : has
     ADMISSION |o--o{ TREATMENT_PLAN : has
+    THERAPY_ROOM ||--o{ THERAPY_SESSION : "is given in"
+    THERAPY_SESSION ||--o{ SESSION_THERAPIST : "is given by"
+    THERAPIST_PROFILE ||--o{ SESSION_THERAPIST : gives
     TREATMENT_PLAN ||--|{ TREATMENT_PLAN_VERSION : "is versioned in"
     TREATMENT_PLAN_VERSION ||--o{ TREATMENT_PLAN_LINE : lists
     PACKAGE_ENTITLEMENT |o--o{ TREATMENT_PLAN_VERSION : "is planned with"

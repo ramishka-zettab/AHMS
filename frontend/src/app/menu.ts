@@ -82,6 +82,18 @@ export const MENU: readonly MenuItem[] = [
     permission: 'treatment.plan.manage',
   },
   {
+    name: 'therapy-schedule',
+    path: '/therapy-schedule',
+    labelKey: 'menu.therapySchedule',
+    permission: 'treatment.plan.manage',
+  },
+  {
+    name: 'my-sessions',
+    path: '/my-sessions',
+    labelKey: 'menu.mySessions',
+    permission: 'therapy.session.record',
+  },
+  {
     name: 'beds',
     path: '/beds',
     labelKey: 'menu.beds',
@@ -176,6 +188,12 @@ export const MENU: readonly MenuItem[] = [
     permission: 'user.manage',
   },
   {
+    name: 'therapists',
+    path: '/admin/therapists',
+    labelKey: 'menu.therapists',
+    permission: 'user.manage',
+  },
+  {
     name: 'roles',
     path: '/admin/roles',
     labelKey: 'menu.roles',
@@ -203,6 +221,12 @@ export const MENU: readonly MenuItem[] = [
     name: 'therapies',
     path: '/admin/therapies',
     labelKey: 'menu.therapies',
+    permission: 'settings.edit',
+  },
+  {
+    name: 'therapy-rooms',
+    path: '/admin/therapy-rooms',
+    labelKey: 'menu.therapyRooms',
     permission: 'settings.edit',
   },
   {

@@ -70,14 +70,19 @@ class EntitlementIT extends PackageItSupport {
         return JSON.readTree(sold.body());
     }
 
+    private int sessions;
+
     private long session(long ofPatient, String status, int daysAgo) {
         long therapy = id("INSERT INTO treatment.therapy (name_en, duration_minutes, room_type_code, staff_count, "
             + "price_item_id) SELECT ?, 60, 'TEST', 1, price_item_id FROM treatment.package_def WHERE id = ?",
             unique(), packageId);
         boolean reason = !status.equals("DONE") && !status.equals("SCHEDULED");
-        return id("INSERT INTO treatment.therapy_session (patient_id, therapy_id, starts_at, duration_minutes, status, "
-            + "reason_code, created_by) VALUES (?, ?, now() - ? * interval '1 day', 60, ?, ?, 'test')", ofPatient,
-            therapy, daysAgo, status, reason ? "TEST" : null);
+        // One hour each, two hours apart, so that the sessions of a test never clash.
+        return id("INSERT INTO treatment.therapy_session (patient_id, therapy_id, room_id, starts_at, "
+            + "duration_minutes, buffer_minutes, status, reason_code, created_by) "
+            + "VALUES (?, ?, ?, (?::date + make_interval(hours => ?)) AT TIME ZONE 'Asia/Colombo', 60, 0, ?, ?, "
+            + "'test')", ofPatient, therapy, room(), today().minusDays(daysAgo).toString(), 2 * sessions++, status,
+            reason ? "TEST" : null);
     }
 
     private int uses(long entitlement) {

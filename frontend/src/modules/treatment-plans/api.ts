@@ -65,12 +65,20 @@ export interface PlanPackage extends Names {
   validTo: string
 }
 
+export interface PlanTherapy extends Names {
+  id: number
+  durationMinutes: number
+  roomType: string
+  staffCount: number
+}
+
 export interface PatientPlans {
   pid: string
   patientName: string
+  sexCode: string
   admissionNo: string | null
   packages: PlanPackage[]
-  therapies: (Names & { id: number })[]
+  therapies: PlanTherapy[]
   plans: Plan[]
 }
 

@@ -58,6 +58,13 @@ With a full `treatment.plan.manage` grant (Doctor and Therapist by default) the 
 PID: name, open admission, packages and treatment plans (audited). There is no name search and no money is shown. This
 lets a therapist reach a plan before any session is assigned to them; it is not a `patient.view` grant.
 
+### Therapy sessions (AHMS-65)
+
+- **Schedule** (full `treatment.plan.manage`): name, number and therapy of every session of a day, because who books must
+  see what is taken. No clinical notes, allergies or money.
+- **My sessions** (`therapy.session.record`, full or limited): only sessions the signed-in user is a therapist of, filtered
+  in SQL, with the patient's allergies. No therapist id is read from the request. Audited per patient.
+
 ### Clinical history (AHMS-112)
 
 `GET /api/v1/patients/{id}/history` needs a full `consultation.view` grant and a full `patient.view` grant, so by default only the Doctor reads it. Admin holds no `consultation.view` by default and is refused, although the table above says Admin sees everything; an admin can grant it. Every view is audited. See [patient-history](../api/patient-history.md).

@@ -31,6 +31,10 @@ import ClashReviewPage from '../modules/sync/ClashReviewPage.vue'
 import TherapiesPage from '../modules/therapies/TherapiesPage.vue'
 import PackageCataloguePage from '../modules/packages/PackageCataloguePage.vue'
 import SoldPackagesPage from '../modules/packages/SoldPackagesPage.vue'
+import MySessionsPage from '../modules/therapy-schedule/MySessionsPage.vue'
+import TherapistsPage from '../modules/therapy-schedule/TherapistsPage.vue'
+import TherapyRoomsPage from '../modules/therapy-schedule/TherapyRoomsPage.vue'
+import TherapySchedulePage from '../modules/therapy-schedule/TherapySchedulePage.vue'
 import TreatmentPlansPage from '../modules/treatment-plans/TreatmentPlansPage.vue'
 import SyncStatusPage from '../modules/sync/SyncStatusPage.vue'
 import { useAuthStore } from '../core/auth/authStore'
@@ -69,6 +73,9 @@ const NEEDS_CONNECTION = [
   'package-catalogue',
   'packages',
   'treatment-plans',
+  'therapy-schedule',
+  'therapy-rooms',
+  'therapists',
   'clashes',
   'stock-ledger',
   'stock-alerts',
@@ -179,6 +186,30 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         name: 'treatment-plans',
         component: TreatmentPlansPage,
         meta: { permission: 'treatment.plan.manage' },
+      },
+      {
+        path: '/therapy-schedule',
+        name: 'therapy-schedule',
+        component: TherapySchedulePage,
+        meta: { permission: 'treatment.plan.manage' },
+      },
+      {
+        path: '/my-sessions',
+        name: 'my-sessions',
+        component: MySessionsPage,
+        meta: { permission: 'therapy.session.record' },
+      },
+      {
+        path: '/admin/therapy-rooms',
+        name: 'therapy-rooms',
+        component: TherapyRoomsPage,
+        meta: { permission: 'settings.edit' },
+      },
+      {
+        path: '/admin/therapists',
+        name: 'therapists',
+        component: TherapistsPage,
+        meta: { permission: 'user.manage' },
       },
       {
         path: '/clinical-settings',

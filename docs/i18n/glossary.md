@@ -66,6 +66,9 @@ One word for one thing, on screen and on paper. Look here before translating a l
 | Treatment plan | ප්‍රතිකාර සැලසුම | சிகிச்சைத் திட்டம் | `treatmentPlans.title` |
 | Alternate days | දිනක් හැර දිනක් | ஒன்றுவிட்ட நாட்கள் | `treatmentPlans.frequency.ALTERNATE_DAYS` |
 | Charged separately | වෙනම අය කෙරේ | தனிக் கட்டணம் | `treatmentPlans.dayState.SEPARATE` |
+| Therapist | චිකිත්සකයා | சிகிச்சையாளர் | `therapists.title` |
+| Therapy session | ප්‍රතිකාර සැසිය | சிகிச்சை அமர்வு | `mySessions.title` |
+| Did not come (no-show) | පැමිණියේ නැත | வரவில்லை | `therapySchedule.status.NO_SHOW` |
 | Nearly used up | අවසන් වීමට ආසන්න | முடியும் நிலையில் | `packages.state.NEARLY_USED` |
 | Cancelled | අවලංගු කර ඇත | ரத்துசெய்யப்பட்டது | `packages.state.CANCELLED` |
 | Dose | මාත්‍රාව | மருந்தளவு | `label.dose` |

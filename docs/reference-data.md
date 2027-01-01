@@ -48,6 +48,8 @@ Every value below is a **proposal** from the system plan or a typical value; non
 | `count_difference_reason` | Stock count difference reasons | Store counts (proposed) | MISCOUNT, UNRECORDED_ISSUE, UNRECORDED_RECEIPT, DAMAGE, EVAPORATION_DRYING, OTHER |
 | `qc_reject_reason` | Quality check reject reasons | System plan Q21 checks: identity, dirt, mould or insects, dryness | WRONG_IDENTITY, DIRT_FOREIGN_MATTER, MOULD_INSECTS, TOO_MOIST, SMELL, OTHER |
 | `session_skip_reason` | Therapy session skip reasons | System plan, "skip with reason" (values proposed) | CONTRAINDICATION, PATIENT_REFUSED, PATIENT_UNWELL, ROOM_OR_STAFF_UNAVAILABLE, OTHER |
+| `session_cancel_reason` | Therapy session cancel reasons | Session scheduler (AHMS-65, values proposed) | PATIENT_REQUEST, DOCTOR_DECISION, THERAPIST_UNAVAILABLE, ROOM_UNAVAILABLE, RESCHEDULED, OTHER |
+| `session_no_show_reason` | Therapy session no-show reasons | Session scheduler (AHMS-65, values proposed) | NOT_REACHED, PATIENT_UNWELL, TRANSPORT, OTHER |
 | `mar_skip_reason` | Medicine dose skip reasons | System plan MAR, "a skipped dose needs a reason" (values proposed) | PATIENT_REFUSED, FASTING, AWAY_AT_THERAPY, VOMITED, HELD_BY_DOCTOR, OTHER |
 | `medicine_frequency` | Medicine frequencies | Prescription entry (AHMS-116, proposed) | ONCE_DAILY, TWICE_DAILY, THREE_TIMES_DAILY, FOUR_TIMES_DAILY, AS_NEEDED |
 | `medicine_when` | When to take a medicine | Prescription entry (AHMS-116, proposed) | BEFORE_MEALS, AFTER_MEALS, WITH_MEALS, AT_BEDTIME, EXTERNAL_ONLY. `EXTERNAL_ONLY` makes a line external; do not give the code another meaning |

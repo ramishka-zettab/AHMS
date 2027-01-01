@@ -50,6 +50,8 @@ class SettingSchemaIT extends PostgresIntegrationTest {
         "ward.vitals_interval|INTEGER|WARD|-|4|1|24|HOURS",
         "ward.meal_times|TIME_LIST|WARD|-|-|1|8|-",
         "ward.therapy_slot_times|TIME_LIST|WARD|-|-|1|48|-",
+        "ward.therapy_buffer|INTEGER|WARD|15|-|0|120|MINUTES",
+        "ward.therapy_same_sex|CHOICE|WARD|YES|-|-|-|-",
         "limits.discount_auto_approve|DECIMAL|LIMITS|10|-|0|100|PERCENT",
         "limits.price_change_approval|DECIMAL|LIMITS|30|-|0|100|PERCENT",
         "limits.minimum_advance|DECIMAL|LIMITS|1000|-|0|10000000|MONEY",

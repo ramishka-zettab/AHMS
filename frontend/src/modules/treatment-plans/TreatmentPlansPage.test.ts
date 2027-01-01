@@ -47,6 +47,7 @@ const plan = (over: Partial<Plan> = {}): Plan => ({
 const patient = (over: Partial<PatientPlans> = {}): PatientPlans => ({
   pid: 'TEST-1',
   patientName: 'Test Patient',
+  sexCode: 'FEMALE',
   admissionNo: null,
   packages: [
     {
@@ -61,7 +62,17 @@ const patient = (over: Partial<PatientPlans> = {}): PatientPlans => ({
       validTo: '2027-01-30',
     },
   ],
-  therapies: [{ id: 5, nameEn: 'Test therapy', nameSi: null, nameTa: null }],
+  therapies: [
+    {
+      id: 5,
+      nameEn: 'Test therapy',
+      nameSi: null,
+      nameTa: null,
+      durationMinutes: 60,
+      roomType: 'TEST',
+      staffCount: 1,
+    },
+  ],
   plans: [plan()],
   ...over,
 })
