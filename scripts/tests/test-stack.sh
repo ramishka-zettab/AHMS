@@ -21,7 +21,9 @@ trap cleanup EXIT
 FAILS=0
 pass() { echo "PASS: $1"; }
 fail() { echo "FAIL: $1"; FAILS=$((FAILS + 1)); }
-check() { if eval "$2"; then pass "$1"; else fail "$1"; fi; }
+# A check's pipelines take grep's answer only: with pipefail, grep -q leaving early can fail the command that
+# feeds it, which fails a good check or passes a negated one.
+check() { if (set +o pipefail; eval "$2"); then pass "$1"; else fail "$1"; fi; }
 
 mkdir "$WORK/certs"
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost \

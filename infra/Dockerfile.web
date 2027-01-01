@@ -6,7 +6,15 @@ RUN npm ci
 COPY frontend/ .
 RUN npm run build
 
-FROM nginxinc/nginx-unprivileged:1.28-alpine@sha256:7377697a821c131a924a7105fafbe7414db4e9fcc77a6f08f776f33f141ec3f8
+FROM nginxinc/nginx-unprivileged:1.30-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
+# The image lags behind Alpine and nginx security fixes (CI scans the result). Its unused add-on modules hold nginx
+# at the image's version, so they are removed before nginx is upgraded from nginx.org, whose key the image trusts.
+USER root
+RUN apk del --no-cache nginx-module-geoip nginx-module-image-filter nginx-module-njs nginx-module-xslt \
+    && apk add --no-cache --repository "https://nginx.org/packages/alpine/v$(cut -d. -f1,2 /etc/alpine-release)/main" \
+        nginx=1.30.9-r1 \
+    && apk upgrade --no-cache
+USER 101
 COPY --from=build /src/frontend/dist /usr/share/nginx/html
 COPY infra/nginx/default.conf.template /etc/nginx/templates/default.conf.template
 COPY infra/nginx/proxy_app.conf /etc/nginx/proxy_app.conf
