@@ -32,6 +32,7 @@
     "pharmacy": "Pharmacy",
     "billing": "Billing",
     "store1": "Head Office store",
+    "store1Requests": "Store 1 requests",
     "store2": "Manufacturing store",
     "reports": "Reports",
     "sync": "Sync",
@@ -50,7 +51,9 @@
     "stockAlerts": "Stock alerts",
     "schedules": "Doctor schedules",
     "doctors": "Doctors",
-    "myQueue": "My OPD queue"
+    "myQueue": "My OPD queue",
+    "prescriptions": "Prescriptions",
+    "priceList": "Price list"
   },
   "home": {
     "subtitle": "Hospital management system",
@@ -180,7 +183,8 @@
     "hiddenRow": "This row is hidden or filtered out. Show it, or delete it from the file.",
     "PastDate": "The date cannot be in the past.",
     "EndBeforeStart": "The last day cannot be before the first.",
-    "EndNotAfterStart": "The end time must be after the start time."
+    "EndNotAfterStart": "The end time must be after the start time.",
+    "duplicatePaperNo": "This paper number is already entered."
   },
   "audit": {
     "title": "Audit log",
@@ -817,7 +821,8 @@
     "changeType": {
       "patient_register": "Patient registration",
       "patient_update": "Patient details change",
-      "opd_walk-in": "Walk-in check-in"
+      "opd_walk-in": "Walk-in check-in",
+      "pharmacy_prescription": "Paper prescription"
     }
   },
   "walkIn": {
@@ -965,6 +970,7 @@
       "dispensedFactor": "Stored units in one dispensed unit",
       "costPrice": "Cost (LKR)",
       "salePrice": "Selling price (LKR)",
+      "cartonSize": "Units per carton",
       "reorderLevel": "Reorder level (stored units)",
       "row": "Row",
       "batchNo": "Batch number",
@@ -1070,6 +1076,7 @@
     "low": "Low stock"
   },
   "reports": {
+    "asOf": "As of {date}",
     "title": "Reports",
     "report": "Report",
     "from": "From",
@@ -1262,6 +1269,169 @@
     "visitSource": {
       "WALK_IN": "Walk-in",
       "APPOINTMENT": "Appointment"
+    }
+  },
+  "prescriptions": {
+    "title": "Prescriptions",
+    "offline": "You are offline. A prescription cannot be saved until the connection is back.",
+    "offlineQueue": "You are offline. The prescription is saved on this computer and sent later.",
+    "noStored": "This computer holds no medicines or doctors yet. Connect once so that it can fetch them.",
+    "noVerify": "You also need permission to check prescriptions before you can save one.",
+    "header": "Patient and paper",
+    "todayVisit": "Patient seen today",
+    "noVisits": "No visits today.",
+    "pid": "Or patient number (PID)",
+    "findPid": "Find patient",
+    "patientNotFound": "No patient has this number.",
+    "noVisit": "This patient has no visit. A prescription needs a visit.",
+    "unknownPatient": "This computer does not hold this patient. The number is checked when the prescription is sent.",
+    "change": "Change patient",
+    "visit": "Visit",
+    "doctor": "Prescribing doctor",
+    "paperNo": "Paper number",
+    "paperNoHint": "3 to 6 digits",
+    "badPaperNo": "Type 3 to 6 digits.",
+    "noPaperNumber": "The paper has no printed number",
+    "lines": "Medicines",
+    "line": "Medicine {number}",
+    "medicine": "Medicine",
+    "noMedicine": "No medicine found.",
+    "dose": "Dose",
+    "frequency": "Frequency",
+    "when": "When to take",
+    "days": "Days",
+    "qty": "Quantity",
+    "external": "External use",
+    "badDays": "Type a whole number of days above 0.",
+    "badQty": "Type a number above 0, with at most 3 decimals.",
+    "addLine": "Add medicine",
+    "removeLine": "Remove medicine {number}",
+    "checked": "Checked every line against the paper",
+    "save": "Save prescription",
+    "refused": "The prescription could not be saved. Check the patient, the doctor and each line.",
+    "saved": "Prescription saved",
+    "paper": "Paper number {number}",
+    "writeNumber": "Write {number} on the paper.",
+    "queued": "Saved on this computer. It joins the dispensing list when it is sent.",
+    "held": "Sent for approval. It is not on the dispensing list yet.",
+    "refusedBySync": "The server refused this prescription. It is not on the dispensing list. Check the {screen} screen.",
+    "next": "Next prescription",
+    "ready": "Ready to dispense",
+    "readyEmpty": "Nothing is waiting.",
+    "readyOffline": "The list needs a connection.",
+    "number": "Prescription number",
+    "patient": "Patient",
+    "checkedAt": "Checked at",
+    "action": "Action",
+    "markError": "Entered in error",
+    "errorReason": "Why was it entered in error?",
+    "confirmError": "Mark as entered in error",
+    "cancel": "Cancel",
+    "notWaiting": "This prescription is no longer waiting. The list has been refreshed."
+  },
+  "store1": {
+    "dashboard": {
+      "items": "Items in Store 1",
+      "belowReorder": "Below reorder level",
+      "expiring": "Expired or expiring within {days} days",
+      "expiringNoLimit": "Batches with stock (no expiry warning is set)",
+      "toIssue": "Requests to issue",
+      "requests": "Requests from the pharmacy",
+      "expiringList": "Expired and expiring batches",
+      "noExpiring": "Nothing is expiring soon.",
+      "lowList": "Low stock",
+      "noLow": "Nothing is below its reorder level.",
+      "offline": "You are offline. These figures may be out of date."
+    },
+    "requests": {
+      "intro": "Requests from the pharmacy counter that are waiting. Earliest expiry is sent first.",
+      "none": "No requests are waiting.",
+      "asked": "Asked for",
+      "send": "Send",
+      "sendItem": "Quantity of {item} to send",
+      "issue": "Issue",
+      "reason": "Reason for rejecting",
+      "reject": "Reject",
+      "issued": "{number} was issued.",
+      "rejected": "{number} was rejected.",
+      "conflict": "Not done: there is not enough usable stock, or someone else changed the request. The list was read again.",
+      "badQuantity": "Enter what to send: zero or more, and more than zero on at least one line.",
+      "reasonNeeded": "Give a reason to reject the request.",
+      "offline": "You are offline. Requests cannot be issued until the connection is back."
+    },
+    "noItems": "No items in the Head Office store yet.",
+    "noMatch": "No item matches this search.",
+    "carton": "Carton",
+    "perCarton": "{size} {unit} per carton",
+    "import": {
+      "field": { "reorderLevel": "Reorder level (in the row’s unit)" },
+      "title": "Import item list",
+      "hint": "The Head Office item list: a CSV or XLSX file with these column headings. Check it first; only good rows are saved. name_en is a medicine already in the catalogue. carton_size and reorder_level are counted in unit. No stock is added.",
+      "imported": "Store items saved: {count}"
+    }
+  },
+  "priceList": {
+    "title": "Price list",
+    "intro": "What can be charged, and its price from each date. A charge already made keeps its price.",
+    "offline": "You are offline. The price list cannot be changed until the connection is back.",
+    "addTitle": "Add an item",
+    "categoryLabel": "Category",
+    "nameEn": "Name (English)",
+    "nameSi": "Name (Sinhala)",
+    "nameTa": "Name (Tamil)",
+    "amount": "Price (LKR)",
+    "effectiveFrom": "From date",
+    "reason": "Reason",
+    "add": "Add item",
+    "added": "The item was added.",
+    "filter": "Show one category",
+    "empty": "No items yet.",
+    "name": "Item",
+    "priceToday": "Price today",
+    "waitingColumn": "Waiting for approval",
+    "actions": "Actions",
+    "notYet": "No price yet",
+    "pendingFrom": "{amount} from {date}",
+    "approve": "Approve",
+    "reject": "Reject",
+    "withdraw": "Withdraw",
+    "change": "Change price",
+    "history": "History",
+    "changeTitle": "Change the price of {name}",
+    "save": "Save price",
+    "close": "Close",
+    "changed": "The price was saved.",
+    "waiting": "The change is large, so it waits until a second person approves it.",
+    "approved": "The price was approved.",
+    "rejected": "The waiting price was removed.",
+    "historyTitle": "Prices of {name}",
+    "oldPrice": "Old price",
+    "statusColumn": "Status",
+    "by": "By",
+    "category": {
+      "CONSULTATION": "Consultation",
+      "BED": "Bed",
+      "SERVICE": "Service",
+      "THERAPY": "Therapy",
+      "PACKAGE": "Package",
+      "OIL": "Oil"
+    },
+    "status": {
+      "APPROVED": "Approved",
+      "PENDING": "Waiting",
+      "REJECTED": "Rejected",
+      "WITHDRAWN": "Withdrawn"
+    },
+    "decidedBy": {
+      "APPROVED": "Approved by {name}",
+      "PENDING": "Waiting",
+      "REJECTED": "Rejected by {name}",
+      "WITHDRAWN": "Withdrawn by {name}"
+    },
+    "conflict": {
+      "name": "An item with this name is already in the category.",
+      "pending": "A change of this price is already waiting. Reload the page.",
+      "decide": "This could not be done. It may be decided already, or its start date has passed: reject it and enter the price again."
     }
   }
 }

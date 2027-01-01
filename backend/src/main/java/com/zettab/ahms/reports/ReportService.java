@@ -70,7 +70,7 @@ public class ReportService {
         return reports.values().stream()
             .filter(report -> report.scope().opens(principal))
             .sorted(Comparator.comparing(ReportDefinition::code))
-            .map(report -> new ReportSummaryView(report.code(), title(report, text)))
+            .map(report -> new ReportSummaryView(report.code(), title(report, text), report.snapshot()))
             .toList();
     }
 
@@ -78,7 +78,7 @@ public class ReportService {
             LocalDate to, PageQuery page, String ip) {
         ReportDefinition report = open(code, principal);
         ReportText text = ReportText.of(ReportLanguage.of(lang));
-        ReportPeriod period = ReportPeriod.of(range, from, to, clock);
+        ReportPeriod period = period(report, range, from, to);
         long total = runner.count(report, principal, period);
         List<List<String>> rows = runner
             .rows(report, principal, period, text, page.size(), (long) page.page() * page.size())
@@ -101,7 +101,7 @@ public class ReportService {
             LocalDate from, LocalDate to, String ip) {
         ReportDefinition report = open(code, principal);
         ReportText text = ReportText.of(ReportLanguage.of(lang));
-        ReportPeriod period = ReportPeriod.of(range, from, to, clock);
+        ReportPeriod period = period(report, range, from, to);
         Output wanted = Output.valueOf(output);
         List<List<Object>> rows = runner.rows(report, principal, period, text, maxRows + 1, 0);
         if (rows.size() > maxRows) {
@@ -118,6 +118,15 @@ public class ReportService {
         });
         String name = report.code() + "_" + period.from() + "_" + period.to() + (csv ? ".csv" : ".pdf");
         return new ReportFile(name, csv ? "text/csv;charset=UTF-8" : "application/pdf", content);
+    }
+
+    /** A snapshot is of today, whatever period was asked for. */
+    private ReportPeriod period(ReportDefinition report, String range, LocalDate from, LocalDate to) {
+        if (!report.snapshot()) {
+            return ReportPeriod.of(range, from, to, clock);
+        }
+        LocalDate today = LocalDate.ofInstant(clock.instant(), ReportPeriod.ZONE);
+        return new ReportPeriod(today, today);
     }
 
     private ReportDefinition open(String code, AhmsPrincipal principal) {
@@ -153,7 +162,8 @@ public class ReportService {
         List<List<String>> cells = new ArrayList<>(rows.size());
         rows.forEach(row -> cells.add(formatted(row, text)));
         return pdf.render(report.template(), text, report.columns(), title(report, text),
-            text.label("header.period") + ": " + period.from() + " – " + period.to(),
+            report.snapshot() ? text.label("header.asOf") + " " + period.to()
+                : text.label("header.period") + ": " + period.from() + " – " + period.to(),
             text.label("header.generated") + ": " + text.format(clock.instant()), cells);
     }
 

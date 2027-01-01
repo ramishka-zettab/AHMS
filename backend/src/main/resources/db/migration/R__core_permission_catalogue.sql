@@ -39,6 +39,7 @@ VALUES
     ('store2.receive',          'Receive materials into the Manufacturing store', 'stores'),
     ('store2.issue',            'Issue materials from the Manufacturing store', 'stores'),
     ('store2.count',            'Count stock in the Manufacturing store', 'stores'),
+    ('stock.count.approve',     'Approve a stock count whose difference is above tolerance', 'stores'),
     ('qc.approve',              'Approve or reject a quality check', 'stores'),
     ('recipe.manage',           'Create and change production recipes', 'stores'),
     ('production.record',       'Record a production run', 'stores'),

@@ -40,6 +40,7 @@ JOIN (VALUES
     ('ADMIN', 'store2.receive', true),
     ('ADMIN', 'store2.issue', true),
     ('ADMIN', 'store2.count', true),
+    ('ADMIN', 'stock.count.approve', false),
     ('ADMIN', 'recipe.manage', true),
     ('ADMIN', 'production.record', true),
     ('ADMIN', 'dayprint.print', false),

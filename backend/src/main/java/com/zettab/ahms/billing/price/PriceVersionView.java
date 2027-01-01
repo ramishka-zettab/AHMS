@@ -9,5 +9,6 @@ import java.time.LocalDate;
  * just before it, null for a first price.
  */
 public record PriceVersionView(long id, BigDecimal amount, BigDecimal previousAmount, LocalDate effectiveFrom,
-        String reason, String status, String proposedBy, Instant proposedAt, String decidedBy, Instant decidedAt) {
+        String reason, String status, String proposedBy, String proposedByName, Instant proposedAt, String decidedBy,
+        String decidedByName, Instant decidedAt) {
 }

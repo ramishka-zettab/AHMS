@@ -20,7 +20,9 @@ import UserMenu from './UserMenu.vue'
 const { t } = useI18n()
 const auth = useAuthStore()
 const router = useRouter()
-const items = computed(() => MENU.filter((item) => !item.permission || auth.has(item.permission)))
+const items = computed(() =>
+  MENU.filter((item) => [item.permission, item.alsoNeeds].every((key) => !key || auth.has(key))),
+)
 useLocalStatusRefresh()
 // On a narrow screen the side menu would squeeze the page, so it lies over it and starts closed.
 const { smAndDown: narrow, xs: phone } = useDisplay()
