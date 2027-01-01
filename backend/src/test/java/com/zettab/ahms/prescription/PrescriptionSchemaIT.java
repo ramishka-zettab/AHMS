@@ -269,7 +269,7 @@ class PrescriptionSchemaIT extends PostgresIntegrationTest {
     @Test
     void aPhotoRowIsWrittenOnceAndOnlyForAnAllowedType() {
         String photo = "INSERT INTO clinical.prescription_photo (prescription_id, storage_key, content_type, "
-            + "size_bytes, uploaded_by) VALUES (?, ?, ?, ?, 1)";
+            + "size_bytes, uploaded_by) VALUES (?, ?, ?, ?, (SELECT min(id) FROM core.app_user))";
         rolledBack(() -> jdbc.update(photo, prescription(parents(), null), "k-" + unique(), "image/png", 10));
         refused("prescription_photo_content_type",
             () -> jdbc.update(photo, prescription(parents(), null), "k-" + unique(), "text/html", 10));
