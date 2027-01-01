@@ -73,11 +73,24 @@ server {
     }
 
     # Every path that takes a file or a large batch. A new one must be added here.
-    location ~ ^/api/v1/(sync/upload|patients/[0-9]+/documents|pharmacy/items/import(/check)?|pharmacy/opening-stock/(check|import)|pharmacy/raw-materials/import)$ {
+    location ~ ^/api/v1/(sync/upload|patients/[0-9]+/documents|pharmacy/items/import(/check)?|pharmacy/opening-stock/(check|import)|pharmacy/raw-materials/import|stores/store1/items/import(/check)?|(stores/store1|stores/store2|pharmacy)/counts/[0-9]+/lines)$ {
+        # A read takes no file and is not counted as an upload, so it must not get the upload body limit.
+        if ($request_method ~ ^(GET|HEAD)$) {
+            rewrite ^ /_read$uri last;
+        }
         client_max_body_size 21m;   # spring.servlet.multipart.max-request-size
         limit_req zone=api burst=${API_BURST} nodelay;
         limit_conn uploads ${UPLOAD_CONNECTIONS};
         limit_conn requests ${API_CONNECTIONS};
+        include /etc/nginx/proxy_app.conf;
+    }
+
+    # Reads of the upload paths, with the ordinary body limit. The path is restored before it is passed on.
+    location /_read/ {
+        internal;
+        limit_req zone=api burst=${API_BURST} nodelay;
+        limit_conn requests ${API_CONNECTIONS};
+        rewrite ^/_read(/.*)$ $1 break;
         include /etc/nginx/proxy_app.conf;
     }
 

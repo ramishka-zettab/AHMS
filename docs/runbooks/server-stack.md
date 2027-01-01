@@ -22,7 +22,7 @@ To start or update a staging or production server.
 2. Sign in as the first administrator, then remove `FIRST_ADMIN_USERNAME` and `FIRST_ADMIN_PASSWORD` from the
    settings file and run step 1 again → verify: you can still sign in.
 3. To update, `git pull` the release and run step 1 again. Database changes apply when the backend starts, so take
-   a [backup](backup-restore.md) first.
+   a database backup first.
 4. After renewing the certificate: `docker compose ... restart web` → verify: the browser shows the new expiry date.
 
 ## What the proxy does
@@ -30,7 +30,7 @@ TLS, redirect from HTTP, security headers, the upload size limit, and request li
 usually share one public address, so raise `LOGIN_RATE`, `API_RATE` or the bursts if staff see "too many requests".
 Bodies passing through are buffered in memory (`PROXY_TMP_SIZE`, default 256m), never on disk; raise it if large
 uploads at the same time fail with error 500. The host can still swap memory out, so turn swap off or encrypt it.
-Only the file and sync upload paths take large bodies, and one address may hold `UPLOAD_CONNECTIONS` uploads (8) and
+Only the file, sync upload and stock count line paths take large bodies (a `GET` or `HEAD` on them does not), and one address may hold `UPLOAD_CONNECTIONS` uploads (8) and
 `API_CONNECTIONS` other requests (200) open, which together fit in that memory. **Several addresses together can
 still fill it** without signing in, and uploads then fail until they stop; where possible, let only the hospital's
 addresses reach the server. Access logs leave out query strings, and only critical proxy errors are logged, because both can hold patient names.

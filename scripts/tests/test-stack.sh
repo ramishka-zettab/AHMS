@@ -111,6 +111,24 @@ status() { auth -o /dev/null -w '%{http_code}' -H 'Content-Type: application/jso
 check "ordinary API paths refuse a large body" "[ \"\$(status $WORK/medium /api/v1/patients)\" = 413 ]"
 check "upload paths accept a large body" "[ \"\$(status $WORK/medium /api/v1/sync/upload)\" != 413 ]"
 check "sign-in refuses a large body" "[ \"\$(status $WORK/small /api/v1/auth/login)\" = 413 ]"
+for path in /api/v1/stores/store1/items/import /api/v1/stores/store1/items/import/check; do
+  check "$path accepts a large file" "[ \"\$(status $WORK/medium $path)\" != 413 ]"
+done
+for store in stores/store1 stores/store2 pharmacy; do
+  CODE="$(auth -o /dev/null -w '%{http_code}' -X PUT -H 'Content-Type: application/json' --data-binary @"$WORK/medium" $URL/api/v1/$store/counts/1/lines)"
+  check "$store count lines accept a large body" "[ '$CODE' != 413 ]"
+done
+
+# reading an upload path is outside the upload cap, so it may not carry an upload-sized body
+DOCS=/api/v1/patients/1/documents
+check "a read of an upload path reaches the backend" "[ \"\$(c -o /dev/null -w '%{http_code}' $URL$DOCS)\" = 401 ]"
+for method in GET HEAD; do
+  CODE="$(c -o /dev/null -w '%{http_code}' -X $method -H 'Content-Type: application/json' --data-binary @"$WORK/medium" $URL$DOCS || true)"
+  check "$method on an upload path refuses a large body" "[ '$CODE' = 413 ]"
+done
+CODE="$(c -o /dev/null -w '%{http_code}' -X GET -T - $URL$DOCS < "$WORK/medium" || true)"
+check "a read with a body of unstated length is refused too" "[ '$CODE' = 413 ]"
+check "the internal read location cannot be called" "[ \"\$(c -o /dev/null -w '%{http_code}' $URL/_read$DOCS)\" = 404 ]"
 
 # one address holding many unfinished uploads is cut off before it can fill the temporary folder
 PIDS=""
