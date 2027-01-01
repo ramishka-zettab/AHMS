@@ -8,6 +8,8 @@ export interface MenuItem {
   labelKey: string
   /** Permission key needed to see the item and open the screen; none means every signed-in user. */
   permission?: string
+  /** A second key, for a screen that cannot work with the first alone. */
+  alsoNeeds?: string
   /** True until the module that owns the screen registers its own route (see router.ts). */
   placeholder?: boolean
 }
@@ -131,6 +133,7 @@ export const MENU: readonly MenuItem[] = [
     path: '/stores/head-office/requests',
     labelKey: 'menu.store1Requests',
     permission: 'store1.issue',
+    alsoNeeds: 'transfer.receive',
   },
   {
     name: 'store2',

@@ -172,7 +172,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         path: '/stores/head-office/requests',
         name: 'store1-requests',
         component: Store1RequestsPage,
-        meta: { permission: 'store1.issue' },
+        meta: { permission: 'store1.issue', alsoNeeds: 'transfer.receive' },
       },
       {
         path: '/admin/users',
