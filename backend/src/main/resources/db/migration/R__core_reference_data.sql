@@ -29,7 +29,8 @@ VALUES
     ('medicine_form', 'Medicine forms', 'Stock engine (AHMS-72); items from the hospital'),
     ('raw_material_kind', 'Raw material kinds', 'Raw materials master (AHMS-21)'),
     ('medicine_frequency', 'Medicine frequencies', 'Prescription entry (AHMS-116, proposed)'),
-    ('medicine_when', 'When to take a medicine', 'Prescription entry (AHMS-116, proposed)')
+    ('medicine_when', 'When to take a medicine', 'Prescription entry (AHMS-116, proposed)'),
+    ('prescription_send_back_reason', 'Prescription send-back reasons', 'Dispensing (AHMS-121, proposed, pending sign-off)')
 ON CONFLICT (list_key) DO NOTHING;
 
 INSERT INTO core.ref_item (list_id, code, label_en, sort_order)
@@ -165,7 +166,11 @@ FROM (VALUES
     ('medicine_when', 'AFTER_MEALS', 'After meals', 20),
     ('medicine_when', 'WITH_MEALS', 'With meals', 30),
     ('medicine_when', 'AT_BEDTIME', 'At bedtime', 40),
-    ('medicine_when', 'EXTERNAL_ONLY', 'External use only', 50)
+    ('medicine_when', 'EXTERNAL_ONLY', 'External use only', 50),
+    ('prescription_send_back_reason', 'DOES_NOT_MATCH_PAPER', 'Does not match the paper', 10),
+    ('prescription_send_back_reason', 'UNCLEAR', 'Unclear, ask the prescriber', 20),
+    ('prescription_send_back_reason', 'ALLERGY', 'Allergy concern', 30),
+    ('prescription_send_back_reason', 'OTHER', 'Other', 40)
 ) AS v(list_key, code, label_en, sort_order)
 JOIN core.ref_list l ON l.list_key = v.list_key
 ON CONFLICT (list_id, code) DO NOTHING;

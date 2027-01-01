@@ -39,6 +39,7 @@ import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -53,6 +54,8 @@ public class PrescriptionService {
     private static final String ENTITY = "prescription";
     private static final String EXTERNAL_WHEN = "EXTERNAL_ONLY";
     private static final int LOOKUP_VISITS = 5;
+    /** Waiting to be dispensed, wholly or in part. */
+    private static final String WAITING = "status IN ('CHECKED', 'PART_DISPENSED')";
     private static final String HEADER = "SELECT id, rx_no, paper_no, patient_id, doctor_id, event_at, status, "
         + "error_reason FROM clinical.prescription";
 
@@ -96,7 +99,7 @@ public class PrescriptionService {
             doctors.list().stream().filter(d -> d.active() || seenToday.contains(d.id()))
                 .map(d -> new EntryData.Doctor(d.id(), d.name(), d.title())).toList(),
             catalogue.prescribable(),
-            jdbc.queryForList("SELECT paper_no FROM clinical.prescription WHERE status = 'CHECKED' "
+            jdbc.queryForList("SELECT paper_no FROM clinical.prescription WHERE status <> 'ENTERED_IN_ERROR' "
                 + "AND paper_no IS NOT NULL AND event_at >= ? ORDER BY paper_no", String.class,
                 Timestamp.from(today.atStartOfDay(NumberSequenceService.HOSPITAL_ZONE).toInstant())));
     }
@@ -247,9 +250,9 @@ public class PrescriptionService {
 
     @Transactional(readOnly = true)
     public PageResult<QueuedPrescription> queue(PageQuery page) {
-        Long total = jdbc.queryForObject("SELECT count(*) FROM clinical.prescription WHERE status = 'CHECKED'",
+        Long total = jdbc.queryForObject("SELECT count(*) FROM clinical.prescription WHERE " + WAITING,
             Long.class);
-        List<Header> rows = jdbc.query(HEADER + " WHERE status = 'CHECKED' ORDER BY event_at, id LIMIT ? OFFSET ?",
+        List<Header> rows = jdbc.query(HEADER + " WHERE " + WAITING + " ORDER BY event_at, id LIMIT ? OFFSET ?",
             PrescriptionService::header, page.size(), (long) page.page() * page.size());
         return PageResult.of(queued(rows), page, total == null ? 0 : total);
     }
@@ -280,8 +283,9 @@ public class PrescriptionService {
     public void enteredInError(long id, String reason, String userId, String ip) {
         Header header = jdbc.query(HEADER + " WHERE id = ? FOR UPDATE", PrescriptionService::header, id).stream()
             .findFirst().orElseThrow(PrescriptionNotFoundException::new);
-        if (!header.status().equals("CHECKED")) {
-            throw new PrescriptionConflictException("Only a checked prescription can be marked entered in error");
+        if (!header.status().equals("CHECKED") && !header.status().equals("SENT_BACK")) {
+            throw new PrescriptionConflictException(
+                "Only a prescription with nothing dispensed can be marked entered in error");
         }
         jdbc.update("UPDATE clinical.prescription SET status = 'ENTERED_IN_ERROR', error_reason = ?, error_at = ?, "
             + "error_by = ?, lock_version = lock_version + 1 WHERE id = ?", reason.strip(),
@@ -290,6 +294,53 @@ public class PrescriptionService {
             "SELECT count(*) FROM clinical.prescription_line WHERE prescription_id = ?", Integer.class, id);
         audit.record(new AuditEvent(userId, null, ip, "PRESCRIPTION_ENTERED_IN_ERROR", ENTITY, String.valueOf(id),
             null, null, Map.of("rxNo", header.rxNo(), "lines", String.valueOf(lines))));
+    }
+
+    /**
+     * Locks a waiting prescription until the caller's transaction ends, so two dispensings cannot run side by side.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public DispensablePrescription lockForDispensing(long id) {
+        DispensablePrescription header = jdbc.query("SELECT rx_no, patient_id, visit_id, status FROM "
+                + "clinical.prescription WHERE id = ? FOR UPDATE",
+            (rs, i) -> {
+                String status = rs.getString("status");
+                if (!status.equals("CHECKED") && !status.equals("PART_DISPENSED")) {
+                    throw new PrescriptionConflictException("This prescription is not waiting to be dispensed");
+                }
+                return new DispensablePrescription(id, rs.getString("rx_no"), rs.getLong("patient_id"),
+                    rs.getLong("visit_id"), List.of());
+            }, id).stream().findFirst().orElseThrow(PrescriptionNotFoundException::new);
+        return new DispensablePrescription(id, header.rxNo(), header.patientId(), header.visitId(),
+            jdbc.query("SELECT line_no, item_id, qty, unit_code FROM clinical.prescription_line "
+                    + "WHERE prescription_id = ? ORDER BY line_no",
+                (rs, i) -> new DispensablePrescription.Line(rs.getInt("line_no"), rs.getLong("item_id"),
+                    rs.getBigDecimal("qty"), rs.getString("unit_code")), id));
+    }
+
+    /** Moves a prescription locked by {@link #lockForDispensing} on; {@code complete} when no line is left. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void markDispensed(long id, boolean complete) {
+        jdbc.update("UPDATE clinical.prescription SET status = ?, lock_version = lock_version + 1 WHERE id = ?",
+            complete ? "DISPENSED" : "PART_DISPENSED", id);
+    }
+
+    /** Returns a prescription with nothing dispensed to the person who typed it, with a reason from the list. */
+    @Transactional
+    public void sendBack(long id, String reasonCode, String userId, String ip) {
+        Header header = jdbc.query(HEADER + " WHERE id = ? FOR UPDATE", PrescriptionService::header, id).stream()
+            .findFirst().orElseThrow(PrescriptionNotFoundException::new);
+        if (!header.status().equals("CHECKED")) {
+            throw new PrescriptionConflictException("Only a prescription with nothing dispensed can be sent back");
+        }
+        if (!codes("prescription_send_back_reason").contains(reasonCode)) {
+            throw new InvalidInputException(List.of(FieldIssue.of("reasonCode", "Unknown")));
+        }
+        jdbc.update("UPDATE clinical.prescription SET status = 'SENT_BACK', send_back_reason_code = ?, "
+                + "sent_back_at = ?, sent_back_by = ?, lock_version = lock_version + 1 WHERE id = ?", reasonCode,
+            Timestamp.from(clock.instant()), userId, id);
+        audit.record(new AuditEvent(userId, null, ip, "PRESCRIPTION_SENT_BACK", ENTITY, String.valueOf(id), null,
+            null, Map.of("rxNo", header.rxNo(), "reason", reasonCode)));
     }
 
     private List<QueuedPrescription> queued(List<Header> rows) {

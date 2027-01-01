@@ -37,3 +37,9 @@ SC7 and SC8 as acceptance tests close slice 3.
   dispensing made from it offline would then have nothing to attach to. Settle in slice 5: hold it as a conflict.
 - The label stock size is a setting to add in slice 4; the value comes from the hospital.
 - Prototype v10 could not be opened, so screen layout follows the plan and existing screens.
+
+## What changed from the plan
+
+- Slice 1: send back is allowed only while nothing is dispensed, and a sent-back prescription can still be marked
+  entered in error, which frees its paper number for the corrected entry. The queue and today's paper numbers already
+  allow for the new statuses.

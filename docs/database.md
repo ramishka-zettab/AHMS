@@ -389,7 +389,9 @@ erDiagram
     PATIENT ||--o{ PRESCRIPTION : "is for"
     PRESCRIPTION ||--o{ PRESCRIPTION_LINE : lists
 ```
-Built (V051, AHMS-116): `prescription` and `prescription_line`; the others are planned. A prescription is saved already
+Built (V051, AHMS-116): `prescription` and `prescription_line`; the others are planned. `V056` (AHMS-121) adds the
+statuses `PART_DISPENSED`, `DISPENSED` and `SENT_BACK` with the send-back reason, person and time; what was dispensed is
+in `pharmacy.dispensing` and `dispensing_line`. A prescription is saved already
 checked (`checked_at`, `checked_by` not null) with a unique client `entry_key`, RX number and, unless it was entered in
 error, paper number. It holds its visit, patient and doctor. Triggers refuse deleting it and any change except `CHECKED`
 to `ENTERED_IN_ERROR` with reason, time and user; its lines are written in the same transaction and never changed. See
@@ -730,7 +732,7 @@ not map rules to tasks, so keys were chosen from the task titles and each owner 
 | 10 | Inpatient orders stay blocked until allergy status is set | Application check on a stored status | AHMS-87, AHMS-103 |
 | 11 | A skipped medication dose always has a reason | `CHECK` (skipped needs reason) | AHMS-103, AHMS-97 |
 | 12 | A finalised clinical note is locked; changes add a version (`version`, `amends_id`); errors are voided with a reason, never deleted | Status `CHECK`, no update path, new row per amendment | AHMS-90 |
-| 13 | A typed prescription cannot be dispensed until it is checked against the paper | Status column and check in the dispensing transaction. **Built (V051, AHMS-116):** only checked prescriptions can be saved and their lines cannot change; the dispensing check is AHMS-121 | AHMS-116, AHMS-121 |
+| 13 | A typed prescription cannot be dispensed until it is checked against the paper | Status column and check in the dispensing transaction. **Built (V051, AHMS-116):** only checked prescriptions can be saved and their lines cannot change; a dispensing is saved only for a waiting prescription (**Built, V056, AHMS-121**) | AHMS-116, AHMS-121 |
 | 14 | Stock is never edited as a number; it changes only by ledger transactions against a batch or lot with an expiry date | **Built (V024)** for the ledger and balance: append-only triggers, `on_hand` written only by the ledger trigger, `CHECK` not below zero. **Built (V026, AHMS-75):** `StockService` is the only writer, with a test that says so | AHMS-72, AHMS-75 |
 | 15 | Dispensing, the stock reduction and the charge are one transaction; an expired or unavailable batch cannot be dispensed, even by override | Transaction; `CHECK`/service on expiry. **Built (AHMS-75):** `StockService` refuses an expired or held lot, with no override; the charge is AHMS-121 | AHMS-121, AHMS-75 |
 | 16 | Stock moves between locations only by a transfer document, sent then confirmed; transfers balance between locations | **Built (V034, AHMS-105):** `TRANSFER_OUT` at issue, `TRANSFER_IN` at receipt; what did not arrive usable is on `transfer_variance`; finished transfers cannot change | AHMS-105 |
@@ -761,6 +763,7 @@ not map rules to tasks, so keys were chosen from the task titles and each owner 
 | 41 | Every export and print of a report is logged, and the log cannot be changed | **Built (V038, AHMS-146):** append-only triggers and `CHECK`s on `audit.print_log`; written in one transaction with the audit row | AHMS-146 |
 | 42 | A recorded price is never edited or deleted; a waiting one is decided once, and never approved by its proposer; one waiting change per item | **Built** (`V052`). Trigger, `CHECK`s and a partial unique index | AHMS-86 |
 | 43 | A Head Office store item's carton size is above zero | **Built** (`V053`). CHECK on `pharmacy.store1_item` | AHMS-142 |
+| 44 | A dispensing and its lines are never changed or deleted; a prescription line is given in one dispensing only, from lots of its own medicine; prescription statuses move only forward | **Built** (`V056`). Triggers and `CHECK`s | AHMS-121 |
 
 Rule 14 and rule 15 meet offline dispensing, where two computers may dispense the last units. Stock never goes below
 zero: `StockService` refuses the second upload as `INSUFFICIENT`, and the module that uploads it keeps both versions as
