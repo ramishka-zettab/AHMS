@@ -96,6 +96,19 @@ A new patient checked in without a connection (AHMS-100), on computer A, after s
   → verify: a token like `W-TSTA1-001` and "Saved on this computer. It reaches the doctor queue when it is sent." Write the token in
   the [results log](#results-log). The header now shows 6 waiting.
 
+## A stuck entry (AHMS-273)
+
+Run this after the pass above, on computer A, with the server's `OFFLINE_RECOVERY_KEY` set and `offline.admin_alert` at its
+lowest, 1 hour. It needs a second Receptionist user who has not typed the entries, and the admin on the third device.
+
+- **R1.** As the first test user, cut the internet, register `Test R1`, and close the browser without restoring it.
+- **R2.** At least one hour later restore the internet and sign in as the second user.
+  → verify: on `/sync` the entry says "Sent for approval". `/patients` finds no `Test R1`.
+- **R3.** As the admin open `/sync/clashes`, **Waiting for approval**, open the entry and approve it.
+  → verify: `/patients` finds exactly one `Test R1`.
+- **R4.** As the second user press nothing else; reload and type the password. Then sign out and sign in as the first user.
+  → verify: the entry is gone from `/sync`, and `/patients` still finds exactly one `Test R1`.
+
 ## Check the server
 
 Do this from the device that stayed online. For steps 12 and 13, sign in as one of the Receptionist users. **Not the admin:** the admin's

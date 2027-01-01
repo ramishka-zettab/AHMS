@@ -16,6 +16,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -29,6 +30,7 @@ class NonPayingChargeSettingsIT extends PostgresIntegrationTest {
     @TestConfiguration(proxyBeanMethods = false)
     static class Prices {
         @Bean
+        @Primary   // over the price list: these tests choose their own prices
         PriceLookup priceLookup() {
             return (item, on) -> Optional.of(Money.of("100.00"));
         }

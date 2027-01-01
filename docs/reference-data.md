@@ -49,6 +49,8 @@ Every value below is a **proposal** from the system plan or a typical value; non
 | `qc_reject_reason` | Quality check reject reasons | System plan Q21 checks: identity, dirt, mould or insects, dryness | WRONG_IDENTITY, DIRT_FOREIGN_MATTER, MOULD_INSECTS, TOO_MOIST, SMELL, OTHER |
 | `session_skip_reason` | Therapy session skip reasons | System plan, "skip with reason" (values proposed) | CONTRAINDICATION, PATIENT_REFUSED, PATIENT_UNWELL, ROOM_OR_STAFF_UNAVAILABLE, OTHER |
 | `mar_skip_reason` | Medicine dose skip reasons | System plan MAR, "a skipped dose needs a reason" (values proposed) | PATIENT_REFUSED, FASTING, AWAY_AT_THERAPY, VOMITED, HELD_BY_DOCTOR, OTHER |
+| `medicine_frequency` | Medicine frequencies | Prescription entry (AHMS-116, proposed) | ONCE_DAILY, TWICE_DAILY, THREE_TIMES_DAILY, FOUR_TIMES_DAILY, AS_NEEDED |
+| `medicine_when` | When to take a medicine | Prescription entry (AHMS-116, proposed) | BEFORE_MEALS, AFTER_MEALS, WITH_MEALS, AT_BEDTIME, EXTERNAL_ONLY. `EXTERNAL_ONLY` makes a line external; do not give the code another meaning |
 | `city` | Cities | Patient contact (AHMS-46) | (no items; from the hospital) |
 | `medicine_form` | Medicine forms | Stock engine (AHMS-72) | (no items; from the hospital) |
 | `raw_material_kind` | Raw material kinds | Raw materials master (AHMS-21) | BARK, ROOTS, SEEDS, POWDER, OIL, MILK, GHEE, RESIN, BINDER, FRESH_LEAVES. A kind added by an admin has no default shelf life setting |

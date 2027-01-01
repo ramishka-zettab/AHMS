@@ -3,6 +3,7 @@ package com.zettab.ahms.identity;
 import com.zettab.ahms.audit.AuditEvent;
 import com.zettab.ahms.audit.AuditService;
 import com.zettab.ahms.identity.auth.PasswordResetService;
+import com.zettab.ahms.security.AhmsPrincipal;
 import com.zettab.ahms.security.ScopeLevel;
 import com.zettab.ahms.shared.error.FieldIssue;
 import com.zettab.ahms.shared.error.InvalidInputException;
@@ -31,6 +32,7 @@ public class RoleService {
     private static final int MIN_NAME_LENGTH = 3;
     private static final String ENTITY = "role";
     private static final String ADMIN_CODE = "ADMIN";
+    private static final String ROLE_MANAGE = "role.manage";
     /** Without these no one could manage access again. */
     private static final List<String> ADMIN_MUST_KEEP = List.of("role.manage", "user.manage", "user.scope.assign");
 
@@ -57,8 +59,11 @@ public class RoleService {
     }
 
     @Transactional
-    public RoleView create(RoleRequest request, String actor, String ip) {
+    public RoleView create(RoleRequest request, AhmsPrincipal actor, String ip) {
         String name = validate(request);
+        UserChanges.lock(jdbc);
+        // The permission may have been taken away, or the account disabled, while waiting for the lock.
+        UserChanges.requireStillHolds(jdbc, actor, ROLE_MANAGE);
         // The code is permanent and only used by the system, so it is not derived from the name.
         Long id;
         try {
@@ -69,14 +74,15 @@ public class RoleService {
         }
         saveAccess(id, request);
         RoleView created = find(id);
-        record("ROLE_CREATED", created, null, actor, ip);
+        record("ROLE_CREATED", created, null, actor.userId(), ip);
         return created;
     }
 
     @Transactional
-    public RoleView update(long id, RoleRequest request, String actor, String ip) {
+    public RoleView update(long id, RoleRequest request, AhmsPrincipal actor, String ip) {
         String name = validate(request);
         UserChanges.lock(jdbc);
+        UserChanges.requireStillHolds(jdbc, actor, ROLE_MANAGE);
         List<String> codes = jdbc.queryForList("SELECT code FROM core.role WHERE id = ? FOR UPDATE", String.class, id);
         if (codes.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
@@ -106,7 +112,7 @@ public class RoleService {
                 + "WHERE role_id = ?) ORDER BY id FOR NO KEY UPDATE", Long.class, id)
                 .forEach(resets::cancelOpenLinks);
         }
-        record("ROLE_CHANGED", updated, old, actor, ip);
+        record("ROLE_CHANGED", updated, old, actor.userId(), ip);
         return updated;
     }
 

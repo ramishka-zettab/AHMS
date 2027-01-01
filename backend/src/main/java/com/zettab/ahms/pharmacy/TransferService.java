@@ -40,7 +40,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class TransferService {
 
     private static final String COUNTER = "PH";
-    private static final Set<String> SENDERS = Set.of("S1", "S2");
+    static final Set<String> SENDERS = Set.of("S1", "S2");
     private static final String COUNTER_PERMISSION = "inventory.receive";
     private static final String ISSUE_PERMISSION = "transfer.issue";
     private static final String READ_PERMISSION = "transfer.receive";
@@ -247,11 +247,23 @@ public class TransferService {
         return view(id);
     }
 
+    /** @param from only transfers of this sending store; null for every one the caller may see */
     @Transactional(readOnly = true)
-    public PageResult<TransferView> list(TransferStatus status, PageQuery page, AhmsPrincipal who) {
+    public PageResult<TransferView> list(TransferStatus status, String from, PageQuery page, AhmsPrincipal who) {
+        if (from != null && !SENDERS.contains(from)) {
+            throw invalid("from", "Invalid");
+        }
+        // Naming a store is asking for it: refused without the store. The counter receives from both.
+        if (from != null && !actsForCounter(who)) {
+            DataScope.of(who).requireStore(from, StoreAccess.READ, READ_PERMISSION);
+        }
         SqlFragment visible = visible(who);
         String where = " WHERE (" + visible.sql() + ")";
         List<Object> params = new ArrayList<>(visible.params());
+        if (from != null) {
+            where += " AND from_location_code = ?";
+            params.add(from);
+        }
         if (status != null) {
             where += " AND status = ?";
             params.add(status.name());
@@ -295,7 +307,9 @@ public class TransferService {
         params.add(id);
         if (jdbc.queryForObject("SELECT count(*) FROM pharmacy.transfer WHERE (" + visible.sql() + ") AND id = ?",
                 Long.class, params.toArray()) == 0) {
-            throw new TransferNotFoundException();
+            boolean exists = jdbc.queryForObject("SELECT count(*) FROM pharmacy.transfer WHERE id = ?", Long.class,
+                id) > 0;
+            throw exists ? new HiddenTransferException() : new TransferNotFoundException();
         }
     }
 

@@ -703,10 +703,13 @@ public class SyncUploadService {
         }
     }
 
-    /** A time as sent (its JSON when it is not text), cut so an oversized value cannot bloat the audit row. */
+    /**
+     * A time as sent (its JSON when it is not text), cut so an oversized value cannot bloat the audit row. A NUL is
+     * replaced: the row could never be changed, and its details could not be queried.
+     */
     static String auditText(JsonNode node) {
         String text = node.isString() ? node.asString() : node.toString();
-        return text.length() > MAX_TEXT ? text.substring(0, MAX_TEXT) : text;
+        return (text.length() > MAX_TEXT ? text.substring(0, MAX_TEXT) : text).replace('\u0000', '\uFFFD');
     }
 
     /**

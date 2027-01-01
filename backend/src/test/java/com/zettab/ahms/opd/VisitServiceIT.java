@@ -28,6 +28,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -43,6 +44,7 @@ class VisitServiceIT extends PostgresIntegrationTest {
     @TestConfiguration(proxyBeanMethods = false)
     static class Prices {
         @Bean
+        @Primary   // over the price list: these tests choose their own prices
         PriceLookup priceLookup() {
             return (item, on) -> item == FIRST_ITEM ? Optional.of(Money.of("500.00"))
                 : item == FOLLOW_UP_ITEM ? Optional.of(Money.of("300.00")) : Optional.empty();
@@ -313,5 +315,22 @@ class VisitServiceIT extends PostgresIntegrationTest {
         assertThatThrownBy(() -> visits.changeType(visit.id(), PayerType.NON_PAYING, "late", actor))
             .isInstanceOf(VisitConflictException.class);
         assertThatThrownBy(() -> visits.complete(-1, actor)).isInstanceOf(VisitNotFoundException.class);
+    }
+
+    /** AHMS-116: what a prescription needs to find its visit. */
+    @Test
+    void aVisitIsFoundByItsIdAndByPatientNewestFirst() {
+        long patient = patient("PAYING");
+        earlierCompletedVisit(patient, 3);
+        earlierCompletedVisit(patient, 1);
+        Visit now = visits.walkIn(patient, doctor, null, null, actor);
+
+        assertThat(visits.get(now.id())).contains(now);
+        assertThat(visits.get(-1)).isEmpty();
+        assertThat(visits.latestOf(patient, 2)).extracting(Visit::visitDate)
+            .containsExactly(today(), today().minusDays(1));
+        assertThat(visits.on(patient, today().minusDays(3))).extracting(Visit::visitDate)
+            .containsExactly(today().minusDays(3));
+        assertThat(visits.on(patient, today().minusDays(2))).isEmpty();
     }
 }
