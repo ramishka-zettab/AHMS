@@ -127,6 +127,8 @@ GET /api/v1/prescriptions/{id} pharmacy.dispense
 POST /api/v1/prescriptions/{id}/entered-in-error prescription.verify
 POST /api/v1/prescriptions/{id}/photo prescription.enter
 POST /api/v1/prescriptions/{id}/photo/link pharmacy.dispense
+POST /api/v1/prescriptions/{id}/dispensings pharmacy.dispense
+POST /api/v1/prescriptions/{id}/send-back pharmacy.dispense
 GET /api/v1/reference-data SIGNED_IN
 GET /api/v1/reference-data/{key} SIGNED_IN
 GET /api/v1/reports report.view
