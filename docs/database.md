@@ -463,6 +463,9 @@ ledger only for the foreign key lock) and only SELECT on `stock_balance`. See [s
 `V031` (AHMS-268) adds `retired_at`, `retired_by` and `retire_reason` to `lot`. A lot number is unique among the lots
 in use, so a retired lot frees its number. A retired lot never changes and takes no ledger entry.
 
+`store1_item` (`V053`, AHMS-142) keeps how the Head Office store counts a catalogue medicine: a unit and the number of
+them in a carton (above zero). Its reorder level is the `S1` row of `item_reorder_level`. It holds no stock.
+
 `raw_material` (`V030`, AHMS-21) adds a kind and a reorder level (base unit) to an item of the manufacturing store. The
 average weight of a bundle or piece is that item's unit conversion.
 
@@ -472,6 +475,10 @@ is in base units, one row per item and location (the catalogue writes `PH` only)
 
 `V034` (AHMS-105) adds `transfer.request_key` (a retried request adds nothing), a trigger that keeps finished transfers
 unchanged and their places fixed, and the append-only `transfer_variance` (short and damaged quantities per drawn lot).
+
+`V054` (AHMS-109) adds `stock_count.blind`, `finished_by`, `finished_at` and `counted_by` (everyone who entered a
+quantity), and `stock_count_line.counted_ledger_id` (the lot's last entry when it was counted). A location has one unfinished count
+(`stock_count_one_unfinished`), a finished count never changes or is deleted, and lines change only while it is open.
 
 ```mermaid
 erDiagram
@@ -496,6 +503,7 @@ erDiagram
     LOT ||--o{ STOCK_COUNT_LINE : "is counted as"
     ITEM ||--o{ ITEM_REORDER_LEVEL : "is reordered at"
     STOCK_LOCATION ||--o{ ITEM_REORDER_LEVEL : "keeps"
+    ITEM ||--o| STORE1_ITEM : "Head Office list"
     ITEM {
         bigint id PK
         varchar code UK
@@ -752,6 +760,7 @@ not map rules to tasks, so keys were chosen from the task titles and each owner 
 | 40 | A medicine's cost is above zero, its selling price is not below cost, its name is unique ignoring case, a reorder level is not negative, and the form cannot change once stock or a transfer refers to the item | **Built** (`V032`). `CHECK`, unique index, trigger | AHMS-80 |
 | 41 | Every export and print of a report is logged, and the log cannot be changed | **Built (V038, AHMS-146):** append-only triggers and `CHECK`s on `audit.print_log`; written in one transaction with the audit row | AHMS-146 |
 | 42 | A recorded price is never edited or deleted; a waiting one is decided once, and never approved by its proposer; one waiting change per item | **Built** (`V052`). Trigger, `CHECK`s and a partial unique index | AHMS-86 |
+| 43 | A Head Office store item's carton size is above zero | **Built** (`V053`). CHECK on `pharmacy.store1_item` | AHMS-142 |
 
 Rule 14 and rule 15 meet offline dispensing, where two computers may dispense the last units. Stock never goes below
 zero: `StockService` refuses the second upload as `INSUFFICIENT`, and the module that uploads it keeps both versions as

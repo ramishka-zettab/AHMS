@@ -6,8 +6,10 @@ import { formatDate, formatLkr, formatNumber } from '../../core/i18n/formats'
 import type { LocaleCode } from '../../core/i18n'
 import { createMyQueueApi, type MyQueueApi } from '../../modules/queue/myQueueApi'
 import type { MyQueueCounts } from '../../modules/queue/types'
+import type { Store1Api } from '../../modules/store1/api'
+import Store1Dashboard from '../../modules/store1/Store1Dashboard.vue'
 
-const props = defineProps<{ myQueueApi?: MyQueueApi }>()
+const props = defineProps<{ myQueueApi?: MyQueueApi; store1Api?: Store1Api }>()
 
 const { t, te, locale } = useI18n()
 const auth = useAuthStore()
@@ -60,6 +62,8 @@ onMounted(async () => {
       </v-card>
     </v-col>
   </v-row>
+  <!-- The keeper's own store only: a limited grant (Admin, read-only) opens the store screen instead. -->
+  <Store1Dashboard v-if="auth.hasFull('store1.view')" :api="props.store1Api" />
   <v-table density="compact" class="home-formats">
     <tbody>
       <tr>

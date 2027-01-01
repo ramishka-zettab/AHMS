@@ -86,6 +86,19 @@ describe('reports page', () => {
     expect(wrapper.find('tbody').text()).toContain('12.5')
   })
 
+  it('offers no period for a report of today and shows the date it is of', async () => {
+    const api = fakeApi({
+      list: vi
+        .fn()
+        .mockResolvedValue([{ code: 'store-stock', title: 'Store stock', snapshot: true }]),
+    })
+    const { wrapper } = await mountPage(api)
+
+    expect(wrapper.find('[data-test="range"]').exists()).toBe(false)
+    await show(wrapper)
+    expect(wrapper.find('[data-test="period"]').text()).toBe('As of 2027-01-07')
+  })
+
   it('asks for both dates of a custom range before calling the server', async () => {
     const api = fakeApi()
     const { wrapper } = await mountPage(api)

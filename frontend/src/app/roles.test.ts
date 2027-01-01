@@ -3,7 +3,10 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { messages } from '../core/i18n'
 import { defaultRoleGrants } from '../test/roleGrants'
 import { menuLabels, mountApp, testUser } from '../test/mountApp'
-import { MENU } from './menu'
+import { MENU, type MenuItem } from './menu'
+
+const opens = (item: MenuItem, permissions: string[]) =>
+  [item.permission, item.alsoNeeds].every((key) => !key || permissions.includes(key))
 
 const m = messages.en.menu
 
@@ -55,7 +58,7 @@ const EXPECTED_MENU: Record<string, string[]> = {
     m.clashes,
   ],
   CASHIER: [m.home, m.patients, m.billing, m.reports, m.sync, m.clashes],
-  STORE1_KEEPER: [m.home, m.store1, m.reports, m.sync, m.clashes],
+  STORE1_KEEPER: [m.home, m.store1, m.store1Requests, m.reports, m.sync, m.clashes],
   STORE2_KEEPER: [m.home, m.store2, m.reports, m.sync, m.clashes],
 }
 
@@ -82,9 +85,7 @@ describe('seeded roles', () => {
 
   it.each(roles)('%s gets "No access" on a screen outside its permissions', async (role) => {
     const permissions = grants[role]!
-    const forbidden = MENU.filter(
-      (item) => item.permission && !permissions.includes(item.permission),
-    )
+    const forbidden = MENU.filter((item) => !opens(item, permissions))
     expect(forbidden.length).toBeGreaterThan(0)
     const { wrapper, router } = await mountApp(
       '/',
@@ -104,7 +105,7 @@ describe('seeded roles', () => {
       '/',
       testUser({ roles: [{ code: role, name: role }], permissions }),
     )
-    for (const item of MENU.filter((i) => !i.permission || permissions.includes(i.permission))) {
+    for (const item of MENU.filter((i) => opens(i, permissions))) {
       await router.push(item.path)
       await flushPromises()
       expect(router.currentRoute.value.name).toBe(item.name)

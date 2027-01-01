@@ -159,9 +159,11 @@ async function load() {
     let next: EntryData | null
     if (offline.value) next = outbox.allowed.value ? await storedEntryData() : null
     else
-      next = await api.entryData().catch((e) => {
-        if (canFallBack(e)) return storedEntryData()
-        throw e
+      next = await api.entryData().catch(async (e) => {
+        // With nothing kept here, the empty lists need the failure said.
+        const kept = canFallBack(e) ? await storedEntryData() : null
+        if (!kept) throw e
+        return kept
       })
     if (seq === loadSeq && next) data.value = next
   } catch (e) {

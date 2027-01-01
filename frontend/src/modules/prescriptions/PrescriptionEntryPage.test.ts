@@ -527,6 +527,17 @@ describe('prescription entry', () => {
     expect(card()).toContain('RX-REC1-0001')
   })
 
+  it('says a queued prescription was refused on review', async () => {
+    const { wrapper, seq } = await queue()
+
+    await settleEntry(seq, { status: 'REJECTED', code: 'REFUSED_BY_REVIEW' })
+    await statusRead()
+
+    expect(wrapper.find('[data-test="refused"]').text()).toContain(
+      messages.en.syncStatus.changeState.REFUSED_BY_REVIEW,
+    )
+  })
+
   it('does not ask for a refused number to be written on the paper', async () => {
     const { wrapper, seq, card } = await queue('')
 
@@ -725,6 +736,18 @@ describe('prescription entry', () => {
 
     expect(wrapper.find('[data-test="offline"]').text()).toContain(m.offline)
     expect(disabled(wrapper)).toBe(true)
+  })
+
+  it('says so when the server does not answer and nothing is stored here', async () => {
+    closeVault()
+    await resetOfflineStore()
+    await saveDevice({ shortName: 'REC1', department: 'Pharmacy', wardMain: false }, 'c')
+    await openVault({ id: testUser().id, username: testUser().username }, 'pw')
+    api.entryData.mockRejectedValue(answer(503))
+
+    const wrapper = await open()
+
+    expect(wrapper.find('[data-test="error"]').text()).toContain(messages.en.error.unknown)
   })
 
   it('lists what is ready to dispense and marks one entered in error with a reason', async () => {

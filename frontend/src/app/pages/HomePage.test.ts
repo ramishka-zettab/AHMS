@@ -11,12 +11,16 @@ import HomePage from './HomePage.vue'
 
 const day = { doctorId: 5, total: 7, waiting: 2, seen: 3 }
 
-async function show(counts: ReturnType<typeof vi.fn>, permissions: string[]) {
+async function show(
+  counts: ReturnType<typeof vi.fn>,
+  permissions: string[],
+  limitedPermissions: string[] = [],
+) {
   const pinia = createPinia()
   useAuthStore(pinia).apply({
     accessToken: 'a',
     refreshToken: 'r',
-    user: testUser({ permissions }),
+    user: testUser({ permissions, limitedPermissions }),
   })
   const router = createRouter({
     history: createMemoryHistory(),
@@ -26,7 +30,10 @@ async function show(counts: ReturnType<typeof vi.fn>, permissions: string[]) {
     ],
   })
   const wrapper = mount(HomePage, {
-    props: { myQueueApi: { counts } as unknown as MyQueueApi },
+    props: {
+      myQueueApi: { counts } as unknown as MyQueueApi,
+      store1Api: { dashboard: vi.fn().mockRejectedValue(new Error('not asked here')) } as never,
+    },
     global: { plugins: [pinia, createAppVuetify(), createAppI18n('en'), router] },
   })
   await flushPromises()
@@ -66,5 +73,15 @@ describe('home figures for a doctor', () => {
       const wrapper = await show(counts, DOCTOR)
       expect(wrapper.find('[data-test="my-opd"]').exists()).toBe(false)
     }
+  })
+})
+
+describe('home for the Head Office store keeper', () => {
+  it('shows the store dashboard for a full store1.view grant only', async () => {
+    const keeper = await show(vi.fn(), ['store1.view'])
+    expect(keeper.find('[data-test="store1-dashboard"]').exists()).toBe(true)
+
+    const admin = await show(vi.fn(), ['store1.view'], ['store1.view'])
+    expect(admin.find('[data-test="store1-dashboard"]').exists()).toBe(false)
   })
 })
