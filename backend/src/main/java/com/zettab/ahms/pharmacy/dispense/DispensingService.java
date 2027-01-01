@@ -171,6 +171,9 @@ public class DispensingService {
     private void charge(long id, DispensablePrescription rx, List<DispensablePrescription.Line> lines,
             Map<Long, DispensingItem> items, String userId) {
         Visit visit = visits.get(rx.visitId()).orElseThrow();
+        if (!charges.isCharged(visit.visitType(), ChargeKind.PHARMACY)) {
+            return;
+        }
         LocalDate today = LocalDate.now(clock.withZone(NumberSequenceService.HOSPITAL_ZONE));
         for (DispensablePrescription.Line line : lines) {
             DispensingItem item = items.get(line.itemId());

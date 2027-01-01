@@ -77,6 +77,11 @@ public class ChargeService {
         return emit(request, () -> medicines.sellingPrice(request.priceItemId()));
     }
 
+    /** False when {@link #emit} would answer with no charge, so a sender need not work one out. */
+    public boolean isCharged(PayerType payerType, ChargeKind kind) {
+        return payerType != PayerType.NON_PAYING || nonPaying.isChargeable(kind);
+    }
+
     private Optional<Charge> emit(ChargeRequest request, Supplier<Optional<Money>> price) {
         validate(request);
 
@@ -84,7 +89,7 @@ public class ChargeService {
         if (existing.isPresent()) {
             return Optional.of(sameAs(existing.get(), request));
         }
-        if (request.payerType() == PayerType.NON_PAYING && !nonPaying.isChargeable(request.kind())) {
+        if (!isCharged(request.payerType(), request.kind())) {
             return Optional.empty();
         }
 

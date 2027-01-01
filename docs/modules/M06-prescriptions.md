@@ -46,8 +46,8 @@ computer offers what was last pulled: today's visits and paper numbers only on t
 not among them is checked by the server on upload. The dispense queue, entered in error and the photo need the server.
 
 ## Charges emitted
-Dispensing sends one `PHARMACY` charge a line (source `pharmacy`, source id the dispensing) for a paying visit, priced
-from the catalogue's selling price.
+Dispensing sends one `PHARMACY` charge a line (source `pharmacy`, source id the dispensing) for a paying visit (and for a
+non-paying one only when `money.non_paying_charges_pharmacy` says so), priced from the catalogue's selling price.
 
 ## Permissions
 `prescription.enter` and `prescription.verify` to save, `pharmacy.dispense` for the queue and a prescription,

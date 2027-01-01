@@ -37,8 +37,13 @@ The answer is `{dispensingId, status, lines: [{lineNo, lots: [{lotId, lotNo, exp
 | Refusal | When |
 |---|---|
 | 400 `checkedWithPrescriber` `AllergyMatch` | a medicine about to be given matches a recorded allergy and it is not `true` |
-| 400 `priceItemId` `NoPrice` | a paying visit and a medicine with no selling price; nothing is dispensed |
-| 409 | not waiting, no line has enough stock, or the entry key belongs to another prescription |
+| 400 `priceItemId` `NoPrice` | the visit is charged and a medicine has no selling price |
+| 400 `qty` `NotWholeCents` | the visit is charged and quantity times price is not whole cents (rounding is not decided) |
+| 400 `lines` `Digits` | the visit is charged and the quantity has more than 3 decimals in the unit the medicine is now sold in |
+| 404 | no such prescription |
+| 409 | not waiting, no line has enough stock, another posting took a picked batch first (try again), or the entry key belongs to another prescription |
+
+A refusal dispenses nothing.
 
 ## Saving
 

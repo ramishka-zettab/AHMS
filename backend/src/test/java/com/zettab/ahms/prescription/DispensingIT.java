@@ -259,10 +259,62 @@ class DispensingIT extends PostgresIntegrationTest {
         assertThat(post(rx + "/dispensings", GRANT, "PH:VIEW", request(UUID.randomUUID(), false)).statusCode())
             .isEqualTo(403);
         assertThat(status(rx)).isEqualTo("CHECKED");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit.audit_event WHERE action = 'ACCESS_REFUSED' "
+            + "AND user_id = ?", Long.class, user)).isPositive();
     }
 
     @Autowired
     PrescriptionHistorySource history;
+
+    /** From now the catalogue dispenses the medicine in a unit of {@code grams}, sold at 20.00 each. */
+    private void dispenseIn(int grams) {
+        String unit = "IT_" + PrescriptionFixtures.unique();
+        jdbc.update("INSERT INTO pharmacy.unit (code) VALUES (?)", unit);
+        jdbc.update("INSERT INTO pharmacy.item_unit_conversion (item_id, unit_code, factor_to_base) VALUES (?, ?, ?)",
+            item, unit, grams);
+        jdbc.update("UPDATE pharmacy.item SET dispensed_unit_code = ?, sale_price = 20.00 WHERE id = ?", unit, item);
+    }
+
+    @Test
+    void theChargeIsForTheQuantityInTheUnitTheMedicineIsSoldIn() throws Exception {
+        long lot = lot(item, today().plusDays(30), 1000);
+        long rx = prescription("PAYING", 250);
+        dispenseIn(100);
+
+        dispensed(rx, UUID.randomUUID());
+
+        assertThat(onHand(lot)).isEqualByComparingTo("750");
+        assertThat(jdbc.queryForObject("SELECT qty::float || ' ' || amount FROM billing.charge c JOIN "
+            + "pharmacy.dispensing d ON c.source_id = d.id::text AND c.source_module = 'pharmacy' "
+            + "WHERE d.prescription_id = ?", String.class, rx)).isEqualTo("2.5 50.00");
+    }
+
+    @Test
+    void aQuantityThatCannotBeChargedDoesNotStopANonPayingVisit() throws Exception {
+        lot(item, today().plusDays(30), 100);
+        long paying = prescription("PAYING", 10);
+        long free = prescription("NON_PAYING", 10);
+        dispenseIn(3);
+
+        assertThat(refused(paying)).isEqualTo(400);
+        assertThat(status(paying)).isEqualTo("CHECKED");
+        dispensed(free, UUID.randomUUID());
+    }
+
+    /** Rounding is a finance decision (M12, open), so a part of a cent is refused and nothing moves. */
+    @Test
+    void anAmountThatIsNotWholeCentsIsRefused() throws Exception {
+        long lot = lot(item, today().plusDays(30), 100);
+        jdbc.update("UPDATE pharmacy.item SET sale_price = 22.25 WHERE id = ?", item);
+        long visitRx = prescription("PAYING", 10);
+        dispenseIn(4);
+        jdbc.update("UPDATE pharmacy.item SET sale_price = 22.25 WHERE id = ?", item);
+        long rx = prescription("PAYING", 6);
+
+        assertThat(refused(rx)).isEqualTo(400);
+        assertThat(onHand(lot)).isEqualByComparingTo("100");
+        assertThat(status(visitRx)).isEqualTo("CHECKED");
+    }
 
     @Test
     void theHistorySaysThatAPrescriptionWasSentBack() throws Exception {
@@ -284,6 +336,9 @@ class DispensingIT extends PostgresIntegrationTest {
         long fresh = prescription("NON_PAYING", 10);
         assertThat(post(fresh + "/send-back", GRANT, COUNTER, Map.of("reasonCode", "NOPE")).statusCode())
             .isEqualTo(400);
+
+        assertThat(jdbc.queryForList("SELECT action FROM audit.audit_event WHERE entity = 'prescription' "
+            + "AND entity_id = ?", String.class, String.valueOf(sent))).contains("PRESCRIPTION_SENT_BACK");
 
         long given = prescription("NON_PAYING", 10);
         dispensed(given, UUID.randomUUID());
