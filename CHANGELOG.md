@@ -5,6 +5,7 @@ All notable changes to this project are recorded here.
 ## [Unreleased]
 
 ### Added
+- AHMS-109: stock counts for the pharmacy counter, Store 1 and Store 2, so stock is corrected only through a counted sheet: every line counted, a reason for each difference, and differences above the tolerance setting wait for an admin's approval (new permission `stock.count.approve`). API only, no screen yet ([plan](docs/superpowers/plans/2026-12-31-ahms-109-stock-count-engine.md)).
 - AHMS-142: the Head Office store keeper can import the store's item list (checked first; a product missing from the medicine catalogue is reported, never created) and see its stock, batches by earliest expiry and low items at `/stores/head-office`. [Plan](docs/superpowers/plans/2026-12-30-ahms-142-store1-items-stock-view.md)
 
 - AHMS-86: a price list screen for admins, so prices can be added, changed from a date, approved and looked up; it needs a connection.

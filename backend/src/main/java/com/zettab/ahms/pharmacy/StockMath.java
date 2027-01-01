@@ -8,7 +8,7 @@ import java.util.Optional;
  * Quantity and cost arithmetic of the stock ledger. The magnitude of an input is bounded before any arithmetic: a
  * value such as 1E+500000000 is short to write and would take all the memory to scale.
  */
-final class StockMath {
+public final class StockMath {
 
     /** The column types: quantities are numeric(12,3), costs numeric(14,4). */
     private static final int QTY_SCALE = 3;
@@ -22,7 +22,7 @@ final class StockMath {
     }
 
     /** {@code qty} in the base unit, or empty when it would have to be rounded or does not fit. */
-    static Optional<BigDecimal> toBase(BigDecimal qty, BigDecimal factor) {
+    public static Optional<BigDecimal> toBase(BigDecimal qty, BigDecimal factor) {
         if (!bounded(qty)) {
             return Optional.empty();
         }

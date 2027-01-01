@@ -16,6 +16,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -31,6 +32,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -142,6 +144,18 @@ public class StockService {
         }
         averages.forEach(this::storeAverage);
         return List.copyOf(posted);
+    }
+
+    /**
+     * Holds the lots until the caller's transaction ends, so nothing moves between a check the caller makes and what
+     * it posts. Locks in the same order as {@link #post}.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void holdLots(Collection<Long> lotIds) {
+        Set<Place> places = new TreeSet<>();
+        lotIds.forEach(id -> placeOfLot(id).ifPresent(places::add));
+        places.forEach(this::lockCost);
+        lotIds.stream().sorted().forEach(this::lockLot);
     }
 
     /**
