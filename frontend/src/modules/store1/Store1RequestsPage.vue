@@ -44,6 +44,8 @@ async function load(page = 0): Promise<void> {
 }
 
 async function act(request: Transfer, action: () => Promise<void>, message: string) {
+  // Enter in the reason box reaches here even while the buttons are disabled.
+  if (blocked.value) return
   failure.value = ''
   done.value = ''
   busy.value = true

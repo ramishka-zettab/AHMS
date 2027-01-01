@@ -152,6 +152,18 @@ describe('store 1 requests', () => {
     expect(api.reject).toHaveBeenCalledWith(9, 2, 'Not stocked')
   })
 
+  it('sends one rejection when Enter is pressed twice', async () => {
+    const api = fakeApi({ reject: vi.fn().mockReturnValue(new Promise(() => {})) })
+    const wrapper = await render(api)
+    const reason = wrapper.get('[data-test="reason-9"] input')
+    await reason.setValue('Not stocked')
+
+    await reason.trigger('keydown.enter')
+    await reason.trigger('keydown.enter')
+
+    expect(api.reject).toHaveBeenCalledTimes(1)
+  })
+
   it('says why a conflicting issue was not done', async () => {
     const conflict = new ApiRequestError(409, UNKNOWN_ERROR)
     const wrapper = await render(fakeApi({ issue: vi.fn().mockRejectedValue(conflict) }))
