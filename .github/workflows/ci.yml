@@ -132,3 +132,15 @@ jobs:
             || { cat backend.log; exit 1; }
           cd frontend
           AHMS_SC3_ADMIN_USERNAME="$FIRST_ADMIN_USERNAME" AHMS_SC3_ADMIN_PASSWORD="$FIRST_ADMIN_PASSWORD" npm run test:sc3
+
+  stack:
+    name: Server stack
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash scripts/tests/test-stack.sh
+      # AHMS-45: fails on a known high or critical vulnerability inside the server images.
+      - run: scripts/scan-dependencies --images

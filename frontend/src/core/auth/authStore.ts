@@ -237,7 +237,9 @@ export const useAuthStore = defineStore('auth', {
         return this.accessToken
       } catch (error) {
         // A locked screen stays, with its unsaved work: unlocking signs in again.
-        if (isRefusal(error) && generation === sessionGeneration) {
+        // Too many requests (429) is the server setup's limit for the whole building: the session was never looked at.
+        const limited = error instanceof ApiRequestError && error.status === 429
+        if (isRefusal(error) && !limited && generation === sessionGeneration) {
           if (this.locked) this.refused = true
           else if (this.hasRunOut()) {
             // The sign-in reached its maximum length while in use: lock, so that what is typed stays.

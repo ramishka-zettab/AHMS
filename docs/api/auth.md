@@ -46,7 +46,8 @@ Reset field errors: `token` `validation.ResetLinkInvalid` (unknown, used, replac
   browser tab copies the token and both tabs are signed out. Sign in separately in a second tab. The same happens when the answer to a renewal is lost,
   for example by reloading the page at that moment: sign in again.
 - **Lockout.** `security.lockout_attempts` wrong passwords in a row set the user to `LOCKED`. **While the setting is empty nobody is locked and
-  guessing is not limited: set it before go-live.** Sign-in has no other rate limit; add one at the reverse proxy (AHMS-45).
+  guessing is not limited: set it before go-live.** The server setup also limits sign-in and
+  password-reset calls per address at the proxy (`LOGIN_RATE`, `LOGIN_BURST`); that does not replace the lockout.
 - **Two-step sign-in.** `security.mfa` is read at sign-in and reported as `mfaRequired`, but there is no second step yet, so it does not stop anyone.
 - **Own password (AHMS-258).** The signed-in user gives the current password and a new one (screen `/account/password`, from the user
   menu). Field errors: `currentPassword` `validation.CurrentPasswordWrong` or `validation.Size`; `newPassword` as for a reset. The
