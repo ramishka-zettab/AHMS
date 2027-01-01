@@ -2,7 +2,7 @@ import type { AxiosInstance } from 'axios'
 import { createAppHttpClient } from '../../core/config'
 
 /** The types that have a source today. The API also accepts types of modules not built yet. */
-export const HISTORY_TYPES = ['REGISTRATION', 'ALLERGY', 'VISIT'] as const
+export const HISTORY_TYPES = ['REGISTRATION', 'ALLERGY', 'VISIT', 'PRESCRIPTION'] as const
 
 export interface HistoryEvent {
   type: string
