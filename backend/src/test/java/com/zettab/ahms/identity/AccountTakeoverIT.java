@@ -193,6 +193,17 @@ class AccountTakeoverIT extends PostgresIntegrationTest {
             .isEqualTo(200);
     }
 
+    /** A level set on the account stays after the role that gave it is taken away. */
+    @Test
+    void aLevelHeldThroughARoleCannotBeMadeOnesOwn() throws Exception {
+        long self = user(roleWith("user.scope.assign"), "STORE1_KEEPER");
+
+        assertThat(send("PATCH", SCOPES + self, String.valueOf(self), MANAGER, "S1:FULL",
+            "{\"stores\":{\"S1\":\"FULL\"}}")).isEqualTo(403);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM core.user_store_scope WHERE user_id = ?", Integer.class,
+            self)).isZero();
+    }
+
     @Test
     void aRoleManagerMayRaiseTheirOwnStoreLevel() throws Exception {
         long self = user("ADMIN");

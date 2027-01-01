@@ -90,9 +90,10 @@ public class StoreScopeService {
         if (UserChanges.holdsNow(jdbc, actor, ROLE_MANAGE)) {
             return;
         }
-        AhmsPrincipal self = principals.loadAnyStatus(userId).orElse(actor);
+        // Against the account's own rows, not what its roles add: an own level stays when the role is taken away.
+        Map<String, ScopeLevel> own = own(userId);
         if (request.stores().entrySet().stream()
-                .anyMatch(e -> e.getValue().compareTo(self.levelAt(e.getKey())) > 0)) {
+                .anyMatch(e -> e.getValue().compareTo(own.getOrDefault(e.getKey(), ScopeLevel.NONE)) > 0)) {
             throw new AccessDeniedException("role.manage is needed to raise your own store access");
         }
     }
