@@ -26,6 +26,8 @@ FROM new_role r
 JOIN (VALUES
     ('ADMIN', 'patient.view', true),
     ('ADMIN', 'duplicate.review', false),
+    ('ADMIN', 'package.sell', true),
+    ('ADMIN', 'package.cancel', false),
     ('ADMIN', 'invoice.discount', false),
     ('ADMIN', 'refund.approve', false),
     ('ADMIN', 'report.financial', false),
@@ -56,6 +58,7 @@ JOIN (VALUES
     ('RECEPTION', 'patient.create', false),
     ('RECEPTION', 'appointment.manage', false),
     ('RECEPTION', 'bed.allocate', true),
+    ('RECEPTION', 'package.sell', false),
     ('RECEPTION', 'dayprint.print', false),
 
     ('DOCTOR', 'patient.view', false),
@@ -101,6 +104,7 @@ JOIN (VALUES
     ('PHARMACIST', 'conflict.resolve', true),
 
     ('CASHIER', 'patient.view', true),
+    ('CASHIER', 'package.sell', false),
     ('CASHIER', 'invoice.create', false),
     ('CASHIER', 'invoice.finalize', false),
     ('CASHIER', 'invoice.discount', true),

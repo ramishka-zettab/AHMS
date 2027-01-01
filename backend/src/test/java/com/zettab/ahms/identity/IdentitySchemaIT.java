@@ -58,6 +58,9 @@ class IdentitySchemaIT extends PostgresIntegrationTest {
         {"inventory.adjust", ".....F..."},
         // AHMS-133
         {"inventory.view", ".....F..."},
+        // AHMS-53
+        {"package.sell", "LF....F.."},
+        {"package.cancel", "F........"},
         {"invoice.create", "......F.."},
         {"invoice.finalize", "......F.."},
         {"invoice.discount", "F.....L.."},
@@ -281,7 +284,7 @@ class IdentitySchemaIT extends PostgresIntegrationTest {
     @Test
     void catalogueIsExactlyThePlanKeys() {
         List<String> keys = jdbc.queryForList("SELECT key FROM core.permission ORDER BY key", String.class);
-        assertThat(keys).hasSize(55).containsExactlyElementsOf(expectedKeys());
+        assertThat(keys).hasSize(57).containsExactlyElementsOf(expectedKeys());
     }
 
     @Test
@@ -411,7 +414,7 @@ class IdentitySchemaIT extends PostgresIntegrationTest {
             jdbc.update("UPDATE core.permission SET description = 'changed' WHERE key = 'patient.view'");
             Map<String, Boolean> before = actualGrants();
             runScript("R__core_permission_catalogue.sql");
-            assertThat(jdbc.queryForObject("SELECT count(*) FROM core.permission", Integer.class)).isEqualTo(55);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM core.permission", Integer.class)).isEqualTo(57);
             assertThat(jdbc.queryForObject(
                 "SELECT description FROM core.permission WHERE key = 'patient.view'", String.class))
                 .isNotEqualTo("changed");

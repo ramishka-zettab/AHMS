@@ -29,6 +29,8 @@ import SettingsPage from '../modules/settings/SettingsPage.vue'
 import DeviceSetupPage from '../modules/sync/DeviceSetupPage.vue'
 import ClashReviewPage from '../modules/sync/ClashReviewPage.vue'
 import TherapiesPage from '../modules/therapies/TherapiesPage.vue'
+import PackageCataloguePage from '../modules/packages/PackageCataloguePage.vue'
+import SoldPackagesPage from '../modules/packages/SoldPackagesPage.vue'
 import SyncStatusPage from '../modules/sync/SyncStatusPage.vue'
 import { useAuthStore } from '../core/auth/authStore'
 import { MENU } from './menu'
@@ -63,6 +65,8 @@ const NEEDS_CONNECTION = [
   'this-computer',
   'price-list',
   'therapies',
+  'package-catalogue',
+  'packages',
   'clashes',
   'stock-ledger',
   'stock-alerts',
@@ -155,6 +159,18 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         name: 'therapies',
         component: TherapiesPage,
         meta: { permission: 'settings.edit' },
+      },
+      {
+        path: '/admin/packages',
+        name: 'package-catalogue',
+        component: PackageCataloguePage,
+        meta: { permission: 'settings.edit' },
+      },
+      {
+        path: '/packages',
+        name: 'packages',
+        component: SoldPackagesPage,
+        meta: { permission: 'package.sell' },
       },
       {
         path: '/clinical-settings',

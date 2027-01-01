@@ -211,5 +211,14 @@ VALUES
      false, NULL, NULL, 'Default given in AHMS-80'),
     ('limits.household_measures_in_orders', 'LIMITS', 320, 'CHOICE', 'NO', NULL, NULL, NULL, 'YES,NO',
      'Show household measures on orders', 'නියෝගවල ගෘහස්ථ මිනුම් පෙන්වන්න', 'ஆணைகளில் வீட்டு அளவுகளைக் காட்டு',
-     true, NULL, NULL, 'Off until the hospital confirms metric equivalents (AHMS-80)')
+     true, NULL, NULL, 'Off until the hospital confirms metric equivalents (AHMS-80)'),
+    ('limits.package_validity', 'LIMITS', 340, 'INTEGER', NULL, 'DAYS', 1, 3650, NULL,
+     'A treatment package can be used for', 'ප්‍රතිකාර පැකේජයක් භාවිත කළ හැකි කාලය', 'சிகிச்சைப் பொதியைப் பயன்படுத்தக்கூடிய காலம்',
+     false, NULL, NULL, NULL),
+    ('limits.package_cancel_window', 'LIMITS', 350, 'INTEGER', NULL, 'DAYS', 0, 3650, NULL,
+     'An unused treatment package can be cancelled within', 'භාවිත නොකළ ප්‍රතිකාර පැකේජයක් අවලංගු කළ හැකි කාලය', 'பயன்படுத்தாத சிகிச்சைப் பொதியை ரத்துசெய்யக்கூடிய காலம்',
+     false, NULL, NULL, NULL),
+    ('limits.package_nearly_used', 'LIMITS', 360, 'INTEGER', '2', 'TIMES', 0, 100, NULL,
+     'Say a package is nearly used up when this many sessions are left', 'මෙතරම් සැසි ගණනක් ඉතිරි වූ විට පැකේජය අවසන් වීමට ආසන්න බව දන්වන්න', 'இத்தனை அமர்வுகள் மீதமிருக்கும்போது பொதி முடியும் நிலையில் உள்ளதெனத் தெரிவி',
+     false, NULL, NULL, 'Default given in AHMS-53')
 ON CONFLICT (setting_key) DO NOTHING;

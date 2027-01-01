@@ -169,6 +169,13 @@ GET /api/v1/sync/temp-numbers patient.view
 POST /api/v1/sync/temp-numbers/{id}/reissued patient.create
 POST /api/v1/sync/upload SIGNED_IN
 GET /api/v1/sync/upload-policy SIGNED_IN
+POST /api/v1/treatment/entitlements package.sell
+POST /api/v1/treatment/entitlements/lookup package.sell
+POST /api/v1/treatment/entitlements/search package.sell
+POST /api/v1/treatment/entitlements/{id}/cancel package.cancel
+GET /api/v1/treatment/packages settings.edit
+POST /api/v1/treatment/packages settings.edit
+PUT /api/v1/treatment/packages/{id} settings.edit
 GET /api/v1/treatment/therapies settings.edit
 POST /api/v1/treatment/therapies settings.edit
 PUT /api/v1/treatment/therapies/{id} settings.edit

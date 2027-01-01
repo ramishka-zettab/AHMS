@@ -93,6 +93,9 @@ and Tamil labels are draft wording for the hospital's language reviewer.
 | `limits.shelf_life_<kind>` (10: `bark`, `roots`, `seeds`, `powder`, `oil`, `milk`, `ghee`, `resin`, `binder`, `fresh_leaves`) | INTEGER | unset (Q22) | 1 to 3650 | days |
 | `limits.medicine_conversion_max` | INTEGER | 500 | 1 to 100000 | base units in one bought unit |
 | `limits.household_measures_in_orders` | CHOICE | NO | YES, NO (clinical approval) | |
+| `limits.package_validity` ([M10](M10-treatment.md#settings-used)) | INTEGER | unset (Q26) | 1 to 3650 | days |
+| `limits.package_cancel_window` | INTEGER | unset (Q26) | 0 to 3650 | days |
+| `limits.package_nearly_used` | INTEGER | 2 | 0 to 100 | times |
 | `offline.upload_warning` | INTEGER | 4 | 1 to 168 | hours |
 | `offline.admin_alert` | INTEGER | 24 | 1 to 720 | hours |
 | `offline.history_months` | INTEGER | 12 | 1 to 120 | months |

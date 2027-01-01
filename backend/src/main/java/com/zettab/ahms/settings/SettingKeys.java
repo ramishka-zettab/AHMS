@@ -55,6 +55,9 @@ public final class SettingKeys {
     public static final String LIMITS_TOKEN_SLOT = "limits.token_slot";
     public static final String LIMITS_LATE_ARRIVAL = "limits.late_arrival";
     public static final String LIMITS_FOLLOW_UP_WINDOW = "limits.follow_up_window";
+    public static final String LIMITS_PACKAGE_VALIDITY = "limits.package_validity";
+    public static final String LIMITS_PACKAGE_CANCEL_WINDOW = "limits.package_cancel_window";
+    public static final String LIMITS_PACKAGE_NEARLY_USED = "limits.package_nearly_used";
     public static final String LIMITS_DUPLICATE_SAME_NAME = "limits.duplicate_same_name";
     public static final String LIMITS_DUPLICATE_SIMILAR_NAME = "limits.duplicate_similar_name";
     public static final String LIMITS_DUPLICATE_SAME_DOB = "limits.duplicate_same_dob";

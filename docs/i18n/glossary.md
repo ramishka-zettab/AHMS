@@ -61,6 +61,10 @@ One word for one thing, on screen and on paper. Look here before translating a l
 | Therapy | ප්‍රතිකාරය | சிகிச்சை | `therapies.name` |
 | Therapy catalogue | ප්‍රතිකාර නාමාවලිය | சிகிச்சைப் பட்டியல் | `therapies.title` |
 | Room type | කාමර වර්ගය | அறை வகை | `therapies.roomType` |
+| Package | පැකේජය | பொதி | `packages.package` |
+| Session (therapy) | සැසිය | அமர்வு | `packages.choice`, `packageCatalogue.sessions` |
+| Nearly used up | අවසන් වීමට ආසන්න | முடியும் நிலையில் | `packages.state.NEARLY_USED` |
+| Cancelled | අවලංගු කර ඇත | ரத்துசெய்யப்பட்டது | `packages.state.CANCELLED` |
 | Dose | මාත්‍රාව | மருந்தளவு | `label.dose` |
 | When | ගත යුතු වේලාව | எடுக்கும் நேரம் | `label.when` |
 | Rx no | වට්ටෝරු අංකය | மருந்துச்சீட்டு எண் | `label.rxNo` |

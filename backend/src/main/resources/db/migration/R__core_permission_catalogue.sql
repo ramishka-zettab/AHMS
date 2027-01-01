@@ -43,6 +43,8 @@ VALUES
     ('qc.approve',              'Approve or reject a quality check', 'stores'),
     ('recipe.manage',           'Create and change production recipes', 'stores'),
     ('production.record',       'Record a production run', 'stores'),
+    ('package.sell',            'Sell a treatment package to a patient and see what is left of it', 'billing'),
+    ('package.cancel',          'Cancel an unused treatment package and reverse its charge', 'billing'),
     ('invoice.create',          'Create an invoice', 'billing'),
     ('invoice.finalize',        'Finalise an invoice', 'billing'),
     ('invoice.discount',        'Apply a discount to an invoice', 'billing'),

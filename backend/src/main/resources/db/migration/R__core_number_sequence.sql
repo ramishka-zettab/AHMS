@@ -18,5 +18,6 @@ VALUES
     ('MEDICINE_CODE',     'Medicine item code',        'MED-{NNN}',           'NEVER',  'Prototype v10 format (AHMS-80)'),
     ('TRANSFER',          'Stock transfer number',     'TR-{YYYY}-{NNNNNN}',  'YEARLY', 'AHMS-105 proposed'),
     -- Not PRESCRIPTION above: that is the number printed on the paper pads.
-    ('RX',                'Prescription number',       'RX-{NNNNNN}',         'NEVER',  'AHMS-116 proposed')
+    ('RX',                'Prescription number',       'RX-{NNNNNN}',         'NEVER',  'AHMS-116 proposed'),
+    ('PACKAGE',           'Package sale number',       'PKS-{NNNNNN}',        'NEVER',  'AHMS-53 proposed')
 ON CONFLICT (doc_type) DO NOTHING;

@@ -66,14 +66,33 @@ class TreatmentSchemaIT extends PostgresIntegrationTest {
     }
 
     private long entitlement(long patient, int sessions, String from, String to) {
-        return id("INSERT INTO treatment.package_entitlement (entitlement_no, patient_id, package_id, sessions_total, "
-            + "valid_from, valid_to, created_by) VALUES (?, ?, ?, ?, ?::date, ?::date, 'test')", unique(), patient,
-            packageDef(7, 7), sessions, from, to);
+        return id("INSERT INTO treatment.package_entitlement (entitlement_no, patient_id, package_id, visit_id, "
+            + "sessions_total, valid_from, valid_to, request_key, created_by) "
+            + "VALUES (?, ?, ?, ?, ?, ?::date, ?::date, ?, 'test')", unique(), patient, packageDef(7, 7),
+            visit(patient), sessions, from, to, unique());
     }
 
     private long entitlement(long patient, int sessions) {
-        return entitlement(patient, sessions, "2027-01-01", "2027-02-01");
+        return entitlement(patient, sessions, today(0), today(30));
     }
+
+    /** The hospital's date, some days from now. */
+    private String today(int plusDays) {
+        return jdbc.queryForObject("SELECT ((now() AT TIME ZONE 'Asia/Colombo')::date + ?)::text", String.class,
+            plusDays);
+    }
+
+    private long visit(long patient) {
+        long doctor = id("INSERT INTO opd.doctor_profile (user_id, registration_number) VALUES (?, ?)",
+            id("INSERT INTO core.app_user (username, display_name) VALUES (?, 'Test doctor')",
+                unique().toLowerCase()), unique());
+        return id("INSERT INTO opd.visit (visit_no, patient_id, doctor_id, visit_date, visit_type, source, status, "
+            + "completed_at, consultation_amount, created_by) VALUES (?, ?, ?, current_date, 'PAYING', 'WALK_IN', "
+            + "'COMPLETED', now(), 0, 'test')", unique(), patient, doctor);
+    }
+
+    private static final String CANCEL = "UPDATE treatment.package_entitlement SET cancelled_at = now(), "
+        + "cancelled_by = 'test', cancel_reason = 'Test' WHERE id = ?";
 
     private long plan(long patient) {
         return id("INSERT INTO treatment.treatment_plan (patient_id, start_date, created_by) "
@@ -293,6 +312,75 @@ class TreatmentSchemaIT extends PostgresIntegrationTest {
         });
         refused("a used package keeps its patient", () -> jdbc.update(
             "UPDATE treatment.package_entitlement SET patient_id = ? WHERE id = ?", patient(), usedEntitlement()));
+    }
+
+    /** AHMS-53: the days a package is valid, and its cancelling. */
+    @Test
+    void onlyASessionWithinItsDaysUsesAPackage() {
+        refused("outside the days of the package", () -> {
+            long patient = patient();
+            use(entitlement(patient, 1, today(-9), today(-1)), session(patient, "DONE", null));
+        });
+        refused("outside the days of the package", () -> {
+            long patient = patient();
+            use(entitlement(patient, 1, today(1), today(9)), session(patient, "DONE", null));
+        });
+        rolledBack(() -> {
+            long patient = patient();
+            assertThat(use(entitlement(patient, 1, today(0), today(0)), session(patient, "DONE", null))).isPositive();
+        });
+    }
+
+    @Test
+    void aUsedSessionStaysWithinTheDaysOfItsPackage() {
+        refused("a session that used a package", () -> jdbc.update(
+            "UPDATE treatment.therapy_session SET starts_at = starts_at + interval '1 day' WHERE id = ?",
+            usedSession()));
+        refused("a used session would fall outside", () -> jdbc.update(
+            "UPDATE treatment.package_entitlement SET valid_from = valid_from + 1 WHERE id = ?", usedEntitlement()));
+        rolledBack(() -> assertThat(jdbc.update(
+            "UPDATE treatment.package_entitlement SET valid_to = valid_to + 1 WHERE id = ?", usedEntitlement()))
+            .isEqualTo(1));
+    }
+
+    @Test
+    void onlyAnUnusedPackageIsCancelledAndItStaysSo() {
+        rolledBack(() -> assertThat(jdbc.update(CANCEL, entitlement(patient(), 1))).isEqualTo(1));
+        refused("a used package cannot be cancelled", () -> jdbc.update(CANCEL, usedEntitlement()));
+        refused("the package was cancelled", () -> {
+            long patient = patient();
+            long entitlement = entitlement(patient, 1);
+            jdbc.update(CANCEL, entitlement);
+            use(entitlement, session(patient, "DONE", null));
+        });
+        refused("a cancelled package is never changed", () -> {
+            long entitlement = entitlement(patient(), 1);
+            jdbc.update(CANCEL, entitlement);
+            jdbc.update("UPDATE treatment.package_entitlement SET cancelled_at = NULL, cancelled_by = NULL, "
+                + "cancel_reason = NULL WHERE id = ?", entitlement);
+        });
+    }
+
+    @Test
+    void aCancelledPackageSaysWhoWhenAndWhy() {
+        refused("package_entitlement_cancelled", () -> jdbc.update(
+            "UPDATE treatment.package_entitlement SET cancelled_at = now() WHERE id = ?", entitlement(patient(), 1)));
+        refused("package_entitlement_cancelled", () -> jdbc.update("UPDATE treatment.package_entitlement SET "
+            + "cancelled_at = now(), cancelled_by = 'test', cancel_reason = ' ' WHERE id = ?",
+            entitlement(patient(), 1)));
+    }
+
+    @Test
+    void aPackageIsSoldAtAVisitOrAnAdmission() {
+        refused("package_entitlement_sold_at", () -> jdbc.update(
+            "UPDATE treatment.package_entitlement SET visit_id = NULL WHERE id = ?", entitlement(patient(), 1)));
+    }
+
+    @Test
+    void aRequestSellsOnePackage() {
+        refused("package_entitlement_request_key_key", () -> jdbc.update(
+            "UPDATE treatment.package_entitlement SET request_key = 'TEST-SAME' WHERE id IN (?, ?)",
+            entitlement(patient(), 1), entitlement(patient(), 1)));
     }
 
     private long usedSession() {

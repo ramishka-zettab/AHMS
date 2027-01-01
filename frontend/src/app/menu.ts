@@ -114,6 +114,12 @@ export const MENU: readonly MenuItem[] = [
     permission: 'catalogue.manage',
   },
   {
+    name: 'packages',
+    path: '/packages',
+    labelKey: 'menu.packages',
+    permission: 'package.sell',
+  },
+  {
     name: 'billing',
     path: '/billing',
     labelKey: 'menu.billing',
@@ -191,6 +197,12 @@ export const MENU: readonly MenuItem[] = [
     name: 'therapies',
     path: '/admin/therapies',
     labelKey: 'menu.therapies',
+    permission: 'settings.edit',
+  },
+  {
+    name: 'package-catalogue',
+    path: '/admin/packages',
+    labelKey: 'menu.packageCatalogue',
     permission: 'settings.edit',
   },
   {

@@ -45,6 +45,13 @@ Owner decision 2026-12-22: search, profile, edits and the registration duplicate
 
 Owner decision 2026-12-30: with a full `prescription.enter` grant the entry screen shows the name, PID and token of **today's visits**, plus the patient with an exact PID and their latest 5 visits (audited). There is no name search, and this is not a `patient.view` grant: the Patient records rule above is unchanged. The same list of today's visits is kept on the computer for offline entry. The dispense queue and a prescription need a full `pharmacy.dispense` grant. A limited grant is refused on every [prescription endpoint](../api/prescriptions.md).
 
+### Packages of patients (AHMS-53)
+
+With `package.sell` the packages screen shows the name and PID of every patient who bought a package, and the sale
+shows the patient with an exact PID and today's visits (audited). There is no name search, and this is not a
+`patient.view` grant: the Patient records rule above is unchanged. By default Reception, Cashier and Admin (limited: sees
+the list, sells nothing).
+
 ### Clinical history (AHMS-112)
 
 `GET /api/v1/patients/{id}/history` needs a full `consultation.view` grant and a full `patient.view` grant, so by default only the Doctor reads it. Admin holds no `consultation.view` by default and is refused, although the table above says Admin sees everything; an admin can grant it. Every view is audited. See [patient-history](../api/patient-history.md).
