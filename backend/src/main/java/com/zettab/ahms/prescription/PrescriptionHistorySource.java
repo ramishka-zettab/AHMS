@@ -22,8 +22,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * The patient's paper prescriptions in the clinical history. The lines of one are numbered keys ({@code medicine1},
- * {@code dose1}, ...), so that the screen can name the frequency and timing codes. One entered in error is shown, and
- * says so.
+ * {@code dose1}, ...), which the screen joins into one row per medicine. One entered in error is shown, and says so.
  */
 @Component
 class PrescriptionHistorySource implements PatientHistorySource {
