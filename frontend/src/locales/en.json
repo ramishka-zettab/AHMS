@@ -1338,7 +1338,8 @@
     "newPhoto": "Add another photo",
     "viewPhoto": "View photo",
     "photoAdded": "Photo saved.",
-    "photoLater": "Add the photo from the ready list after this prescription is sent."
+    "photoLater": "Add the photo from the ready list after this prescription is sent.",
+    "photoLaterOther": "Someone who can dispense can add the photo after this prescription is sent."
   },
   "store1": {
     "dashboard": {

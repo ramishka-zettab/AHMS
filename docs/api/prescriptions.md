@@ -52,7 +52,8 @@ The photo or scan of the paper is optional at saving: it is expected, and a pres
 the setting `limits.document_max_size`; refusals are field `file` with `validation.NotEmpty`,
 `validation.DocumentType` or `validation.DocumentTooLarge`. Another upload adds a photo and replaces none; the link
 gives the newest and lasts `security.document_link_validity` minutes. It is not in the patient's document list. Audit:
-`PRESCRIPTION_PHOTO_UPLOADED`, `PRESCRIPTION_PHOTO_LINK_ISSUED`, with ids, type and size.
+`PRESCRIPTION_PHOTO_UPLOADED`, `PRESCRIPTION_PHOTO_LINK_ISSUED`, with ids, type and size; the upload also records the
+file's SHA-256.
 
 ## Offline upload
 

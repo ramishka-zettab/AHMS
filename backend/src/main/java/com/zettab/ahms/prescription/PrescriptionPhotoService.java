@@ -9,7 +9,10 @@ import com.zettab.ahms.settings.SettingsService;
 import com.zettab.ahms.shared.error.FieldIssue;
 import com.zettab.ahms.shared.error.InvalidInputException;
 import com.zettab.ahms.storage.ObjectStorage;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -73,7 +76,7 @@ public class PrescriptionPhotoService {
                     + "size_bytes, uploaded_by) VALUES (?, ?, ?, ?, ?)", prescriptionId, key, type.contentType(),
                     file.length, Long.valueOf(userId));
                 audit.record(new AuditEvent(userId, null, ip, "PRESCRIPTION_PHOTO_UPLOADED", ENTITY,
-                    String.valueOf(prescriptionId), null, null, Map.of("contentType", type.contentType(),
+                    String.valueOf(prescriptionId), null, sha256(file), Map.of("contentType", type.contentType(),
                         "sizeBytes", String.valueOf(file.length))));
             });
         } catch (RuntimeException e) {
@@ -96,6 +99,15 @@ public class PrescriptionPhotoService {
                 String.valueOf(prescriptionId), null, null, Map.of("validMinutes", String.valueOf(minutes))));
             return new DocumentLink(link.url().toString(), link.expiresAt());
         });
+    }
+
+    /** In the audit chain, so that a file swapped in storage can be told from the one uploaded. */
+    private static String sha256(byte[] file) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(file));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private int required(String key) {

@@ -17,6 +17,7 @@ const props = defineProps<{
   /** Goes up when the list should be read again. */
   version: number
 }>()
+const emit = defineEmits<{ photo: [id: number] }>()
 const { t, locale } = useI18n()
 const auth = useAuthStore()
 
@@ -53,6 +54,11 @@ async function load(page = list.value?.page ?? 0) {
   } catch (e) {
     if (seq === loadSeq) loadError.value = t(errorKey(e))
   }
+}
+
+function photoAdded(id: number) {
+  emit('photo', id)
+  void load()
 }
 
 function mark(row: QueuedPrescription | null) {
@@ -130,7 +136,7 @@ onMounted(() => void load())
                 :has-photo="row.hasPhoto"
                 :offline="offline"
                 :data-test="`photo-${row.id}`"
-                @added="load()"
+                @added="photoAdded"
               />
             </td>
             <td v-if="canMark">

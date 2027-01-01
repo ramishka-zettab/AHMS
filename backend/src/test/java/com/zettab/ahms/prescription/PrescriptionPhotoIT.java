@@ -13,7 +13,9 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.LocalDate;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -135,6 +137,35 @@ class PrescriptionPhotoIT extends PostgresIntegrationTest {
         assertThat(jdbc.queryForList("SELECT action FROM audit.audit_event WHERE entity = 'prescription' "
             + "AND entity_id = ? ORDER BY id", String.class, String.valueOf(id)))
             .contains("PRESCRIPTION_PHOTO_UPLOADED", "PRESCRIPTION_PHOTO_LINK_ISSUED");
+    }
+
+    @Test
+    void theLinkGivesTheNewestPhotoAndTheAuditHoldsEachFilesHash() throws Exception {
+        byte[] better = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 9, 9};
+        assertThat(upload(id, JPEG, PHARMACIST).statusCode()).isEqualTo(204);
+        assertThat(upload(id, better, PHARMACIST).statusCode()).isEqualTo(204);
+
+        String url = JSON.readTree(link(id, PHARMACIST).body()).get("url").asString();
+        assertThat(http.send(HttpRequest.newBuilder(URI.create(url)).build(),
+            HttpResponse.BodyHandlers.ofByteArray()).body()).isEqualTo(better);
+        assertThat(jdbc.queryForList("SELECT after_hash FROM audit.audit_event WHERE entity = 'prescription' "
+            + "AND entity_id = ? AND action = 'PRESCRIPTION_PHOTO_UPLOADED' ORDER BY id", String.class,
+            String.valueOf(id))).containsExactly(sha256(JPEG), sha256(better));
+    }
+
+    private static String sha256(byte[] file) throws Exception {
+        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(file));
+    }
+
+    @Test
+    void refusesAFileOverTheSizeLimit() throws Exception {
+        int megabytes = Integer.parseInt(jdbc.queryForObject(
+            "SELECT value FROM core.setting WHERE setting_key = 'limits.document_max_size'", String.class));
+        byte[] tooLarge = new byte[megabytes * 1024 * 1024 + 1];
+        System.arraycopy(JPEG, 0, tooLarge, 0, JPEG.length);
+
+        assertThat(upload(id, tooLarge, PHARMACIST).body()).contains("DocumentTooLarge");
+        assertThat(photos()).isZero();
     }
 
     @Test

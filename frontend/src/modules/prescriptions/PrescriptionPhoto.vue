@@ -13,7 +13,7 @@ const props = defineProps<{
   hasPhoto: boolean
   offline: boolean
 }>()
-const emit = defineEmits<{ added: [] }>()
+const emit = defineEmits<{ added: [id: number] }>()
 /** What the server accepts: a camera's or a scanner's file. */
 const ACCEPT = '.jpg,.jpeg,.png,.pdf'
 
@@ -44,7 +44,7 @@ async function add(event: Event) {
   try {
     await props.api.addPhoto(props.id, file)
     justAdded.value = true
-    emit('added')
+    emit('added', props.id)
   } catch (e) {
     error.value = message(e)
   }

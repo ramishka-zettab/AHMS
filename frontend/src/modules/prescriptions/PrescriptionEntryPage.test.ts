@@ -796,6 +796,29 @@ describe('prescription entry', () => {
     expect(wrapper.find('[data-test="done-photo"]').exists()).toBe(false)
   })
 
+  it('drops "no photo" from the saved card when the photo is added in the ready list', async () => {
+    api.addPhoto.mockResolvedValue(undefined)
+    api.enter.mockResolvedValue({ id: 9, rxNo: 'RX-000009', paperNo: 'P-000123' })
+    const wrapper = await open()
+    await fill(wrapper)
+    await submit(wrapper)
+
+    await choose(wrapper, 'photo-9', photo)
+
+    expect(wrapper.find('[data-test="done-photo"]').text()).not.toContain(m.noPhoto)
+  })
+
+  it('does not send a user without the ready list to it for the photo', async () => {
+    api.enter.mockRejectedValue(answer(503))
+    const wrapper = await open(['prescription.enter', 'prescription.verify'])
+    await fill(wrapper)
+    await submit(wrapper)
+
+    const card = wrapper.find('[data-test="done"]').text()
+    expect(card).toContain(m.photoLaterOther)
+    expect(card).not.toContain(m.photoLater)
+  })
+
   it('opens the photo of a listed prescription by a link', async () => {
     api.queue.mockResolvedValue({
       items: [{ ...queuedRow, hasPhoto: true }],

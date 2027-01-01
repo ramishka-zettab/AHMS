@@ -94,6 +94,8 @@ const error = ref<string | null>(null)
 const paperRefusal = ref<string | null>(null)
 /** Paper numbers of this user's prescriptions that have not been uploaded. */
 const waitingPapers = ref<string[]>([])
+/** Prescriptions given a photo on this screen, from the saved card or the ready list. */
+const photographed = ref(new Set<number>())
 /** Goes up after each save, so that the ready list is read again. */
 const saves = ref(0)
 const paperField = ref<VTextField | null>(null)
@@ -432,12 +434,20 @@ onMounted(() => {
       :key="done.id"
       class="mb-3"
       :api="api"
-      :has-photo="false"
+      :has-photo="photographed.has(done.id)"
       :offline="offline"
       data-test="done-photo"
-      @added="saves++"
+      @added="(id) => (photographed.add(id), saves++)"
     />
-    <p v-else-if="!refused" class="mb-3">{{ t('prescriptions.photoLater') }}</p>
+    <p v-else-if="!refused" class="mb-3">
+      {{
+        t(
+          auth.has('pharmacy.dispense')
+            ? 'prescriptions.photoLater'
+            : 'prescriptions.photoLaterOther',
+        )
+      }}
+    </p>
     <template v-if="waitingToSend">
       <p v-if="done.upload?.held" class="mb-3" data-test="held">{{ t('prescriptions.held') }}</p>
       <p v-else class="mb-3" data-test="queued">{{ t('prescriptions.queued') }}</p>
@@ -547,5 +557,11 @@ onMounted(() => {
     </form>
   </template>
 
-  <ReadyList v-if="auth.has('pharmacy.dispense')" :api="api" :offline="offline" :version="saves" />
+  <ReadyList
+    v-if="auth.has('pharmacy.dispense')"
+    :api="api"
+    :offline="offline"
+    :version="saves"
+    @photo="(id) => photographed.add(id)"
+  />
 </template>
