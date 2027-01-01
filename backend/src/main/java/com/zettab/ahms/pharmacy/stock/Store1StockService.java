@@ -28,7 +28,7 @@ public class Store1StockService {
     private static final String VIEW_KEY = "store1.view";
     /** Needed to see the requests; the transfer list itself narrows them to the stores in scope. */
     private static final String TRANSFER_KEY = "transfer.receive";
-    /** How many rows of each list the dashboard shows. */
+    /** How many requests the dashboard shows; the requests screen has them all. */
     private static final PageQuery FIRST_FEW = PageQuery.of(0, 5);
 
     private final StockViewService stock;
