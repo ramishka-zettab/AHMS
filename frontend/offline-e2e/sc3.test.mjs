@@ -317,10 +317,17 @@ async function click(what, element) {
   await chrome.evaluate(`(${element}).scrollIntoView({ block: 'nearest' }), true`)
   // A list moves after a scroll and while it opens; a click aimed before it settles lands on what is underneath.
   await sleep(SETTLE_MS)
-  const { x, y } = await chrome.evaluate(`(() => {
-    const box = (${element}).getBoundingClientRect()
-    return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
-  })()`)
+  // A menu that is still opening lets clicks through to the page behind it, so wait until this one would land.
+  const { x, y } = await chrome.wait(
+    `${what} to take a click`,
+    `(() => {
+      const target = ${element}
+      const box = target.getBoundingClientRect()
+      const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+      const hit = document.elementFromPoint(at.x, at.y)
+      return hit && (target.contains(hit) || hit.contains(target)) ? at : null
+    })()`,
+  )
   for (const type of ['mousePressed', 'mouseReleased']) {
     await chrome.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 })
   }
