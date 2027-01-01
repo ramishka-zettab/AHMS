@@ -11,12 +11,13 @@ import { pulledPages } from '../../core/offline/pull'
 import { isMainOf, useOfflineAction } from '../../core/offline/useOfflineAction'
 import { useOnline } from '../../core/useOnline'
 import { usePolling } from '../queue/usePolling'
+import RefusedChanges from '../sync/RefusedChanges.vue'
 import type { ReferenceDataApi } from '../reference-data/api'
 import { labelFor } from '../reference-data/labels'
 import { useReferenceList } from '../reference-data/useReferenceList'
 import { errorKey } from '../settings/formatError'
 import { createIpdApi, type BedBoard, type BedChange, type BedState, type IpdApi } from './api'
-import { BED_STATE, BY_HAND, figures, withChanges, type SavedChange } from './beds'
+import { actionKey, BED_STATE, BY_HAND, figures, withChanges, type SavedChange } from './beds'
 import type { ShownBed, ShownBoard } from './beds'
 import BedStateDialog from './BedStateDialog.vue'
 
@@ -75,6 +76,14 @@ const nameOf = (ward: ShownBoard['wards'][number], bed: ShownBed) =>
   ward.wardType === 'PAYING'
     ? t('beds.room', { number: bed.roomNo })
     : t('beds.bedInRoom', { number: bed.bedNo, room: bed.roomNo })
+/** What a refused change tried, on which bed. */
+function tried(_type: string, change: SavedChange) {
+  const ward = board.value?.wards.find((w) => w.beds.some((bed) => bed.id === change.bedId))
+  const bed = ward?.beds.find((found) => found.id === change.bedId)
+  const where = ward && bed ? `${ward.name}, ${nameOf(ward, bed)}` : t('beds.unknownBed')
+  const what = `${where}: ${t(actionKey(change.from, change.to))}`
+  return change.reason ? `${what} (${change.reason})` : what
+}
 /** A ward's main computer saves here and sends, so it needs its store; any other needs the connection. */
 const writable = (ward: ShownBoard['wards'][number]) =>
   !!board.value?.canChange && (isMainOf(ward.code) ? store.allowed.value : !cutOff.value)
@@ -162,6 +171,7 @@ watch([offline, store.allowed, pulledPages], () => {
     >{{ t('beds.othersWaiting') }}</v-alert
   >
   <v-alert v-if="failure" type="error" class="mb-4" data-test="error">{{ t(failure) }}</v-alert>
+  <RefusedChanges :types="[BED_STATE]" :what="tried" @found="load" />
 
   <template v-if="board">
     <p v-if="!board.wards.length" data-test="empty">{{ t('beds.empty') }}</p>

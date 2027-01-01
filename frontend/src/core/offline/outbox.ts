@@ -32,6 +32,8 @@ export interface EntryHeader {
   handOver?: boolean
   /** Settled while someone else was signed in: the author still has the server's answer to take in. */
   takeIn?: boolean
+  /** Refused, and its author has said that they saw it. */
+  seen?: boolean
 }
 export interface EntryRow extends EntryHeader {
   body: Sealed
@@ -188,7 +190,17 @@ export async function waitingEntries<T>(type: string): Promise<{ payload: T; eve
     .map((e) => ({ payload: JSON.parse(e.payload!) as T, eventAt: e.eventAt }))
 }
 
-type Flags = Pick<EntryHeader, 'held' | 'unopenable' | 'handOver'>
+/** The signed-in user's own refused entries of these types that they have not yet seen, oldest first. */
+export async function refusedEntries(types: readonly string[]): Promise<Entry[]> {
+  const rows = (await listEntries()).filter(
+    (r) => r.status === 'REJECTED' && r.userId === openUserId.value && !r.seen,
+  )
+  // One saved under a password its author has forgotten cannot be read, and is left to the sync screen.
+  const entries = await Promise.all(rows.map((row) => readEntry(row).catch(() => null)))
+  return entries.filter((entry) => entry !== null && types.includes(entry.type)) as Entry[]
+}
+
+type Flags = Pick<EntryHeader, 'held' | 'unopenable' | 'handOver' | 'seen'>
 
 /** Changes one row as it is in the store now. */
 async function updateRow(seq: number, change: (row: EntryRow) => EntryRow): Promise<void> {

@@ -38,7 +38,9 @@ None. Room rates are on the price list ([M12](M12-billing.md)).
 - Only the **main computer of a ward** changes that ward's beds without a connection (Q30): the computer registered as ward
   main whose department is the ward's **code** ([set-up](sync-device.md#screens)). It saves its changes first and sends them, also
   while connected, so their order is kept. The server refuses them from any other computer.
-- If the bed was changed on another computer meanwhile, the change is refused and stays on the Sync screen for a person.
+- If the bed was changed on another computer meanwhile, the change is refused. The bed board then tells the person who made it
+  which bed, what was tried and why, until they press **I have seen this**; only they see it, on that computer. The entry
+  itself stays on the Sync screen.
 
 ## Charges emitted
 None yet.

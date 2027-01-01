@@ -124,8 +124,8 @@ there once as the nurse and open **Beds and wards**.
 - **B1.** Cut the internet. On **Beds and wards** reserve the bed of `TSTW1` with a reason, make it free, then block it.
   → verify: the bed says "Blocked" and "Waiting to be sent". The bed of `TSTW2` has no **Change** button.
 - **B2.** Restore the internet and wait for the header to show nothing waiting.
-  → verify: on the third device, as the nurse, the bed is blocked with the reason typed, and `/sync` on computer C shows no
-  refused entry.
+  → verify: on the third device, as the nurse, the bed is blocked with the reason typed, **Beds and wards** on computer C
+  shows no "server refused" notice, and `/sync` there shows no refused entry.
 
 ## A stuck entry (AHMS-273)
 

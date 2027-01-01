@@ -1747,7 +1747,8 @@
     "reasonHint": "Do not write a patient's name or illness.",
     "changeNamed": "Change {name}",
     "asOf": "As of {time}.",
-    "othersWaiting": "Another user has changes on this computer that are not sent yet. Beds they changed may be shown wrongly here. Check the bed before you change it."
+    "othersWaiting": "Another user has changes on this computer that are not sent yet. Beds they changed may be shown wrongly here. Check the bed before you change it.",
+    "unknownBed": "A bed that is not on this board"
   },
   "wardSetup": {
     "title": "Wards, rooms and beds",
@@ -1775,5 +1776,20 @@
     "blockNamed": "Block {name}",
     "unblockNamed": "Unblock {name}",
     "conflict": "Someone else changed this. Close it and try again."
+  },
+  "refused": {
+    "title": "The server refused a change you saved on this computer. It was not done.",
+    "savedAt": "Saved {time}.",
+    "seen": "I have seen this",
+    "why": {
+      "BED_CHANGED": "Someone else changed this bed first. Look at the bed and try again if it is still needed.",
+      "NOT_WARD_MAIN": "This computer is not the main computer of the bed's ward.",
+      "SESSION_CLOSED": "The session had already been started, ended or cancelled. Look at the list again.",
+      "NOT_FOUND": "It was not found, or you may no longer change it.",
+      "VALIDATION_FAILED": "Something in it was not accepted. Look at it and try again.",
+      "FORBIDDEN": "You do not have permission to do this.",
+      "REFUSED_BY_REVIEW": "An administrator reviewed it and did not approve it.",
+      "other": "Reason code: {code}. Tell an administrator."
+    }
   }
 }

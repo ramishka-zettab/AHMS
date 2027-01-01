@@ -58,3 +58,5 @@ computer of the bed's ward: registered as ward main, with the ward's code as its
 | `BED_CHANGED` | the bed is no longer as the person saw it |
 | `NOT_FOUND` | no such bed in use in a ward the user sees |
 | `VALIDATION_FAILED`, `FORBIDDEN` | a wrong change or a missing reason; no full `bed.allocate` |
+
+The bed board shows the signed-in user's own refused changes on that computer until they dismiss them.

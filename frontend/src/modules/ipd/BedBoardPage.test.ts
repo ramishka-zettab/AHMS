@@ -7,6 +7,7 @@ import { ApiRequestError, NETWORK_ERROR } from '../../core/http/apiError'
 import { createAppI18n, messages } from '../../core/i18n'
 import { loadDevice, saveDevice } from '../../core/offline/device'
 import { applyPulled } from '../../core/offline/localStore'
+import { refreshLocalStatus } from '../../core/offline/localStatus'
 import { addEntry, listEntries, readEntry, settleEntry } from '../../core/offline/outbox'
 import { closeVault, openVault } from '../../core/offline/vault'
 import { testUser } from '../../test/mountApp'
@@ -329,5 +330,51 @@ describe('bed board', () => {
     await connect(false)
     await open()
     expect(find('error').text()).toBe(en.beds.notStored)
+  })
+
+  /** A change made here that the server has since refused. */
+  async function refused(bedId: number, code: string) {
+    const entry = await addEntry({
+      entity: 'bed',
+      type: 'ipd.bed-state',
+      payload: { bedId, from: 'FREE', to: 'RESERVED', reason: 'For tomorrow' },
+    })
+    await settleEntry(entry.seq, { status: 'REJECTED', code })
+    await refreshLocalStatus()
+    await settle()
+  }
+
+  it('tells who made a change that the server refused it, until they have seen it', async () => {
+    await computer('PAY', true)
+    await open()
+    expect(find('refused').exists()).toBe(false)
+    await refused(2, 'BED_CHANGED')
+    const notice = find('refused').text()
+    expect(notice).toContain('Test paying ward')
+    expect(notice).toContain('Room 2')
+    expect(notice).toContain(en.beds.action.RESERVED)
+    expect(notice).toContain('For tomorrow')
+    expect(notice).toContain(en.refused.why.BED_CHANGED)
+
+    await find('refused-seen').trigger('click')
+    await settle()
+    expect(find('refused').exists()).toBe(false)
+    wrapper!.unmount()
+    await open()
+    expect(find('refused').exists()).toBe(false)
+    expect((await listEntries())[0]!.status).toBe('REJECTED')
+  })
+
+  it("shows nobody else's refused change, and words an unknown bed and reason", async () => {
+    await computer('PAY', true)
+    await refused(99, 'SOMETHING_NEW')
+    await open()
+    expect(find('refused').text()).toContain(en.beds.unknownBed)
+    expect(find('refused').text()).toContain('SOMETHING_NEW')
+    wrapper!.unmount()
+    closeVault()
+    await openVault({ id: '2', username: 'other' }, 'pw2')
+    await open()
+    expect(find('refused').exists()).toBe(false)
   })
 })
