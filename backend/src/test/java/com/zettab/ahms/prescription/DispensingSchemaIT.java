@@ -6,6 +6,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.zettab.ahms.support.PostgresIntegrationTest;
 import java.time.LocalDate;
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -158,6 +162,82 @@ class DispensingSchemaIT extends PostgresIntegrationTest {
     }
 
     @Test
+    void aDispensedPrescriptionCannotBeSentBackOrMarkedEnteredInError() {
+        for (String state : new String[] {SENT_BACK, IN_ERROR}) {
+            refused("a dispensed prescription cannot be sent back or marked entered in error", () -> {
+                Parents p = parents();
+                line(dispensing(p.rx()), p.rx(), 1, p.lot(), "5");
+                set(p.rx(), state);
+            });
+        }
+    }
+
+    @Test
+    void noMoreThanPrescribedIsGiven() {
+        refused("more than was prescribed", () -> {
+            Parents p = parents();
+            line(dispensing(p.rx()), p.rx(), 1, p.lot(), "5.001");
+        });
+        refused("more than was prescribed", () -> {
+            Parents p = parents();
+            long dispensing = dispensing(p.rx());
+            line(dispensing, p.rx(), 1, p.lot(), "3");
+            line(dispensing, p.rx(), 1, lot(p.item()), "3");
+        });
+    }
+
+    @Test
+    void theKeysAreUniqueAndALineMustExist() {
+        refused("dispensing_entry_key_key", () -> {
+            long rx = parents().rx();
+            UUID key = UUID.randomUUID();
+            for (int i = 0; i < 2; i++) {
+                jdbc.update("INSERT INTO pharmacy.dispensing (entry_key, prescription_id, event_at, dispensed_by) "
+                    + "VALUES (?, ?, now(), '1')", key, rx);
+            }
+        });
+        refused("dispensing_line_key", () -> {
+            Parents p = parents();
+            long dispensing = dispensing(p.rx());
+            line(dispensing, p.rx(), 1, p.lot(), "1");
+            line(dispensing, p.rx(), 1, p.lot(), "1");
+        });
+        refused("dispensing_line_prescription_line_fk", () -> {
+            Parents p = parents();
+            line(dispensing(p.rx()), p.rx(), 9, p.lot(), "1");
+        });
+    }
+
+    @Test
+    void aLineCannotBeAddedToAnEarlierDispensing() {
+        refused("lines are added only when the dispensing is saved", () -> {
+            Parents p = parents();
+            long dispensing = jdbc.queryForObject("INSERT INTO pharmacy.dispensing (entry_key, prescription_id, "
+                + "event_at, dispensed_by, created_at) VALUES (?, ?, now(), '1', now() - interval '1 second') "
+                + "RETURNING id", Long.class, UUID.randomUUID(), p.rx());
+            line(dispensing, p.rx(), 1, p.lot(), "1");
+        });
+    }
+
+    @Test
+    void aSecondDispensingWaitsForTheFirst() throws Exception {
+        // Committed, so that a second connection sees it; the rows are synthetic and stay in the test database.
+        long rx = transactions.execute(status -> parents().rx());
+        try (var other = Executors.newSingleThreadExecutor()) {
+            Future<?> second = transactions.execute(status -> {
+                dispensing(rx);
+                Future<?> waiting = other.submit(() -> transactions.executeWithoutResult(inner -> {
+                    inner.setRollbackOnly();
+                    dispensing(rx);
+                }));
+                assertThatThrownBy(() -> waiting.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
+                return waiting;
+            });
+            second.get(10, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
     void theAllergyConfirmationHasAPersonAndATime() {
         refused("dispensing_allergy_complete", () -> jdbc.update("INSERT INTO pharmacy.dispensing (entry_key, "
             + "prescription_id, event_at, dispensed_by, allergy_confirmed_by) VALUES (?, ?, now(), '1', '1')",
@@ -168,7 +248,8 @@ class DispensingSchemaIT extends PostgresIntegrationTest {
     void aDispensingIsNeverChangedOrDeleted() {
         for (String sql : new String[] {"UPDATE pharmacy.dispensing SET dispensed_by = '2'",
             "DELETE FROM pharmacy.dispensing_line", "UPDATE pharmacy.dispensing_line SET qty = 1",
-            "DELETE FROM pharmacy.dispensing", "TRUNCATE pharmacy.dispensing_line"}) {
+            "DELETE FROM pharmacy.dispensing", "TRUNCATE pharmacy.dispensing_line",
+            "TRUNCATE pharmacy.dispensing CASCADE"}) {
             refused("a dispensing cannot be changed or removed", () -> {
                 Parents p = parents();
                 line(dispensing(p.rx()), p.rx(), 1, p.lot(), "5");

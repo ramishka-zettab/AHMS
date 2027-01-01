@@ -1,47 +1,5 @@
--- AHMS-121: what was dispensed against a prescription, and the statuses dispensing needs (PART_DISPENSED, DISPENSED,
--- SENT_BACK). A dispensing is never changed or deleted. Holds no price; stock moves in pharmacy.stock_ledger.
--- Quantities are in the item's base unit.
-
-ALTER TABLE clinical.prescription
-    ADD COLUMN send_back_reason_code varchar(49),    -- core list prescription_send_back_reason
-    ADD COLUMN sent_back_at timestamptz,
-    ADD COLUMN sent_back_by varchar(100),
-    DROP CONSTRAINT prescription_status,
-    ADD CONSTRAINT prescription_status CHECK (status IN
-        ('CHECKED', 'PART_DISPENSED', 'DISPENSED', 'SENT_BACK', 'ENTERED_IN_ERROR')),
-    -- All three or none; required when sent back, and kept if that prescription is later marked entered in error.
-    ADD CONSTRAINT prescription_send_back_complete CHECK (
-        num_nulls(send_back_reason_code, sent_back_at, sent_back_by) IN (0, 3)
-        AND (status <> 'SENT_BACK' OR sent_back_at IS NOT NULL)
-        AND (sent_back_at IS NULL OR status IN ('SENT_BACK', 'ENTERED_IN_ERROR')));
-
-DROP INDEX clinical.prescription_queue_idx;
-CREATE INDEX prescription_queue_idx ON clinical.prescription (event_at, id)
-    WHERE status IN ('CHECKED', 'PART_DISPENSED');
-
-CREATE OR REPLACE FUNCTION clinical.prescription_protect() RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE
-    changeable text[] := ARRAY['status', 'lock_version'];
-BEGIN
-    IF TG_OP <> 'UPDATE' THEN
-        RAISE EXCEPTION 'prescriptions are never deleted' USING ERRCODE = 'restrict_violation';
-    END IF;
-    IF NEW.status = 'ENTERED_IN_ERROR' THEN
-        changeable := changeable || ARRAY['error_reason', 'error_at', 'error_by'];
-    ELSIF NEW.status = 'SENT_BACK' THEN
-        changeable := changeable || ARRAY['send_back_reason_code', 'sent_back_at', 'sent_back_by'];
-    END IF;
-    IF NOT ((OLD.status = 'CHECKED'
-                AND NEW.status IN ('PART_DISPENSED', 'DISPENSED', 'SENT_BACK', 'ENTERED_IN_ERROR'))
-            OR (OLD.status = 'PART_DISPENSED' AND NEW.status IN ('PART_DISPENSED', 'DISPENSED'))
-            OR (OLD.status = 'SENT_BACK' AND NEW.status = 'ENTERED_IN_ERROR'))
-        OR (to_jsonb(NEW) - changeable) IS DISTINCT FROM (to_jsonb(OLD) - changeable) THEN
-        RAISE EXCEPTION 'a saved prescription is never edited, only moved to an allowed status'
-            USING ERRCODE = 'restrict_violation';
-    END IF;
-    RETURN NEW;
-END;
-$$;
+-- AHMS-121: what was dispensed against a prescription. A dispensing is never changed or deleted. Holds no price;
+-- stock moves in pharmacy.stock_ledger. Line quantities are in the item's base unit.
 
 CREATE TABLE pharmacy.dispensing (
     id                   bigint       GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -104,6 +62,15 @@ BEGIN
     IF EXISTS (SELECT 1 FROM pharmacy.lot l JOIN clinical.prescription_line p ON p.prescription_id = NEW.prescription_id
             AND p.line_no = NEW.line_no WHERE l.id = NEW.lot_id AND l.item_id <> p.item_id) THEN
         RAISE EXCEPTION 'the lot is not of the prescribed medicine' USING ERRCODE = 'restrict_violation';
+    END IF;
+    -- The prescription is in the medicine's dispensed unit, the line in its base unit.
+    IF EXISTS (SELECT 1 FROM clinical.prescription_line p
+            LEFT JOIN pharmacy.item_unit_conversion c ON c.item_id = p.item_id AND c.unit_code = p.unit_code
+            WHERE p.prescription_id = NEW.prescription_id AND p.line_no = NEW.line_no
+              AND NEW.qty + coalesce((SELECT sum(l.qty) FROM pharmacy.dispensing_line l
+                    WHERE l.prescription_id = NEW.prescription_id AND l.line_no = NEW.line_no), 0)
+                  > coalesce(p.qty * c.factor_to_base, 0)) THEN
+        RAISE EXCEPTION 'more than was prescribed' USING ERRCODE = 'restrict_violation';
     END IF;
     RETURN NEW;
 END;

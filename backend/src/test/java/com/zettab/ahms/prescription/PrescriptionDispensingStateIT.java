@@ -4,6 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.zettab.ahms.numbering.NumberSequenceService;
+import com.zettab.ahms.refdata.NewRefItem;
+import com.zettab.ahms.refdata.RefItemChange;
+import com.zettab.ahms.refdata.RefLabels;
+import com.zettab.ahms.refdata.ReferenceDataService;
 import com.zettab.ahms.shared.error.InvalidInputException;
 import com.zettab.ahms.shared.paging.PageQuery;
 import com.zettab.ahms.support.PostgresIntegrationTest;
@@ -26,6 +30,11 @@ class PrescriptionDispensingStateIT extends PostgresIntegrationTest {
 
     @Autowired
     private TransactionTemplate transactions;
+
+    private static final String REASONS = "prescription_send_back_reason";
+
+    @Autowired
+    private ReferenceDataService referenceData;
 
     private long item;
     private long patient;
@@ -123,9 +132,24 @@ class PrescriptionDispensingStateIT extends PostgresIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM audit.audit_event WHERE entity = 'prescription' "
             + "AND entity_id = ? AND action = 'PRESCRIPTION_SENT_BACK'", Long.class, String.valueOf(id)))
             .isEqualTo(1);
+        // The reason may be about the patient's health, so it stays out of the audit log.
+        assertThat(jdbc.queryForObject("SELECT details::text FROM audit.audit_event WHERE entity = 'prescription' "
+            + "AND entity_id = ? AND action = 'PRESCRIPTION_SENT_BACK'", String.class, String.valueOf(id)))
+            .doesNotContain("UNCLEAR");
         // The corrected paper can be typed again once the wrong record is marked.
         service.enteredInError(id, "typed again", "1", "127.0.0.1");
         assertThat(status(id)).isEqualTo("ENTERED_IN_ERROR");
+    }
+
+    @Test
+    void aRetiredReasonCannotBeUsed() {
+        String code = "IT_" + PrescriptionFixtures.unique();
+        referenceData.addItem(REASONS, new NewRefItem(code, new RefLabels("Retired", null, null), null), "1", "x");
+        referenceData.updateItem(REASONS, code, new RefItemChange(new RefLabels("Retired", null, null), 900, false),
+            "1", "x");
+        long id = prescription();
+        assertThatThrownBy(() -> service.sendBack(id, code, "1", "127.0.0.1"))
+            .isInstanceOf(InvalidInputException.class);
     }
 
     @Test

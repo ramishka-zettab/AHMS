@@ -12,9 +12,9 @@ Every endpoint needs a **full** grant of the key shown; a limited grant is refus
 | `GET /entry-data` | `prescription.enter` | today's visits, doctors, active medicines and the paper numbers entered today. No price, cost or billing state |
 | `POST /visit-lookup` `{pid}` | `prescription.enter` | the patient with exactly this number and their latest 5 visits; 404 when unknown. Audited as `PATIENT_RECORD_VIEWED` |
 | `POST /` | `prescription.enter` and `prescription.verify` | 201 `{id, rxNo, paperNo}` |
-| `GET /queue?page=&size=` | `pharmacy.dispense` | checked prescriptions, oldest first: `{id, rxNo, tempNo, paperNo, pid, patientName, doctorId, doctorName, eventAt}` |
+| `GET /queue?page=&size=` | `pharmacy.dispense` | prescriptions waiting to be dispensed, wholly or in part, oldest first: `{id, rxNo, tempNo, paperNo, pid, patientName, doctorId, doctorName, eventAt}` |
 | `GET /{id}` | `pharmacy.dispense` | `{header, status, errorReason, lines}`. Audited as `PRESCRIPTION_VIEWED` |
-| `POST /{id}/entered-in-error` `{reason}` | `prescription.verify` | 204; 404 unknown; 409 unless it is `CHECKED` |
+| `POST /{id}/entered-in-error` `{reason}` | `prescription.verify` | 204; 404 unknown; 409 unless it is `CHECKED` or `SENT_BACK` |
 
 `entry-data` is `{date, visits: [{visitId, visitNo, tokenNo, pid, patientName, doctorId}], doctors: [{doctorId, name,
 title}], medicines: [{itemId, code, nameEn, nameSi, nameTa, unit, externalOnly}], paperNos: []}`. `doctors` are the

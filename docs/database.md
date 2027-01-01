@@ -122,7 +122,8 @@ erDiagram
     PATIENT ||--o{ ADMISSION : has
     PATIENT ||--o{ TREATMENT_PLAN : has
     PRESCRIPTION ||--o{ DISPENSING : "is dispensed as"
-    LOT ||--o{ DISPENSING : "supplies"
+    DISPENSING ||--|{ DISPENSING_LINE : has
+    LOT ||--o{ DISPENSING_LINE : "supplies"
     PATIENT ||--o{ CHARGE : "is billed"
     CHARGE |o--o| INVOICE_ITEM : "is invoiced as"
     INVOICE ||--o{ INVOICE_ITEM : has
@@ -389,12 +390,12 @@ erDiagram
     PATIENT ||--o{ PRESCRIPTION : "is for"
     PRESCRIPTION ||--o{ PRESCRIPTION_LINE : lists
 ```
-Built (V051, AHMS-116): `prescription` and `prescription_line`; the others are planned. `V056` (AHMS-121) adds the
+Built (V051, AHMS-116): `prescription` and `prescription_line`; the others are planned. `V057` (AHMS-121) adds the
 statuses `PART_DISPENSED`, `DISPENSED` and `SENT_BACK` with the send-back reason, person and time; what was dispensed is
 in `pharmacy.dispensing` and `dispensing_line`. A prescription is saved already
 checked (`checked_at`, `checked_by` not null) with a unique client `entry_key`, RX number and, unless it was entered in
-error, paper number. It holds its visit, patient and doctor. Triggers refuse deleting it and any change except `CHECKED`
-to `ENTERED_IN_ERROR` with reason, time and user; its lines are written in the same transaction and never changed. See
+error, paper number. It holds its visit, patient and doctor. Triggers refuse deleting it and any change but an allowed status change
+(`CHECKED` to any other status, `PART_DISPENSED` to `DISPENSED`, `SENT_BACK` to `ENTERED_IN_ERROR`); its lines are written in the same transaction and never changed. See
 [M06](modules/M06-prescriptions.md).
 
 ### ayurveda
@@ -566,7 +567,8 @@ erDiagram
     PURCHASE_ORDER ||--o{ GOODS_RECEIPT : "is received as"
     GOODS_RECEIPT ||--o{ LOT : creates
     PRESCRIPTION ||--o{ DISPENSING : "is dispensed as"
-    LOT ||--o{ DISPENSING : supplies
+    DISPENSING ||--|{ DISPENSING_LINE : has
+    LOT ||--o{ DISPENSING_LINE : supplies
 ```
 `SUPPLIER`, `PURCHASE_ORDER` and `GOODS_RECEIPT` are in the plan, but Q16 says no direct buying for now (conflict C10,
 AHMS-170), so they may move or be dropped.
@@ -763,7 +765,7 @@ not map rules to tasks, so keys were chosen from the task titles and each owner 
 | 41 | Every export and print of a report is logged, and the log cannot be changed | **Built (V038, AHMS-146):** append-only triggers and `CHECK`s on `audit.print_log`; written in one transaction with the audit row | AHMS-146 |
 | 42 | A recorded price is never edited or deleted; a waiting one is decided once, and never approved by its proposer; one waiting change per item | **Built** (`V052`). Trigger, `CHECK`s and a partial unique index | AHMS-86 |
 | 43 | A Head Office store item's carton size is above zero | **Built** (`V053`). CHECK on `pharmacy.store1_item` | AHMS-142 |
-| 44 | A dispensing and its lines are never changed or deleted; a prescription line is given in one dispensing only, from lots of its own medicine; prescription statuses move only forward | **Built** (`V056`). Triggers and `CHECK`s | AHMS-121 |
+| 44 | A dispensing and its lines are never changed or deleted; a prescription line is given in one dispensing only, from lots of its own medicine; prescription statuses move only forward | **Built** (`V056`, `V057`). Triggers and `CHECK`s; no line gets more than was prescribed, and a dispensed prescription is not sent back or marked entered in error | AHMS-121 |
 
 Rule 14 and rule 15 meet offline dispensing, where two computers may dispense the last units. Stock never goes below
 zero: `StockService` refuses the second upload as `INSUFFICIENT`, and the module that uploads it keeps both versions as

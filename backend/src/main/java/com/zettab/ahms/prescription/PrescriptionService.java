@@ -333,14 +333,16 @@ public class PrescriptionService {
         if (!header.status().equals("CHECKED")) {
             throw new PrescriptionConflictException("Only a prescription with nothing dispensed can be sent back");
         }
-        if (!codes("prescription_send_back_reason").contains(reasonCode)) {
+        // Online only, so a retired reason is refused, unlike the codes an offline computer may still send.
+        if (referenceData.find("prescription_send_back_reason").stream().flatMap(l -> l.items().stream())
+                .noneMatch(item -> item.active() && item.code().equals(reasonCode))) {
             throw new InvalidInputException(List.of(FieldIssue.of("reasonCode", "Unknown")));
         }
         jdbc.update("UPDATE clinical.prescription SET status = 'SENT_BACK', send_back_reason_code = ?, "
                 + "sent_back_at = ?, sent_back_by = ?, lock_version = lock_version + 1 WHERE id = ?", reasonCode,
             Timestamp.from(clock.instant()), userId, id);
         audit.record(new AuditEvent(userId, null, ip, "PRESCRIPTION_SENT_BACK", ENTITY, String.valueOf(id), null,
-            null, Map.of("rxNo", header.rxNo(), "reason", reasonCode)));
+            null, Map.of("rxNo", header.rxNo())));
     }
 
     private List<QueuedPrescription> queued(List<Header> rows) {
