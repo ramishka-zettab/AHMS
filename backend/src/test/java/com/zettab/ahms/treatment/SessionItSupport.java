@@ -112,6 +112,11 @@ abstract class SessionItSupport extends PackageItSupport {
         return JSON.createObjectNode().put("outcome", outcome).put("reasonCode", reason);
     }
 
+    /** An end that says which state the therapist saw. */
+    static ObjectNode endBody(String outcome, String reason, String from) {
+        return endBody(outcome, reason).put("from", from);
+    }
+
     String status(long session) {
         return jdbc.queryForObject("SELECT status FROM treatment.therapy_session WHERE id = ?", String.class, session);
     }

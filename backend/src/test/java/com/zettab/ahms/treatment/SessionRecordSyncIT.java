@@ -84,6 +84,19 @@ class SessionRecordSyncIT extends SessionItSupport {
             + "AND entity_id = ? AND device_id = ?", Integer.class, String.valueOf(id), device)).isEqualTo(2);
     }
 
+    /** Also one queued by a computer that did not yet say what it had seen. */
+    @Test
+    void aSkipUploadedForASessionThatRunsIsRefusedUnlessItKnewThat() throws Exception {
+        long id = session(null, 0, 8);
+        assertThat(upload(RECORD, change(START, id, startBody(120, 80)),
+            change(END, id, endBody("SKIPPED", "OTHER", "SCHEDULED")), change(END, id, endBody("SKIPPED", "OTHER"))))
+            .containsExactly("APPLIED", "REJECTED SESSION_CLOSED", "REJECTED SESSION_CLOSED");
+        assertThat(status(id)).isEqualTo("IN_PROGRESS");
+        assertThat(upload(RECORD, change(END, id, endBody("SKIPPED", "OTHER", "IN_PROGRESS"))))
+            .containsExactly("APPLIED");
+        assertThat(status(id)).isEqualTo("SKIPPED");
+    }
+
     /** The answer to the online call was lost, so the computer saved the same start for upload. */
     @Test
     void aStartTheServerAlreadyHasIsNotRefused() throws Exception {

@@ -104,6 +104,8 @@ export type Outcome = 'DONE' | 'PARTIAL' | 'SKIPPED'
 export interface SessionEnd {
   outcome: Outcome
   reasonCode: string | null
+  /** The state seen: a session that runs is skipped only by someone who saw it running. */
+  from: 'SCHEDULED' | 'IN_PROGRESS'
 }
 
 /** Patient numbers travel in the body, never in the URL. */

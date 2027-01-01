@@ -1608,7 +1608,8 @@
       "PRE_CHECK_MISSING": "Not every check was ticked when this session started. Tell the doctor.",
       "BP_WINDOW_NOT_SET": "The blood pressure limits were not set when this session started. Tell the doctor.",
       "BP_OUTSIDE_WINDOW": "The blood pressure was outside the limits when this session started. Tell the doctor."
-    }
+    },
+    "unknownSession": "A session that is not on the day shown"
   },
   "therapyRooms": {
     "title": "Therapy rooms",

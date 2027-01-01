@@ -116,9 +116,10 @@ async function submit() {
     let queued: boolean | null
     let step: Step = { status: 'IN_PROGRESS', reasonCode: null }
     if (ending.value) {
-      const end = {
+      const end: SessionEnd = {
         outcome: outcome.value,
         reasonCode: outcome.value === 'DONE' ? null : reason.value,
+        from: starting ? 'SCHEDULED' : 'IN_PROGRESS',
       }
       errors.value =
         end.outcome !== 'DONE' && !end.reasonCode ? { reasonCode: 'validation.NotBlank' } : {}

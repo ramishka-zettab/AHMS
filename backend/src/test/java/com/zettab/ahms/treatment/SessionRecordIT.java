@@ -63,10 +63,26 @@ class SessionRecordIT extends SessionItSupport {
         ok(end(partial, "PARTIAL", "PATIENT_UNWELL"));
         assertThat(uses(partial)).isEqualTo(1);
         long skipped = started(line, 10);
-        ok(end(skipped, "SKIPPED", "PATIENT_REFUSED"));
+        ok(send("POST", PATH + skipped + "/end", RECORD,
+            endBody("SKIPPED", "PATIENT_REFUSED", "IN_PROGRESS").toString()));
         assertThat(status(skipped)).isEqualTo("SKIPPED");
         assertThat(uses(skipped)).isZero();
         assertThat(charges(skipped)).isEmpty();
+    }
+
+    /** Another therapist started it while this screen still showed it as scheduled. */
+    @Test
+    void aSkipThatDoesNotKnowTheSessionIsRunningIsRefused() throws Exception {
+        long id = started(null, 8);
+        for (ObjectNode stale : List.of(endBody("SKIPPED", "PATIENT_REFUSED", "SCHEDULED"),
+                endBody("SKIPPED", "PATIENT_REFUSED"))) {
+            assertThat(send("POST", PATH + id + "/end", RECORD, stale.toString()).statusCode()).isEqualTo(409);
+        }
+        assertThat(status(id)).isEqualTo("IN_PROGRESS");
+        ObjectNode knowing = endBody("SKIPPED", "PATIENT_REFUSED", "IN_PROGRESS");
+        ok(send("POST", PATH + id + "/end", RECORD, knowing.toString()));
+        ok(send("POST", PATH + id + "/end", RECORD, knowing.toString()));
+        assertThat(status(id)).isEqualTo("SKIPPED");
     }
 
     /** SC16: an individual session is billed once, at the price of its day, on the visit of that day. */

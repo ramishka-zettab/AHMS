@@ -13,9 +13,11 @@ import { hospitalToday } from '../price-list/priceFields'
 import type { ReferenceDataApi } from '../reference-data/api'
 import { useReferenceList } from '../reference-data/useReferenceList'
 import { errorKey } from '../settings/formatError'
+import RefusedChanges from '../sync/RefusedChanges.vue'
 import { shortTime } from '../treatment-plans/planForm'
-import { createTherapyScheduleApi, type TherapyScheduleApi } from './api'
+import { createTherapyScheduleApi, type SessionEnd, type TherapyScheduleApi } from './api'
 import {
+  END,
   keepSessions,
   START,
   storedSessions,
@@ -91,6 +93,19 @@ async function show(wanted: string) {
   }
 }
 
+/** What a refused step tried, on which session. */
+function tried(type: string, step: Partial<SessionEnd> & { sessionId: number }) {
+  const session = sessions.value?.find((found) => found.id === step.sessionId)
+  const on = session
+    ? `${shortTime(session.time)} ${session.patientName} (${session.pid})`
+    : t('mySessions.unknownSession')
+  const what =
+    type === END
+      ? `${t('mySessions.end')}, ${t(`therapySchedule.status.${step.outcome}`)}`
+      : t('mySessions.start')
+  return `${on}: ${what}`
+}
+
 /** One that is running can be ended on a later day; the others are recorded on their own day. */
 const recordable = (session: ShownSession) =>
   session.status === 'IN_PROGRESS' ||
@@ -127,6 +142,7 @@ watch([offline, outbox.allowed, pulledPages], () => show(date.value))
     t(saved === 'queued' ? 'mySessions.queued' : 'mySessions.saved')
   }}</v-alert>
   <v-alert v-if="failure" type="error" class="mb-4" data-test="error">{{ t(failure) }}</v-alert>
+  <RefusedChanges :types="[START, END]" :what="tried" @found="show(date)" />
   <div class="d-flex flex-wrap align-center ga-2 mb-4">
     <v-btn
       variant="outlined"

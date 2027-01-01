@@ -7,6 +7,7 @@ import { ApiRequestError, NETWORK_ERROR } from '../../core/http/apiError'
 import { createAppI18n, messages } from '../../core/i18n'
 import { saveDevice } from '../../core/offline/device'
 import { applyPulled } from '../../core/offline/localStore'
+import { refreshLocalStatus } from '../../core/offline/localStatus'
 import { listEntries, readEntry, settleEntry } from '../../core/offline/outbox'
 import { closeVault, openVault } from '../../core/offline/vault'
 import { testUser } from '../../test/mountApp'
@@ -178,7 +179,10 @@ describe('my sessions without a connection', () => {
         'treatment.session-start',
         { sessionId: 1, systolic: 120, diastolic: 80, preChecks: ['CONSENT'] },
       ],
-      ['treatment.session-end', { sessionId: 1, outcome: 'DONE', reasonCode: null }],
+      [
+        'treatment.session-end',
+        { sessionId: 1, outcome: 'DONE', reasonCode: null, from: 'IN_PROGRESS' },
+      ],
     ])
     expect(api.start).not.toHaveBeenCalled()
   })
@@ -240,7 +244,10 @@ describe('my sessions without a connection', () => {
     await click('record-1')
     await submit()
     expect(await saved()).toEqual([
-      ['treatment.session-end', { sessionId: 1, outcome: 'DONE', reasonCode: null }],
+      [
+        'treatment.session-end',
+        { sessionId: 1, outcome: 'DONE', reasonCode: null, from: 'IN_PROGRESS' },
+      ],
     ])
   })
 
@@ -285,6 +292,29 @@ describe('my sessions without a connection', () => {
     await connect(true)
     await vi.waitFor(() => expect(find('waiting').exists()).toBe(false))
     expect(rowOf(wrapper, 0)).toContain(en.therapySchedule.status.IN_PROGRESS)
+  })
+
+  it('tells the therapist that the server refused a step, until they have seen it', async () => {
+    const wrapper = await open()
+    await click('record-1')
+    await fillStart('120', '80')
+    await click('record-1')
+    await submit()
+    await settleEntry(1, { status: 'UPLOADED' })
+    await settleEntry(2, { status: 'REJECTED', code: 'SESSION_CLOSED' })
+    await refreshLocalStatus()
+    await settle()
+    const notice = find('refused').text()
+    expect(notice).toContain('Patient 1 (TEST-1)')
+    expect(notice).toContain(en.therapySchedule.status.DONE)
+    expect(notice).toContain(en.refused.why.SESSION_CLOSED)
+    // The list is read again, so the refused step no longer shows as waiting.
+    expect(find('waiting').exists()).toBe(false)
+    await click('next')
+    expect(find('refused').text()).toContain(en.mySessions.unknownSession)
+    await click('refused-seen')
+    expect(find('refused').exists()).toBe(false)
+    expect(wrapper.find('[data-test="session"]').exists()).toBe(true)
   })
 
   it('cannot record on a computer that is not set up', async () => {

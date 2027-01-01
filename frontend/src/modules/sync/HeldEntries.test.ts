@@ -381,6 +381,17 @@ describe('HeldEntries', () => {
     expect(valueOf(wrapper, t.field.mark)).toBe('mark-2')
   })
 
+  it('words the state a session end was based on', async () => {
+    const wrapper = await openedWith('treatment.session-end', {
+      sessionId: 4,
+      outcome: 'SKIPPED',
+      reasonCode: 'OTHER',
+      from: 'IN_PROGRESS',
+    })
+
+    expect(valueOf(wrapper, t.field.fromState)).toBe(messages.en.therapySchedule.status.IN_PROGRESS)
+  })
+
   it('names the doctor of a walk-in', async () => {
     const wrapper = await openedWith('opd.walk-in', walkIn)
 

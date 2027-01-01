@@ -454,7 +454,11 @@ describe('my sessions', () => {
     expect(api.end).not.toHaveBeenCalled()
     await choose(wrapper, 'reason', 'OTHER')
     await submit('record-form')
-    expect(api.end).toHaveBeenCalledWith(1, { outcome: 'SKIPPED', reasonCode: 'OTHER' })
+    expect(api.end).toHaveBeenCalledWith(1, {
+      outcome: 'SKIPPED',
+      reasonCode: 'OTHER',
+      from: 'SCHEDULED',
+    })
   })
 
   it('ends a running session in full, or in part with a reason', async () => {
@@ -464,7 +468,11 @@ describe('my sessions', () => {
     await click('record-1')
     expect(find('reason').exists()).toBe(false)
     await submit('record-form')
-    expect(full.api.end).toHaveBeenCalledWith(1, { outcome: 'DONE', reasonCode: null })
+    expect(full.api.end).toHaveBeenCalledWith(1, {
+      outcome: 'DONE',
+      reasonCode: null,
+      from: 'IN_PROGRESS',
+    })
     full.wrapper.unmount()
 
     const part = await open(MySessionsPage, running())
@@ -474,7 +482,11 @@ describe('my sessions', () => {
     expect(part.api.end).not.toHaveBeenCalled()
     await choose(part.wrapper, 'reason', 'OTHER')
     await submit('record-form')
-    expect(part.api.end).toHaveBeenCalledWith(1, { outcome: 'PARTIAL', reasonCode: 'OTHER' })
+    expect(part.api.end).toHaveBeenCalledWith(1, {
+      outcome: 'PARTIAL',
+      reasonCode: 'OTHER',
+      from: 'IN_PROGRESS',
+    })
   })
 
   it('words a changed session and a missing price', async () => {

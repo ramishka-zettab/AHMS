@@ -148,6 +148,10 @@ const KNOWN = new Map<string, Field>([
 /** Where one kind of change uses a name for something else. */
 const OF_TYPE: Record<string, Field | undefined> = {
   'ipd.bed-state reason': { label: 'beds.reason' },
+  'treatment.session-end from': {
+    label: 'held.field.fromState',
+    kind: { codes: 'therapySchedule.status', known: ['SCHEDULED', 'IN_PROGRESS'] },
+  },
 }
 
 interface Line {

@@ -12,7 +12,7 @@ AHMS-65, AHMS-69. Paths are under `/api/v1/treatment`.
 | `POST /sessions/{id}/no-show` `{reasonCode}` | same | reason from `session_no_show_reason`. 409 as above |
 | `GET /sessions/mine?date=` | `therapy.session.record` | the signed-in therapist's sessions, with allergies, package sessions left, `usesHeat` and `ruleMissed`. Every patient shown is audited as `PATIENT_RECORD_VIEWED` |
 | `POST /sessions/{id}/start` `{systolic, diastolic, preChecks}` | `therapy.session.record` | 204. See [Recording a session](#recording-a-session-ahms-69) |
-| `POST /sessions/{id}/end` `{outcome, reasonCode}` | same | 204. `DONE`, `PARTIAL` or `SKIPPED` |
+| `POST /sessions/{id}/end` `{outcome, reasonCode, from}` | same | 204. `DONE`, `PARTIAL` or `SKIPPED` |
 
 What refuses a booking (`validation.<code>` on the field):
 
@@ -52,6 +52,8 @@ Only a therapist of the session records it; for anyone else it is a 404. The sam
 | `systolic` | `BpOutsideWindow` | the therapy uses heat and the blood pressure is outside those settings |
 
 **End**: `PARTIAL` and `SKIPPED` need a reason from `session_skip_reason`. A session that has not started can only be skipped.
+`from` is the state the therapist saw, `SCHEDULED` or `IN_PROGRESS`. A running session is skipped only with
+`from: IN_PROGRESS`; otherwise it is a 409, because the person skipping may not know that another therapist started it.
 
 **What `DONE` and `PARTIAL` cost**, decided once, in the same transaction:
 
@@ -69,8 +71,9 @@ not in the audit.
 Change types `treatment.session-start` and `treatment.session-end`; the payload is the body above plus `sessionId`. The
 times are those of the computer. A start that misses a rule when it arrives is **recorded and marked** (`ruleMissed`:
 `PRE_CHECK_MISSING`, `BP_WINDOW_NOT_SET`, `BP_OUTSIDE_WINDOW`), because the treatment was already given.
-Refused: `NOT_FOUND` (unknown, or not this therapist's), `SESSION_CLOSED` (cancelled or ended meanwhile),
-`VALIDATION_FAILED`. The list kept on the computer is [`therapySessions`](sync-pull.md#module-lists).
+Refused: `NOT_FOUND` (unknown, or not this therapist's), `SESSION_CLOSED` (cancelled or ended meanwhile, or a skip without
+`from: IN_PROGRESS` of a session that runs, as from a computer that does not send `from`), `VALIDATION_FAILED`. "My
+sessions" shows the therapist their own refused steps on that computer until they dismiss them. The list kept on the computer is [`therapySessions`](sync-pull.md#module-lists).
 
 ## Rooms and therapists
 

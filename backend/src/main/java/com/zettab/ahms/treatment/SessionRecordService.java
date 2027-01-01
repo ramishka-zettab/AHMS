@@ -129,6 +129,11 @@ public class SessionRecordService {
                 && Objects.equals(reason, session.reasonCode())) {
             return;
         }
+        // A skip from a screen that showed it as not started would end the session another therapist is giving.
+        if (session.status() == SessionStatus.IN_PROGRESS && outcome == SessionStatus.SKIPPED
+                && request.from() != SessionStatus.IN_PROGRESS) {
+            throw new SessionConflictException("The session has already started");
+        }
         if (session.status() != SessionStatus.IN_PROGRESS) {
             requireScheduledToday(session, entry);
             if (outcome != SessionStatus.SKIPPED) {

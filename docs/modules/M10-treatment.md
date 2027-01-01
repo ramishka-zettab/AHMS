@@ -23,7 +23,9 @@ day and its state; sell a package at a visit of today; cancel an unused one.
 time, from a plan or on its own; cancel it or mark a no-show, with a reason.
 
 **My sessions** (`/my-sessions`, therapist): the signed-in therapist's own day in order, with allergies and package sessions
-left. Here a session is started (checks and blood pressure), ended in full or in part, or skipped. Works offline.
+left. Here a session is started (checks and blood pressure), ended in full or in part, or skipped. Works offline. A step saved
+on the computer that the server then refuses is shown here to the therapist who made it, until they press **I have seen
+this**. A skip made without knowing that the session is running is refused.
 
 **Therapy rooms** (`/admin/therapy-rooms`) and **Therapists** (`/admin/therapists`), admin: what sessions are booked on.
 
