@@ -32,7 +32,9 @@ The images add newer operating system and nginx packages on top of their pinned 
 
 ## What the proxy does
 TLS, redirect from HTTP, security headers, the upload size limit, and request limits. All computers in the hospital
-usually share one public address, so raise `LOGIN_RATE`, `API_RATE` or the bursts if staff see "too many requests".
+usually share one public address, so raise `LOGIN_RATE`, `API_RATE` or the bursts if the `web` log
+shows status 429. Staff see only a general error message then, and a page reloaded at that moment shows the sign-in
+page; opening the site address again a little later signs them back in.
 Bodies passing through are buffered in memory (`PROXY_TMP_SIZE`, default 256m), never on disk; raise it if large
 uploads at the same time fail with error 500. The host can still swap memory out, so turn swap off or encrypt it.
 Only the file, sync upload and stock count line paths take large bodies (a `GET` or `HEAD` on them does not), and one address may hold `UPLOAD_CONNECTIONS` uploads (8) and

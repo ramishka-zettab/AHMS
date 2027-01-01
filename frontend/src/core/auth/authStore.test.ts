@@ -290,6 +290,26 @@ describe('auth store', () => {
     expect(auth.isSignedIn).toBe(true)
   })
 
+  it('stays signed in when the proxy answers a renewal with too many requests', async () => {
+    vi.mocked(authApi.login).mockResolvedValue(session())
+    vi.mocked(authApi.refresh).mockRejectedValue(refused(429))
+    const auth = useAuthStore()
+    await auth.login('dr.perera', 'pw')
+    expect(await auth.refresh()).toBeNull()
+    expect(auth.isSignedIn).toBe(true)
+    expect(sessionStorage.getItem('ahms.refreshToken')).toBe('refresh-1')
+  })
+
+  it('does not mark a locked screen refused for too many requests', async () => {
+    vi.mocked(authApi.login).mockResolvedValue(session())
+    vi.mocked(authApi.refresh).mockRejectedValue(refused(429))
+    const auth = useAuthStore()
+    await auth.login('dr.perera', 'pw')
+    auth.lock()
+    expect(await auth.refresh()).toBeNull()
+    expect(auth.refused).toBe(false)
+  })
+
   it('ends the old server session after an unlock, ignoring errors', async () => {
     const auth = await lockedStore()
     vi.mocked(authApi.login).mockResolvedValue(session({ refreshToken: 'refresh-2' }))
