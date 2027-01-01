@@ -90,6 +90,10 @@ The board is also kept, encrypted, on the computers the user signs in on.
 
 `/api/v1/pharmacy/stock` needs a full `inventory.view` grant (by default only the Pharmacist); a limited grant is refused. The location is fixed on the server to the pharmacy counter (`PH`), so no request can reach Store 1 or Store 2 stock. The counter has no per-user store scope: the permission is what opens it. No cost is returned. See [stock](../api/stock.md).
 
+### View-only store access (AHMS-150)
+
+A read of a store by a user whose level there is VIEW (by default the Admin) writes a `STORE_VIEWED` audit row with the store and a view code (`StoreViewLog`). It goes by the level, never a role name; reports are already audited as `REPORT_VIEWED`. So far: Store 1 items, batches, dashboard and counts, transfers, and count approval.
+
 ### Reports, exports and prints
 
 Every list, search, report, export and print that reads scoped data must filter with `ScopeSql` (`storeIn` for store locations, `ownedBy` for own records). It adds bound parameters only and returns `1 = 0` when the user may see nothing, never all rows. Checking scope only in the screen is not enough.

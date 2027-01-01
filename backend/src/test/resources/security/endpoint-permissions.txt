@@ -156,6 +156,7 @@ GET /api/v1/stores/store2/counts/{id} store2.count
 POST /api/v1/stores/store2/counts/{id}/cancel store2.count
 POST /api/v1/stores/store2/counts/{id}/finish store2.count
 PUT /api/v1/stores/store2/counts/{id}/lines store2.count
+GET /api/v1/stores/store1/dashboard store1.view
 GET /api/v1/stores/store1/items store1.view
 POST /api/v1/stores/store1/items/import store1.receive
 POST /api/v1/stores/store1/items/import/check store1.receive
