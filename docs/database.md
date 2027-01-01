@@ -108,7 +108,7 @@ Open: the plan's hero map still shows `PAT-2027-00001` and offline receipts with
 Entity names are the ones in the plan's schema table. **Built** tables show their real columns. Other entities show
 names and relationships only: the plan gives no columns, so none are invented here. A relationship line is either
 stated in the plan or needed by a child table (an item belongs to its parent); each module task checks its own.
-`_ITEM` in the plan's treatment row is read as `TREATMENT_PLAN_ITEM`, and the plan's lowercase "settings" is read as `SETTING`.
+`_ITEM` in the plan's treatment row is read as `TREATMENT_PLAN_ITEM` (built as `treatment_plan_line`), and the plan's lowercase "settings" is read as `SETTING`.
 
 ### Overview across schemas
 ```mermaid
@@ -403,15 +403,36 @@ erDiagram
 `AYURVEDA_ASSESSMENT` has detail records; the plan names no separate entities for them yet.
 
 ### treatment
+
+**Built** (`V056`, AHMS-48): `therapy`, `therapy_room`, `therapist_profile` (sex required), `package_def`,
+`package_entitlement` (a package sold to a patient), `entitlement_usage` (one row per session taken from it),
+`treatment_plan`, `treatment_plan_line` and `therapy_session`. Nothing is seeded. See [M10](modules/M10-treatment.md).
+
+- No amount is stored: a therapy and a package point at `billing.price_item`. The service checks that a therapy's item is
+  of the category `THERAPY`, and that room type and oil are on their reference lists.
+- A session has the status `SCHEDULED`, `IN_PROGRESS`, `DONE`, `PARTIAL`, `SKIPPED`, `CANCELLED` or `NO_SHOW`; the last
+  four need a reason.
+- A use of a package is never changed or deleted. Afterwards its session stays `DONE` or `PARTIAL` for the same patient,
+  and the package keeps its patient and at least the sessions already used. Entitlements, plans and sessions are never deleted.
+- Cancelling a package (AHMS-53), plan versions (AHMS-61), and who gives a session, where, and the clash rules (AHMS-65)
+  are not in the tables yet. `ipd.admission.package_id` still has no foreign key.
 ```mermaid
 erDiagram
+    PRICE_ITEM ||--o{ THERAPY : prices
+    PRICE_ITEM ||--o{ PACKAGE_DEF : prices
+    APP_USER ||--o| THERAPIST_PROFILE : "is a"
     PATIENT ||--o{ TREATMENT_PLAN : has
-    TREATMENT_PLAN ||--o{ TREATMENT_PLAN_ITEM : lists
-    TREATMENT ||--o{ TREATMENT_PLAN_ITEM : "is planned as"
-    TREATMENT_PACKAGE ||--o{ PACKAGE_ENTITLEMENT : "is sold as"
+    ADMISSION |o--o{ TREATMENT_PLAN : has
+    TREATMENT_PLAN ||--o{ TREATMENT_PLAN_LINE : lists
+    THERAPY ||--o{ TREATMENT_PLAN_LINE : "is planned as"
+    PACKAGE_DEF ||--o{ PACKAGE_ENTITLEMENT : "is sold as"
     PATIENT ||--o{ PACKAGE_ENTITLEMENT : holds
-    TREATMENT_PLAN_ITEM ||--o{ TREATMENT_SESSION : "is done in"
-    PACKAGE_ENTITLEMENT ||--o{ TREATMENT_SESSION : "is used by"
+    ADMISSION |o--o{ PACKAGE_ENTITLEMENT : "is sold with"
+    PATIENT ||--o{ THERAPY_SESSION : has
+    THERAPY ||--o{ THERAPY_SESSION : "is given in"
+    TREATMENT_PLAN_LINE |o--o{ THERAPY_SESSION : "is done in"
+    PACKAGE_ENTITLEMENT ||--o{ ENTITLEMENT_USAGE : "is used by"
+    THERAPY_SESSION ||--o| ENTITLEMENT_USAGE : "uses"
 ```
 
 ### ipd (inpatient)
@@ -740,7 +761,7 @@ not map rules to tasks, so keys were chosen from the task titles and each owner 
 | 20 | A charge is unique per source module, source record and idempotency key; a retry never bills twice | **Built** (`V005`). Unique on (source module, source id, key) and on the key alone, so a key reused for another source is a conflict; `ChargeService.emit` returns the existing row | AHMS-154 |
 | 21 | Finalised invoices and payments are never edited; corrections are refunds, reversals, credit notes | Status `CHECK`; no update path; separate tables | AHMS-115, AHMS-119, AHMS-135 |
 | 22 | A payment's allocations never exceed the payment; an advance stays a liability until allocated | Transaction; `CHECK` on the allocated total | AHMS-119, AHMS-122 |
-| 23 | A package session is consumed once and reduces the entitlement without creating new revenue | Unique link session to entitlement use | AHMS-53, AHMS-69 |
+| 23 | A package session is consumed once and reduces the entitlement without creating new revenue | **Built** (`V056`, AHMS-48): unique session on `entitlement_usage`; a trigger locks the entitlement and refuses a use beyond the sessions bought, by another patient's session, or by one not completed or partial; uses are append-only. The service that records a use comes with AHMS-53 | AHMS-53, AHMS-69 |
 | 24 | The cashier session records expected and counted amounts; closing waits for the upload | Columns; service check against pending sync | AHMS-138 |
 | 25 | A change uploaded twice is recorded once; two edits of one record both survive as a conflict; money and stock are never overwritten automatically | **Built:** idempotency key (primary key `(device_id, idempotency_key)`, AHMS-157); conflicts (`V023`, AHMS-28): version check on `patient.update`, and CHECK `conflict_money_and_stock_need_a_correction` | AHMS-157, AHMS-28 |
 | 26 | Each device has a registered short name; receipt and temporary numbers carry it so they never clash | **Built** (`V009`). `UNIQUE` short name, kept even after a device is revoked; at most one active ward main computer per department; only a hash of the device credential is stored | AHMS-155 |
