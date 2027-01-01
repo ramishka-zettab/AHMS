@@ -153,10 +153,13 @@ class ReportApiIT extends PostgresIntegrationTest {
     void theListNamesTheReportInTheAskedLanguage() throws Exception {
         for (String lang : new String[] {"en", "si", "ta"}) {
             JsonNode list = body(get(BASE + "?lang=" + lang, S1_KEEPER, "S1:FULL"));
-            assertThat(list).hasSize(1);
-            assertThat(list.get(0).get("code").asString()).isEqualTo("store-stock-movements");
-            assertThat(list.get(0).get("title").asString())
-                .isEqualTo(ReportText.of(ReportLanguage.of(lang)).label("report.store-stock-movements.title"));
+            assertThat(list).hasSize(2);
+            assertThat(list).extracting(report -> report.get("code").asString())
+                .containsExactly("store-stock", "store-stock-movements");
+            ReportText text = ReportText.of(ReportLanguage.of(lang));
+            assertThat(list).extracting(report -> report.get("title").asString())
+                .containsExactly(text.label("report.store-stock.title"),
+                    text.label("report.store-stock-movements.title"));
         }
     }
 
