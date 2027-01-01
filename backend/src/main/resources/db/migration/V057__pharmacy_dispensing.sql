@@ -63,13 +63,13 @@ BEGIN
             AND p.line_no = NEW.line_no WHERE l.id = NEW.lot_id AND l.item_id <> p.item_id) THEN
         RAISE EXCEPTION 'the lot is not of the prescribed medicine' USING ERRCODE = 'restrict_violation';
     END IF;
-    -- The prescription is in the medicine's dispensed unit, the line in its base unit.
+    -- The prescription is in the medicine's dispensed unit, the line in its base unit. The factor is the one the
+    -- prescription was saved with (V058), so a later change of the catalogue's units does not move the limit.
     IF EXISTS (SELECT 1 FROM clinical.prescription_line p
-            LEFT JOIN pharmacy.item_unit_conversion c ON c.item_id = p.item_id AND c.unit_code = p.unit_code
             WHERE p.prescription_id = NEW.prescription_id AND p.line_no = NEW.line_no
               AND NEW.qty + coalesce((SELECT sum(l.qty) FROM pharmacy.dispensing_line l
                     WHERE l.prescription_id = NEW.prescription_id AND l.line_no = NEW.line_no), 0)
-                  > coalesce(p.qty * c.factor_to_base, 0)) THEN
+                  > p.qty * p.factor_to_base) THEN
         RAISE EXCEPTION 'more than was prescribed' USING ERRCODE = 'restrict_violation';
     END IF;
     RETURN NEW;

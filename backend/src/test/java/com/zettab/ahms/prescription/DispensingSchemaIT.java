@@ -187,6 +187,32 @@ class DispensingSchemaIT extends PostgresIntegrationTest {
     }
 
     @Test
+    void aLaterChangeOfTheMedicinesUnitsDoesNotMoveTheLimit() {
+        for (String change : new String[] {"DELETE FROM pharmacy.item_unit_conversion WHERE item_id = ? "
+            + "AND unit_code = ?", "UPDATE pharmacy.item_unit_conversion SET factor_to_base = 200 WHERE item_id = ? "
+            + "AND unit_code = ?"}) {
+            refused("more than was prescribed", () -> {
+                Parents p = parents();
+                String unit = "IT_" + PrescriptionFixtures.unique();
+                jdbc.update("INSERT INTO pharmacy.unit (code) VALUES (?)", unit);
+                jdbc.update("INSERT INTO pharmacy.item_unit_conversion (item_id, unit_code, factor_to_base) "
+                    + "VALUES (?, ?, 100)", p.item(), unit);
+                long rx = jdbc.queryForObject("INSERT INTO clinical.prescription (entry_key, rx_no, patient_id, "
+                    + "visit_id, doctor_id, event_at, entered_at, entered_by, checked_at, checked_by) SELECT ?, ?, "
+                    + "patient_id, visit_id, doctor_id, now(), now(), '1', now(), '1' FROM clinical.prescription "
+                    + "WHERE id = ? RETURNING id", Long.class, UUID.randomUUID(),
+                    "IT-" + PrescriptionFixtures.unique(), p.rx());
+                jdbc.update("INSERT INTO clinical.prescription_line (prescription_id, line_no, item_id, dose, route, "
+                    + "days, qty, unit_code) VALUES (?, 1, ?, '1', 'ORAL', 1, 1, ?)", rx, p.item(), unit);
+                jdbc.update(change, p.item(), unit);
+                long dispensing = dispensing(rx);
+                line(dispensing, rx, 1, p.lot(), "100");
+                line(dispensing, rx, 1, lot(p.item()), "0.001");
+            });
+        }
+    }
+
+    @Test
     void theKeysAreUniqueAndALineMustExist() {
         refused("dispensing_entry_key_key", () -> {
             long rx = parents().rx();

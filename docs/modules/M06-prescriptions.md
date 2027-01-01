@@ -21,7 +21,7 @@ dispensed (AHMS-121). The system records; it never suggests a medicine or a dose
 `/api/v1/prescriptions`, see [prescriptions](../api/prescriptions.md).
 
 ## Entities
-`clinical.prescription` and `clinical.prescription_line` (`V051`), `pharmacy.dispensing` and `dispensing_line` (`V056`), statuses in `V057`, see [database](../database.md). Number type `RX`.
+`clinical.prescription` and `clinical.prescription_line` (`V051`), `pharmacy.dispensing` and `dispensing_line` (`V057`), statuses in `V058`, see [database](../database.md). Number type `RX`.
 
 ## Rules
 - A prescription is saved already checked; an unchecked one cannot exist.

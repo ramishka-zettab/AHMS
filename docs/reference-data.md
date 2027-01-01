@@ -57,3 +57,5 @@ Every value below is a **proposal** from the system plan or a typical value; non
 | `raw_material_kind` | Raw material kinds | Raw materials master (AHMS-21) | BARK, ROOTS, SEEDS, POWDER, OIL, MILK, GHEE, RESIN, BINDER, FRESH_LEAVES. A kind added by an admin has no default shelf life setting |
 | `allergy_type` | Allergy types | Patient allergies (AHMS-46), pending clinical sign-off | (no items; from the hospital) |
 | `allergy_severity` | Allergy severities | Patient allergies (AHMS-46), pending clinical sign-off | (no items; from the hospital) |
+| `therapy_room_type` | Therapy room types | Therapy catalogue (AHMS-48) | (no items; from the hospital) |
+| `therapy_oil` | Therapy oils | Therapy catalogue (AHMS-48) | (no items; from the hospital) |

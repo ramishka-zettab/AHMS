@@ -43,7 +43,8 @@ SC7 and SC8 as acceptance tests close slice 3.
 - Slice 1: send back is allowed only while nothing is dispensed, and a sent-back prescription can still be marked
   entered in error, which frees its paper number for the corrected entry. The queue and today's paper numbers already
   allow for the new statuses.
-- Slice 1 is two migrations (`V056` pharmacy, `V057` clinical). The database refuses more than was prescribed, and send
+- Slice 1 is two migrations (`V057` pharmacy, `V058` clinical), as `V056` went to AHMS-48. A prescription line keeps its unit factor from
+  the time it was saved. The database refuses more than was prescribed, and send
   back or entered in error once a dispensing exists.
 - For slice 2: look up the entry key before inserting (the trigger refuses a retry on a `DISPENSED` prescription before
   the unique key does), and require a full `pharmacy.dispense` grant for dispense and send back.

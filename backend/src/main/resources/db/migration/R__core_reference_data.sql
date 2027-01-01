@@ -30,7 +30,9 @@ VALUES
     ('raw_material_kind', 'Raw material kinds', 'Raw materials master (AHMS-21)'),
     ('medicine_frequency', 'Medicine frequencies', 'Prescription entry (AHMS-116, proposed)'),
     ('medicine_when', 'When to take a medicine', 'Prescription entry (AHMS-116, proposed)'),
-    ('prescription_send_back_reason', 'Prescription send-back reasons', 'Dispensing (AHMS-121, proposed, pending sign-off)')
+    ('prescription_send_back_reason', 'Prescription send-back reasons', 'Dispensing (AHMS-121, proposed, pending sign-off)'),
+    ('therapy_room_type', 'Therapy room types', 'Therapy catalogue (AHMS-48); items from the hospital'),
+    ('therapy_oil', 'Therapy oils', 'Therapy catalogue (AHMS-48); items from the hospital')
 ON CONFLICT (list_key) DO NOTHING;
 
 INSERT INTO core.ref_item (list_id, code, label_en, sort_order)

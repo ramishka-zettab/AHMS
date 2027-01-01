@@ -1,5 +1,5 @@
 -- AHMS-121: the statuses dispensing needs (PART_DISPENSED, DISPENSED, SENT_BACK). A prescription with a dispensing
--- (V056) is never sent back or marked entered in error.
+-- (V057) is never sent back or marked entered in error.
 
 ALTER TABLE clinical.prescription
     ADD COLUMN send_back_reason_code varchar(49),    -- core list prescription_send_back_reason
@@ -46,3 +46,25 @@ BEGIN
     RETURN NEW;
 END;
 $$;
+
+-- What one unit of the line was in base units when it was saved: an admin may change a medicine's units later, and the
+-- prescription must still mean the same amount. Stops, changing nothing, if a saved line's unit is already gone.
+ALTER TABLE clinical.prescription_line ADD COLUMN factor_to_base numeric(12,3);
+
+GRANT UPDATE ON clinical.prescription_line TO CURRENT_USER;
+ALTER TABLE clinical.prescription_line DISABLE TRIGGER prescription_line_protect;
+UPDATE clinical.prescription_line l SET factor_to_base = c.factor_to_base
+    FROM pharmacy.item_unit_conversion c WHERE c.item_id = l.item_id AND c.unit_code = l.unit_code;
+ALTER TABLE clinical.prescription_line ENABLE TRIGGER prescription_line_protect;
+REVOKE UPDATE ON clinical.prescription_line FROM CURRENT_USER;
+ALTER TABLE clinical.prescription_line ALTER COLUMN factor_to_base SET NOT NULL;
+
+CREATE FUNCTION clinical.prescription_line_factor() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    SELECT c.factor_to_base INTO NEW.factor_to_base FROM pharmacy.item_unit_conversion c
+        WHERE c.item_id = NEW.item_id AND c.unit_code = NEW.unit_code;
+    RETURN NEW;
+END;
+$$;
+CREATE TRIGGER prescription_line_factor BEFORE INSERT ON clinical.prescription_line
+    FOR EACH ROW EXECUTE FUNCTION clinical.prescription_line_factor();
