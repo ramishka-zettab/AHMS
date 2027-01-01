@@ -22,6 +22,7 @@ const therapy = (over: Partial<Therapy> = {}): Therapy => ({
   price: 1500,
   defaultOil: 'OIL_A',
   defaultTemperatureC: 40.5,
+  usesHeat: true,
   active: true,
   lockVersion: 3,
   ...over,
@@ -133,6 +134,7 @@ describe('therapy catalogue', () => {
       priceItemId: 8,
       defaultOil: null,
       defaultTemperatureC: null,
+      usesHeat: false,
       active: true,
     })
     expect(wrapper.find('[data-test="done"]').exists()).toBe(true)
@@ -186,6 +188,7 @@ describe('therapy catalogue', () => {
         priceItemId: 8,
         defaultOil: 'OIL_A',
         defaultTemperatureC: 40.5,
+        usesHeat: true,
         active: false,
       },
       3,

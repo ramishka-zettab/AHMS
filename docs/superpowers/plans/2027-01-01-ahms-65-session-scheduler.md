@@ -13,7 +13,7 @@ Jira: https://zettabv2.atlassian.net/browse/AHMS-65. Builds on AHMS-48 (`V056`) 
 | Room and therapist clash | Minutes of the therapy plus `ward.therapy_buffer` (starts at 15). Refused by the database | Jira step 2 |
 | Patient clash | The minutes of the therapy, without the buffer: the buffer prepares the room and the therapist | Proposed |
 | Same-sex rule | `ward.therapy_same_sex`, starts at YES. Every therapist of the session has the patient's recorded sex | Jira; Q44 default |
-| Patient recorded as "other" | The rule is applied as written: only a therapist with the same entry. The admin can turn the rule off | Open, asked |
+| Patient recorded as "other" | The rule is applied as written: only a therapist with the same entry. The admin can turn the rule off | Open |
 | Staff | Exactly as many therapists as the therapy needs | Plan, "therapist count" |
 | Room | Of the therapy's room type | Therapy catalogue |
 | Times kept with the session | Minutes and buffer are copied when it is booked, so a later setting changes new bookings only | Proposed |

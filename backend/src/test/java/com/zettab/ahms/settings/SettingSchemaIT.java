@@ -52,6 +52,10 @@ class SettingSchemaIT extends PostgresIntegrationTest {
         "ward.therapy_slot_times|TIME_LIST|WARD|-|-|1|48|-",
         "ward.therapy_buffer|INTEGER|WARD|15|-|0|120|MINUTES",
         "ward.therapy_same_sex|CHOICE|WARD|YES|-|-|-|-",
+        "ward.heat_bp_systolic_min|INTEGER|WARD|-|-|1|300|-",
+        "ward.heat_bp_systolic_max|INTEGER|WARD|-|-|1|300|-",
+        "ward.heat_bp_diastolic_min|INTEGER|WARD|-|-|1|300|-",
+        "ward.heat_bp_diastolic_max|INTEGER|WARD|-|-|1|300|-",
         "limits.discount_auto_approve|DECIMAL|LIMITS|10|-|0|100|PERCENT",
         "limits.price_change_approval|DECIMAL|LIMITS|30|-|0|100|PERCENT",
         "limits.minimum_advance|DECIMAL|LIMITS|1000|-|0|10000000|MONEY",
@@ -138,7 +142,8 @@ class SettingSchemaIT extends PostgresIntegrationTest {
             + "pending_value IS NOT NULL) AND source IS NULL", Integer.class)).isZero();
         assertThat(jdbc.queryForList("SELECT setting_key FROM core.setting WHERE requires_clinical_approval",
             String.class)).containsExactlyInAnyOrder("ward.round_times", "ward.vitals_interval", "ward.meal_times",
-            "limits.household_measures_in_orders");
+            "limits.household_measures_in_orders", "ward.heat_bp_systolic_min", "ward.heat_bp_systolic_max",
+            "ward.heat_bp_diastolic_min", "ward.heat_bp_diastolic_max");
         assertThat(jdbc.queryForObject("SELECT choices FROM core.setting WHERE setting_key = 'security.mfa'",
             String.class)).isEqualTo("ALL,ADMIN_CASHIER,OPTIONAL");
     }

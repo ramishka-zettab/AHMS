@@ -68,6 +68,8 @@ One word for one thing, on screen and on paper. Look here before translating a l
 | Charged separately | වෙනම අය කෙරේ | தனிக் கட்டணம் | `treatmentPlans.dayState.SEPARATE` |
 | Therapist | චිකිත්සකයා | சிகிச்சையாளர் | `therapists.title` |
 | Therapy session | ප්‍රතිකාර සැසිය | சிகிச்சை அமர்வு | `mySessions.title` |
+| Blood pressure | රුධිර පීඩනය | இரத்த அழுத்தம் | `mySessions.bloodPressure` |
+| Checks before the session | සැසියට පෙර පරීක්ෂාවන් | அமர்வுக்கு முந்தைய சோதனைகள் | `mySessions.preChecks` |
 | Did not come (no-show) | පැමිණියේ නැත | வரவில்லை | `therapySchedule.status.NO_SHOW` |
 | Nearly used up | අවසන් වීමට ආසන්න | முடியும் நிலையில் | `packages.state.NEARLY_USED` |
 | Cancelled | අවලංගු කර ඇත | ரத்துசெய்யப்பட்டது | `packages.state.CANCELLED` |

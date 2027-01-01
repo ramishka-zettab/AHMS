@@ -5,8 +5,7 @@
 import { HOSPITAL_TIME_ZONE } from '../../core/i18n/formats'
 import { createIdbCounterStore } from '../../core/offline/counterStore'
 import { getRecord, listRecords } from '../../core/offline/localStore'
-import { listEntries, readEntry } from '../../core/offline/outbox'
-import { openUserId } from '../../core/offline/vault'
+import { waitingEntries } from '../../core/offline/outbox'
 import type { DoctorOnDuty } from './api'
 
 export interface LocalPatient {
@@ -78,24 +77,12 @@ export async function storedDoctors(): Promise<OfflineDoctor[]> {
   })
 }
 
-/** The signed-in user's own waiting entries of one type. */
-async function waiting<T>(type: string): Promise<{ payload: T; eventAt: string }[]> {
-  const rows = (await listEntries()).filter(
-    // One handed over for approval was saved under a password its author has forgotten, and cannot be read.
-    (r) => r.status === 'PENDING' && r.userId === openUserId.value && !r.handOver,
-  )
-  const entries = await Promise.all(rows.map(readEntry))
-  return entries
-    .filter((e) => e.type === type)
-    .map((e) => ({ payload: JSON.parse(e.payload!) as T, eventAt: e.eventAt }))
-}
-
 /** Active patients kept here, and those registered here and not yet uploaded, matching the text. */
 export async function searchLocalPatients(query: string): Promise<LocalPatient[]> {
   const q = query.toLowerCase()
   const matches = (...values: (string | null | undefined)[]) =>
     values.some((v) => v?.toLowerCase().includes(q))
-  const registered = await waiting<{
+  const registered = await waitingEntries<{
     tempNumber: string
     registration: {
       firstName?: string
@@ -126,7 +113,7 @@ export async function searchLocalPatients(query: string): Promise<LocalPatient[]
 
 /** Whether this patient already has a walk-in from today waiting to upload. */
 export async function hasWaitingWalkIn(pid: string): Promise<boolean> {
-  return (await waiting<{ pid: string }>('opd.walk-in')).some(
+  return (await waitingEntries<{ pid: string }>('opd.walk-in')).some(
     (e) => e.payload.pid === pid && hospitalDate(new Date(e.eventAt)) === hospitalDate(),
   )
 }

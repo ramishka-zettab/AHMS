@@ -7,7 +7,7 @@ AHMS-42, step 2. SC3: **work offline, reconnect, and nothing is lost or doubled.
 - **Based on:** system plan, "Try it: an hour without internet"; prototype v10, walkthrough "A morning without internet".
 
 The plan also registers, dispenses and takes a payment while offline, and v10 shows a sync status page and the evening print. Only
-patient registration and walk-in check-in can be saved offline so far, so the actions here are three registrations and one walk-in. Each later module adds its own action
+patient registration, walk-in check-in and therapy sessions are part of this test so far, so the actions here are three registrations, one walk-in and one therapy session. Each later module adds its own action
 (see [Adding a module](#adding-a-module)).
 
 **Not covered:** this run does not force a change to be sent twice (a reply lost during upload), because a tester cannot time that
@@ -96,6 +96,21 @@ A new patient checked in without a connection (AHMS-100), on computer A, after s
   → verify: a token like `W-TSTA1-001` and "Saved on this computer. It reaches the doctor queue when it is sent." Write the token in
   the [results log](#results-log). The header now shows 6 waiting.
 
+## Therapy session
+
+A session recorded without a connection (AHMS-69), on computer B, after step 10 and while still offline.
+
+Before the test, online, as the admin: one user with the Therapist role and a therapist profile (`/admin/therapists`), a
+therapy that does not use heat, a room of its type, a price for both the therapy and a package, `limits.package_validity` and
+`ward.therapy_slot_times`. As a Receptionist: register `Test S1`, check them in and sell the package. As the therapist: type a
+plan that uses the package and book one session **for the day of the test**. Then sign in once as the therapist on computer B,
+open **My sessions**, and sign out. Signing in as the therapist does not touch the other user's waiting entries.
+
+- **S1.** As the therapist open **My sessions**, press **Start**, tick every check, type a blood pressure and save.
+  → verify: "Saved on this computer", and the session says "Waiting to be sent".
+- **S2.** Press **End session**, keep **Done**, and save. Sign out and sign in as the Receptionist user for step 11.
+  → verify: the session has no button any more.
+
 ## A stuck entry (AHMS-273)
 
 Run this after the pass above, on computer A, with the server's `OFFLINE_RECOVERY_KEY` set and `offline.admin_alert` at its
@@ -129,10 +144,14 @@ limited patient access shows no patients, which would look like lost work.
   → verify: the doctor's queue holds the W2 token **exactly once**, for `Test W1`, and the search finds **exactly one** `Test W1` with a
   permanent number.
 
+- **S3.** After step 11, sign in as the therapist on computer B, so their entries are sent. On the third device, as the
+  therapist, open **Therapy schedule**, and as a Receptionist open **Patient packages** for `Test S1`.
+  → verify: the session is there once and done; the package shows **exactly one** session used.
+
 ## Pass or fail
 
 **Pass:** on both computers, all eight patients are on the server exactly once, each with its own permanent number; `Test W1` is there
-once with the W2 token once in the doctor's queue (W3); and no entry was lost, typed again, refused or left waiting.
+once with the W2 token once in the doctor's queue (W3); the therapy session is done and used the package once (S3); and no entry was lost, typed again, refused or left waiting.
 
 Anything else is a **fail**. So is a result nobody wrote down.
 
@@ -162,6 +181,7 @@ Copy this block for each run. Keep the filled copy in this folder as `sc3-result
 | Upload time after reconnect | | |
 | Permanent numbers (1 to 4) | | |
 | Walk-in token (W2), and found in the queue (W3) | | not run |
+| Therapy session done, package sessions used (S3) | not run | |
 | Result (pass/fail) and notes | | |
 
 ## After
@@ -177,8 +197,9 @@ A module that works offline adds one action to steps 5 and 9 and one server chec
 |---|---|---|
 | Patient | Register a patient | One patient, permanent number |
 | OPD | Quick-register a walk-in and issue a token ([above](#walk-in-check-in)) | One patient; the token once in the doctor's queue |
+| Treatment | Start and end a therapy session ([above](#therapy-session)) | The session done; the package used once |
 | Pharmacy | Type a paper prescription and dispense | One prescription; stock reduced once |
 | Cashier | Take a payment | One receipt; amount counted once |
 
-The Patient and OPD rows are written. They can run once the items in [Before this can be run](#before-this-can-be-run) are in place. The others are
+The Patient, OPD and Treatment rows are written. They can run once the items in [Before this can be run](#before-this-can-be-run) are in place. The others are
 the plan's intent and are written when their screens exist.

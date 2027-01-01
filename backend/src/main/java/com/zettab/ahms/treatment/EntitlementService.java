@@ -242,20 +242,37 @@ public class EntitlementService {
             }
             return true;
         }
-        Boolean usable = jdbc.queryForObject("SELECT cancelled_at IS NULL AND patient_id = ? "
-                + "AND ?::date BETWEEN valid_from AND valid_to AND sessions_total > "
-                + "(SELECT count(DISTINCT treatment.session_day(s.starts_at)) FROM treatment.entitlement_usage u "
-                + "JOIN treatment.therapy_session s ON s.id = u.session_id WHERE u.entitlement_id = e.id "
-                + "AND treatment.session_day(s.starts_at) <> ?::date) "
-                + "FROM treatment.package_entitlement e WHERE id = ?", Boolean.class, session.patientId(),
-            session.day(), session.day(), entitlementId);
-        if (!Boolean.TRUE.equals(usable)) {
+        if (!covers(entitlementId, sessionId)) {
             throw new PackageConflictException("The package cannot be used for this session");
         }
         jdbc.update("INSERT INTO treatment.entitlement_usage (entitlement_id, session_id, created_by) "
             + "VALUES (?, ?, ?)", entitlementId, sessionId, userId);
         record("PACKAGE_SESSION_USED", entitlementId, userId, Map.of("sessionId", String.valueOf(sessionId)));
         return true;
+    }
+
+    /**
+     * Whether the package can pay for the session: not cancelled, the same patient, valid on that day, and with a day
+     * left. The package stays locked until the caller's transaction ends, so the answer holds for {@link #useSession}.
+     */
+    @Transactional
+    public boolean covers(long entitlementId, long sessionId) {
+        lock(entitlementId);
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT e.cancelled_at IS NULL AND e.patient_id = n.patient_id "
+                + "AND treatment.session_day(n.starts_at) BETWEEN e.valid_from AND e.valid_to AND e.sessions_total > "
+                + "(SELECT count(DISTINCT treatment.session_day(s.starts_at)) FROM treatment.entitlement_usage u "
+                + "JOIN treatment.therapy_session s ON s.id = u.session_id WHERE u.entitlement_id = e.id "
+                + "AND treatment.session_day(s.starts_at) <> treatment.session_day(n.starts_at)) "
+                + "FROM treatment.package_entitlement e, treatment.therapy_session n WHERE e.id = ? AND n.id = ?",
+            Boolean.class, entitlementId, sessionId));
+    }
+
+    /** Whether the patient holds a package on this day that was not cancelled, used up or not. */
+    @Transactional(readOnly = true)
+    public boolean holdsPackage(long patientId, LocalDate day) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM treatment.package_entitlement "
+            + "WHERE patient_id = ? AND cancelled_at IS NULL AND ?::date BETWEEN valid_from AND valid_to)",
+            Boolean.class, patientId, day));
     }
 
     private Optional<Sold> soldBy(String requestKey) {

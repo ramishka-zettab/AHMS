@@ -22,7 +22,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -45,13 +45,14 @@ public class SessionService {
         "session_therapist_no_overlap", FieldIssue.of("therapistIds", "TherapistBusy"),
         "therapy_session_patient_no_overlap", FieldIssue.of("time", "PatientBusy"));
     private static final String SELECT = "SELECT s.id, s.patient_id, s.therapy_id, t.name_en, t.name_si, t.name_ta, "
-        + "s.room_id, r.name AS room, s.starts_at, s.duration_minutes, s.buffer_minutes, s.status, s.reason_code, "
+        + "t.uses_heat, rec.rule_missed, s.room_id, r.name AS room, s.starts_at, s.duration_minutes, s.buffer_minutes, s.status, s.reason_code, "
         + "ARRAY(SELECT st.therapist_id FROM treatment.session_therapist st WHERE st.session_id = s.id "
         + "ORDER BY st.therapist_id) AS therapists, "
         + "(SELECT v.entitlement_id FROM treatment.treatment_plan_line l JOIN treatment.treatment_plan_version v "
         + "ON v.plan_id = l.plan_id WHERE l.id = s.plan_line_id ORDER BY v.version DESC LIMIT 1) AS entitlement_id "
         + "FROM treatment.therapy_session s JOIN treatment.therapy t ON t.id = s.therapy_id "
-        + "JOIN treatment.therapy_room r ON r.id = s.room_id ";
+        + "JOIN treatment.therapy_room r ON r.id = s.room_id "
+        + "LEFT JOIN treatment.session_record rec ON rec.session_id = s.id ";
 
     private final JdbcTemplate jdbc;
     private final TherapyService therapies;
@@ -135,23 +136,42 @@ public class SessionService {
     /** The sessions of a day that the signed-in user gives, with allergies, so every patient shown is audited. */
     @Transactional
     public List<MySession> mine(LocalDate date, String userId, String ip) {
-        List<Row> rows = query("WHERE s.starts_at >= ? AND s.starts_at < ? AND EXISTS (SELECT 1 "
-            + "FROM treatment.session_therapist st JOIN treatment.therapist_profile p ON p.id = st.therapist_id "
-            + "WHERE st.session_id = s.id AND p.user_id = ?) ORDER BY s.starts_at, s.id", startOf(date),
-            startOf(date.plusDays(1)), Long.valueOf(userId));
-        List<Long> ids = rows.stream().map(Row::patientId).distinct().toList();
-        Map<Long, PatientBrief> briefs = patients.briefs(ids);
-        for (Long patient : ids) {
+        List<Row> rows = given(date, userId);
+        for (Long patient : rows.stream().map(Row::patientId).distinct().toList()) {
             audit.record(new AuditEvent(userId, null, ip, "PATIENT_RECORD_VIEWED", "patient",
                 String.valueOf(patient), null, null, Map.of("view", "my-sessions")));
         }
+        return mySessions(rows);
+    }
+
+    /** What the therapist's computer keeps for work without a connection. The pull audits it. */
+    @Transactional(readOnly = true)
+    public List<OfflineDay> offlineDays(String userId) {
+        LocalDate today = LocalDate.now(clock.withZone(NumberSequenceService.HOSPITAL_ZONE));
+        return Stream.of(today, today.plusDays(1)).map(day -> new OfflineDay(day, mySessions(given(day, userId))))
+            .toList();
+    }
+
+    /** @param sessions of the one therapist, in order */
+    public record OfflineDay(LocalDate date, List<MySession> sessions) {
+    }
+
+    private List<Row> given(LocalDate date, String userId) {
+        return query("WHERE s.starts_at >= ? AND s.starts_at < ? AND EXISTS (SELECT 1 "
+            + "FROM treatment.session_therapist st JOIN treatment.therapist_profile p ON p.id = st.therapist_id "
+            + "WHERE st.session_id = s.id AND p.user_id = ?) ORDER BY s.starts_at, s.id", startOf(date),
+            startOf(date.plusDays(1)), Long.valueOf(userId));
+    }
+
+    private List<MySession> mySessions(List<Row> rows) {
+        Map<Long, PatientBrief> briefs = patients.briefs(rows.stream().map(Row::patientId).distinct().toList());
         return rows.stream().map(row -> {
             SessionView s = row.view();
             PatientBrief patient = briefs.get(row.patientId());
             return new MySession(s.id(), patient.pid(), patient.name(), patient.sexCode(), patient.age(),
                 patient.allergyStatus(), patient.allergies(), s.therapyNameEn(), s.therapyNameSi(),
                 s.therapyNameTa(), row.room(), s.time(), s.endsAt(), s.status(), s.reasonCode(),
-                sessionsLeft(row));
+                sessionsLeft(row), row.usesHeat(), row.ruleMissed());
         }).toList();
     }
 
@@ -255,7 +275,7 @@ public class SessionService {
             .toLocalTime();
         LocalTime ends = time.plusMinutes(rs.getInt("duration_minutes"));
         return new Row(rs.getLong("patient_id"), rs.getString("room"), rs.getObject("entitlement_id", Long.class),
-            new SessionView(rs.getLong("id"), null, null, rs.getLong("therapy_id"), rs.getString("name_en"),
+            rs.getBoolean("uses_heat"), rs.getString("rule_missed"), new SessionView(rs.getLong("id"), null, null, rs.getLong("therapy_id"), rs.getString("name_en"),
                 rs.getString("name_si"), rs.getString("name_ta"), rs.getLong("room_id"),
                 List.of((Long[]) rs.getArray("therapists").getArray()), time, ends,
                 ends.plusMinutes(rs.getInt("buffer_minutes")), SessionStatus.valueOf(rs.getString("status")),
@@ -272,6 +292,7 @@ public class SessionService {
     }
 
     /** A session without the patient's name, which another module keeps. */
-    private record Row(long patientId, String room, Long entitlementId, SessionView view) {
+    private record Row(long patientId, String room, Long entitlementId, boolean usesHeat, String ruleMissed,
+            SessionView view) {
     }
 }

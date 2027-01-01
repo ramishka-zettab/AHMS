@@ -186,7 +186,9 @@ GET /api/v1/treatment/sessions treatment.plan.manage
 POST /api/v1/treatment/sessions treatment.plan.manage
 GET /api/v1/treatment/sessions/mine therapy.session.record
 POST /api/v1/treatment/sessions/{id}/cancel treatment.plan.manage
+POST /api/v1/treatment/sessions/{id}/end therapy.session.record
 POST /api/v1/treatment/sessions/{id}/no-show treatment.plan.manage
+POST /api/v1/treatment/sessions/{id}/start therapy.session.record
 GET /api/v1/treatment/therapies settings.edit
 POST /api/v1/treatment/therapies settings.edit
 PUT /api/v1/treatment/therapies/{id} settings.edit

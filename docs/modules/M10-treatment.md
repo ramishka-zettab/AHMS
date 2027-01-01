@@ -2,14 +2,14 @@
 
 - **Jira epic:** M10 · Treatment
 - **Built so far:** AHMS-48 (tables, therapy catalogue), AHMS-53 (packages and entitlements),
-  AHMS-61 (treatment plans), AHMS-65 (session scheduler)
+  AHMS-61 (treatment plans), AHMS-65 (session scheduler), AHMS-69 (session record)
 
 ## Purpose
 The therapies the hospital gives, the packages it sells, each patient's treatment plan and the therapy sessions.
 
 ## Screens
 **Therapy catalogue** (`/admin/therapies`, admin): name in three languages, minutes, room type, staff needed, price list
-item, usual oil and temperature, in use or not.
+item, usual oil and temperature, whether it uses heat, in use or not.
 
 **Package catalogue** (`/admin/packages`, admin): name in three languages, days, sessions, price list item, in use or not.
 
@@ -23,7 +23,7 @@ day and its state; sell a package at a visit of today; cancel an unused one.
 time, from a plan or on its own; cancel it or mark a no-show, with a reason.
 
 **My sessions** (`/my-sessions`, therapist): the signed-in therapist's own day in order, with allergies and package sessions
-left.
+left. Here a session is started (checks and blood pressure), ended in full or in part, or skipped. Works offline.
 
 **Therapy rooms** (`/admin/therapy-rooms`) and **Therapists** (`/admin/therapists`), admin: what sessions are booked on.
 
@@ -32,8 +32,7 @@ left.
 [treatment plans](../api/treatment-plans.md), [sessions, rooms and therapists](../api/therapy-sessions.md).
 
 ## Entities
-Schema `treatment`, `V056` to `V059` ([database](../database.md#treatment)). Starting and ending a session, and using the
-package for it (`EntitlementService.useSession`), is AHMS-69.
+Schema `treatment`, `V056` to `V060` ([database](../database.md#treatment)).
 
 ## Rules
 - A therapy takes 10 to 180 minutes and needs 1 to 4 staff.
@@ -57,6 +56,12 @@ package for it (`EntitlementService.useSession`), is AHMS-69.
 - A session follows C24: scheduled, in progress, then done, partly done or skipped; or cancelled or no-show. All but the
   first two and done need a reason. A session that does not happen frees its time.
 
+- A session starts only on its own day, by one of its therapists, with every pre-check ticked and the blood pressure typed
+  (AHMS-69). A therapy that uses heat starts only within the hospital's limits; the screen says to ask the doctor. There is
+  no override: measure again, or skip with a reason.
+- A completed or partial session uses the package of the patient's plan, or sends one charge when that package does not cover
+  it. Never both, and never twice.
+
 ## Therapy defaults
 None is in code, and none has a starting value: the hospital supplies them (Q26).
 
@@ -73,21 +78,26 @@ None is in code, and none has a starting value: the hospital supplies them (Q26)
 | `ward.therapy_slot_times` | no session can be booked |
 | `ward.therapy_buffer` (starts at 15, from AHMS-65) | no session can be booked |
 | `ward.therapy_same_sex` (starts at YES, the default of Q44) | the rule is on |
+| `ward.heat_bp_systolic_min`, `_max`, `ward.heat_bp_diastolic_min`, `_max` (clinical approval) | no therapy that uses heat can start |
 | `limits.package_validity` | nothing can be sold |
 | `limits.package_cancel_window` | nothing can be cancelled |
 | `limits.package_nearly_used` (starts at 2, from AHMS-53) | nothing is called nearly used up |
 
 ## Offline mode
-The catalogues, the plans and the schedule need a connection, like the price list. "My sessions" does too until
-AHMS-69. So does selling or cancelling a package, because it sends or
-reverses a charge.
+The catalogues, the plans and the schedule need a connection, like the price list. So does selling or cancelling a package,
+because it sends or reverses a charge.
+
+"My sessions" works offline on a computer that is set up: it shows today and tomorrow as last received, checks the same
+rules against the limits kept there, and saves starts and ends for [upload](../api/therapy-sessions.md#offline-upload). A
+start that misses a rule by the time it is uploaded is recorded and marked, and the screen says to tell the doctor.
 
 ## Charges emitted
 | When | Kind | Idempotency key |
 |---|---|---|
 | A package is sold at a visit or an admission | `PACKAGE` | `treatment-package-<entitlement id>` |
+| A session ends in full or in part without a package that covers it | `THERAPY` | `treatment-session-<session id>` |
 
-Cancelling reverses it. Sessions outside a package (AHMS-69) will send theirs.
+Cancelling reverses it.
 
 ## Permissions
 `settings.edit`, full grant, for the catalogues. `package.sell` to sell (full) or only see the list (limited), and
@@ -99,6 +109,9 @@ Cancelling reverses it. Sessions outside a package (AHMS-69) will send theirs.
 - No package, price, validity or cancellation period is known yet (Q26).
 - `package.cancel` for Admin only is a proposal.
 - On which days "twice a week" falls: built as the 1st and 4th day of each 7 days, counted from the line's first day.
+- The pre-checks are proposed (patient identified, consent, allergies, contraindications) and wait for clinical sign-off. The
+  blood pressure limits have no value until a clinician sets them.
+- A partial session is charged in full, and partial and skipped share one reason list: both proposed.
 - No therapy, room type, oil or slot time is known yet (Q26: real values needed before go-live).
 - A patient recorded as "other" can only be booked with a therapist recorded the same, unless the admin turns the same-sex
   rule off. The hospital must say what it wants here (Q44).

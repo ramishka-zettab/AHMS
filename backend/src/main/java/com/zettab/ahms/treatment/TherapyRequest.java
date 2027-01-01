@@ -24,6 +24,7 @@ public record TherapyRequest(
         @NotNull Long priceItemId,
         @Size(max = 49) String defaultOil,
         @Digits(integer = 3, fraction = 1) BigDecimal defaultTemperatureC,
+        @NotNull Boolean usesHeat,
         Boolean active,
         Long lockVersion) {
 

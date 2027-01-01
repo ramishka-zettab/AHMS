@@ -605,6 +605,60 @@ class TreatmentSchemaIT extends PostgresIntegrationTest {
         }
     }
 
+    private long started(int systolic, int diastolic) {
+        long session = session(patient(), "SCHEDULED", null);
+        jdbc.update("INSERT INTO treatment.session_record (session_id, bp_systolic, bp_diastolic, started_at, "
+            + "started_by) VALUES (?, ?, ?, now(), 'test')", session, systolic, diastolic);
+        return session;
+    }
+
+    @Test
+    void aBloodPressureIsPossible() {
+        rolledBack(() -> started(120, 80));
+        for (int[] pressure : new int[][] {{80, 80}, {301, 80}, {80, 0}}) {
+            refused("session_record_bp", () -> started(pressure[0], pressure[1]));
+        }
+    }
+
+    @Test
+    void aStartAndAnEndAreRecordedInFull() {
+        String insert = "INSERT INTO treatment.session_record (session_id, %s) VALUES (?, %s)";
+        refused("session_record_start_complete", () -> jdbc.update(insert.formatted("started_at, started_by",
+            "now(), 'test'"), session(patient(), "SCHEDULED", null)));
+        refused("session_record_end_complete", () -> jdbc.update(insert.formatted("ended_at", "now()"),
+            session(patient(), "SCHEDULED", null)));
+        refused("session_record_not_empty", () -> jdbc.update(insert.formatted("rule_missed", "NULL"),
+            session(patient(), "SCHEDULED", null)));
+        refused("session_record_rule_missed", () -> jdbc.update(insert.formatted(
+            "ended_at, ended_by, closed_at, rule_missed", "now(), 'test', now(), 'OTHER'"),
+            session(patient(), "SCHEDULED", null)));
+    }
+
+    @Test
+    void aSessionRecordIsEndedOnceAndNeverChangedOrDeleted() {
+        String end = "UPDATE treatment.session_record SET ended_at = now(), ended_by = 'test', closed_at = now() "
+            + "WHERE session_id = ?";
+        rolledBack(() -> assertThat(jdbc.update(end, started(120, 80))).isEqualTo(1));
+        refused("ended once and never changed", () -> {
+            long session = started(120, 80);
+            jdbc.update(end, session);
+            jdbc.update(end, session);
+        });
+        refused("ended once and never changed", () -> jdbc.update(
+            "UPDATE treatment.session_record SET bp_systolic = 130 WHERE session_id = ?", started(120, 80)));
+        refused("never deleted", () -> jdbc.update("DELETE FROM treatment.session_record WHERE session_id = ?",
+            started(120, 80)));
+        String tick = "INSERT INTO treatment.session_pre_check (session_id, check_code) VALUES (?, 'TEST')";
+        refused("a pre-check is never changed", () -> {
+            jdbc.update(tick, started(120, 80));
+            jdbc.update("UPDATE treatment.session_pre_check SET check_code = 'B' WHERE check_code = 'TEST'");
+        });
+        refused("never deleted", () -> {
+            jdbc.update(tick, started(120, 80));
+            jdbc.update("DELETE FROM treatment.session_pre_check WHERE check_code = 'TEST'");
+        });
+    }
+
     /** The hospital supplies the room types and oils, so the lists start empty. */
     @Test
     void theRoomTypeAndOilListsExist() {

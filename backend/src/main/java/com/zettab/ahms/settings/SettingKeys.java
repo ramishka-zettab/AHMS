@@ -44,6 +44,10 @@ public final class SettingKeys {
     public static final String WARD_THERAPY_SLOT_TIMES = "ward.therapy_slot_times";
     public static final String WARD_THERAPY_BUFFER = "ward.therapy_buffer";
     public static final String WARD_THERAPY_SAME_SEX = "ward.therapy_same_sex";
+    public static final String WARD_HEAT_BP_SYSTOLIC_MIN = "ward.heat_bp_systolic_min";
+    public static final String WARD_HEAT_BP_SYSTOLIC_MAX = "ward.heat_bp_systolic_max";
+    public static final String WARD_HEAT_BP_DIASTOLIC_MIN = "ward.heat_bp_diastolic_min";
+    public static final String WARD_HEAT_BP_DIASTOLIC_MAX = "ward.heat_bp_diastolic_max";
     public static final String LIMITS_DISCOUNT_AUTO_APPROVE = "limits.discount_auto_approve";
     public static final String LIMITS_PRICE_CHANGE_APPROVAL = "limits.price_change_approval";
     public static final String LIMITS_MINIMUM_ADVANCE = "limits.minimum_advance";

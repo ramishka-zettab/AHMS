@@ -114,6 +114,12 @@
     "PatientBusy": "The patient already has a session at this time.",
     "StaffCount": "Choose exactly as many therapists as the therapy needs.",
     "SameSex": "The therapist must be the same sex as the patient.",
+    "PreCheckMissing": "Tick every check, or skip the session with a reason.",
+    "BpOrder": "The lower value must be below the upper one.",
+    "BpWindowNotSet": "The blood pressure limits for heat therapies are not set, so it cannot start. Ask the doctor.",
+    "BpOutsideWindow": "The blood pressure is outside the limits for heat therapies. Ask the doctor.",
+    "NotToday": "This session is not planned for today.",
+    "NoPrice": "There is no price for this day. Ask an administrator to add one.",
     "DateOrder": "The end date cannot be before the start date.",
     "TooManyRows": "Too many rows for one file. Choose a shorter period.",
     "invalid": "Invalid value",
@@ -789,7 +795,8 @@
       "visitType": "Visit type",
       "complaint": "Main complaint",
       "noticeVersion": "Privacy notice version",
-      "version": "Record version edited"
+      "version": "Record version edited",
+      "sessionId": "Session number"
     }
   },
   "syncStatus": {
@@ -835,7 +842,9 @@
     "changeType": {
       "patient_register": "Patient registration",
       "patient_update": "Patient details change",
-      "opd_walk-in": "Walk-in check-in"
+      "opd_walk-in": "Walk-in check-in",
+      "treatment_session-start": "Therapy session start",
+      "treatment_session-end": "Therapy session end"
     }
   },
   "walkIn": {
@@ -1289,7 +1298,9 @@
     "carton": "Carton",
     "perCarton": "{size} {unit} per carton",
     "import": {
-      "field": { "reorderLevel": "Reorder level (in the row’s unit)" },
+      "field": {
+        "reorderLevel": "Reorder level (in the row’s unit)"
+      },
       "title": "Import item list",
       "hint": "The Head Office item list: a CSV or XLSX file with these column headings. Check it first; only good rows are saved. name_en is a medicine already in the catalogue. carton_size and reorder_level are counted in unit. No stock is added.",
       "imported": "Store items saved: {count}"
@@ -1319,6 +1330,8 @@
     "noPrice": "No price yet",
     "oil": "Usual oil",
     "temperature": "Usual temperature (°C)",
+    "usesHeat": "Uses heat",
+    "usesHeatHint": "Before each session the blood pressure must be within the limits in Settings.",
     "status": "Status",
     "active": "In use",
     "inactive": "Not in use",
@@ -1527,10 +1540,33 @@
   },
   "mySessions": {
     "title": "My sessions",
-    "offline": "You are offline. Your sessions cannot be loaded until the connection is back.",
+    "offline": "You are offline, and this computer cannot save sessions. Wait for the connection, or ask for this computer to be set up.",
     "empty": "You have no sessions on this day.",
     "age": "age {n}",
-    "left": "Package sessions left: {n}"
+    "left": "Package sessions left: {n}",
+    "offlineQueue": "You are offline. Sessions of today and tomorrow are shown as this computer last received them. What you record is saved here and sent later.",
+    "notStored": "The sessions of this day are not on this computer.",
+    "saved": "The session was saved.",
+    "queued": "Saved on this computer. It is sent when the connection is back.",
+    "waiting": "Waiting to be sent",
+    "start": "Start",
+    "end": "End session",
+    "recordOf": "Record the session of {name}",
+    "skip": "Skip this session",
+    "startInstead": "Start it instead",
+    "preChecks": "Checks before the session",
+    "checksFailed": "The checks could not be loaded, so the session cannot start. Close this and try again.",
+    "bloodPressure": "Blood pressure (mmHg)",
+    "systolic": "Upper (systolic)",
+    "diastolic": "Lower (diastolic)",
+    "heat": "This therapy uses heat. It can start only while the blood pressure is within the hospital's limits.",
+    "outcome": "How did it end?",
+    "changed": "This session was changed meanwhile. Close this and look at the list again.",
+    "ruleMissed": {
+      "PRE_CHECK_MISSING": "Not every check was ticked when this session started. Tell the doctor.",
+      "BP_WINDOW_NOT_SET": "The blood pressure limits were not set when this session started. Tell the doctor.",
+      "BP_OUTSIDE_WINDOW": "The blood pressure was outside the limits when this session started. Tell the doctor."
+    }
   },
   "therapyRooms": {
     "title": "Therapy rooms",

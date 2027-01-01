@@ -4,7 +4,7 @@ import { request, transaction } from './db'
 import { DEVICE_KEY, readDeviceRow } from './device'
 import { prepareSwap, writeSwap } from './localStore'
 import { sealCopy, type RecoveryKey, type SealedCopy } from './sealedCopy'
-import { assertCurrentKey, requireVault } from './vault'
+import { assertCurrentKey, openUserId, requireVault } from './vault'
 
 /**
  * Changes waiting to be uploaded (AHMS-156), numbered without gaps in the order they were made, because the server
@@ -174,6 +174,18 @@ export async function countUnsent(userId: string): Promise<number> {
 export async function readEntry({ body, ...header }: EntryRow): Promise<Entry> {
   const { key } = requireVault()
   return { ...header, ...(await decryptJson<EntryBody>(key, body, place(header))) }
+}
+
+/** The signed-in user's own waiting entries of one type, in the order they were made. */
+export async function waitingEntries<T>(type: string): Promise<{ payload: T; eventAt: string }[]> {
+  const rows = (await listEntries()).filter(
+    // One handed over for approval was saved under a password its author has forgotten, and cannot be read.
+    (r) => r.status === 'PENDING' && r.userId === openUserId.value && !r.handOver,
+  )
+  const entries = await Promise.all(rows.map(readEntry))
+  return entries
+    .filter((e) => e.type === type)
+    .map((e) => ({ payload: JSON.parse(e.payload!) as T, eventAt: e.eventAt }))
 }
 
 type Flags = Pick<EntryHeader, 'held' | 'unopenable' | 'handOver'>

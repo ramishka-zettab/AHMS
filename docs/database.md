@@ -423,6 +423,9 @@ it; the sessions of one day use one package session together),
 - `V059` (AHMS-65): a session has a room and, in `session_therapist`, its therapists. Exclusion constraints refuse a second
   session of a room or therapist within its minutes and buffer, and of a patient within its minutes. A session that does
   not happen has an empty `busy` range, so it frees its time. A trigger allows only the state changes of the lifecycle. `ipd.admission.package_id` still has no foreign key.
+- `V060` (AHMS-69): `therapy.uses_heat`; `session_record`, one per session, with the blood pressure, who started and ended it
+  and when, and `rule_missed` for an offline start; `session_pre_check`, the checks ticked. What is recorded is never changed
+  or deleted.
 ```mermaid
 erDiagram
     PRICE_ITEM ||--o{ THERAPY : prices
@@ -447,6 +450,8 @@ erDiagram
     TREATMENT_PLAN_LINE |o--o{ THERAPY_SESSION : "is done in"
     PACKAGE_ENTITLEMENT ||--o{ ENTITLEMENT_USAGE : "is used by"
     THERAPY_SESSION ||--o| ENTITLEMENT_USAGE : "uses"
+    THERAPY_SESSION ||--o| SESSION_RECORD : "is recorded in"
+    SESSION_RECORD ||--o{ SESSION_PRE_CHECK : "was checked with"
 ```
 
 ### ipd (inpatient)

@@ -1,6 +1,6 @@
 # Therapy sessions, rooms and therapists API
 
-AHMS-65. Paths are under `/api/v1/treatment`.
+AHMS-65, AHMS-69. Paths are under `/api/v1/treatment`.
 
 ## Sessions
 
@@ -10,7 +10,9 @@ AHMS-65. Paths are under `/api/v1/treatment`.
 | `POST /sessions` `{pid, therapyId, planLineId, roomId, therapistIds, date, time}` | same | 201 with the session, or 400 naming the rule that refuses it |
 | `POST /sessions/{id}/cancel` `{reasonCode}` | same | reason from `session_cancel_reason`. 409 when it is not scheduled any more |
 | `POST /sessions/{id}/no-show` `{reasonCode}` | same | reason from `session_no_show_reason`. 409 as above |
-| `GET /sessions/mine?date=` | `therapy.session.record` | the signed-in therapist's sessions, with allergies and package sessions left. Every patient shown is audited as `PATIENT_RECORD_VIEWED` |
+| `GET /sessions/mine?date=` | `therapy.session.record` | the signed-in therapist's sessions, with allergies, package sessions left, `usesHeat` and `ruleMissed`. Every patient shown is audited as `PATIENT_RECORD_VIEWED` |
+| `POST /sessions/{id}/start` `{systolic, diastolic, preChecks}` | `therapy.session.record` | 204. See [Recording a session](#recording-a-session-ahms-69) |
+| `POST /sessions/{id}/end` `{outcome, reasonCode}` | same | 204. `DONE`, `PARTIAL` or `SKIPPED` |
 
 What refuses a booking (`validation.<code>` on the field):
 
@@ -29,9 +31,46 @@ What refuses a booking (`validation.<code>` on the field):
 A repeated booking is refused with a busy code, so it never makes a second session.
 
 States: `SCHEDULED` → `IN_PROGRESS`, `SKIPPED`, `CANCELLED`, `NO_SHOW`; `IN_PROGRESS` → `DONE`, `PARTIAL`, `SKIPPED`. The
-others are final. Starting and ending a session is AHMS-69.
+others are final.
 
 Audit: `THERAPY_SESSION_BOOKED`, `THERAPY_SESSION_CANCELLED`, `THERAPY_SESSION_NO_SHOW`, with ids and the reason code.
+
+## Recording a session (AHMS-69)
+
+Only a therapist of the session records it; for anyone else it is a 404. The same start or end sent again changes nothing.
+409 when the session is in another state.
+
+**Start**, on the session's own day (Asia/Colombo). What refuses it:
+
+| Field | Code | Rule |
+|---|---|---|
+| `session` | `NotToday` | the session is planned for another day |
+| `preChecks` | `PreCheckMissing` | not every item in use of `session_pre_check` is ticked |
+| `preChecks` | `UnknownCode` | not an item of that list |
+| `diastolic` | `BpOrder` | not below the systolic value |
+| `systolic` | `BpWindowNotSet` | the therapy uses heat and one of the four `ward.heat_bp_*` settings is not set |
+| `systolic` | `BpOutsideWindow` | the therapy uses heat and the blood pressure is outside those settings |
+
+**End**: `PARTIAL` and `SKIPPED` need a reason from `session_skip_reason`. A session that has not started can only be skipped.
+
+**What `DONE` and `PARTIAL` cost**, decided once, in the same transaction:
+
+1. The package of the patient's plan, when it covers that day. The sessions of one day use one package session together.
+   No charge is sent.
+2. Otherwise one `THERAPY` charge at the price of the session's day, with the key `treatment-session-<id>`. `NoPrice` on
+   `priceItemId` when there is no price for that day. Who pays follows the admission of that time, else the visit of that
+   day, else the patient's usual type.
+
+Audit: `THERAPY_SESSION_STARTED`, `_DONE`, `_PARTIAL`, `_SKIPPED`, with ids, codes and how it was paid. Blood pressure is
+not in the audit.
+
+### Offline upload
+
+Change types `treatment.session-start` and `treatment.session-end`; the payload is the body above plus `sessionId`. The
+times are those of the computer. A start that misses a rule when it arrives is **recorded and marked** (`ruleMissed`:
+`PRE_CHECK_MISSING`, `BP_WINDOW_NOT_SET`, `BP_OUTSIDE_WINDOW`), because the treatment was already given.
+Refused: `NOT_FOUND` (unknown, or not this therapist's), `SESSION_CLOSED` (cancelled or ended meanwhile),
+`VALIDATION_FAILED`. The list kept on the computer is [`therapySessions`](sync-pull.md#module-lists).
 
 ## Rooms and therapists
 

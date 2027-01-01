@@ -87,6 +87,23 @@ export interface MySession extends TherapyNames {
   reasonCode: string | null
   /** Of the package the patient's plan uses; null without a package. */
   sessionsLeft: number | null
+  /** The blood pressure window applies before it starts (AHMS-69). */
+  usesHeat: boolean
+  /** The rule an offline start did not meet by the time it was uploaded. */
+  ruleMissed: 'PRE_CHECK_MISSING' | 'BP_WINDOW_NOT_SET' | 'BP_OUTSIDE_WINDOW' | null
+}
+
+export interface SessionStart {
+  systolic: number
+  diastolic: number
+  /** Codes of the list `session_pre_check`. */
+  preChecks: string[]
+}
+
+export type Outcome = 'DONE' | 'PARTIAL' | 'SKIPPED'
+export interface SessionEnd {
+  outcome: Outcome
+  reasonCode: string | null
 }
 
 /** Patient numbers travel in the body, never in the URL. */
@@ -107,6 +124,13 @@ export function createTherapyScheduleApi(client: AxiosInstance = createAppHttpCl
     },
     async mine(date: string): Promise<MySession[]> {
       return (await client.get<MySession[]>(`${BASE}/sessions/mine`, { params: { date } })).data
+    },
+    /** The same start or end again changes nothing. */
+    async start(id: number, start: SessionStart): Promise<void> {
+      await client.post(`${BASE}/sessions/${id}/start`, start)
+    },
+    async end(id: number, end: SessionEnd): Promise<void> {
+      await client.post(`${BASE}/sessions/${id}/end`, end)
     },
     async rooms(): Promise<Room[]> {
       return (await client.get<Room[]>(`${BASE}/rooms`)).data

@@ -108,6 +108,8 @@ const mine = (over: Partial<MySession> = {}): MySession => ({
   status: 'SCHEDULED',
   reasonCode: null,
   sessionsLeft: 3,
+  usesHeat: false,
+  ruleMissed: null,
   ...over,
 })
 const fakeApi = (over: Partial<TherapyScheduleApi> = {}): TherapyScheduleApi => ({
@@ -116,6 +118,8 @@ const fakeApi = (over: Partial<TherapyScheduleApi> = {}): TherapyScheduleApi => 
   book: vi.fn().mockResolvedValue(undefined),
   leave: vi.fn().mockResolvedValue(undefined),
   mine: vi.fn().mockResolvedValue([mine()]),
+  start: vi.fn().mockResolvedValue(undefined),
+  end: vi.fn().mockResolvedValue(undefined),
   rooms: vi.fn().mockResolvedValue(day().rooms),
   addRoom: vi.fn().mockResolvedValue(undefined),
   changeRoom: vi.fn().mockResolvedValue(undefined),
@@ -393,6 +397,114 @@ describe('my sessions', () => {
     expect(wrapper.find('[data-test="empty"]').exists()).toBe(true)
     await offline()
     expect(wrapper.find('[data-test="offline"]').exists()).toBe(true)
+  })
+
+  const pressure = async (upper: string, lower: string) => {
+    await body().find('[data-test="systolic"] input').setValue(upper)
+    await body().find('[data-test="diastolic"] input').setValue(lower)
+  }
+  const tickAll = async () => {
+    for (const code of ['OTHER', 'FEMALE', 'OIL'])
+      await body().find(`[data-test="check-${code}"] input`).setValue(true)
+  }
+
+  it('starts a session once every check is ticked and the blood pressure is given', async () => {
+    const { api } = await open(MySessionsPage)
+    await click('record-1')
+    await submit('record-form')
+    expect(find('checks-error').text()).toBe(en.validation.PreCheckMissing)
+    expect(find('systolic').text()).toContain(en.validation.Range)
+    await tickAll()
+    await pressure('80', '80')
+    await submit('record-form')
+    expect(find('diastolic').text()).toContain(en.validation.BpOrder)
+    expect(api.start).not.toHaveBeenCalled()
+    await pressure(' 120 ', '80')
+    await submit('record-form')
+    expect(api.start).toHaveBeenCalledWith(1, {
+      systolic: 120,
+      diastolic: 80,
+      preChecks: ['OTHER', 'FEMALE', 'OIL'],
+    })
+    expect(find('sent').exists()).toBe(true)
+    expect(api.mine).toHaveBeenCalledTimes(2)
+  })
+
+  it('tells the therapist to ask the doctor when the server blocks a heat therapy', async () => {
+    const start = vi.fn().mockRejectedValue(refusal(400, 'systolic', 'BpOutsideWindow'))
+    await open(
+      MySessionsPage,
+      fakeApi({ start, mine: vi.fn().mockResolvedValue([mine({ usesHeat: true })]) }),
+    )
+    await click('record-1')
+    expect(find('heat').exists()).toBe(true)
+    await tickAll()
+    await pressure('180', '80')
+    await submit('record-form')
+    expect(find('systolic').text()).toContain(en.validation.BpOutsideWindow)
+    expect(find('record-dialog').exists()).toBe(true)
+  })
+
+  it('skips a session before it starts, with a reason', async () => {
+    const { wrapper, api } = await open(MySessionsPage)
+    await click('record-1')
+    await click('skip')
+    expect(find('outcome-DONE').exists()).toBe(false)
+    await submit('record-form')
+    expect(api.end).not.toHaveBeenCalled()
+    await choose(wrapper, 'reason', 'OTHER')
+    await submit('record-form')
+    expect(api.end).toHaveBeenCalledWith(1, { outcome: 'SKIPPED', reasonCode: 'OTHER' })
+  })
+
+  it('ends a running session in full, or in part with a reason', async () => {
+    const running = () =>
+      fakeApi({ mine: vi.fn().mockResolvedValue([mine({ status: 'IN_PROGRESS' })]) })
+    const full = await open(MySessionsPage, running())
+    await click('record-1')
+    expect(find('reason').exists()).toBe(false)
+    await submit('record-form')
+    expect(full.api.end).toHaveBeenCalledWith(1, { outcome: 'DONE', reasonCode: null })
+    full.wrapper.unmount()
+
+    const part = await open(MySessionsPage, running())
+    await click('record-1')
+    await body().find('[data-test="outcome-PARTIAL"] input').setValue(true)
+    await submit('record-form')
+    expect(part.api.end).not.toHaveBeenCalled()
+    await choose(part.wrapper, 'reason', 'OTHER')
+    await submit('record-form')
+    expect(part.api.end).toHaveBeenCalledWith(1, { outcome: 'PARTIAL', reasonCode: 'OTHER' })
+  })
+
+  it('words a changed session and a missing price', async () => {
+    const end = vi
+      .fn()
+      .mockRejectedValueOnce(refusal(409))
+      .mockRejectedValueOnce(refusal(400, 'priceItemId', 'NoPrice'))
+    await open(
+      MySessionsPage,
+      fakeApi({ end, mine: vi.fn().mockResolvedValue([mine({ status: 'IN_PROGRESS' })]) }),
+    )
+    await click('record-1')
+    await submit('record-form')
+    expect(find('record-error').text()).toContain(en.mySessions.changed)
+    await submit('record-form')
+    expect(find('record-error').text()).toContain(en.validation.NoPrice)
+  })
+
+  it('offers no record of a finished session or of another day, and warns about a missed rule', async () => {
+    const list = [mine({ status: 'DONE', ruleMissed: 'BP_OUTSIDE_WINDOW' }), mine({ id: 2 })]
+    const { wrapper } = await open(
+      MySessionsPage,
+      fakeApi({ mine: vi.fn().mockResolvedValue(list) }),
+    )
+    expect(find('record-1').exists()).toBe(false)
+    expect(find('rule-missed').text()).toContain(en.mySessions.ruleMissed.BP_OUTSIDE_WINDOW)
+    expect(find('record-2').exists()).toBe(true)
+    await wrapper.find('[data-test="next"]').trigger('click')
+    await flushPromises()
+    expect(find('record-2').exists()).toBe(false)
   })
 })
 

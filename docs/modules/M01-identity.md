@@ -71,6 +71,10 @@ and Tamil labels are draft wording for the hospital's language reviewer.
 | `ward.therapy_slot_times` ([M10](M10-treatment.md#therapy-defaults)) | TIME_LIST | unset | 1 to 48 | |
 | `ward.therapy_buffer` ([M10](M10-treatment.md#settings-used)) | INTEGER | 15 | 0 to 120 | MINUTES |
 | `ward.therapy_same_sex` ([M10](M10-treatment.md#settings-used)) | CHOICE | YES | YES, NO | |
+| `ward.heat_bp_systolic_min` (clinical, [M10](M10-treatment.md#settings-used)) | INTEGER | unset | 1 to 300 | mmHg, in the label |
+| `ward.heat_bp_systolic_max` (clinical, [M10](M10-treatment.md#settings-used)) | INTEGER | unset | 1 to 300 | mmHg, in the label |
+| `ward.heat_bp_diastolic_min` (clinical, [M10](M10-treatment.md#settings-used)) | INTEGER | unset | 1 to 300 | mmHg, in the label |
+| `ward.heat_bp_diastolic_max` (clinical, [M10](M10-treatment.md#settings-used)) | INTEGER | unset | 1 to 300 | mmHg, in the label |
 | `limits.discount_auto_approve` | DECIMAL | 10 | 0 to 100 | percent |
 | `limits.price_change_approval` | DECIMAL | 30 | 0 to 100 | percent |
 | `limits.minimum_advance` | DECIMAL | 1000 | 0 to 10000000 | money |

@@ -109,7 +109,7 @@ class TherapyCatalogueIT extends PostgresIntegrationTest {
     private ObjectNode therapy(long priceItem) {
         return JSON.createObjectNode().put("nameEn", unique()).put("nameSi", "පරීක්ෂණ").put("durationMinutes", 60)
             .put("roomType", roomType).put("staffCount", 2).put("priceItemId", priceItem).put("defaultOil", oil)
-            .put("defaultTemperatureC", 40.5);
+            .put("defaultTemperatureC", 40.5).put("usesHeat", true);
     }
 
     private JsonNode create(ObjectNode body) throws Exception {
@@ -154,6 +154,7 @@ class TherapyCatalogueIT extends PostgresIntegrationTest {
         assertThat(row.get("price").decimalValue()).isEqualByComparingTo("1500.00");
         assertThat(row.get("defaultOil").asString()).isEqualTo(oil);
         assertThat(row.get("defaultTemperatureC").decimalValue()).isEqualByComparingTo("40.5");
+        assertThat(row.get("usesHeat").asBoolean()).isTrue();
         assertThat(row.get("active").asBoolean()).isTrue();
         assertThat(audited("THERAPY_CREATED", id)).isEqualTo(1);
     }

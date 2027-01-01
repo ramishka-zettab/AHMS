@@ -64,6 +64,8 @@ lets a therapist reach a plan before any session is assigned to them; it is not 
   see what is taken. No clinical notes, allergies or money.
 - **My sessions** (`therapy.session.record`, full or limited): only sessions the signed-in user is a therapist of, filtered
   in SQL, with the patient's allergies. No therapist id is read from the request. Audited per patient.
+- **Recording** (AHMS-69): the same sessions only, online and by upload; any other is a 404. Today's and tomorrow's are also
+  kept, encrypted, on the computers the therapist signs in on.
 
 ### Clinical history (AHMS-112)
 

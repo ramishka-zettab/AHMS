@@ -31,6 +31,8 @@ const lists = {
   relationship: useReferenceList('relationship', refApi),
   allergyType: useReferenceList('allergy_type', refApi),
   severity: useReferenceList('allergy_severity', refApi),
+  preCheck: useReferenceList('session_pre_check', refApi),
+  sessionReason: useReferenceList('session_skip_reason', refApi),
 }
 
 type Kind =
@@ -68,6 +70,18 @@ const KNOWN = new Map<string, Field>([
   ['visitType', { label: 'held.field.visitType', kind: patientType }],
   ['reason', { label: 'walkIn.reason' }],
   ['complaint', { label: 'held.field.complaint' }],
+  ['sessionId', { label: 'held.field.sessionId' }],
+  ['systolic', { label: 'mySessions.systolic' }],
+  ['diastolic', { label: 'mySessions.diastolic' }],
+  ['preChecks', { label: 'mySessions.preChecks', kind: { list: 'preCheck' } }],
+  [
+    'outcome',
+    {
+      label: 'mySessions.outcome',
+      kind: { codes: 'therapySchedule.status', known: ['DONE', 'PARTIAL', 'SKIPPED'] },
+    },
+  ],
+  ['reasonCode', { label: 'therapySchedule.reason', kind: { list: 'sessionReason' } }],
   ['registration.titleCode', field('titleCode', { list: 'title' })],
   ['registration.firstName', field('firstName')],
   ['registration.lastName', field('lastName')],
