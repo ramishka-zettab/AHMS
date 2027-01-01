@@ -109,7 +109,7 @@ public class RoleService {
         jdbc.update("DELETE FROM core.role_store_scope WHERE role_id = ?", id);
         saveAccess(id, request);
         RoleView updated = find(id);
-        if (ADMIN_MUST_KEEP.stream().anyMatch(key -> old.grants().containsKey(key) != updated.grants().containsKey(key))) {
+        if (!old.grants().equals(updated.grants()) || !old.stores().equals(updated.stores())) {
             // Locked as link creation locks them, so a link being made now is seen here or made under the new grants.
             jdbc.queryForList("SELECT id FROM core.app_user WHERE id IN (SELECT user_id FROM core.user_role "
                 + "WHERE role_id = ?) ORDER BY id FOR NO KEY UPDATE", Long.class, id)

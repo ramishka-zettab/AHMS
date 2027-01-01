@@ -1,6 +1,8 @@
 package com.zettab.ahms.identity;
 
 import com.zettab.ahms.security.AhmsPrincipal;
+import com.zettab.ahms.security.PrincipalLoader;
+import java.util.Optional;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 
@@ -56,5 +58,36 @@ public final class UserChanges {
         if (Boolean.TRUE.equals(roleManager) && !holdsNow(jdbc, actor, ROLE_MANAGE)) {
             throw new AccessDeniedException("role.manage is needed for this user");
         }
+    }
+
+    /**
+     * Without {@code role.manage}, refuses a caller who does not hold every permission and store level the user has
+     * (AHMS-289): a way into that account would give more than the caller has. Call after {@link #lock}.
+     */
+    public static void requireCovers(JdbcTemplate jdbc, PrincipalLoader principals, AhmsPrincipal actor, long userId) {
+        if (holdsNow(jdbc, actor, ROLE_MANAGE)) {
+            return;
+        }
+        principals.loadAnyStatus(userId).ifPresent(target -> {
+            // Both what the request claims and what the account holds now, which may have shrunk while waiting.
+            if (!covers(actor, target) || !stored(principals, actor).map(now -> covers(now, target)).orElse(true)) {
+                throw new AccessDeniedException("this user has access the caller does not");
+            }
+        });
+    }
+
+    /** The caller's account as it is now; empty for a caller without one (test sign-in). */
+    private static Optional<AhmsPrincipal> stored(PrincipalLoader principals, AhmsPrincipal actor) {
+        return actor.userId().matches("\\d{1,18}")
+            ? principals.load(Long.parseLong(actor.userId()))
+            : Optional.empty();
+    }
+
+    /** A limited grant covers a limited one only; a full grant covers both. */
+    private static boolean covers(AhmsPrincipal actor, AhmsPrincipal target) {
+        return target.grants().entrySet().stream().allMatch(grant -> actor.holds(grant.getKey())
+                && (!actor.isLimited(grant.getKey()) || grant.getValue()))
+            && target.storeScope().entrySet().stream()
+                .allMatch(level -> level.getValue().compareTo(actor.levelAt(level.getKey())) <= 0);
     }
 }

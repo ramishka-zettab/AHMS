@@ -79,6 +79,8 @@ export interface QueuedPrescription {
   doctorId: number
   doctorName: string
   eventAt: string
+  /** Whether a photo of the paper is kept yet. */
+  hasPhoto: boolean
 }
 
 export interface QueuePage {
@@ -104,6 +106,16 @@ export function createPrescriptionsApi(client: AxiosInstance = createAppHttpClie
     },
     async enteredInError(id: number, reason: string): Promise<void> {
       await client.post(`${BASE}/${id}/entered-in-error`, { reason })
+    },
+    async addPhoto(id: number, file: File): Promise<void> {
+      const body = new FormData()
+      body.append('file', file)
+      await client.post(`${BASE}/${id}/photo`, body)
+    },
+    /** A POST: it issues a short-lived link and records that it did. */
+    async photoLink(id: number): Promise<{ url: string; expiresAt: string }> {
+      return (await client.post<{ url: string; expiresAt: string }>(`${BASE}/${id}/photo/link`))
+        .data
     },
   }
 }

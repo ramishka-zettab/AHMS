@@ -7,6 +7,7 @@ import com.zettab.ahms.identity.auth.ResetLinkView;
 import com.zettab.ahms.refdata.RefItem;
 import com.zettab.ahms.refdata.ReferenceDataService;
 import com.zettab.ahms.security.AhmsPrincipal;
+import com.zettab.ahms.security.PrincipalLoader;
 import com.zettab.ahms.shared.error.FieldIssue;
 import com.zettab.ahms.shared.error.InvalidInputException;
 import com.zettab.ahms.shared.paging.PageQuery;
@@ -64,13 +65,15 @@ public class UserAdminService {
     private final AuditService audit;
     private final PasswordResetService resets;
     private final ReferenceDataService referenceData;
+    private final PrincipalLoader principals;
 
     UserAdminService(JdbcTemplate jdbc, AuditService audit, PasswordResetService resets,
-            ReferenceDataService referenceData) {
+            ReferenceDataService referenceData, PrincipalLoader principals) {
         this.jdbc = jdbc;
         this.audit = audit;
         this.resets = resets;
         this.referenceData = referenceData;
+        this.principals = principals;
     }
 
     @Transactional(readOnly = true)
@@ -141,7 +144,7 @@ public class UserAdminService {
         }
         saveRoles(id, request.roleIds());
         record("USER_ADDED", id, actor, ip, Map.of("roles", describe(request.roleIds())));
-        ResetLinkView link = resets.createLink(id, actor, ip);
+        ResetLinkView link = resets.inviteLink(id, actor, ip);
         return new InvitedUserView(find(id), link);
     }
 
@@ -157,6 +160,8 @@ public class UserAdminService {
         lockChanges(actor);
         String status = lock(id);
         UserChanges.requireMayTouch(jdbc, actor, id);
+        // Also here, or the account could be emptied, given a reset link and then given its roles back.
+        UserChanges.requireCovers(jdbc, principals, actor, id);
         requireMayAssign(actor, request.roleIds());
         if (String.valueOf(id).equals(actor.userId()) && !UserChanges.holdsNow(jdbc, actor, ROLE_MANAGE)) {
             throw new AccessDeniedException("role.manage is needed to change your own roles");
@@ -193,6 +198,7 @@ public class UserAdminService {
         lockChanges(actor);
         String status = lock(id);
         UserChanges.requireMayTouch(jdbc, actor, id);
+        UserChanges.requireCovers(jdbc, principals, actor, id);
         if (String.valueOf(id).equals(actor.userId())) {
             throw invalid("reason", "CannotDisableSelf");
         }
@@ -219,6 +225,7 @@ public class UserAdminService {
         lockChanges(actor);
         String status = lock(id);
         UserChanges.requireMayTouch(jdbc, actor, id);
+        UserChanges.requireCovers(jdbc, principals, actor, id);
         if (!DISABLED.equals(status)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT);
         }
