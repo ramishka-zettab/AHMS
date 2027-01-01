@@ -50,6 +50,41 @@ CREATE TRIGGER treatment_plan_version_protect BEFORE UPDATE OR DELETE ON treatme
 CREATE TRIGGER treatment_plan_line_protect BEFORE UPDATE OR DELETE ON treatment.treatment_plan_line
     FOR EACH ROW EXECUTE FUNCTION treatment.plan_history_protect();
 
+CREATE TRIGGER treatment_plan_version_no_truncate BEFORE TRUNCATE ON treatment.treatment_plan_version
+    FOR EACH STATEMENT EXECUTE FUNCTION treatment.plan_history_protect();
+CREATE TRIGGER treatment_plan_line_no_truncate BEFORE TRUNCATE ON treatment.treatment_plan_line
+    FOR EACH STATEMENT EXECUTE FUNCTION treatment.plan_history_protect();
+
+-- A later line would change a version that is in the history: lines come in the transaction that adds their version.
+CREATE FUNCTION treatment.plan_line_check() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM treatment.treatment_plan_version
+            WHERE plan_id = NEW.plan_id AND version = NEW.version AND created_at <> now()) THEN
+        RAISE EXCEPTION 'a line is added only together with its version' USING ERRCODE = 'restrict_violation';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+CREATE TRIGGER treatment_plan_line_check BEFORE INSERT ON treatment.treatment_plan_line
+    FOR EACH ROW EXECUTE FUNCTION treatment.plan_line_check();
+
+CREATE FUNCTION treatment.plan_check() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP = 'UPDATE' THEN
+        IF (NEW.patient_id, NEW.admission_id) IS DISTINCT FROM (OLD.patient_id, OLD.admission_id) THEN
+            RAISE EXCEPTION 'a plan keeps its patient and admission' USING ERRCODE = 'restrict_violation';
+        END IF;
+    END IF;
+    IF NEW.admission_id IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM ipd.admission WHERE id = NEW.admission_id AND patient_id = NEW.patient_id) THEN
+        RAISE EXCEPTION 'the admission of the plan belongs to another patient' USING ERRCODE = 'check_violation';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+CREATE TRIGGER treatment_plan_check BEFORE INSERT OR UPDATE ON treatment.treatment_plan
+    FOR EACH ROW EXECUTE FUNCTION treatment.plan_check();
+
 -- R__core_role_defaults.sql grants only to roles it creates; on an empty database the seeds do it.
 INSERT INTO core.permission (key, description, area)
 VALUES ('treatment.plan.manage', 'Enter treatment plans and book therapy sessions', 'clinical')

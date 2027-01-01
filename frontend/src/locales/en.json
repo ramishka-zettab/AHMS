@@ -207,7 +207,8 @@
     "EndBeforeStart": "The last day cannot be before the first.",
     "EndNotAfterStart": "The end time must be after the start time.",
     "Occupied": "There is a patient in it, so it stays in use.",
-    "OneBed": "A paying room has one bed."
+    "OneBed": "A paying room has one bed.",
+    "StartTooFar": "The start date must be within a year of today."
   },
   "audit": {
     "title": "Audit log",
@@ -802,7 +803,9 @@
       "sessionId": "Session number",
       "bedId": "Bed",
       "fromState": "From",
-      "toState": "To"
+      "toState": "To",
+      "seen": "Bed state it was based on",
+      "mark": "Mark of the new state"
     }
   },
   "syncStatus": {
@@ -1670,8 +1673,8 @@
   },
   "beds": {
     "title": "Bed board",
-    "offline": "You are offline. The board is shown as this computer last received it, and can be changed only on the ward's main computer.",
-    "offlineMain": "You are offline. This is the ward's main computer, so changes to its beds are saved here and sent later. Everything else is shown as last received.",
+    "offline": "No connection to the server. The board is shown as this computer last received it, and can be changed only on the ward's main computer.",
+    "offlineMain": "No connection to the server. This is the ward's main computer, so changes to its beds are saved here and sent later. Everything else is shown as last received.",
     "notStored": "The board is not on this computer. Wait for the connection.",
     "empty": "No beds to show. An administrator sets up the wards and assigns you to yours.",
     "changed": "Someone else changed this bed. Close this and look at the board again.",
@@ -1711,7 +1714,9 @@
     "what": "What do you want to do?",
     "reason": "Reason",
     "reasonHint": "Do not write a patient's name or illness.",
-    "changeNamed": "Change {name}"
+    "changeNamed": "Change {name}",
+    "asOf": "As of {time}.",
+    "othersWaiting": "Another user has changes on this computer that are not sent yet. Beds they changed may be shown wrongly here. Check the bed before you change it."
   },
   "wardSetup": {
     "title": "Wards, rooms and beds",

@@ -226,6 +226,14 @@ describe('treatment plans', () => {
     expect(body().find('[data-test="line"]').text()).toContain(messages.en.validation.Unknown)
   })
 
+  it('reads the plans again when the window is closed, because an answer may be lost', async () => {
+    const { wrapper, api } = await open()
+    await wrapper.find('[data-test="add"]').trigger('click')
+    wrapper.findComponent({ name: 'PlanFormDialog' }).vm.$emit('close')
+    await flushPromises()
+    expect(api.lookup).toHaveBeenCalledTimes(2)
+  })
+
   it('says when no patient has the number', async () => {
     const { wrapper } = await open(
       fakeApi(patient(), { lookup: vi.fn().mockRejectedValue(refusal(404)) }),

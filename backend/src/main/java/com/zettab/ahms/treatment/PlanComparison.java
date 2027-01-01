@@ -34,11 +34,13 @@ public record PlanComparison(int plannedDays, int separateDays, List<Day> days) 
     /**
      * What a plan can take from its package.
      *
-     * @param usedDays the days that already used a session, planned or not
+     * @param usedDays  the days that already used a session, planned or not
+     * @param otherDays the therapy days of the patient's other plans on the same package, which take its sessions too
      */
-    record Cover(LocalDate validFrom, LocalDate validTo, int sessionsTotal, Set<LocalDate> usedDays) {
+    record Cover(LocalDate validFrom, LocalDate validTo, int sessionsTotal, Set<LocalDate> usedDays,
+            Set<LocalDate> otherDays) {
 
-        private static final Cover NONE = new Cover(LocalDate.MAX, LocalDate.MIN, 0, Set.of());
+        private static final Cover NONE = new Cover(LocalDate.MAX, LocalDate.MIN, 0, Set.of(), Set.of());
     }
 
     /** @param cover null for a plan without a package, or whose package was cancelled */
@@ -47,7 +49,11 @@ public record PlanComparison(int plannedDays, int separateDays, List<Day> days) 
         int left = from.sessionsTotal() - from.usedDays().size();
         int separate = 0;
         List<Day> days = new ArrayList<>();
-        for (LocalDate date : therapyDays(plan)) {
+        SortedSet<LocalDate> own = therapyDays(plan);
+        SortedSet<LocalDate> all = new TreeSet<>(own);
+        all.addAll(from.otherDays());
+        // The sessions go to the earliest days, whichever plan they are in.
+        for (LocalDate date : all) {
             DayState state;
             if (from.usedDays().contains(date)) {
                 state = DayState.USED;
@@ -61,6 +67,9 @@ public record PlanComparison(int plannedDays, int separateDays, List<Day> days) 
             } else {
                 state = DayState.SEPARATE;
             }
+            if (!own.contains(date)) {
+                continue;
+            }
             if (state == DayState.SEPARATE) {
                 separate++;
             }
@@ -69,7 +78,7 @@ public record PlanComparison(int plannedDays, int separateDays, List<Day> days) 
         return new PlanComparison(days.size(), separate, days);
     }
 
-    private static SortedSet<LocalDate> therapyDays(PlanDetails plan) {
+    static SortedSet<LocalDate> therapyDays(PlanDetails plan) {
         SortedSet<LocalDate> days = new TreeSet<>();
         for (PlanDetails.Line line : plan.lines()) {
             for (int day = line.fromDay(); day <= line.toDay(); day++) {

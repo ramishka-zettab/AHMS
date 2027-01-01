@@ -11,6 +11,7 @@ import com.zettab.ahms.shared.error.InvalidInputException;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -120,6 +121,10 @@ public class TreatmentPlanService {
         if (current != null) {
             current.lines().forEach(line -> known.add(line.therapyId()));
         }
+        boolean keptStart = current != null && plan.startDate().equals(current.startDate());
+        if (!keptStart && Math.abs(ChronoUnit.DAYS.between(today(), plan.startDate())) > PlanDetails.MAX_DAYS) {
+            issues.add(FieldIssue.of("plan.startDate", "StartTooFar"));
+        }
         for (int i = 0; i < plan.lines().size(); i++) {
             PlanDetails.Line line = plan.lines().get(i);
             if (!known.contains(line.therapyId())) {
@@ -174,11 +179,23 @@ public class TreatmentPlanService {
             .filter(e -> current.entitlementId() != null && e.id() == current.entitlementId())
             .filter(e -> e.state() != EntitlementState.CANCELLED).findFirst()
             .map(e -> new PlanComparison.Cover(e.validFrom(), e.validTo(), e.sessionsTotal(),
-                entitlements.usedDays(e.id()))).orElse(null);
+                entitlements.usedDays(e.id()), plannedElsewhere(e.id(), plan))).orElse(null);
         return new PlanView(plan, admission == null ? null : admissions.of(patient).stream()
             .filter(a -> a.id() == admission).map(AdmissionService.Admission::admissionNo).findFirst().orElse(null),
-            versions, PlanComparison.of(details(current), cover,
-                LocalDate.now(clock.withZone(NumberSequenceService.HOSPITAL_ZONE))));
+            versions, PlanComparison.of(details(current), cover, today()));
+    }
+
+    private LocalDate today() {
+        return LocalDate.now(clock.withZone(NumberSequenceService.HOSPITAL_ZONE));
+    }
+
+    /** The therapy days of the other plans that use the same package, as they are in force. */
+    private Set<LocalDate> plannedElsewhere(long entitlement, long plan) {
+        return jdbc.queryForList("SELECT v.plan_id FROM treatment.treatment_plan_version v WHERE v.entitlement_id = ? "
+                + "AND v.plan_id <> ? AND v.version = (SELECT max(n.version) FROM treatment.treatment_plan_version n "
+                + "WHERE n.plan_id = v.plan_id)", Long.class, entitlement, plan).stream()
+            .flatMap(other -> PlanComparison.therapyDays(details(versions(other).get(0))).stream())
+            .collect(Collectors.toSet());
     }
 
     private long patientOf(long plan) {

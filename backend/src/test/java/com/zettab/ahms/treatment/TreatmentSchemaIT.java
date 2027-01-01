@@ -6,6 +6,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.zettab.ahms.support.PostgresIntegrationTest;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -276,6 +280,46 @@ class TreatmentSchemaIT extends PostgresIntegrationTest {
     }
 
     @Test
+    void theHistoryOfPlansIsNeverEmptied() {
+        for (String table : List.of("treatment_plan_version", "treatment_plan_line")) {
+            refused("never changed or deleted", () -> jdbc.execute("TRUNCATE treatment." + table + " CASCADE"));
+        }
+    }
+
+    /** The version is committed first, so the line comes in a later transaction. */
+    @Test
+    void aVersionGetsNoLinesLater() {
+        long plan = planVersion(plan(patient()), 1, null);
+        refused("only together with its version", () -> jdbc.update("INSERT INTO treatment.treatment_plan_line "
+            + "(plan_id, version, therapy_id, from_day, to_day, frequency, start_time) VALUES (?, 1, ?, 1, 1, 'DAILY', "
+            + "TIME '09:00')", plan, therapy()));
+    }
+
+    private long admission(long patient) {
+        return jdbc.queryForObject("INSERT INTO ipd.admission (admission_no, patient_id, doctor_id, ward_type, "
+            + "admitted_at, created_by) SELECT ?, ?, doctor_id, 'PAYING', now(), 'test' FROM opd.visit WHERE id = ? "
+            + "RETURNING id", Long.class, unique(), patient, visit(patient));
+    }
+
+    @Test
+    void aPlanKeepsItsPatientAndAnAdmissionOfTheirs() {
+        refused("keeps its patient and admission", () -> jdbc.update(
+            "UPDATE treatment.treatment_plan SET patient_id = ? WHERE id = ?", patient(), plan(patient())));
+        refused("keeps its patient and admission", () -> {
+            long patient = patient();
+            jdbc.update("UPDATE treatment.treatment_plan SET admission_id = ? WHERE id = ?", admission(patient),
+                plan(patient));
+        });
+        String planned = "INSERT INTO treatment.treatment_plan (patient_id, admission_id, request_key, created_by) "
+            + "VALUES (?, ?, ?, 'test')";
+        rolledBack(() -> {
+            long patient = patient();
+            jdbc.update(planned, patient, admission(patient), unique());
+        });
+        refused("belongs to another patient", () -> jdbc.update(planned, patient(), admission(patient()), unique()));
+    }
+
+    @Test
     void aPlanVersionCountsFromOneAndExistsOnce() {
         refused("treatment_plan_version_number", () -> planVersion(plan(patient()), 0, null));
         refused("treatment_plan_version_pkey", () -> planVersion(planVersion(plan(patient()), 1, null), 1, null));
@@ -457,6 +501,19 @@ class TreatmentSchemaIT extends PostgresIntegrationTest {
     void aPackageIsSoldAtAVisitOrAnAdmission() {
         refused("package_entitlement_sold_at", () -> jdbc.update(
             "UPDATE treatment.package_entitlement SET visit_id = NULL WHERE id = ?", entitlement(patient(), 1)));
+    }
+
+    @Test
+    void aPackageIsSoldAtAVisitOrAdmissionOfItsPatient() {
+        String sold = "of its own patient";
+        refused(sold, () -> jdbc.update("UPDATE treatment.package_entitlement SET visit_id = ? WHERE id = ?",
+            visit(patient()), entitlement(patient(), 1)));
+        String admitted = "UPDATE treatment.package_entitlement SET visit_id = NULL, admission_id = ? WHERE id = ?";
+        refused(sold, () -> jdbc.update(admitted, admission(patient()), entitlement(patient(), 1)));
+        rolledBack(() -> {
+            long patient = patient();
+            jdbc.update(admitted, admission(patient), entitlement(patient, 1));
+        });
     }
 
     @Test
@@ -664,5 +721,52 @@ class TreatmentSchemaIT extends PostgresIntegrationTest {
     void theRoomTypeAndOilListsExist() {
         assertThat(jdbc.queryForList("SELECT list_key FROM core.ref_list WHERE list_key LIKE 'therapy_%'",
             String.class)).containsExactlyInAnyOrder("therapy_room_type", "therapy_oil");
+    }
+
+    /** Without the lock on the package, both would count the sessions before the other's use is committed. */
+    @Test
+    void twoSessionsEndingTogetherCannotBothTakeTheLastOne() throws Exception {
+        long patient = patient();
+        long entitlement = entitlement(patient, 1);
+        long first = session(patient, "DONE", null);
+        long second = session(patient, room(), 1, "08:00", "DONE", null);
+        assertThatThrownBy(() -> whileUncommitted(() -> use(entitlement, first), () -> use(entitlement, second)))
+            .rootCause().hasMessageContaining("the package has no sessions left");
+    }
+
+    /** Without the lock on the session, the change would not see the use that is being recorded. */
+    @Test
+    void aSessionCannotBeMovedWhileItsUseIsBeingRecorded() throws Exception {
+        long patient = patient();
+        long other = patient();
+        long entitlement = entitlement(patient, 1);
+        long session = session(patient, "DONE", null);
+        assertThatThrownBy(() -> whileUncommitted(() -> use(entitlement, session), () -> jdbc.update(
+            "UPDATE treatment.therapy_session SET patient_id = ? WHERE id = ?", other, session)))
+            .rootCause().hasMessageContaining("a session that used a package stays completed or partial");
+    }
+
+    /**
+     * Runs {@code second} on another connection while {@code first} is done but not committed, and commits
+     * {@code first} once {@code second} waits for a lock or has gone through without one.
+     */
+    private void whileUncommitted(Runnable first, Runnable second) throws Exception {
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            Future<?> later = transactions.execute(status -> {
+                first.run();
+                int holder = jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class);
+                Future<?> started = pool.submit(second);
+                long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+                while (!started.isDone() && !jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM pg_stat_activity "
+                        + "WHERE ? = ANY (pg_blocking_pids(pid)))", Boolean.class, holder)) {
+                    assertThat(System.nanoTime()).as("the second change neither waits nor ends").isLessThan(end);
+                }
+                return started;
+            });
+            later.get(20, TimeUnit.SECONDS);
+        } finally {
+            pool.shutdownNow();
+        }
     }
 }

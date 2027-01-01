@@ -57,10 +57,15 @@ function open(plan: Plan | null) {
   done.value = false
 }
 
-async function saved() {
+/** Reads again also when nothing seemed saved: the answer may be lost, or someone else changed the plan. */
+async function closed() {
   editing.value = null
+  if (patient.value && online.value) await load(patient.value.pid)
+}
+
+async function saved() {
   done.value = true
-  if (patient.value) await load(patient.value.pid)
+  await closed()
 }
 </script>
 
@@ -123,7 +128,7 @@ async function saved() {
       :api="api"
       :patient="patient"
       :plan="editing.plan"
-      @close="editing = null"
+      @close="closed"
       @saved="saved"
     />
   </template>

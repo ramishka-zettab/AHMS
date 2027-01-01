@@ -102,6 +102,21 @@ BEGIN
 END;
 $$;
 
+CREATE FUNCTION treatment.entitlement_visit_check() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM opd.visit WHERE id = NEW.visit_id AND patient_id = NEW.patient_id)
+            AND NOT EXISTS (SELECT 1 FROM ipd.admission WHERE id = NEW.admission_id AND patient_id = NEW.patient_id)
+            AND num_nonnulls(NEW.visit_id, NEW.admission_id) = 1 THEN
+        RAISE EXCEPTION 'the package is sold at a visit or admission of its own patient'
+            USING ERRCODE = 'check_violation';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+CREATE TRIGGER package_entitlement_visit_check
+    BEFORE INSERT OR UPDATE OF patient_id, visit_id, admission_id ON treatment.package_entitlement
+    FOR EACH ROW EXECUTE FUNCTION treatment.entitlement_visit_check();
+
 -- R__core_role_defaults.sql grants only to roles it creates. On an empty database there is no role yet and the seeds do
 -- it. Never changes another grant.
 INSERT INTO core.permission (key, description, area)

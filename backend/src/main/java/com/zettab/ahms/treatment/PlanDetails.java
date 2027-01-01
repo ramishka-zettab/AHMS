@@ -18,8 +18,11 @@ import org.hibernate.validator.constraints.Range;
 public record PlanDetails(@NotNull LocalDate startDate, Long entitlementId,
         @NotEmpty @Size(max = 50) List<@NotNull @Valid Line> lines) {
 
-    public record Line(@NotNull Long therapyId, @NotNull @Range(min = 1, max = 365) Integer fromDay,
-            @NotNull @Range(min = 1, max = 365) Integer toDay, @NotNull PlanFrequency frequency,
+    /** A plan covers a year at most, so one that starts further away than that is a typing mistake. */
+    static final int MAX_DAYS = 365;
+
+    public record Line(@NotNull Long therapyId, @NotNull @Range(min = 1, max = MAX_DAYS) Integer fromDay,
+            @NotNull @Range(min = 1, max = MAX_DAYS) Integer toDay, @NotNull PlanFrequency frequency,
             @NotNull LocalTime time) {
     }
 }

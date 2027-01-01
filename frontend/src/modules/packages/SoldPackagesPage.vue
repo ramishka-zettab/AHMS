@@ -85,6 +85,13 @@ async function sold(row: SoldPackage) {
   done.value = t('packages.sold', { no: row.entitlementNo })
 }
 
+/** Reads again also when nothing seemed saved: the answer may be lost and the package sold. */
+async function closed() {
+  selling.value = false
+  cancelling.value = null
+  await load()
+}
+
 function askCancel(row: SoldPackage) {
   cancelling.value = row
   reason.value = ''
@@ -226,13 +233,13 @@ onMounted(load)
     />
   </v-card>
 
-  <SellPackageDialog v-if="selling" :api="api" @close="selling = false" @sold="sold" />
+  <SellPackageDialog v-if="selling" :api="api" @close="closed" @sold="sold" />
 
   <v-dialog
     :model-value="cancelling !== null"
     max-width="560"
     :persistent="busy"
-    @update:model-value="cancelling = null"
+    @update:model-value="closed"
   >
     <v-card v-if="cancelling" data-test="cancel-dialog">
       <v-card-title class="text-wrap">{{
@@ -254,7 +261,7 @@ onMounted(load)
         </v-card-text>
         <v-card-actions>
           <v-spacer />
-          <v-btn :disabled="busy" @click="cancelling = null">{{ t('packages.close') }}</v-btn>
+          <v-btn :disabled="busy" @click="closed">{{ t('packages.close') }}</v-btn>
           <v-btn type="submit" color="error" :loading="busy" :disabled="!online">{{
             t('packages.cancel')
           }}</v-btn>

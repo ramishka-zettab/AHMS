@@ -10,6 +10,7 @@ AHMS-61. Every call needs a **full** `treatment.plan.manage` grant (Doctor and T
 
 `plan`: `{startDate, entitlementId, lines: [{therapyId, fromDay, toDay, frequency, time}]}`, 1 to 50 lines.
 
+- `startDate` is at most 365 days before or after today (`StartTooFar`); a new version may keep an older one unchanged.
 - `fromDay` and `toDay` are 1 to 365, counted from `startDate` (day 1). `time` is `HH:mm`.
 - `frequency`: `DAILY`, `ALTERNATE_DAYS` (every second day) or `TWICE_A_WEEK` (the 1st and 4th day of each 7). Each counts
   from the line's first day.
@@ -26,7 +27,7 @@ Therapies on one day are one therapy day, and one therapy day is one package ses
 | State | Meaning |
 |---|---|
 | `USED` | the day used a session of the package |
-| `IN_PACKAGE` | a session is left for it, counted in date order from today |
+| `IN_PACKAGE` | a session is left for it, counted in date order from today. The days of the patient's other plans on the same package take sessions too |
 | `SEPARATE` | outside the package's days, no session left, or no package: charged separately |
 | `NOT_USED` | the day is over and used no session |
 

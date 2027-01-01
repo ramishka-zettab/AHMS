@@ -27,7 +27,7 @@ class PlanComparisonTest {
     }
 
     private static Cover cover(int sessions, int validDays, LocalDate... used) {
-        return new Cover(DAY_1, DAY_1.plusDays(validDays - 1L), sessions, Set.of(used));
+        return new Cover(DAY_1, DAY_1.plusDays(validDays - 1L), sessions, Set.of(used), Set.of());
     }
 
     private static List<DayState> states(PlanComparison comparison) {
@@ -75,5 +75,16 @@ class PlanComparisonTest {
             cover(4, 30, DAY_1, DAY_1.plusDays(8)), DAY_1.plusDays(2));
         assertThat(states(comparison)).containsExactly(DayState.USED, DayState.NOT_USED, DayState.IN_PACKAGE,
             DayState.IN_PACKAGE, DayState.SEPARATE);
+    }
+
+    /** Another plan on the same package has days 1, 3 and 4: three sessions go to days 1, 2 and 3. */
+    @Test
+    void thePatientsOtherPlanTakesSessionsOfTheSamePackageToo() {
+        Cover shared = new Cover(DAY_1, DAY_1.plusDays(29), 3, Set.of(),
+            Set.of(DAY_1, DAY_1.plusDays(2), DAY_1.plusDays(3)));
+        PlanComparison comparison = PlanComparison.of(plan(line(2, 4, PlanFrequency.DAILY)), shared, DAY_1);
+        assertThat(states(comparison)).containsExactly(DayState.IN_PACKAGE, DayState.IN_PACKAGE, DayState.SEPARATE);
+        assertThat(comparison.plannedDays()).isEqualTo(3);
+        assertThat(comparison.separateDays()).isEqualTo(1);
     }
 }

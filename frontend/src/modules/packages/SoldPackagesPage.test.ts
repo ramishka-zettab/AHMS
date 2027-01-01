@@ -154,6 +154,14 @@ describe('packages of patients', () => {
     expect(api.search).toHaveBeenLastCalledWith('TEST-1', null, 0)
   })
 
+  it('reads the packages again when a window is closed, because an answer may be lost', async () => {
+    const { wrapper, api } = await open()
+    await wrapper.find('[data-test="sell"]').trigger('click')
+    wrapper.findComponent({ name: 'SellPackageDialog' }).vm.$emit('close')
+    await flushPromises()
+    expect(api.search).toHaveBeenCalledTimes(2)
+  })
+
   it('does not sell without a visit today, or before the validity is set', async () => {
     const lookup = vi.fn().mockResolvedValue(offer({ visits: [], validityDays: null }))
     const { wrapper, api } = await open(fakeApi([], { lookup }))

@@ -10,7 +10,13 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -123,5 +129,15 @@ abstract class PackageItSupport extends PostgresIntegrationTest {
     int audited(String action, long id) {
         return jdbc.queryForObject("SELECT count(*) FROM audit.audit_event WHERE action = ? AND entity_id = ?",
             Integer.class, action, String.valueOf(id));
+    }
+
+    static <T> List<Future<T>> together(Callable<T> first, Callable<T> second) throws Exception {
+        CyclicBarrier start = new CyclicBarrier(2);
+        try (ExecutorService threads = Executors.newFixedThreadPool(2)) {
+            return threads.invokeAll(List.of(first, second).stream().<Callable<T>>map(work -> () -> {
+                start.await();
+                return work.call();
+            }).toList());
+        }
     }
 }

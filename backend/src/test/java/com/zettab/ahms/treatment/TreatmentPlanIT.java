@@ -7,6 +7,9 @@ import com.zettab.ahms.settings.SettingKeys;
 import com.zettab.ahms.settings.SettingOverrides;
 import com.zettab.ahms.settings.SettingsService;
 import java.net.http.HttpResponse;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -217,5 +220,61 @@ class TreatmentPlanIT extends PackageItSupport {
             assertThat(send(call[0], call[1], "treatment.plan.manage:L", call[2]).statusCode()).as(call[1])
                 .isEqualTo(403);
         }
+    }
+
+    @Test
+    void twoPlansDoNotBothGetTheSessionsOfOnePackage() throws Exception {
+        long sold = sell(patient, 2);
+        long first = created(details(2, sold)).get("id").asLong();
+        ObjectNode later = details(2, sold).put("startDate", today().plusDays(2).toString());
+        assertThat(created(later).get("comparison").get("separateDays").asInt()).isEqualTo(2);
+        // The first plan is now longer, so its version in force takes a later day too.
+        assertThat(send("PUT", PATH + "/" + first, MANAGE, changing(details(3, sold), 1)).statusCode()).isEqualTo(200);
+        for (JsonNode plan : lookup().get("plans")) {
+            assertThat(plan.get("comparison").get("separateDays").asInt())
+                .isEqualTo(plan.get("id").asLong() == first ? 1 : 2);
+        }
+    }
+
+    @Test
+    void aPlanStartsWithinAYear() throws Exception {
+        refused(create(details(1, null).put("startDate", today().plusDays(366).toString())), "plan.startDate",
+            "StartTooFar");
+        refused(create(details(1, null).put("startDate", today().minusDays(366).toString())), "plan.startDate",
+            "StartTooFar");
+        created(details(1, null).put("startDate", today().plusDays(365).toString()));
+        // An old plan can still be changed while its start stays.
+        String old = today().minusDays(400).toString();
+        id("WITH p AS (INSERT INTO treatment.treatment_plan (patient_id, request_key, created_by) VALUES (?, ?, 'test') "
+            + "RETURNING id), v AS (INSERT INTO treatment.treatment_plan_version (plan_id, version, start_date, "
+            + "created_by) SELECT id, 1, ?::date, 'test' FROM p RETURNING plan_id) INSERT INTO "
+            + "treatment.treatment_plan_line (plan_id, version, therapy_id, from_day, to_day, frequency, start_time) "
+            + "SELECT plan_id, 1, ?, 1, 1, 'DAILY', TIME '09:00' FROM v", patient, unique(), old, therapy);
+        long plan = jdbc.queryForObject("SELECT plan_id FROM treatment.treatment_plan_version WHERE start_date = ?::date "
+            + "ORDER BY plan_id DESC LIMIT 1", Long.class, old);
+        HttpResponse<String> changed = send("PUT", PATH + "/" + plan, MANAGE,
+            changing(details(2, null).put("startDate", old), 1));
+        assertThat(changed.statusCode()).as(changed.body()).isEqualTo(200);
+    }
+
+    @Test
+    void twoTriesTogetherMakeOnePlanAndTwoChangesMakeOneVersion() throws Exception {
+        String body = creation(details(2, null), unique());
+        List<Long> made = new ArrayList<>();
+        for (Future<HttpResponse<String>> tried : together(() -> send("POST", PATH, MANAGE, body),
+                () -> send("POST", PATH, MANAGE, body))) {
+            assertThat(tried.get().statusCode()).as(tried.get().body()).isEqualTo(201);
+            made.add(JSON.readTree(tried.get().body()).get("id").asLong());
+        }
+        assertThat(made.get(0)).isEqualTo(made.get(1));
+        String path = PATH + "/" + made.get(0);
+        List<Integer> answers = new ArrayList<>();
+        for (Future<HttpResponse<String>> tried : together(
+                () -> send("PUT", path, MANAGE, changing(details(3, null), 1)),
+                () -> send("PUT", path, MANAGE, changing(details(4, null), 1)))) {
+            answers.add(tried.get().statusCode());
+        }
+        assertThat(answers).containsExactlyInAnyOrder(200, 409);
+        assertThat(lookup().get("plans").get(0).get("versions")).hasSize(2);
     }
 }

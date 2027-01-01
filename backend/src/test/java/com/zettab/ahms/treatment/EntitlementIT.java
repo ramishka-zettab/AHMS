@@ -10,10 +10,7 @@ import com.zettab.ahms.settings.SettingsService;
 import java.math.BigDecimal;
 import java.net.http.HttpResponse;
 import java.util.List;
-import java.util.concurrent.Callable;
-import java.util.concurrent.CyclicBarrier;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -107,16 +104,6 @@ class EntitlementIT extends PackageItSupport {
     }
 
     /** Runs both at the same moment. */
-    private <T> List<Future<T>> together(Callable<T> first, Callable<T> second) throws Exception {
-        CyclicBarrier start = new CyclicBarrier(2);
-        try (ExecutorService threads = Executors.newFixedThreadPool(2)) {
-            return threads.invokeAll(List.of(first, second).stream().<Callable<T>>map(work -> () -> {
-                start.await();
-                return work.call();
-            }).toList());
-        }
-    }
-
     @Test
     void theLookupOffersTodaysVisitsAndThePackagesInUse() throws Exception {
         visit(patient, "PAYING", 1);
@@ -335,5 +322,28 @@ class EntitlementIT extends PackageItSupport {
             }
         }
         assertThat(charges()).isEmpty();
+    }
+
+    /** Whichever comes first wins: a package is never both cancelled and used. */
+    @Test
+    void cancellingAndUsingTogetherDoNotBothHappen() throws Exception {
+        long sold = sell().get("id").asLong();
+        long session = session(patient, "DONE", 0);
+        int done = 0;
+        for (Future<Boolean> result : together(() -> entitlements.useSession(sold, session, user()), () -> {
+            entitlements.cancel(sold, "Test", user());
+            return true;
+        })) {
+            try {
+                result.get();
+                done++;
+            } catch (ExecutionException refused) {
+                // The one that came second.
+            }
+        }
+        assertThat(done).isEqualTo(1);
+        boolean cancelled = jdbc.queryForObject("SELECT cancelled_at IS NOT NULL FROM treatment.package_entitlement "
+            + "WHERE id = ?", Boolean.class, sold);
+        assertThat(uses(sold)).isEqualTo(cancelled ? 0 : 1);
     }
 }
