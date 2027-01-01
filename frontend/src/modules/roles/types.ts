@@ -19,6 +19,8 @@ export interface Permission {
   key: string
   description: string
   area: string
+  /** Whether a limited grant narrows anything; otherwise it may not be chosen. */
+  limitable: boolean
 }
 
 export interface RoleDraft {

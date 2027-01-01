@@ -132,6 +132,7 @@
     "UnknownPermission": "A chosen permission does not exist. Reload the page.",
     "UnknownStore": "A chosen store does not exist. Reload the page.",
     "AdminMustKeep": "The Admin role must keep managing roles, users and store access in full.",
+    "LimitedNotAllowed": "Limited cannot be chosen for one of these permissions. Choose None or Full.",
     "NameTaken": "This name is already used.",
     "EmailTaken": "A user with this email already exists.",
     "Unchanged": "That is already the current choice.",

@@ -62,6 +62,7 @@ All notable changes to this project are recorded here.
 - AHMS-265: the medicine list import now rejects hidden or filtered-out rows, cells the spreadsheet turned into a date or time, and names held as a number that may show differently, so nothing is saved that was not seen.
 
 ### Fixed
+- AHMS-291: the role builder no longer offers or accepts a new Limited grant for a permission that nothing narrows, such as appointments or patient registration, where it acted as full access; a role keeps the Limited grants it already has.
 - AHMS-290: a sign-in now ends 12 hours after it started, however much it is used (setting `security.session_max_length`), so a copied token cannot be renewed for ever. A waiting-room screen must be signed in again after that time too.
 
 - AHMS-289: without `role.manage`, a user can no longer reset, disable, enable or change the roles or store access of an account that has more access than their own, or raise their own store level, so managing users cannot be used to take over a stronger account. Open reset links are now cancelled when a role's permissions or store access change, or a user's roles or store access.
