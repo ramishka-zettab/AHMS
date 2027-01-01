@@ -5,6 +5,7 @@ All notable changes to this project are recorded here.
 ## [Unreleased]
 
 ### Added
+- AHMS-121: the pharmacy can dispense a checked prescription or send it back (API only, no screen yet). The earliest-expiring stock is used, an allergy match needs the check with the prescriber, a short line waits, and stock and charges change together; medicines are charged at the catalogue's selling price. [Plan](docs/superpowers/plans/2026-12-30-ahms-121-dispensing.md)
 - AHMS-121: the database records of a dispensing and the part-dispensed, dispensed and sent-back states of a prescription, so the counter can be built on them. Nothing dispenses yet. Send-back reasons are proposed values. [Plan](docs/superpowers/plans/2026-12-30-ahms-121-dispensing.md)
 - AHMS-116 (part 3): a photo or scan of the paper can be added to a saved prescription and viewed again; it is expected but never blocks saving. The doctor now sees prescriptions in the patient's history. New Sinhala and Tamil text is not yet reviewed ([plan](docs/superpowers/plans/2026-12-30-ahms-116-prescription-entry.md), [API](docs/api/prescriptions.md)).
 - AHMS-48: a therapy catalogue screen for admins (`/admin/therapies`): name, minutes, room type, staff, usual oil and temperature, with the price taken from the price list, so therapies are kept in the system. The database tables for packages, plans and sessions come with it, for the tasks that follow (`V056`, [M10](docs/modules/M10-treatment.md), [plan](docs/superpowers/plans/2027-01-01-ahms-48-treatment-schema-therapy-catalogue.md)).

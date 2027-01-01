@@ -297,26 +297,29 @@ public class PrescriptionService {
             null, null, Map.of("rxNo", header.rxNo(), "lines", String.valueOf(lines))));
     }
 
-    /**
-     * Locks a waiting prescription until the caller's transaction ends, so two dispensings cannot run side by side.
-     */
+    /** Locks the prescription, whatever its status, until the caller's transaction ends. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public DispensablePrescription lockForDispensing(long id) {
+    public DispensablePrescription lock(long id) {
         DispensablePrescription header = jdbc.query("SELECT rx_no, patient_id, visit_id, status FROM "
                 + "clinical.prescription WHERE id = ? FOR UPDATE",
-            (rs, i) -> {
-                String status = rs.getString("status");
-                if (!status.equals("CHECKED") && !status.equals("PART_DISPENSED")) {
-                    throw new PrescriptionConflictException("This prescription is not waiting to be dispensed");
-                }
-                return new DispensablePrescription(id, rs.getString("rx_no"), rs.getLong("patient_id"),
-                    rs.getLong("visit_id"), List.of());
-            }, id).stream().findFirst().orElseThrow(PrescriptionNotFoundException::new);
-        return new DispensablePrescription(id, header.rxNo(), header.patientId(), header.visitId(),
-            jdbc.query("SELECT line_no, item_id, qty, unit_code FROM clinical.prescription_line "
-                    + "WHERE prescription_id = ? ORDER BY line_no",
+            (rs, i) -> new DispensablePrescription(id, rs.getString("rx_no"), rs.getLong("patient_id"),
+                rs.getLong("visit_id"), rs.getString("status"), List.of()), id).stream().findFirst()
+            .orElseThrow(PrescriptionNotFoundException::new);
+        return new DispensablePrescription(id, header.rxNo(), header.patientId(), header.visitId(), header.status(),
+            jdbc.query("SELECT line_no, item_id, qty, unit_code, qty * factor_to_base AS base_qty FROM "
+                    + "clinical.prescription_line WHERE prescription_id = ? ORDER BY line_no",
                 (rs, i) -> new DispensablePrescription.Line(rs.getInt("line_no"), rs.getLong("item_id"),
-                    rs.getBigDecimal("qty"), rs.getString("unit_code")), id));
+                    rs.getBigDecimal("qty"), rs.getString("unit_code"), rs.getBigDecimal("base_qty")), id));
+    }
+
+    /** {@link #lock} for a prescription that must be waiting, so two dispensings cannot run side by side. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public DispensablePrescription lockForDispensing(long id) {
+        DispensablePrescription locked = lock(id);
+        if (!locked.status().equals("CHECKED") && !locked.status().equals("PART_DISPENSED")) {
+            throw new PrescriptionConflictException("This prescription is not waiting to be dispensed");
+        }
+        return locked;
     }
 
     /** Moves a prescription locked by {@link #lockForDispensing} on; {@code complete} when no line is left. */

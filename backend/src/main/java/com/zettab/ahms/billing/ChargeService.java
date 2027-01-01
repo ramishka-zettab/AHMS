@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Supplier;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
@@ -40,12 +41,15 @@ public class ChargeService {
 
     private final JdbcTemplate jdbc;
     private final PriceLookup prices;
+    private final MedicinePriceLookup medicines;
     private final NonPayingChargePolicy nonPaying;
     private final AuditService audit;
 
-    ChargeService(JdbcTemplate jdbc, PriceLookup prices, NonPayingChargePolicy nonPaying, AuditService audit) {
+    ChargeService(JdbcTemplate jdbc, PriceLookup prices, MedicinePriceLookup medicines, NonPayingChargePolicy nonPaying,
+            AuditService audit) {
         this.jdbc = jdbc;
         this.prices = prices;
+        this.medicines = medicines;
         this.nonPaying = nonPaying;
         this.audit = audit;
     }
@@ -61,6 +65,19 @@ public class ChargeService {
      */
     @Transactional(propagation = Propagation.REQUIRED)
     public Optional<Charge> emit(ChargeRequest request) {
+        return emit(request, () -> prices.unitPrice(request.priceItemId(), request.serviceDate()));
+    }
+
+    /**
+     * {@link #emit} for a medicine: {@code priceItemId} is the pharmacy item, {@code qty} is in its dispensing unit and
+     * the price is the catalogue's selling price.
+     */
+    @Transactional(propagation = Propagation.REQUIRED)
+    public Optional<Charge> emitMedicine(ChargeRequest request) {
+        return emit(request, () -> medicines.sellingPrice(request.priceItemId()));
+    }
+
+    private Optional<Charge> emit(ChargeRequest request, Supplier<Optional<Money>> price) {
         validate(request);
 
         Optional<Charge> existing = findByKey(request.idempotencyKey());
@@ -71,7 +88,7 @@ public class ChargeService {
             return Optional.empty();
         }
 
-        Money unitPrice = prices.unitPrice(request.priceItemId(), request.serviceDate())
+        Money unitPrice = price.get()
             .orElseThrow(() -> invalid("priceItemId", "NoPrice"));
         Money amount;
         try {

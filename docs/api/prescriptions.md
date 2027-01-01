@@ -17,10 +17,28 @@ Every endpoint needs a **full** grant of the key shown; a limited grant is refus
 | `POST /{id}/entered-in-error` `{reason}` | `prescription.verify` | 204; 404 unknown; 409 unless it is `CHECKED` or `SENT_BACK` |
 | `POST /{id}/photo` (multipart, part `file`) | `prescription.enter` | 204; 404 unknown; 409 when entered in error. See Photo |
 | `POST /{id}/photo/link` | `pharmacy.dispense` | `{url, expiresAt}` for the newest photo, `Cache-Control: no-store`; 404 when there is none |
+| `POST /{id}/dispensings` `{entryKey, checkedWithPrescriber}` | `pharmacy.dispense`, full, and write access to the counter (`PH`) | 201, see Dispensing |
+| `POST /{id}/send-back` `{reasonCode}` | the same | 204; 404 unknown; 409 unless it is `CHECKED`; 400 unless the reason is an active code of `prescription_send_back_reason`. Audited as `PRESCRIPTION_SENT_BACK` |
 
 `entry-data` is `{date, visits: [{visitId, visitNo, tokenNo, pid, patientName, doctorId}], doctors: [{doctorId, name,
 title}], medicines: [{itemId, code, nameEn, nameSi, nameTa, unit, externalOnly}], paperNos: []}`. `doctors` are the
 active ones and any who saw a patient today.
+
+## Dispensing
+
+Gives every waiting line that usable stock of the counter covers, from the earliest-expiring batches; expired and held
+batches are never used. The dispensing, the stock movements and one charge a line are one transaction. A line without
+enough stock waits (`PART_DISPENSED`) and can be dispensed later. Send a new `entryKey` for each attempt and the same
+one to retry it.
+
+The answer is `{dispensingId, status, lines: [{lineNo, lots: [{lotId, lotNo, expiryDate, qty}]}], waitingLines}`, with
+`qty` in the unit stock is kept in. Audited as `PRESCRIPTION_DISPENSED`.
+
+| Refusal | When |
+|---|---|
+| 400 `checkedWithPrescriber` `AllergyMatch` | a medicine about to be given matches a recorded allergy and it is not `true` |
+| 400 `priceItemId` `NoPrice` | a paying visit and a medicine with no selling price; nothing is dispensed |
+| 409 | not waiting, no line has enough stock, or the entry key belongs to another prescription |
 
 ## Saving
 

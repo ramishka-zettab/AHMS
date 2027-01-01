@@ -1273,6 +1273,7 @@
       "APPOINTMENT": "හමුවීම"
     },
     "prescriptionState": {
+      "SENT_BACK": "ආපසු යවන ලදී",
       "ENTERED_IN_ERROR": "වැරදීමකින් ඇතුළත් කළ"
     },
     "errorReason": "හේතුව"

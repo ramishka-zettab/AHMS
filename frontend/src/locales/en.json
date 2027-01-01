@@ -1273,6 +1273,7 @@
       "APPOINTMENT": "Appointment"
     },
     "prescriptionState": {
+      "SENT_BACK": "Sent back",
       "ENTERED_IN_ERROR": "Entered in error"
     },
     "errorReason": "Reason"
