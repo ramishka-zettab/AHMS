@@ -44,7 +44,10 @@ Covered: the PostgreSQL database. **Not covered yet**, and needed before go-live
    → verify: it prints `restored ...`. It refuses to run as a superuser: the application user must own the tables.
 5. Point the backend at the restored database (`DB_NAME`) and start it → verify: the health check answers and
    recent patients are there.
-6. Delete the private key and passphrase from that machine.
+6. Point the backups at the restored database too: set `PGDATABASE` in `/etc/ahms/backup.env` (and the database
+   name in the `PGPASSFILE` entry, if it names one), then run `infra/backup/backup.sh` once → verify: it prints the
+   path of a new file. Without this the hourly job keeps backing up the old database.
+7. Delete the private key and passphrase from that machine.
 
 ## If it goes wrong
 The restore is a single transaction, so a failure leaves the target database empty. Read the error, fix the cause
