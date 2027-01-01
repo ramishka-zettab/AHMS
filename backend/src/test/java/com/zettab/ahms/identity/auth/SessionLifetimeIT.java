@@ -40,6 +40,17 @@ class SessionLifetimeIT extends AuthItSupport {
     }
 
     @Test
+    void theSessionSaysHowLongItHasLeft() throws Exception {
+        clock.freeze();
+        settings.set(SettingKeys.SECURITY_SESSION_MAX_LENGTH, "1");
+
+        JsonNode session = signIn(newAccount());
+        assertThat(session.get("sessionSecondsLeft").asLong()).isEqualTo(3600);
+
+        assertThat(keepInUse(session, Duration.ofMinutes(20)).get("sessionSecondsLeft").asLong()).isEqualTo(2400);
+    }
+
+    @Test
     void theDefaultMaximumIsTwelveHours() throws Exception {
         clock.freeze();
         Account account = newAccount();

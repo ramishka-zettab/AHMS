@@ -28,10 +28,12 @@ export interface SessionResponse {
   user: SessionUser
   /** Null or absent while the session is unlocked. */
   lock?: LockState | null
+  /** How long until the server ends this sign-in, however much it is used. */
+  sessionSecondsLeft?: number
 }
 
 /** Why the lock screen came up, so it can say so. */
-export type LockReason = 'idle' | 'reload' | 'reconnect'
+export type LockReason = 'idle' | 'reload' | 'reconnect' | 'ended'
 
 /** Idle lock default, from the hospital's answer to Q4 (15 minutes). The server setting wins when sent. */
 export const DEFAULT_IDLE_TIMEOUT_SECONDS = 900
@@ -64,7 +66,7 @@ export const savedSession = {
   waitingRoom: () => read(LOCKED_KEY) === 'display',
   lockReason(): LockReason {
     const saved = read(LOCK_REASON_KEY)
-    return saved === 'reload' || saved === 'reconnect' ? saved : 'idle'
+    return saved === 'reload' || saved === 'reconnect' || saved === 'ended' ? saved : 'idle'
   },
   saveRefreshToken: (token: string | null) => write(REFRESH_TOKEN_KEY, token),
   saveLocked(locked: boolean, waitingRoom = false, reason: LockReason = 'idle') {

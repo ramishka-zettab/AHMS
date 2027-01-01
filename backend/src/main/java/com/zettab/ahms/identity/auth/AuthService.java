@@ -231,7 +231,7 @@ public class AuthService {
         String refreshToken = SecretTokens.create();
         jdbc.update("INSERT INTO core.auth_session (id, user_id, refresh_hash, created_at, last_seen_at) "
             + "VALUES (?, ?, ?, ?, ?)", sessionId, account.id(), SecretTokens.hash(refreshToken), now(), now());
-        SessionResponse session = session(account.id(), sessionId, refreshToken, null);
+        SessionResponse session = session(account.id(), sessionId, refreshToken, null, clock.instant());
         if (session == null) {
             throw new SignInFailedException();   // no longer active: roll the new session back
         }
@@ -293,7 +293,8 @@ public class AuthService {
             return null;
         }
         String next = SecretTokens.create();
-        SessionResponse session = session(current.userId(), current.sessionId(), next, current.lockState());
+        SessionResponse session = session(current.userId(), current.sessionId(), next, current.lockState(),
+            current.createdAt());
         if (session == null) {
             return null;
         }
@@ -323,7 +324,8 @@ public class AuthService {
     }
 
     /** The answer for a live session, or null when the user is no longer active. */
-    private SessionResponse session(long userId, UUID sessionId, String refreshToken, String lockState) {
+    private SessionResponse session(long userId, UUID sessionId, String refreshToken, String lockState,
+            Instant signedInAt) {
         AhmsPrincipal principal = principals.load(userId).orElse(null);
         if (principal == null) {
             return null;
@@ -334,6 +336,7 @@ public class AuthService {
         List<String> permissions = principal.grants().keySet().stream().sorted().toList();
         List<String> limited = permissions.stream().filter(principal::isLimited).toList();
         long idleSeconds = settings.idleTimeout().toSeconds();
+        long secondsLeft = Duration.between(clock.instant(), signedInAt.plus(settings.sessionMaxLength())).toSeconds();
         String accessToken = accessTokens.issue(userId, sessionId, settings.accessTokenLifetime());
         return jdbc.queryForObject("SELECT username, display_name, mfa_enabled FROM core.app_user WHERE id = ?",
             (rs, i) -> {
@@ -341,7 +344,7 @@ public class AuthService {
                     && settings.mfaApplies(roles.stream().map(SessionResponse.Role::code).collect(Collectors.toSet()));
                 return new SessionResponse(accessToken, refreshToken, new SessionResponse.User(
                     String.valueOf(userId), rs.getString("username"), rs.getString("display_name"), roles,
-                    permissions, limited, idleSeconds, mfaRequired), lockState);
+                    permissions, limited, idleSeconds, mfaRequired), lockState, Math.max(0, secondsLeft));
             }, userId);
     }
 
