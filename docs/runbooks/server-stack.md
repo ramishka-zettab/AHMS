@@ -22,8 +22,13 @@ To start or update a staging or production server.
 2. Sign in as the first administrator, then remove `FIRST_ADMIN_USERNAME` and `FIRST_ADMIN_PASSWORD` from the
    settings file and run step 1 again → verify: you can still sign in.
 3. To update, `git pull` the release and run step 1 again. Database changes apply when the backend starts, so take
-   a database backup first.
+   a [backup](backup-restore.md) first.
 4. After renewing the certificate: `docker compose ... restart web` → verify: the browser shows the new expiry date.
+
+## Image security updates
+The images add newer operating system and nginx packages on top of their pinned base images. CI scans both with
+`scripts/scan-dependencies --images`. When it fails, move the base image digest or the nginx version in
+`infra/Dockerfile.*` forward; on a running server, rebuild with `--no-cache` to pick up package updates.
 
 ## What the proxy does
 TLS, redirect from HTTP, security headers, the upload size limit, and request limits. All computers in the hospital
