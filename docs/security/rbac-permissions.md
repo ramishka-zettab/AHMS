@@ -75,6 +75,12 @@ Roles: ADM Admin, REC Receptionist, DOC Doctor, NUR Nurse, THE Therapist, PHA Ph
 
 Scope notes for limited grants, from the plan: Admin on `store1.*`, `store2.*`, `recipe.manage` and `production.record` is read-only unless Admin also holds the store role. Nurse sees only admitted patients in their own ward. Therapist sees only their own assigned sessions. The plan does not define the other limited grants beyond the role's data scope. Full rules per role: [data-scope.md](data-scope.md).
 
+## Acting on other accounts (AHMS-289)
+
+Without `role.manage`, a user can create a password reset link for, disable, enable or change the roles of an account only if they hold every permission that account has (a limited grant does not cover a full one) and at least its level at every store. They also cannot raise their own store level. Holders of `role.manage` are not restricted, as they can already give themselves any role; of the default roles only Admin has `user.manage`, and Admin has `role.manage`.
+
+Inviting a new user is not covered: `user.scope.assign` already allows giving those roles.
+
 ## [V10] role builder
 
 Read on 2026-12-30 from the [V10] prototype, screen "Roles and permissions" (AHMS-235). The screen has two parts: a form where admin creates a role (14 permission keys, plus Store 1 and Store 2 access), and a grid of default access by area. Every entry in both is mapped to existing keys, so AHMS-235 added no key and changed no grant. Where [V10] and the system plan differ, the plan defaults above stand.
