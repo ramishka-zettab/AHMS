@@ -32,6 +32,7 @@ import {
   waitingPaperNumbers,
 } from './offlinePrescription'
 import PrescriptionLines from './PrescriptionLines.vue'
+import PrescriptionPhoto from './PrescriptionPhoto.vue'
 import ReadyList from './ReadyList.vue'
 
 const props = defineProps<{ api?: PrescriptionsApi; referenceApi?: ReferenceDataApi }>()
@@ -65,6 +66,8 @@ interface Patient {
 }
 interface Done {
   number: string
+  /** The server's id, once the server has it; a photo can be added only then. */
+  id?: number
   paperNo: string | null
   /** What became of a prescription saved on this computer; none when the server saved it at once. */
   upload?: Pick<EntryHeader, 'status' | 'held' | 'code'>
@@ -290,7 +293,7 @@ async function save() {
     else {
       try {
         const saved = await api.enter({ ...body, visitId: who.visitId })
-        done.value = { number: saved.rxNo, paperNo: saved.paperNo, patient: who }
+        done.value = { number: saved.rxNo, id: saved.id, paperNo: saved.paperNo, patient: who }
         kickUpload()
       } catch (e) {
         // The same key is sent again, so a reply lost after the server saved adds nothing.
@@ -423,6 +426,18 @@ onMounted(() => {
       t('prescriptions.writeNumber', { number: done.number })
     }}</v-alert>
     <p class="mb-1">{{ done.patient.name }} ({{ done.patient.pid }})</p>
+    <PrescriptionPhoto
+      v-if="done.id !== undefined"
+      :id="done.id"
+      :key="done.id"
+      class="mb-3"
+      :api="api"
+      :has-photo="false"
+      :offline="offline"
+      data-test="done-photo"
+      @added="saves++"
+    />
+    <p v-else-if="!refused" class="mb-3">{{ t('prescriptions.photoLater') }}</p>
     <template v-if="waitingToSend">
       <p v-if="done.upload?.held" class="mb-3" data-test="held">{{ t('prescriptions.held') }}</p>
       <p v-else class="mb-3" data-test="queued">{{ t('prescriptions.queued') }}</p>

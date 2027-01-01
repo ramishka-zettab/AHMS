@@ -43,7 +43,7 @@ Owner decision 2026-12-22: search, profile, edits and the registration duplicate
 
 ### Prescription entry (AHMS-116)
 
-Owner decision 2026-12-30: with a full `prescription.enter` grant the entry screen shows the name, PID and token of **today's visits**, plus the patient with an exact PID and their latest 5 visits (audited). There is no name search, and this is not a `patient.view` grant: the Patient records rule above is unchanged. The same list of today's visits is kept on the computer for offline entry. The dispense queue and a prescription need a full `pharmacy.dispense` grant. A limited grant is refused on every [prescription endpoint](../api/prescriptions.md).
+Owner decision 2026-12-30: with a full `prescription.enter` grant the entry screen shows the name, PID and token of **today's visits**, plus the patient with an exact PID and their latest 5 visits (audited). There is no name search, and this is not a `patient.view` grant: the Patient records rule above is unchanged. The same list of today's visits is kept on the computer for offline entry. The dispense queue, a prescription and the link to its photo need a full `pharmacy.dispense` grant; adding a photo needs `prescription.enter`. A limited grant is refused on every [prescription endpoint](../api/prescriptions.md).
 
 ### Clinical history (AHMS-112)
 

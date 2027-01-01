@@ -388,8 +388,9 @@ erDiagram
     VISIT ||--o{ PRESCRIPTION : "is for"
     PATIENT ||--o{ PRESCRIPTION : "is for"
     PRESCRIPTION ||--o{ PRESCRIPTION_LINE : lists
+    PRESCRIPTION ||--o{ PRESCRIPTION_PHOTO : "is shown by"
 ```
-Built (V051, AHMS-116): `prescription` and `prescription_line`; the others are planned. A prescription is saved already
+Built (V051 and V062, AHMS-116): `prescription`, `prescription_line` and `prescription_photo` (rows only added); the others are planned. A prescription is saved already
 checked (`checked_at`, `checked_by` not null) with a unique client `entry_key`, RX number and, unless it was entered in
 error, paper number. It holds its visit, patient and doctor. Triggers refuse deleting it and any change except `CHECKED`
 to `ENTERED_IN_ERROR` with reason, time and user; its lines are written in the same transaction and never changed. See

@@ -24,8 +24,9 @@ A key of `details` with no value is left out. `REGISTRATION` is dated when the p
 | `REGISTRATION` | PID | `quickRegistered`, `referredByCode` | patient |
 | `ALLERGY` | none | `substance`, `allergyTypeCode`, `severityCode`, `reaction`, `state` (`ACTIVE`, `INACTIVE`, `ENTERED_IN_ERROR`) | patient |
 | `VISIT` | visit number | `doctorId`, `doctorName` (the account's name, added by AHMS-139), `visitType`, `status`, `source` | opd |
+| `PRESCRIPTION` | paper number, else RX number | `doctorName`, `rxNo`; per line `medicineN`, `doseN`, `frequencyN`, `whenN`, `daysN`, `qtyN`; `prescriptionState` (`ENTERED_IN_ERROR`) and `errorReason` when so | prescription |
 
-`PRESCRIPTION`, `DISPENSING`, `ADMISSION` and `TREATMENT` are accepted and return nothing until their modules add a source.
+`DISPENSING`, `ADMISSION` and `TREATMENT` are accepted and return nothing until their modules add a source.
 
 "No known allergies" and "allergies not recorded" are not events: read `allergyStatus` from the [patient profile](patient-records.md).
 
@@ -50,4 +51,4 @@ Declare a Spring bean that implements `com.zettab.ahms.patient.history.PatientHi
 - `types()`: the event types it can return.
 - `events(patientId)`: all of that patient's events, in any order.
 
-The history service merges, sorts, filters, pages and audits. A source reads only its own module's tables, returns no money, payment state or stock levels, keeps corrected and voided records with their state in `details`, and does not check permissions. A prescription source puts the paper prescription number in `reference`. A new event type is a new value of `HistoryEventType`. `opd/VisitHistorySource` is the example.
+The history service merges, sorts, filters, pages and audits. A source reads only its own module's tables, returns no money, payment state or stock levels, keeps corrected and voided records with their state in `details`, and does not check permissions. A new event type is a new value of `HistoryEventType`. `opd/VisitHistorySource` is the example.

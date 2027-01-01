@@ -41,6 +41,8 @@ const lists = {
   referral: useReferenceList('referral_source', refApi),
   allergyType: useReferenceList('allergy_type', refApi),
   severity: useReferenceList('allergy_severity', refApi),
+  frequency: useReferenceList('medicine_frequency', refApi),
+  when: useReferenceList('medicine_when', refApi),
 }
 const fromList = (list: keyof typeof lists, value: string) =>
   lists[list].options.value.find((o) => o.value === value)?.title ?? value
@@ -137,6 +139,32 @@ const DETAILS: Record<string, [label: string, value: (v: string) => string]> = {
   visitType: ['registration.field.patientType', (v) => known(`registration.patientType.${v}`, v)],
   status: ['history.status', (v) => known(`history.visitStatus.${v}`, v)],
   source: ['history.source', (v) => known(`history.visitSource.${v}`, v)],
+  rxNo: ['prescriptions.number', (v) => v],
+  prescriptionState: ['history.status', (v) => known(`history.prescriptionState.${v}`, v)],
+  errorReason: ['history.errorReason', (v) => v],
+}
+
+/** A prescription's lines arrive as numbered keys: `medicine1`, `dose1`, and so on. */
+function medicineLines(details: HistoryEvent['details']): [string, string][] {
+  const lines: [string, string][] = []
+  for (let n = 1; details[`medicine${n}`] !== undefined; n++) {
+    const frequency = details[`frequency${n}`]
+    const taken = details[`when${n}`]
+    lines.push([
+      t('prescriptions.line', { number: n }),
+      [
+        details[`medicine${n}`],
+        details[`dose${n}`],
+        frequency && fromList('frequency', frequency),
+        taken && fromList('when', taken),
+        `${t('prescriptions.days')}: ${details[`days${n}`]}`,
+        `${t('prescriptions.qty')}: ${details[`qty${n}`]}`,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    ])
+  }
+  return lines
 }
 
 function item(event: HistoryEvent): TimelineItem {
@@ -151,6 +179,7 @@ function item(event: HistoryEvent): TimelineItem {
       lines.push([t(label), value(raw)])
     }
   }
+  lines.push(...medicineLines(event.details))
   return {
     key: `${event.type}-${event.sourceId}`,
     when: when(event.occurredAt),

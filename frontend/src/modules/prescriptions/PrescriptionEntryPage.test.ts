@@ -75,6 +75,7 @@ const queuedRow = {
   id: 9,
   rxNo: 'RX-000009',
   tempNo: null,
+  hasPhoto: false,
   paperNo: 'P-000009',
   pid: 'PID-A',
   patientName: 'Sample A',
@@ -89,6 +90,8 @@ const api = {
   enter: vi.fn(),
   queue: vi.fn(),
   enteredInError: vi.fn(),
+  addPhoto: vi.fn(),
+  photoLink: vi.fn(),
 }
 const referenceApi = { getList: vi.fn() }
 const answer = (status: number, extra: object = {}) =>
@@ -748,6 +751,66 @@ describe('prescription entry', () => {
     const wrapper = await open()
 
     expect(wrapper.find('[data-test="error"]').text()).toContain(messages.en.error.unknown)
+  })
+
+  async function choose(wrapper: Page, test: string, file: File) {
+    const input = wrapper.find(`[data-test="${test}"] input[type="file"]`)
+    Object.defineProperty(input.element, 'files', { value: [file], configurable: true })
+    await input.trigger('change')
+    await settle()
+  }
+  const photo = new File(['x'], 'paper.jpg', { type: 'image/jpeg' })
+
+  it('takes a photo of the paper after saving, without ever waiting for one', async () => {
+    api.addPhoto.mockResolvedValue(undefined)
+    const wrapper = await open()
+    await fill(wrapper)
+    await submit(wrapper)
+    const done = () => wrapper.find('[data-test="done"]')
+    expect(done().text()).toContain(m.noPhoto)
+
+    await choose(wrapper, 'done-photo', photo)
+
+    expect(api.addPhoto).toHaveBeenCalledWith(1, photo)
+    expect(done().text()).toContain(m.photoAdded)
+    expect(done().text()).not.toContain(m.noPhoto)
+  })
+
+  it('shows why a photo was refused', async () => {
+    api.addPhoto.mockRejectedValue(
+      answer(400, { fieldErrors: [{ field: 'file', messageKey: 'validation.DocumentType' }] }),
+    )
+    const wrapper = await open()
+
+    await choose(wrapper, 'photo-9', photo)
+
+    expect(wrapper.find('[data-test="photo-9"]').text()).toContain(
+      messages.en.validation.DocumentType,
+    )
+  })
+
+  it('says a prescription saved here gets its photo from the ready list later', async () => {
+    const { wrapper, card } = await queue()
+
+    expect(card()).toContain(m.photoLater)
+    expect(wrapper.find('[data-test="done-photo"]').exists()).toBe(false)
+  })
+
+  it('opens the photo of a listed prescription by a link', async () => {
+    api.queue.mockResolvedValue({
+      items: [{ ...queuedRow, hasPhoto: true }],
+      page: 0,
+      totalPages: 1,
+    })
+    api.photoLink.mockResolvedValue({ url: 'https://files.example/paper', expiresAt: '' })
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    const wrapper = await open()
+    expect(wrapper.find('[data-test="photo-9"]').text()).not.toContain(m.noPhoto)
+
+    await press(wrapper, 'view-photo')
+
+    expect(api.photoLink).toHaveBeenCalledWith(9)
+    expect(click).toHaveBeenCalled()
   })
 
   it('lists what is ready to dispense and marks one entered in error with a reason', async () => {

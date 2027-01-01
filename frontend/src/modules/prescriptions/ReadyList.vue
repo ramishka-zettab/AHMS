@@ -8,6 +8,7 @@ import type { LocaleCode } from '../../core/i18n'
 import { errorKey } from '../settings/formatError'
 import PageButtons from '../stock/PageButtons.vue'
 import type { PrescriptionsApi, QueuedPrescription, QueuePage } from './api'
+import PrescriptionPhoto from './PrescriptionPhoto.vue'
 
 /** What waits to be dispensed, and the one change a saved prescription allows: "entered in error". */
 const props = defineProps<{
@@ -123,6 +124,14 @@ onMounted(() => void load())
               <div>{{ row.patientName }} ({{ row.pid }})</div>
               <div>{{ row.doctorName }}</div>
               <div>{{ t('prescriptions.checkedAt') }}: {{ dateTime(row.eventAt) }}</div>
+              <PrescriptionPhoto
+                :id="row.id"
+                :api="api"
+                :has-photo="row.hasPhoto"
+                :offline="offline"
+                :data-test="`photo-${row.id}`"
+                @added="load()"
+              />
             </td>
             <td v-if="canMark">
               <v-btn variant="text" size="small" :data-test="`mark-${row.id}`" @click="mark(row)">{{

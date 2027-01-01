@@ -23,21 +23,21 @@ public enum DocumentType {
         this.signature = signature;
     }
 
-    static Optional<DocumentType> of(byte[] file) {
+    public static Optional<DocumentType> of(byte[] file) {
         return Arrays.stream(values()).filter(type -> file.length >= type.signature.length
             && Arrays.equals(file, 0, type.signature.length, type.signature, 0, type.signature.length)).findFirst();
     }
 
-    static DocumentType ofContentType(String contentType) {
+    public static DocumentType ofContentType(String contentType) {
         return Arrays.stream(values()).filter(type -> type.contentType.equals(contentType)).findFirst()
             .orElseThrow(() -> new IllegalStateException("Unknown document content type"));
     }
 
-    String contentType() {
+    public String contentType() {
         return contentType;
     }
 
-    String extension() {
+    public String extension() {
         return extension;
     }
 }
