@@ -35,6 +35,8 @@ Only the file, sync upload and stock count line paths take large bodies (a `GET`
 still fill it** without signing in, and uploads then fail until they stop; where possible, let only the hospital's
 addresses reach the server. Access logs leave out query strings, and only critical proxy errors are logged, because both can hold patient names.
 
+Container logs are rotated (about 100 MB each), so copy out anything that must be kept longer.
+
 ## If it goes wrong
 `docker compose ... logs app` and `logs web`. To roll back, check out the previous release and run step 1; if that
 release cannot read the upgraded database, restore the backup taken before the update.

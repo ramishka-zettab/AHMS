@@ -2,12 +2,17 @@
 # storage are the provider's managed services. See docs/runbooks/server-stack.md.
 name: ahms-server
 
+# Docker's default log driver never rotates, and logs would fill the disk; `local` keeps about 100 MB a container.
+x-logging: &logging
+  driver: local
+
 services:
   app:
     build:
       context: ..
       dockerfile: infra/Dockerfile.backend
     restart: unless-stopped
+    logging: *logging
     environment:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:?set SPRING_PROFILES_ACTIVE to staging or prod}
       # Take the caller's address from the proxy.
@@ -40,6 +45,7 @@ services:
       context: ..
       dockerfile: infra/Dockerfile.web
     restart: unless-stopped
+    logging: *logging
     depends_on:
       app:
         condition: service_healthy
