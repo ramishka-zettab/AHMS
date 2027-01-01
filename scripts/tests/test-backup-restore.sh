@@ -80,6 +80,21 @@ head -c $(($(stat -c %s "$FILE") / 2)) "$FILE" > "$WORK/cut.gpg"
 check "restore refuses a damaged file" "! restore '$WORK/cut.gpg' damaged >/dev/null 2>&1"
 check "a refused restore leaves the database empty" "[ -z \"\$(fingerprint damaged)\" ]"
 
+# a key protected by a passphrase, as the runbook restores it
+export GNUPGHOME="$WORK/gnupg-locked"; mkdir -m 700 "$GNUPGHOME"
+printf 'throwaway-test-phrase' > "$WORK/pass phrase"
+locked() { gpg --batch --quiet --pinentry-mode loopback --passphrase-file "$WORK/pass phrase" "$@"; }
+locked --quick-generate-key 'locked-test' rsa3072 encr never
+gpg --batch --armor --export locked-test > "$WORK/locked-public.asc"
+locked --armor --export-secret-keys locked-test > "$WORK/locked-private.asc"
+gpgconf --kill all; unset GNUPGHOME
+LOCKED_FILE="$(BACKUP_DIR="$WORK/locked-backups" BACKUP_PUBLIC_KEY_FILE="$WORK/locked-public.asc" backup)"
+restore_locked() { BACKUP_PRIVATE_KEY_FILE="$WORK/locked-private.asc" PGUSER=ahms PGDATABASE=locked bash "$REPO/infra/backup/restore.sh" "$LOCKED_FILE"; }
+appdb locked
+check "restore refuses a protected key without its passphrase" "! restore_locked >/dev/null 2>&1 </dev/null"
+check "restore opens a protected key with its passphrase file" "BACKUP_PASSPHRASE_FILE='$WORK/pass phrase' restore_locked >/dev/null"
+check "the protected-key restore brings back the data" "[ \"\$(sql locked -c 'SELECT note FROM marker')\" = 'before backup' ]"
+
 touch -d '40 days ago' "$BACKUP_DIR/ahms-20000101T000000Z.dump.gpg"
 touch -d '10 days ago' "$BACKUP_DIR/ahms-20000102T000000Z.dump.gpg"
 touch -d '40 days ago' "$BACKUP_DIR/other.txt"
