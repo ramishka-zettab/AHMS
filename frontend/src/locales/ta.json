@@ -1311,6 +1311,7 @@
       "APPOINTMENT": "சந்திப்பு"
     },
     "prescriptionState": {
+      "SENT_BACK": "திருப்பி அனுப்பப்பட்டது",
       "ENTERED_IN_ERROR": "தவறாகப் பதிவானது"
     },
     "errorReason": "காரணம்"

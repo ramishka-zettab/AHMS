@@ -17,10 +17,33 @@ Every endpoint needs a **full** grant of the key shown; a limited grant is refus
 | `POST /{id}/entered-in-error` `{reason}` | `prescription.verify` | 204; 404 unknown; 409 unless it is `CHECKED` or `SENT_BACK` |
 | `POST /{id}/photo` (multipart, part `file`) | `prescription.enter` | 204; 404 unknown; 409 when entered in error. See Photo |
 | `POST /{id}/photo/link` | `pharmacy.dispense` | `{url, expiresAt}` for the newest photo, `Cache-Control: no-store`; 404 when there is none |
+| `POST /{id}/dispensings` `{entryKey, checkedWithPrescriber}` | `pharmacy.dispense`, full, and write access to the counter (`PH`) | 201, see Dispensing |
+| `POST /{id}/send-back` `{reasonCode}` | the same | 204; 404 unknown; 409 unless it is `CHECKED`; 400 unless the reason is an active code of `prescription_send_back_reason`. Audited as `PRESCRIPTION_SENT_BACK` |
 
 `entry-data` is `{date, visits: [{visitId, visitNo, tokenNo, pid, patientName, doctorId}], doctors: [{doctorId, name,
 title}], medicines: [{itemId, code, nameEn, nameSi, nameTa, unit, externalOnly}], paperNos: []}`. `doctors` are the
 active ones and any who saw a patient today.
+
+## Dispensing
+
+Gives every waiting line that usable stock of the counter covers, from the earliest-expiring batches; expired and held
+batches are never used. The dispensing, the stock movements and one charge a line are one transaction. A line without
+enough stock waits (`PART_DISPENSED`) and can be dispensed later. Send a new `entryKey` for each attempt and the same
+one to retry it.
+
+The answer is `{dispensingId, status, lines: [{lineNo, lots: [{lotId, lotNo, expiryDate, qty}]}], waitingLines}`, with
+`qty` in the unit stock is kept in. Audited as `PRESCRIPTION_DISPENSED`.
+
+| Refusal | When |
+|---|---|
+| 400 `checkedWithPrescriber` `AllergyMatch` | a medicine about to be given matches a recorded allergy and it is not `true` |
+| 400 `priceItemId` `NoPrice` | the visit is charged and a medicine has no selling price |
+| 400 `qty` `NotWholeCents` | the visit is charged and quantity times price is not whole cents (rounding is not decided) |
+| 400 `lines` `Digits` | the visit is charged and the quantity has more than 3 decimals in the unit the medicine is now sold in |
+| 404 | no such prescription |
+| 409 | not waiting, no line has enough stock, another posting took a picked batch first (try again), or the entry key belongs to another prescription |
+
+A refusal dispenses nothing.
 
 ## Saving
 
@@ -39,6 +62,7 @@ active ones and any who saw a patient today.
 - `paperNo`: the number printed on the pad. Spaces and case are ignored, 3 to 6 digits with an optional `P` or `P-`,
   stored as `P-000123`. It is unique. A paper with no printed number needs `noPaperNumber: true`; the RX number is then
   written on the paper.
+- `qty` in the base unit of stock must have at most 3 decimals, else 400 `lines[i].qty` `Digits`.
 - `checked` must be `true`.
 - Sending the same `entryKey` again returns what was saved, whatever else the request holds.
 - A used paper number is `400 VALIDATION_FAILED` with field `paperNo` and key `validation.duplicatePaperNo`.

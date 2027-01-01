@@ -1,5 +1,9 @@
 package com.zettab.ahms.pharmacy.catalogue;
 
+import java.util.stream.Stream;
+import java.util.Optional;
+import com.zettab.ahms.shared.money.Money;
+import com.zettab.ahms.billing.MedicinePriceLookup;
 import com.zettab.ahms.audit.AuditEvent;
 import com.zettab.ahms.audit.AuditService;
 import com.zettab.ahms.numbering.NumberSequenceService;
@@ -39,7 +43,7 @@ import org.springframework.transaction.annotation.Transactional;
  * only through the ledger.
  */
 @Service
-public class CatalogueService {
+public class CatalogueService implements MedicinePriceLookup {
 
     private static final String ENTITY = "medicine";
     private static final String CODE_SEQUENCE = "MEDICINE_CODE";
@@ -117,6 +121,30 @@ public class CatalogueService {
         String marks = String.join(", ", ids.stream().map(id -> "?").toList());
         return jdbc.query(PRESCRIBABLE + " AND id IN (" + marks + ")", CatalogueService::prescribableRow, ids.toArray())
             .stream().collect(Collectors.toMap(PrescribableItem::itemId, item -> item));
+    }
+
+    /** What dispensing needs of each medicine, by id, inactive ones included. */
+    @Transactional(readOnly = true)
+    public Map<Long, DispensingItem> dispensingItems(Collection<Long> ids) {
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        String marks = String.join(", ", ids.stream().map(id -> "?").toList());
+        return jdbc.query("SELECT i.id, i.name_en, i.name_si, i.name_ta, i.name_sanskrit, i.base_unit_code, "
+                + "c.factor_to_base FROM pharmacy.item i JOIN pharmacy.item_unit_conversion c "
+                + "ON c.item_id = i.id AND c.unit_code = i.dispensed_unit_code WHERE i.id IN (" + marks + ")",
+            (rs, i) -> new DispensingItem(rs.getLong("id"), rs.getString("name_en"),
+                Stream.of(rs.getString("name_en"), rs.getString("name_si"), rs.getString("name_ta"),
+                    rs.getString("name_sanskrit")).filter(Objects::nonNull).toList(),
+                rs.getString("base_unit_code"), rs.getBigDecimal("factor_to_base")), ids.toArray())
+            .stream().collect(Collectors.toMap(DispensingItem::itemId, item -> item));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<Money> sellingPrice(long itemId) {
+        return jdbc.queryForList("SELECT sale_price FROM pharmacy.item WHERE id = ?", BigDecimal.class, itemId)
+            .stream().filter(Objects::nonNull).findFirst().map(Money::of);
     }
 
     private static PrescribableItem prescribableRow(ResultSet rs, int row) throws SQLException {

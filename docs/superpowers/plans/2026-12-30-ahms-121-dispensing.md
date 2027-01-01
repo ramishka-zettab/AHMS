@@ -52,3 +52,8 @@ SC7 and SC8 as acceptance tests close slice 3.
   offered on a part-dispensed one.
 - For slice 2: patient history (AHMS-116) labels only "entered in error"; it must label a sent-back prescription
   before anything can send one back.
+- Slice 2: the price list holds no medicines (AHMS-86), so billing got `emitMedicine`, priced from the catalogue. The
+  server picks the batches; the pharmacist does not choose them. The tests for it are in `prescription.DispensingIT`.
+- For slice 3: the screen needs a read of the suggested batches and allergy matches before dispensing; there is none yet.
+- Open: a charge that is not whole cents is refused, and with it the dispensing, until finance decides rounding (M12,
+  open decisions).
