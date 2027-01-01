@@ -1,6 +1,6 @@
 # AHMS-69 · Session record
 
-Jira: https://zettabv2.atlassian.net/browse/AHMS-69. Builds on AHMS-53 (`V057`) and AHMS-65 (`V059`).
+Jira: https://zettabv2.atlassian.net/browse/AHMS-69. Builds on AHMS-53 (`V065`) and AHMS-65 (`V067`).
 
 **Done when:** SC12 passes, and session charges are idempotent (SC16 groundwork).
 
@@ -26,7 +26,7 @@ Jira: https://zettabv2.atlassian.net/browse/AHMS-69. Builds on AHMS-53 (`V057`) 
 
 ## Steps
 
-1. `V060`: heat mark, session record, pre-checks → verify: `TreatmentSchemaIT`.
+1. `V068`: heat mark, session record, pre-checks → verify: `TreatmentSchemaIT`.
 2. Start and end, package use, charge → verify: `SessionRecordIT`, one test per rule.
 3. Upload and the therapist's list for offline use → verify: `SessionRecordSyncIT`.
 4. "My sessions" records, with and without a connection → verify: Vitest, lint, build, browser check.

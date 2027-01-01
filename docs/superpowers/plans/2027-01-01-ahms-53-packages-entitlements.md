@@ -23,7 +23,7 @@ wizard (AHMS-82).
 
 ## Steps
 
-1. `V057`: columns for the sale and its cancelling on `package_entitlement`; the triggers also refuse a cancelled package
+1. `V065`: columns for the sale and its cancelling on `package_entitlement`; the triggers also refuse a cancelled package
    and a session outside its days → verify: `TreatmentSchemaIT`, one test per rule, seen failing first.
 2. Keys, settings, number sequence `PACKAGE` (`PKS-{NNNNNN}`) → verify: `IdentitySchemaIT`, `SettingSchemaIT`.
 3. `/api/v1/treatment/packages` (full `settings.edit`) → verify: `PackageIT`.

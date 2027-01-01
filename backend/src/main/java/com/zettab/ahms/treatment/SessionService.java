@@ -29,7 +29,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The session scheduler (AHMS-65). Double bookings are refused by the exclusion constraints of V059, and the changes of
+ * The session scheduler (AHMS-65). Double bookings are refused by the exclusion constraints of V067, and the changes of
  * state by its trigger; what depends on settings or the catalogue is checked here.
  */
 @Service
@@ -39,7 +39,7 @@ public class SessionService {
     private static final String NO_SHOW_REASONS = "session_no_show_reason";
     private static final String BOOKING_LOCK = "treatment.session.booking";
     private static final String NO = "NO";
-    /** The constraints of V059 and what each one says about the booking. */
+    /** The constraints of V067 and what each one says about the booking. */
     private static final Map<String, FieldIssue> CLASHES = Map.of(
         "therapy_session_room_no_overlap", FieldIssue.of("roomId", "RoomBusy"),
         "session_therapist_no_overlap", FieldIssue.of("therapistIds", "TherapistBusy"),

@@ -17,7 +17,7 @@ how many beds are occupied, free (paying and non-paying) and being cleaned. Asks
 `/api/v1/ipd`: [wards, rooms, beds and the bed board](../api/beds.md).
 
 ## Entities
-Schema `ipd`, `V048` and `V061` ([database](../database.md#ipd-inpatient)).
+Schema `ipd`, `V048` and `V069` ([database](../database.md#ipd-inpatient)).
 
 ## Rules
 - A paying room has one bed and is called by its room number. A non-paying ward is for one sex and has shared rooms.

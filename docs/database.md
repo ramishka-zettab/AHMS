@@ -416,16 +416,16 @@ it; the sessions of one day use one package session together),
   four need a reason.
 - A use of a package is never changed or deleted. Afterwards its session stays `DONE` or `PARTIAL` for the same patient,
   and the package keeps its patient and at least the sessions already used. Entitlements, plans and sessions are never deleted.
-- `V057` (AHMS-53): a package is sold at a visit or an admission, once per `request_key`, and points at its one charge. It
+- `V065` (AHMS-53): a package is sold at a visit or an admission, once per `request_key`, and points at its one charge. It
   is used only by a session within its days (Asia/Colombo). Only an unused package is cancelled, with who, when and why;
   a cancelled one is never used or changed again. The visit or admission it is sold at belongs to its patient.
-- `V058` (AHMS-61): a change of a plan adds a `treatment_plan_version` with its start date, package and lines. Versions
+- `V066` (AHMS-61): a change of a plan adds a `treatment_plan_version` with its start date, package and lines. Versions
   and lines are never changed or deleted, a line is added only in the transaction that adds its version, and the package
   belongs to the plan's patient. A plan keeps its patient and its admission, which is one of that patient's.
-- `V059` (AHMS-65): a session has a room and, in `session_therapist`, its therapists. Exclusion constraints refuse a second
+- `V067` (AHMS-65): a session has a room and, in `session_therapist`, its therapists. Exclusion constraints refuse a second
   session of a room or therapist within its minutes and buffer, and of a patient within its minutes. A session that does
   not happen has an empty `busy` range, so it frees its time. A trigger allows only the state changes of the lifecycle. `ipd.admission.package_id` still has no foreign key.
-- `V060` (AHMS-69): `therapy.uses_heat`; `session_record`, one per session, with the blood pressure, who started and ended it
+- `V068` (AHMS-69): `therapy.uses_heat`; `session_record`, one per session, with the blood pressure, who started and ended it
   and when, and `rule_missed` for an offline start; `session_pre_check`, the checks ticked. What is recorded is never changed
   or deleted.
 ```mermaid
@@ -472,7 +472,7 @@ erDiagram
   is recorded afterwards.
 - A paying room has one active bed, and an occupied bed, its room and its ward cannot be deactivated. A ward's code and kind, a room's ward and a bed's room never change.
 - A patient has one open admission; an admission has one open leave, which does not release the bed.
-- `V061` (AHMS-74, AHMS-79): ward codes and names, room numbers in a ward and bed numbers in a room are unique whatever
+- `V069` (AHMS-74, AHMS-79): ward codes and names, room numbers in a ward and bed numbers in a room are unique whatever
   their case. A bed is `OCCUPIED` exactly while it has an active allocation: an allocation sets it, and the end of one
   sets `CLEANING`. A bed that is blocked or being cleaned takes no patient. `bed_state_change` keeps every change made by
   hand, with who, when and the reason (needed to reserve, block and unblock); it is never changed or deleted.
@@ -788,7 +788,7 @@ not map rules to tasks, so keys were chosen from the task titles and each owner 
 | 20 | A charge is unique per source module, source record and idempotency key; a retry never bills twice | **Built** (`V005`). Unique on (source module, source id, key) and on the key alone, so a key reused for another source is a conflict; `ChargeService.emit` returns the existing row | AHMS-154 |
 | 21 | Finalised invoices and payments are never edited; corrections are refunds, reversals, credit notes | Status `CHECK`; no update path; separate tables | AHMS-115, AHMS-119, AHMS-135 |
 | 22 | A payment's allocations never exceed the payment; an advance stays a liability until allocated | Transaction; `CHECK` on the allocated total | AHMS-119, AHMS-122 |
-| 23 | A package session is consumed once and reduces the entitlement without creating new revenue | **Built** (`V056`, `V057`): unique session on `entitlement_usage`; the sessions of one day count as one; a trigger locks the entitlement and refuses a use beyond the sessions bought, outside its days, of a cancelled package, by another patient's session, or by one not completed or partial; uses are append-only. `EntitlementService` sells with one charge per request and records a use without one | AHMS-53, AHMS-69 |
+| 23 | A package session is consumed once and reduces the entitlement without creating new revenue | **Built** (`V056`, `V065`): unique session on `entitlement_usage`; the sessions of one day count as one; a trigger locks the entitlement and refuses a use beyond the sessions bought, outside its days, of a cancelled package, by another patient's session, or by one not completed or partial; uses are append-only. `EntitlementService` sells with one charge per request and records a use without one | AHMS-53, AHMS-69 |
 | 24 | The cashier session records expected and counted amounts; closing waits for the upload | Columns; service check against pending sync | AHMS-138 |
 | 25 | A change uploaded twice is recorded once; two edits of one record both survive as a conflict; money and stock are never overwritten automatically | **Built:** idempotency key (primary key `(device_id, idempotency_key)`, AHMS-157); conflicts (`V023`, AHMS-28): version check on `patient.update`, and CHECK `conflict_money_and_stock_need_a_correction` | AHMS-157, AHMS-28 |
 | 26 | Each device has a registered short name; receipt and temporary numbers carry it so they never clash | **Built** (`V009`). `UNIQUE` short name, kept even after a device is revoked; at most one active ward main computer per department; only a hash of the device credential is stored | AHMS-155 |

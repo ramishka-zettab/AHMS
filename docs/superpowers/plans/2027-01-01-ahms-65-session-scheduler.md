@@ -1,6 +1,6 @@
 # AHMS-65 · Session scheduler
 
-Jira: https://zettabv2.atlassian.net/browse/AHMS-65. Builds on AHMS-48 (`V056`) and AHMS-61 (`V058`).
+Jira: https://zettabv2.atlassian.net/browse/AHMS-65. Builds on AHMS-48 (`V056`) and AHMS-61 (`V066`).
 
 **Done when:** no clashing booking is possible, and every exit state exists.
 
@@ -25,7 +25,7 @@ Jira: https://zettabv2.atlassian.net/browse/AHMS-65. Builds on AHMS-48 (`V056`) 
 
 ## Steps
 
-1. `V059`: room, buffer and therapists of a session; clash rules; state changes → verify: `TreatmentSchemaIT`.
+1. `V067`: room, buffer and therapists of a session; clash rules; state changes → verify: `TreatmentSchemaIT`.
 2. Rooms and therapists → verify: `TherapyResourcesIT`.
 3. Day view, booking, cancel, no-show, my sessions → verify: `TherapySessionIT`, one test per rule.
 4. Screens `/therapy-schedule`, `/my-sessions`, `/admin/therapy-rooms`, `/admin/therapists` → verify: Vitest, lint, build,

@@ -34,7 +34,7 @@ this**. A skip made without knowing that the session is running is refused.
 [treatment plans](../api/treatment-plans.md), [sessions, rooms and therapists](../api/therapy-sessions.md).
 
 ## Entities
-Schema `treatment`, `V056` to `V060` ([database](../database.md#treatment)).
+Schema `treatment`, `V056` and `V065` to `V068` ([database](../database.md#treatment)).
 
 ## Rules
 - A therapy takes 10 to 180 minutes and needs 1 to 4 staff.

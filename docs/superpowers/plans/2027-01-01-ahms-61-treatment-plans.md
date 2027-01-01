@@ -1,6 +1,6 @@
 # AHMS-61 · Treatment plans
 
-Jira: https://zettabv2.atlassian.net/browse/AHMS-61. Builds on AHMS-48 (`V056`) and AHMS-53 (`V057`).
+Jira: https://zettabv2.atlassian.net/browse/AHMS-61. Builds on AHMS-48 (`V056`) and AHMS-53 (`V065`).
 
 **Done when:** plans can be entered and compared with the package.
 
@@ -20,7 +20,7 @@ Jira: https://zettabv2.atlassian.net/browse/AHMS-61. Builds on AHMS-48 (`V056`) 
 
 ## Steps
 
-1. `V058`: plan versions, append-only; the package of a version belongs to the same patient → verify: `TreatmentSchemaIT`.
+1. `V066`: plan versions, append-only; the package of a version belongs to the same patient → verify: `TreatmentSchemaIT`.
 2. `PlanComparison` and `PlanFrequency` → verify: `PlanComparisonTest`.
 3. Key `treatment.plan.manage` and `/api/v1/treatment/plans` (lookup, create, change) → verify: `TreatmentPlanIT`, `IdentitySchemaIT`.
 4. Screen `/treatment-plans` in three languages → verify: Vitest, lint, build, browser check.

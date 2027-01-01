@@ -30,7 +30,7 @@ computer changes beds.
 
 ## Steps
 
-1. `V061`: names, state history, state rules → verify: `IpdSchemaIT`, `BedAllocationConcurrencyIT`.
+1. `V069`: names, state history, state rules → verify: `IpdSchemaIT`, `BedAllocationConcurrencyIT`.
 2. Ward setup API → verify: `WardSetupIT`.
 3. Ward setup screen → verify: Vitest, lint, build.
 4. Board API, upload, list for offline use → verify: `BedBoardIT`, `BedBoardSyncIT`.

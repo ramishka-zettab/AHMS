@@ -33,7 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Packages sold to patients (AHMS-53): bought once and charged once. A day with a completed or partial session uses one
  * package session, however many therapies it had, and sends no charge. Audit rows carry ids, never the reason text. The rules of a use are also kept by the database
- * (V056, V057).
+ * (V056, V065).
  */
 @Service
 public class EntitlementService {
