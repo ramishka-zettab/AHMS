@@ -14,6 +14,8 @@ export interface TherapyInput {
   priceItemId: number
   defaultOil: string | null
   defaultTemperatureC: number | null
+  /** The blood pressure window applies before its sessions (AHMS-69). */
+  usesHeat: boolean
   active: boolean
 }
 

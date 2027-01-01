@@ -31,6 +31,7 @@ These are the standard defaults for Q8, Q11 and Q14 (project owner approved buil
 | `MEDICINE_CODE` | `MED-{NNN}` | never | prototype v10 (AHMS-80) |
 | `TRANSFER` | `TR-{YYYY}-{NNNNNN}` | yearly | proposed (AHMS-105) |
 | `RX` | `RX-{NNNNNN}` | never | proposed (AHMS-116) |
+| `PACKAGE` | `PKS-{NNNNNN}` | never | `PKS-` from AHMS-53, the rest proposed |
 
 `RX` numbers a saved prescription. `PRESCRIPTION` is the number printed on the paper pads, which the system only types
 in; the two must not share a format. An offline computer uses `RX-<device>-<4 digits>` until the upload.

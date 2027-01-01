@@ -258,10 +258,14 @@ export async function saveEntry(page, name, count, mobile = '0771234567') {
 }
 
 /** Sets this computer up as `shortName`; the signed-in user needs `settings.edit`. */
-export async function setUpComputer(page, shortName, department) {
+/** With `wardMain`, `department` is the ward's code. */
+export async function setUpComputer(page, shortName, department, wardMain = false) {
   await page.goTo('/admin/this-computer')
   await page.type('shortName', shortName)
   await page.type('department', department)
+  if (wardMain) {
+    await page.evaluate(`document.querySelector('.v-main input[type="checkbox"]').click(), true`)
+  }
   await page.submit()
   await page.wait('the computer to be set up', `document.body.innerText.includes('${shortName},')`)
 }

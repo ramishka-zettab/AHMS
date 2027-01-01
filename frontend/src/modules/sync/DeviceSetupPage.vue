@@ -105,6 +105,8 @@ async function submit() {
         v-model="department"
         :label="t('offline.device.department')"
         name="department"
+        :hint="wardMain ? t('offline.device.wardCode') : undefined"
+        persistent-hint
         maxlength="50"
         autocomplete="off"
       />

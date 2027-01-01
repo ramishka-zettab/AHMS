@@ -53,13 +53,19 @@ class ClinicalSettingsApiIT extends SettingsItSupport {
     void theListShowsOnlyClinicalSettings() throws Exception {
         HttpResponse<String> response = send("GET", PATH, newUser(), CLINICIAN, null);
         assertThat(response.statusCode()).isEqualTo(200);
-        assertThat(json(response).size()).isEqualTo(4);
+        assertThat(json(response).size()).isEqualTo(8);
         // AHMS-80: off and in force, so household measures stay hidden until a clinician turns them on.
         assertThat(row(response, "limits.household_measures_in_orders").get("value").asString()).isEqualTo("NO");
         assertThat(row(response, ROUNDS).get("pendingByMe").asBoolean()).isFalse();
         assertThat(row(response, ROUNDS).get("value").isNull()).isTrue();
         assertThat(row(response, VITALS).get("pendingValue").asString()).isEqualTo("4");
         assertThat(row(response, "ward.meal_times").get("pendingValue").isNull()).isTrue();
+        // AHMS-69: no blood pressure limit is suggested; clinicians set them.
+        for (String limit : List.of("systolic_min", "systolic_max", "diastolic_min", "diastolic_max")) {
+            JsonNode row = row(response, "ward.heat_bp_" + limit);
+            assertThat(row.get("value").isNull()).as(limit).isTrue();
+            assertThat(row.get("pendingValue").isNull()).as(limit).isTrue();
+        }
     }
 
     @Test

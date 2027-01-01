@@ -58,6 +58,12 @@ public class ReferenceDataService {
         return snapshot().lists().stream().filter(l -> l.key().equals(key)).findFirst();
     }
 
+    /** Whether the list has this item and it is in use. */
+    public boolean isActive(String listKey, String code) {
+        return find(listKey).stream().flatMap(list -> list.items().stream())
+            .anyMatch(item -> item.active() && item.code().equals(code));
+    }
+
     @Transactional
     public RefItem addItem(String listKey, NewRefItem request, String actor, String ip) {
         RefList list = find(listKey).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));

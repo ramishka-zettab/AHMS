@@ -43,6 +43,12 @@ public final class SettingKeys {
     public static final String WARD_VITALS_INTERVAL = "ward.vitals_interval";
     public static final String WARD_MEAL_TIMES = "ward.meal_times";
     public static final String WARD_THERAPY_SLOT_TIMES = "ward.therapy_slot_times";
+    public static final String WARD_THERAPY_BUFFER = "ward.therapy_buffer";
+    public static final String WARD_THERAPY_SAME_SEX = "ward.therapy_same_sex";
+    public static final String WARD_HEAT_BP_SYSTOLIC_MIN = "ward.heat_bp_systolic_min";
+    public static final String WARD_HEAT_BP_SYSTOLIC_MAX = "ward.heat_bp_systolic_max";
+    public static final String WARD_HEAT_BP_DIASTOLIC_MIN = "ward.heat_bp_diastolic_min";
+    public static final String WARD_HEAT_BP_DIASTOLIC_MAX = "ward.heat_bp_diastolic_max";
     public static final String LIMITS_DISCOUNT_AUTO_APPROVE = "limits.discount_auto_approve";
     public static final String LIMITS_PRICE_CHANGE_APPROVAL = "limits.price_change_approval";
     public static final String LIMITS_MINIMUM_ADVANCE = "limits.minimum_advance";
@@ -56,6 +62,9 @@ public final class SettingKeys {
     public static final String LIMITS_TOKEN_SLOT = "limits.token_slot";
     public static final String LIMITS_LATE_ARRIVAL = "limits.late_arrival";
     public static final String LIMITS_FOLLOW_UP_WINDOW = "limits.follow_up_window";
+    public static final String LIMITS_PACKAGE_VALIDITY = "limits.package_validity";
+    public static final String LIMITS_PACKAGE_CANCEL_WINDOW = "limits.package_cancel_window";
+    public static final String LIMITS_PACKAGE_NEARLY_USED = "limits.package_nearly_used";
     public static final String LIMITS_DUPLICATE_SAME_NAME = "limits.duplicate_same_name";
     public static final String LIMITS_DUPLICATE_SIMILAR_NAME = "limits.duplicate_similar_name";
     public static final String LIMITS_DUPLICATE_SAME_DOB = "limits.duplicate_same_dob";

@@ -21,8 +21,8 @@ Both run in CI. The manual counterpart is [docs/testing/sc3-offline-manual.md](.
 ## Running SC3 locally
 
 Needs Chrome (`CHROME_PATH` if it is not in the usual place) and a backend over a **throwaway** database, started with
-`AHMS_SYNC_DEVICE_API_ENABLED=true`, `OFFLINE_RECOVERY_KEY` and a first admin. The run adds three users, a doctor's
-schedule, two computers, patients and visits.
+`AHMS_SYNC_DEVICE_API_ENABLED=true`, `OFFLINE_RECOVERY_KEY` and a first admin. The run adds five users, a doctor's
+schedule, four computers, patients, visits, a therapy with its package and session, and two wards.
 
 ```bash
 cd frontend

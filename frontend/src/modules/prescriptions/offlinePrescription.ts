@@ -4,8 +4,9 @@
  */
 import { createIdbCounterStore } from '../../core/offline/counterStore'
 import { getRecord, listRecords } from '../../core/offline/localStore'
+import { waitingEntries } from '../../core/offline/outbox'
 import { createTempNumberGenerator } from '../../core/offline/tempNumber'
-import { hospitalDate, waiting } from '../opd/offlineWalkIn'
+import { hospitalDate } from '../opd/offlineWalkIn'
 import type { EntryData } from './api'
 
 export const CHANGE_TYPE = 'pharmacy.prescription'
@@ -35,7 +36,7 @@ export async function storedPatientName(pid: string): Promise<string | null> {
 
 /** The paper numbers of this user's prescriptions that have not reached the server. */
 export async function waitingPaperNumbers(): Promise<string[]> {
-  return (await waiting<{ paperNo: string | null }>(CHANGE_TYPE))
+  return (await waitingEntries<{ paperNo: string | null }>(CHANGE_TYPE))
     .map((entry) => entry.payload.paperNo)
     .filter((paperNo): paperNo is string => !!paperNo)
 }

@@ -298,6 +298,15 @@ onMounted(load)
                 data-test="temperature"
               />
             </v-col>
+            <v-col cols="12">
+              <v-checkbox
+                v-model="draft.usesHeat"
+                :label="t('therapies.usesHeat')"
+                :hint="t('therapies.usesHeatHint')"
+                persistent-hint
+                data-test="uses-heat"
+              />
+            </v-col>
             <v-col v-if="editing.therapy" cols="12">
               <v-checkbox
                 v-model="draft.active"

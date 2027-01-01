@@ -5,7 +5,8 @@
  * to the backend. The manual counterpart is docs/testing/sc3-offline-manual.md.
  *
  * A module that works offline adds its action to `ACTIONS`, with the check of what the server then holds. An
- * action done on its own screen, such as the walk-in check-in (AHMS-276), is a test of its own below.
+ * action done on its own screen, such as the walk-in check-in (AHMS-276) the therapy session (AHMS-69) or a bed's
+ * state (AHMS-79), is a test of its own below.
  * Paper prescriptions (AHMS-116) are a test of their own too: one whose reply is lost, two typed without a connection.
  * The last test goes on with those patients as their doctor (AHMS-139, the part of SC5 that is built): the queue and
  * the view-only history. It is here because it needs what the walk-in test leaves on the server.
@@ -14,7 +15,8 @@
  * the real browser and opened by the real server.
  *
  * Needs a backend with the device API on and `OFFLINE_RECOVERY_KEY` set, over a throwaway database: the run adds
- * users, a doctor's schedule, computers, patients and visits.
+ * users, a doctor's schedule, computers, patients, visits, a therapy, a package and a session, and two
+ * wards.
  * AHMS_SC3_API_URL (default http://localhost:8080), AHMS_SC3_ADMIN_USERNAME, AHMS_SC3_ADMIN_PASSWORD.
  */
 import assert from 'node:assert/strict'
@@ -145,8 +147,10 @@ async function call(path, { token, body, method = body ? 'POST' : 'GET', expect 
     },
     body: body && JSON.stringify(body),
   })
-  assert.equal(answer.status, expect, `${path} answered ${answer.status}`)
-  return answer.status === 204 ? undefined : answer.json()
+  // Error bodies hold codes and field names only, so they are safe to show.
+  const text = await answer.text()
+  assert.equal(answer.status, expect, `${path} answered ${answer.status} ${answer.ok ? '' : text}`)
+  return text ? JSON.parse(text) : undefined
 }
 
 const login = async (user) => (await call('/auth/login', { body: user })).accessToken
@@ -328,10 +332,17 @@ async function click(what, element) {
   await chrome.evaluate(`(${element}).scrollIntoView({ block: 'nearest' }), true`)
   // A list moves after a scroll and while it opens; a click aimed before it settles lands on what is underneath.
   await sleep(SETTLE_MS)
-  const { x, y } = await chrome.evaluate(`(() => {
-    const box = (${element}).getBoundingClientRect()
-    return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
-  })()`)
+  // A menu that is still opening lets clicks through to the page behind it, so wait until this one would land.
+  const { x, y } = await chrome.wait(
+    `${what} to take a click`,
+    `(() => {
+      const target = ${element}
+      const box = target.getBoundingClientRect()
+      const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+      const hit = document.elementFromPoint(at.x, at.y)
+      return hit && (target.contains(hit) || hit.contains(target)) ? at : null
+    })()`,
+  )
   for (const type of ['mousePressed', 'mouseReleased']) {
     await chrome.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 })
   }
@@ -692,6 +703,328 @@ test('the doctor sees their own queue and the full history, and can change neith
   assert.ok(paper.includes(first.firstName) && paper.includes(doctorName), paper)
   assert.ok(!paper.includes(registration), 'the filter holds on paper')
   assert.ok(paper.includes(substance), 'allergies are on paper whatever the filter shows')
+})
+
+const therapist = {
+  username: `sc3.therapist.${run}@example.test`,
+  password: randomBytes(18).toString('base64url'),
+}
+const therapyComputer = `ST${run.toUpperCase()}`
+
+/** Puts a setting to `value` unless the database already holds one, and returns what is in force. */
+async function settingOr(token, key, value) {
+  const held = (await call('/admin/settings', { token })).find((s) => s.key === key)
+  if (held.value !== null) return held.value
+  await call('/admin/settings', {
+    token,
+    method: 'PUT',
+    body: { changes: [{ key, value, lockVersion: held.lockVersion }] },
+  })
+  return value
+}
+
+/** A patient with a sold package, a plan that uses it, and a session of today for the test's therapist. */
+async function bookSession(admin) {
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Colombo' })
+  const price = { amount: 1000, effectiveFrom: today, reason: 'SC3' }
+  const create = (path, body, token = admin) => call(path, { token, body, expect: 201 })
+
+  const roles = await call('/admin/users/roles', { token: admin })
+  const name = `SC3 Therapist ${run}`
+  const { link } = await create('/admin/users', {
+    name,
+    email: therapist.username,
+    roleIds: [roles.find((r) => r.code === 'THERAPIST').id],
+  })
+  await call('/auth/password-reset', {
+    body: { token: link.token, newPassword: therapist.password },
+    expect: 204,
+  })
+  const accounts = await call('/treatment/therapists/users', { token: admin })
+  const { id: therapistId } = await create('/treatment/therapists', {
+    userId: accounts.find((account) => account.name === name).id,
+    genderCode: 'MALE',
+    active: true,
+  })
+
+  const roomType = `SC3${run.toUpperCase()}`
+  await create('/admin/reference-data/therapy_room_type/items', {
+    code: roomType,
+    labels: { en: roomType },
+  })
+  const room = await create('/treatment/rooms', { name: `Room ${run}`, roomType, active: true })
+  const priced = (category) =>
+    create('/billing/price-items', { category, nameEn: `${category} ${run}`, price })
+  const therapy = await create('/treatment/therapies', {
+    nameEn: `Therapy ${run}`,
+    durationMinutes: 60,
+    roomType,
+    staffCount: 1,
+    priceItemId: (await priced('THERAPY')).id,
+    usesHeat: false,
+  })
+  const sold = await create('/treatment/packages', {
+    nameEn: `Package ${run}`,
+    days: 7,
+    sessions: 3,
+    priceItemId: (await priced('PACKAGE')).id,
+  })
+  await settingOr(admin, 'limits.package_validity', '30')
+  const time = (await settingOr(admin, 'ward.therapy_slot_times', '08:00')).split(',')[0]
+
+  const reception = await login(receptionist)
+  const known = patient('Janaka')
+  const { id: patientId } = await create(
+    '/patients/quick',
+    {
+      ...known,
+      sexCode: 'MALE',
+      ageYears: 40,
+      language: 'EN',
+      patientType: 'PAYING',
+      privacyNotice: { signed: true, signedBy: 'PATIENT' },
+    },
+    reception,
+  )
+  await create('/opd/walk-ins', { patientId, doctorId }, reception)
+  const { pid } = (await call('/patients/search', { token: reception, body: { q: known.mobile } }))
+    .items[0]
+  const offer = await call('/treatment/entitlements/lookup', { token: reception, body: { pid } })
+  const entitlement = await create(
+    '/treatment/entitlements',
+    { visitId: offer.visits[0].visitId, packageId: sold.id, requestKey: run },
+    reception,
+  )
+
+  const booker = await login(therapist)
+  const plan = await create(
+    '/treatment/plans',
+    {
+      pid,
+      requestKey: run,
+      plan: {
+        startDate: today,
+        entitlementId: entitlement.id,
+        lines: [{ therapyId: therapy.id, fromDay: 1, toDay: 3, frequency: 'DAILY', time }],
+      },
+    },
+    booker,
+  )
+  const session = await create(
+    '/treatment/sessions',
+    {
+      pid,
+      therapyId: therapy.id,
+      planLineId: plan.versions[0].lines[0].id,
+      roomId: room.id,
+      therapistIds: [therapistId],
+      date: today,
+      time,
+    },
+    booker,
+  )
+  return { pid, id: session.id, today }
+}
+
+const hasSessions = () =>
+  stored(`const get = db.transaction('records').objectStore('records').getAll()
+    get.onsuccess = () => done(get.result.some((r) => r.id === 'therapySessions'))`)
+
+test('SC3: a therapy session recorded without a connection uses the package once', async () => {
+  const session = await bookSession(await login(ADMIN))
+  await chrome?.kill()
+  await newProfile()
+  await open()
+  await signIn(chrome, ADMIN.username, ADMIN.password)
+  await setUpComputer(chrome, therapyComputer, 'Therapy')
+  await chrome.wait('the app to be cached', `navigator.serviceWorker.ready.then(() => true)`)
+  await chrome.kill()
+
+  await open()
+  await signIn(chrome, therapist.username, therapist.password)
+  await until('the sessions to be kept here', hasSessions)
+  const from = uploads.length
+  await stopServer()
+  await setOffline(chrome, true)
+  await chrome.goTo('/my-sessions')
+  await chrome.wait('the offline notice', `!!${byTest('offline')}`)
+  const record = byTest(`record-${session.id}`)
+  await click('the start button', record)
+  await chrome.wait('the checks', `!!document.querySelector('[data-test^="check-"] input')`)
+  const checks = await chrome.evaluate(
+    `[...document.querySelectorAll('[data-test^="check-"] input')].map((i) => i.value)`,
+  )
+  for (const code of checks) {
+    await click(`the check ${code}`, `document.querySelector('[data-test="check-${code}"] input')`)
+  }
+  await fill('systolic', '120')
+  await fill('diastolic', '80')
+  await click('the save button', byTest('record-save'))
+  await chrome.wait('the start to be saved here', `!!${byTest('queued')} && !!${byTest('waiting')}`)
+  await chrome.wait(
+    'the start window to close',
+    `!${byTest('record-dialog')} && ${record}?.innerText.trim().toUpperCase() === '${en.mySessions.end.toUpperCase()}'`,
+  )
+  await click('the end button', record)
+  await chrome.wait('the outcomes', `!!${byTest('outcome-DONE')}`)
+  await click('the save button', byTest('record-save'))
+  await chrome.wait('nothing more to record', `!${record}`)
+  assert.equal(uploads.length, from, 'nothing can have reached the server')
+
+  loseNextUploadReply = true
+  await startServer()
+  await setOffline(chrome, false)
+  await until('the record to be sent again', () => uploads.length >= from + 2)
+  await sleep(1000) // time for a wrong further send to show
+  const [lost, ...again] = uploads.slice(from)
+  assert.deepEqual(
+    lost.sent.changes.map((c) => c.type),
+    ['treatment.session-start', 'treatment.session-end'],
+  )
+  assert.deepEqual(
+    lost.answer.results.map((r) => [r.status, r.replayed]),
+    [
+      ['APPLIED', false],
+      ['APPLIED', false],
+    ],
+  )
+  assert.equal(again.length, 1, 'sent again once')
+  assert.ok(again[0].answer.results.every((r) => r.replayed))
+
+  const day = await call(`/treatment/sessions?date=${session.today}`, {
+    token: await login(therapist),
+  })
+  const held = day.sessions.filter((s) => s.pid === session.pid)
+  assert.deepEqual(
+    held.map((s) => [s.id, s.status]),
+    [[session.id, 'DONE']],
+  )
+  const packages = await call('/treatment/entitlements/search', {
+    token: await login(receptionist),
+    body: { pid: session.pid },
+  })
+  assert.deepEqual(
+    packages.items.map((p) => p.sessionsUsed),
+    [1],
+    'the package paid once',
+  )
+})
+
+const nurse = {
+  username: `sc3.nurse.${run}@example.test`,
+  password: randomBytes(18).toString('base64url'),
+}
+const wardComputer = `SB${run.toUpperCase()}`
+
+/** A paying ward with one room, and so one bed, that the test's nurse is assigned to. */
+async function addWard(admin, code, nurseId) {
+  const create = (path, body) => call(path, { token: admin, body, expect: 201 })
+  const ward = await create('/ipd/wards', {
+    code,
+    name: `Ward ${code}`,
+    wardType: 'PAYING',
+    active: true,
+  })
+  await create(`/ipd/wards/${ward.id}/rooms`, { roomNo: '1', airConditioned: false, active: true })
+  await create(`/admin/users/${nurseId}/wards`, { wardCode: code })
+  const held = (await call('/ipd/wards', { token: admin })).find((w) => w.id === ward.id)
+  return held.rooms[0].beds[0].id
+}
+
+const hasBoard = () =>
+  stored(`const get = db.transaction('records').objectStore('records').getAll()
+    get.onsuccess = () => done(get.result.some((r) => r.id === 'bedBoard'))`)
+
+/** Opens the bed's window, chooses the new state and saves. */
+async function changeBed(bed, to, reason) {
+  await click('the change button', byTest(`change-${bed}`))
+  await click(`the choice ${to}`, `document.querySelector('[data-test="to-${to}"] input')`)
+  if (reason) await fill('reason', reason)
+  await click('the save button', byTest('bed-save'))
+  await chrome.wait('the window to close', `!${byTest('bed-dialog')}`)
+  await chrome.wait(
+    `the bed to be ${to}`,
+    `${byTest(`bed-${bed}`)}.innerText.includes('${en.beds.state[to]}')`,
+  )
+}
+
+test("SC3: a ward's main computer changes its own beds without a connection, once", async () => {
+  const admin = await login(ADMIN)
+  const roles = await call('/admin/users/roles', { token: admin })
+  const { user, link } = await call('/admin/users', {
+    token: admin,
+    body: {
+      name: `SC3 Nurse ${run}`,
+      email: nurse.username,
+      roleIds: [roles.find((r) => r.code === 'NURSE').id],
+    },
+    expect: 201,
+  })
+  await call('/auth/password-reset', {
+    body: { token: link.token, newPassword: nurse.password },
+    expect: 204,
+  })
+  const ward = `SC3A_${run.toUpperCase()}`
+  const own = await addWard(admin, ward, user.id)
+  const other = await addWard(admin, `SC3B_${run.toUpperCase()}`, user.id)
+
+  await chrome?.kill()
+  await newProfile()
+  await open()
+  await signIn(chrome, ADMIN.username, ADMIN.password)
+  await setUpComputer(chrome, wardComputer, ward, true)
+  await chrome.wait('the app to be cached', `navigator.serviceWorker.ready.then(() => true)`)
+  await chrome.kill()
+
+  await open()
+  await signIn(chrome, nurse.username, nurse.password)
+  await until('the board to be kept here', hasBoard)
+  const from = uploads.length
+  await stopServer()
+  await setOffline(chrome, true)
+  await chrome.goTo('/beds')
+  await chrome.wait('the offline notice', `!!${byTest('offline')} && !!${byTest(`bed-${other}`)}`)
+  assert.equal(
+    await chrome.evaluate(`!!${byTest(`change-${other}`)}`),
+    false,
+    'the other ward has its own main computer',
+  )
+  await changeBed(own, 'RESERVED', 'SC3')
+  await changeBed(own, 'FREE')
+  await changeBed(own, 'BLOCKED', `Broken ${run}`)
+  assert.equal(uploads.length, from, 'nothing can have reached the server')
+
+  loseNextUploadReply = true
+  await startServer()
+  await setOffline(chrome, false)
+  await until('the changes to be sent again', () => uploads.length >= from + 2)
+  await sleep(1000) // time for a wrong further send to show
+  const [lost, ...again] = uploads.slice(from)
+  assert.deepEqual(
+    lost.sent.changes.map((c) => [c.type, c.payload.to]),
+    [
+      ['ipd.bed-state', 'RESERVED'],
+      ['ipd.bed-state', 'FREE'],
+      ['ipd.bed-state', 'BLOCKED'],
+    ],
+  )
+  assert.deepEqual(
+    lost.answer.results.map((r) => [r.status, r.replayed]),
+    Array(3).fill(['APPLIED', false]),
+  )
+  assert.equal(again.length, 1, 'sent again once')
+  assert.ok(again[0].answer.results.every((r) => r.replayed))
+
+  const board = await call('/ipd/bed-board', { token: await login(nurse) })
+  assert.deepEqual(
+    board.wards
+      .flatMap((w) => w.beds.map((b) => [b.id, b.state, b.reason]))
+      .sort((a, b) => a[0] - b[0]),
+    [
+      [own, 'BLOCKED', `Broken ${run}`],
+      [other, 'FREE', null],
+    ],
+  )
 })
 
 /** Entries left behind on a second computer, by someone who does not come back for a day. */

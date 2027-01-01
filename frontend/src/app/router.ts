@@ -31,6 +31,15 @@ import SettingsPage from '../modules/settings/SettingsPage.vue'
 import DeviceSetupPage from '../modules/sync/DeviceSetupPage.vue'
 import ClashReviewPage from '../modules/sync/ClashReviewPage.vue'
 import TherapiesPage from '../modules/therapies/TherapiesPage.vue'
+import PackageCataloguePage from '../modules/packages/PackageCataloguePage.vue'
+import SoldPackagesPage from '../modules/packages/SoldPackagesPage.vue'
+import MySessionsPage from '../modules/therapy-schedule/MySessionsPage.vue'
+import TherapistsPage from '../modules/therapy-schedule/TherapistsPage.vue'
+import BedBoardPage from '../modules/ipd/BedBoardPage.vue'
+import WardSetupPage from '../modules/ipd/WardSetupPage.vue'
+import TherapyRoomsPage from '../modules/therapy-schedule/TherapyRoomsPage.vue'
+import TherapySchedulePage from '../modules/therapy-schedule/TherapySchedulePage.vue'
+import TreatmentPlansPage from '../modules/treatment-plans/TreatmentPlansPage.vue'
 import SyncStatusPage from '../modules/sync/SyncStatusPage.vue'
 import { useAuthStore } from '../core/auth/authStore'
 import { MENU } from './menu'
@@ -65,6 +74,13 @@ const NEEDS_CONNECTION = [
   'this-computer',
   'price-list',
   'therapies',
+  'package-catalogue',
+  'packages',
+  'treatment-plans',
+  'therapy-schedule',
+  'therapy-rooms',
+  'ward-setup',
+  'therapists',
   'clashes',
   'stock-ledger',
   'stock-alerts',
@@ -158,6 +174,60 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         name: 'therapies',
         component: TherapiesPage,
         meta: { permission: 'settings.edit' },
+      },
+      {
+        path: '/admin/packages',
+        name: 'package-catalogue',
+        component: PackageCataloguePage,
+        meta: { permission: 'settings.edit' },
+      },
+      {
+        path: '/packages',
+        name: 'packages',
+        component: SoldPackagesPage,
+        meta: { permission: 'package.sell' },
+      },
+      {
+        path: '/treatment-plans',
+        name: 'treatment-plans',
+        component: TreatmentPlansPage,
+        meta: { permission: 'treatment.plan.manage' },
+      },
+      {
+        path: '/therapy-schedule',
+        name: 'therapy-schedule',
+        component: TherapySchedulePage,
+        meta: { permission: 'treatment.plan.manage' },
+      },
+      {
+        path: '/my-sessions',
+        name: 'my-sessions',
+        component: MySessionsPage,
+        meta: { permission: 'therapy.session.record' },
+      },
+      {
+        path: '/beds',
+        name: 'beds',
+        component: BedBoardPage,
+        meta: { permission: 'bed.allocate' },
+      },
+      {
+        path: '/admin/wards',
+        name: 'ward-setup',
+        component: WardSetupPage,
+        meta: { permission: 'settings.edit' },
+      },
+      {
+        path: '/admin/therapy-rooms',
+        name: 'therapy-rooms',
+        component: TherapyRoomsPage,
+        meta: { permission: 'settings.edit' },
+      },
+      {
+        path: '/admin/therapists',
+        name: 'therapists',
+        component: TherapistsPage,
+        meta: { permission: 'user.manage' },
       },
       {
         path: '/clinical-settings',

@@ -18,6 +18,7 @@ export interface TherapyDraft {
   priceItemId: number | null
   defaultOil: string | null
   defaultTemperatureC: string
+  usesHeat: boolean
   active: boolean
 }
 
@@ -31,6 +32,7 @@ export const draftOf = (therapy: Therapy | null): TherapyDraft => ({
   priceItemId: therapy?.priceItemId ?? null,
   defaultOil: therapy?.defaultOil ?? null,
   defaultTemperatureC: String(therapy?.defaultTemperatureC ?? ''),
+  usesHeat: therapy?.usesHeat ?? false,
   active: therapy?.active ?? true,
 })
 
@@ -80,6 +82,7 @@ export function readTherapy(draft: TherapyDraft): {
       priceItemId,
       defaultOil: draft.defaultOil || null,
       defaultTemperatureC: temperature ? Number(temperature) : null,
+      usesHeat: draft.usesHeat,
       active: draft.active,
     },
   }

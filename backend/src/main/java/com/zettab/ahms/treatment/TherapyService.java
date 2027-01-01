@@ -32,7 +32,8 @@ public class TherapyService {
     private static final String OILS = "therapy_oil";
     private static final BigDecimal MAX_TEMPERATURE_C = BigDecimal.valueOf(100);
     private static final String SELECT = "SELECT id, name_en, name_si, name_ta, duration_minutes, room_type_code, "
-        + "staff_count, price_item_id, default_oil_code, default_temperature_c, active, lock_version "
+        + "staff_count, price_item_id, default_oil_code, default_temperature_c, uses_heat, active, "
+        + "lock_version "
         + "FROM treatment.therapy ";
 
     private final JdbcTemplate jdbc;
@@ -59,11 +60,11 @@ public class TherapyService {
         long id;
         try {
             id = jdbc.queryForObject("INSERT INTO treatment.therapy (name_en, name_si, name_ta, duration_minutes, "
-                    + "room_type_code, staff_count, price_item_id, default_oil_code, default_temperature_c, active) "
-                    + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id", Long.class, request.nameEn(),
+                    + "room_type_code, staff_count, price_item_id, default_oil_code, default_temperature_c, uses_heat, "
+                    + "active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id", Long.class, request.nameEn(),
                 blankToNull(request.nameSi()), blankToNull(request.nameTa()), request.durationMinutes(),
                 request.roomType(), request.staffCount(), request.priceItemId(), blankToNull(request.defaultOil()),
-                request.defaultTemperatureC(), request.active() == null || request.active());
+                request.defaultTemperatureC(), request.usesHeat(), request.active() == null || request.active());
         } catch (DuplicateKeyException e) {
             throw nameTaken();
         }
@@ -83,11 +84,11 @@ public class TherapyService {
         try {
             rows = jdbc.update("UPDATE treatment.therapy SET name_en = ?, name_si = ?, name_ta = ?, "
                     + "duration_minutes = ?, room_type_code = ?, staff_count = ?, price_item_id = ?, "
-                    + "default_oil_code = ?, default_temperature_c = ?, active = ?, lock_version = lock_version + 1 "
-                    + "WHERE id = ? AND lock_version = ?", request.nameEn(), blankToNull(request.nameSi()),
+                    + "default_oil_code = ?, default_temperature_c = ?, uses_heat = ?, active = ?, "
+                    + "lock_version = lock_version + 1 WHERE id = ? AND lock_version = ?", request.nameEn(), blankToNull(request.nameSi()),
                 blankToNull(request.nameTa()), request.durationMinutes(), request.roomType(), request.staffCount(),
                 request.priceItemId(), blankToNull(request.defaultOil()), request.defaultTemperatureC(),
-                request.active() == null ? before.active() : request.active(), id, request.lockVersion());
+                request.usesHeat(), request.active() == null ? before.active() : request.active(), id, request.lockVersion());
         } catch (DuplicateKeyException e) {
             throw nameTaken();
         }
@@ -122,8 +123,7 @@ public class TherapyService {
     }
 
     private boolean known(String list, String code, String current) {
-        return code.equals(current) || referenceData.find(list).stream().flatMap(l -> l.items().stream())
-            .anyMatch(item -> item.code().equals(code) && item.active());
+        return code.equals(current) || referenceData.isActive(list, code);
     }
 
     private TherapyView find(long id) {
@@ -139,7 +139,7 @@ public class TherapyService {
             rs.getString("name_si"), rs.getString("name_ta"), rs.getInt("duration_minutes"),
             rs.getString("room_type_code"), rs.getInt("staff_count"), rs.getLong("price_item_id"),
             today.get(rs.getLong("price_item_id")), rs.getString("default_oil_code"),
-            rs.getBigDecimal("default_temperature_c"), rs.getBoolean("active"), rs.getLong("lock_version")), args);
+            rs.getBigDecimal("default_temperature_c"), rs.getBoolean("uses_heat"), rs.getBoolean("active"), rs.getLong("lock_version")), args);
     }
 
     /** The names of what differs; never the values. */
@@ -160,6 +160,7 @@ public class TherapyService {
         fields.put("priceItemId", t.priceItemId());
         fields.put("defaultOil", t.defaultOil());
         fields.put("defaultTemperatureC", t.defaultTemperatureC());
+        fields.put("usesHeat", t.usesHeat());
         fields.put("active", t.active());
         return fields;
     }

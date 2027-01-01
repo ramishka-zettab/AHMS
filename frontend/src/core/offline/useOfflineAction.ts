@@ -16,9 +16,19 @@ export interface OfflineAction<P, R> {
   entity: string
   /** The sync change type the server knows. */
   type: string
+  /** WARD_MAIN_ONLY: the code of the ward it is for. Without it, any ward main computer counts as the ward's. */
+  ward?: () => string
   /** The direct call, for when the action is not queued. An action that is always queued needs none. */
   send?: (payload: P) => Promise<R>
 }
+
+/**
+ * Whether this computer is the main computer of the ward: set up as one, with the ward's code as its department (Q30).
+ * The server applies the same rule to what it uploads.
+ */
+export const isMainOf = (wardCode: string) =>
+  device.value?.wardMain === true &&
+  device.value.department.trim().toLowerCase() === wardCode.trim().toLowerCase()
 
 export type Saved = { saved: true; entryId: number }
 
@@ -30,7 +40,8 @@ export function useOfflineAction<P, R = never>(action: OfflineAction<P, R>) {
 
   const queued = () =>
     action.mode === 'OFFLINE_OK' ||
-    (action.mode === 'WARD_MAIN_ONLY' && device.value?.wardMain === true)
+    (action.mode === 'WARD_MAIN_ONLY' &&
+      (action.ward ? isMainOf(action.ward()) : device.value?.wardMain === true))
 
   function reason(connected: boolean): BlockedReason | null {
     if (queued()) {

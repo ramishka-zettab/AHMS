@@ -31,6 +31,8 @@ const lists = {
   relationship: useReferenceList('relationship', refApi),
   allergyType: useReferenceList('allergy_type', refApi),
   severity: useReferenceList('allergy_severity', refApi),
+  preCheck: useReferenceList('session_pre_check', refApi),
+  sessionReason: useReferenceList('session_skip_reason', refApi),
 }
 
 type Kind =
@@ -46,6 +48,10 @@ interface Field {
 const patientType = {
   codes: 'registration.patientType',
   known: ['PAYING', 'NON_PAYING'],
+}
+const bedState = {
+  codes: 'beds.state',
+  known: ['FREE', 'RESERVED', 'OCCUPIED', 'CLEANING', 'BLOCKED'],
 }
 const field = (name: string, kind?: Kind): Field => ({ label: `registration.field.${name}`, kind })
 
@@ -68,6 +74,23 @@ const KNOWN = new Map<string, Field>([
   ['visitType', { label: 'held.field.visitType', kind: patientType }],
   ['reason', { label: 'walkIn.reason' }],
   ['complaint', { label: 'held.field.complaint' }],
+  ['sessionId', { label: 'held.field.sessionId' }],
+  ['systolic', { label: 'mySessions.systolic' }],
+  ['diastolic', { label: 'mySessions.diastolic' }],
+  ['preChecks', { label: 'mySessions.preChecks', kind: { list: 'preCheck' } }],
+  [
+    'outcome',
+    {
+      label: 'mySessions.outcome',
+      kind: { codes: 'therapySchedule.status', known: ['DONE', 'PARTIAL', 'SKIPPED'] },
+    },
+  ],
+  ['reasonCode', { label: 'therapySchedule.reason', kind: { list: 'sessionReason' } }],
+  ['bedId', { label: 'held.field.bedId' }],
+  ['seen', { label: 'held.field.seen' }],
+  ['mark', { label: 'held.field.mark' }],
+  ['from', { label: 'held.field.fromState', kind: bedState }],
+  ['to', { label: 'held.field.toState', kind: bedState }],
   ['registration.titleCode', field('titleCode', { list: 'title' })],
   ['registration.firstName', field('firstName')],
   ['registration.lastName', field('lastName')],
@@ -121,6 +144,15 @@ const KNOWN = new Map<string, Field>([
   ['details.emergencyContact', { label: 'clashes.field.emergencyName' }],
   ...contact('details'),
 ])
+
+/** Where one kind of change uses a name for something else. */
+const OF_TYPE: Record<string, Field | undefined> = {
+  'ipd.bed-state reason': { label: 'beds.reason' },
+  'treatment.session-end from': {
+    label: 'held.field.fromState',
+    kind: { codes: 'therapySchedule.status', known: ['SCHEDULED', 'IN_PROGRESS'] },
+  },
+}
 
 interface Line {
   path: string
@@ -221,7 +253,8 @@ const rows = computed(() => {
     }
   }
   return found.map(({ path, key, position, value }) => {
-    const known = key === null ? undefined : KNOWN.get(key)
+    const known =
+      key === null ? undefined : (OF_TYPE[`${props.changeType} ${key}`] ?? KNOWN.get(key))
     const name = known ? t(known.label) : path
     const effect = key === null ? undefined : effects.get(key)
     return {

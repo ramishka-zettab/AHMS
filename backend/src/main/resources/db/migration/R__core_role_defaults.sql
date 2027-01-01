@@ -26,6 +26,8 @@ FROM new_role r
 JOIN (VALUES
     ('ADMIN', 'patient.view', true),
     ('ADMIN', 'duplicate.review', false),
+    ('ADMIN', 'package.sell', true),
+    ('ADMIN', 'package.cancel', false),
     ('ADMIN', 'invoice.discount', false),
     ('ADMIN', 'refund.approve', false),
     ('ADMIN', 'report.financial', false),
@@ -56,6 +58,7 @@ JOIN (VALUES
     ('RECEPTION', 'patient.create', false),
     ('RECEPTION', 'appointment.manage', false),
     ('RECEPTION', 'bed.allocate', true),
+    ('RECEPTION', 'package.sell', false),
     ('RECEPTION', 'dayprint.print', false),
 
     ('DOCTOR', 'patient.view', false),
@@ -69,6 +72,7 @@ JOIN (VALUES
     ('DOCTOR', 'nursing.note', false),
     ('DOCTOR', 'vitals.record', false),
     ('DOCTOR', 'therapy.session.record', true),
+    ('DOCTOR', 'treatment.plan.manage', false),
     ('DOCTOR', 'settings.clinical.approve', false),
 
     ('NURSE', 'patient.view', false),
@@ -81,6 +85,7 @@ JOIN (VALUES
 
     ('THERAPIST', 'patient.view', true),
     ('THERAPIST', 'consultation.view', true),
+    ('THERAPIST', 'treatment.plan.manage', false),
     ('THERAPIST', 'therapy.session.record', false),
 
     ('PHARMACIST', 'patient.view', true),
@@ -101,6 +106,7 @@ JOIN (VALUES
     ('PHARMACIST', 'conflict.resolve', true),
 
     ('CASHIER', 'patient.view', true),
+    ('CASHIER', 'package.sell', false),
     ('CASHIER', 'invoice.create', false),
     ('CASHIER', 'invoice.finalize', false),
     ('CASHIER', 'invoice.discount', true),

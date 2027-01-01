@@ -78,11 +78,28 @@ export const MENU: readonly MenuItem[] = [
     permission: 'queue.serve',
   },
   {
+    name: 'treatment-plans',
+    path: '/treatment-plans',
+    labelKey: 'menu.treatmentPlans',
+    permission: 'treatment.plan.manage',
+  },
+  {
+    name: 'therapy-schedule',
+    path: '/therapy-schedule',
+    labelKey: 'menu.therapySchedule',
+    permission: 'treatment.plan.manage',
+  },
+  {
+    name: 'my-sessions',
+    path: '/my-sessions',
+    labelKey: 'menu.mySessions',
+    permission: 'therapy.session.record',
+  },
+  {
     name: 'beds',
     path: '/beds',
     labelKey: 'menu.beds',
     permission: 'bed.allocate',
-    placeholder: true,
   },
   {
     name: 'clinicalSettings',
@@ -120,6 +137,12 @@ export const MENU: readonly MenuItem[] = [
     path: '/pharmacy/medicines',
     labelKey: 'menu.medicines',
     permission: 'catalogue.manage',
+  },
+  {
+    name: 'packages',
+    path: '/packages',
+    labelKey: 'menu.packages',
+    permission: 'package.sell',
   },
   {
     name: 'billing',
@@ -179,6 +202,12 @@ export const MENU: readonly MenuItem[] = [
     permission: 'user.manage',
   },
   {
+    name: 'therapists',
+    path: '/admin/therapists',
+    labelKey: 'menu.therapists',
+    permission: 'user.manage',
+  },
+  {
     name: 'roles',
     path: '/admin/roles',
     labelKey: 'menu.roles',
@@ -206,6 +235,24 @@ export const MENU: readonly MenuItem[] = [
     name: 'therapies',
     path: '/admin/therapies',
     labelKey: 'menu.therapies',
+    permission: 'settings.edit',
+  },
+  {
+    name: 'ward-setup',
+    path: '/admin/wards',
+    labelKey: 'menu.wardSetup',
+    permission: 'settings.edit',
+  },
+  {
+    name: 'therapy-rooms',
+    path: '/admin/therapy-rooms',
+    labelKey: 'menu.therapyRooms',
+    permission: 'settings.edit',
+  },
+  {
+    name: 'package-catalogue',
+    path: '/admin/packages',
+    labelKey: 'menu.packageCatalogue',
     permission: 'settings.edit',
   },
   {

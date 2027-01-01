@@ -58,9 +58,24 @@ One word for one thing, on screen and on paper. Look here before translating a l
 | Approve | අනුමත කරන්න | ஒப்புதல் அளி | `held.approve` |
 | Refuse | ප්‍රතික්ෂේප කරන්න | மறு | `held.refuse` |
 | Sent for approval | අනුමැතිය සඳහා යවා ඇත | ஒப்புதலுக்கு அனுப்பப்பட்டது | `syncStatus.changeState.HELD` |
+| Ward | වාට්ටුව | வார்டு | `wardSetup.name` |
+| Bed board | ඇඳන් පුවරුව | படுக்கைப் பலகை | `beds.title` |
+| Blocked (bed) | අවහිර කර ඇත | தடுக்கப்பட்டது | `beds.state.BLOCKED` |
 | Therapy | ප්‍රතිකාරය | சிகிச்சை | `therapies.name` |
 | Therapy catalogue | ප්‍රතිකාර නාමාවලිය | சிகிச்சைப் பட்டியல் | `therapies.title` |
 | Room type | කාමර වර්ගය | அறை வகை | `therapies.roomType` |
+| Package | පැකේජය | பொதி | `packages.package` |
+| Session (therapy) | සැසිය | அமர்வு | `packages.choice`, `packageCatalogue.sessions` |
+| Treatment plan | ප්‍රතිකාර සැලසුම | சிகிச்சைத் திட்டம் | `treatmentPlans.title` |
+| Alternate days | දිනක් හැර දිනක් | ஒன்றுவிட்ட நாட்கள் | `treatmentPlans.frequency.ALTERNATE_DAYS` |
+| Charged separately | වෙනම අය කෙරේ | தனிக் கட்டணம் | `treatmentPlans.dayState.SEPARATE` |
+| Therapist | චිකිත්සකයා | சிகிச்சையாளர் | `therapists.title` |
+| Therapy session | ප්‍රතිකාර සැසිය | சிகிச்சை அமர்வு | `mySessions.title` |
+| Blood pressure | රුධිර පීඩනය | இரத்த அழுத்தம் | `mySessions.bloodPressure` |
+| Checks before the session | සැසියට පෙර පරීක්ෂාවන් | அமர்வுக்கு முந்தைய சோதனைகள் | `mySessions.preChecks` |
+| Did not come (no-show) | පැමිණියේ නැත | வரவில்லை | `therapySchedule.status.NO_SHOW` |
+| Nearly used up | අවසන් වීමට ආසන්න | முடியும் நிலையில் | `packages.state.NEARLY_USED` |
+| Cancelled | අවලංගු කර ඇත | ரத்துசெய்யப்பட்டது | `packages.state.CANCELLED` |
 | Dose | මාත්‍රාව | மருந்தளவு | `label.dose` |
 | When | ගත යුතු වේලාව | எடுக்கும் நேரம் | `label.when` |
 | Rx no | වට්ටෝරු අංකය | மருந்துச்சீட்டு எண் | `label.rxNo` |

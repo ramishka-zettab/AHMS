@@ -84,6 +84,14 @@ class LimitedGrantIT extends PostgresIntegrationTest {
             .contains("validation.LimitedNotAllowed");
     }
 
+    /** Bed availability only, and the package list without selling (AHMS-53, AHMS-79). */
+    @Test
+    void theBedBoardAndPackageKeysCanBeLimited() throws Exception {
+        for (String key : new String[] {"bed.allocate", "package.sell"}) {
+            assertThat(create(key, "LIMITED").statusCode()).as(key).isEqualTo(201);
+        }
+    }
+
     @Test
     void everyKeyThatMayBeLimitedIsInTheCatalogue() {
         assertThat(jdbc.queryForList("SELECT key FROM core.permission", String.class))

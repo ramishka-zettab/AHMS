@@ -7,6 +7,7 @@ import com.zettab.ahms.numbering.NumberSequenceService;
 import com.zettab.ahms.patient.PatientBrief;
 import com.zettab.ahms.patient.PatientName;
 import com.zettab.ahms.patient.PatientRecordService;
+import com.zettab.ahms.patient.PatientViewLog;
 import com.zettab.ahms.settings.SettingKeys;
 import com.zettab.ahms.settings.SettingsService;
 import java.sql.ResultSet;
@@ -48,12 +49,12 @@ public class QueueService {
     private final NumberSequenceService numbers;
     private final SettingsService settings;
     private final AuditService audit;
-    private final MyQueueViewLog views;
+    private final PatientViewLog views;
     private final Clock clock;
 
     QueueService(JdbcTemplate jdbc, VisitService visits, PatientRecordService patients,
             NumberSequenceService numbers, SettingsService settings, AuditService audit,
-            MyQueueViewLog views, Clock clock) {
+            PatientViewLog views, Clock clock) {
         this.jdbc = jdbc;
         this.visits = visits;
         this.patients = patients;
@@ -187,7 +188,7 @@ public class QueueService {
                 .sorted(Comparator.comparing(Token::seenAt).thenComparingLong(Token::id))
                 .map(t -> mineEntry(t, t.seenAt(), briefs))
                 .toList());
-        views.record(userId, ip, Stream.of(Stream.ofNullable(queue.current()), queue.waiting().stream(),
+        views.record("my-queue", userId, ip, Stream.of(Stream.ofNullable(queue.current()), queue.waiting().stream(),
             queue.toArrive().stream(), queue.seen().stream()).flatMap(rows -> rows)
             .map(MyQueueEntry::patientId).toList());
         return queue;

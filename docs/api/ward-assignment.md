@@ -10,7 +10,7 @@ Adding or removing a ward of a user who holds `role.manage` also needs `role.man
 | `POST /api/v1/admin/users/{userId}/wards` body `{"wardCode":"WARD_A"}` | Assigns a ward | 201, no body | 400 bad code, 404 no such user, 409 already assigned |
 | `DELETE /api/v1/admin/users/{userId}/wards/{wardCode}` | Removes the assignment | 204 | 400 bad code, 404 no such user or not assigned |
 
-A ward code is 1 to 50 characters: upper-case letters, digits and `_`, starting with a letter or digit. The code is not checked against a ward list yet; the ward table arrives with the inpatient module, which adds the foreign key.
+A ward code is 1 to 50 characters: upper-case letters, digits and `_`, starting with a letter or digit. Use the code of a ward set up on `/admin/wards` ([beds](beds.md)). The code is not checked against that list yet, and there is no foreign key.
 
 A change applies from the user's **next request**: the principal (`PrincipalLoader`) is built for every request (AHMS-123).
 

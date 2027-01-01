@@ -1,4 +1,4 @@
-package com.zettab.ahms.opd;
+package com.zettab.ahms.patient;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -16,7 +16,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** AHMS-139: a view is remembered as logged only once its audit row has committed. */
-class MyQueueViewLogTest {
+class PatientViewLogTest {
 
     private final AuditService audit = mock(AuditService.class);
     private Instant now = Instant.parse("2027-01-04T03:00:00Z");
@@ -36,7 +36,7 @@ class MyQueueViewLogTest {
             return now;
         }
     };
-    private final MyQueueViewLog log = new MyQueueViewLog(audit, clock);
+    private final PatientViewLog log = new PatientViewLog(audit, clock);
 
     @AfterEach
     void clear() {
@@ -47,7 +47,7 @@ class MyQueueViewLogTest {
 
     private void view(boolean commits) {
         TransactionSynchronizationManager.initSynchronization();
-        log.record("1", null, List.of(7L, 7L));
+        log.record("my-queue", "1", null, List.of(7L, 7L));
         if (commits) {
             TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
         }

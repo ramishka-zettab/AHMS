@@ -4,7 +4,7 @@ import { request, transaction } from './db'
 import { DEVICE_KEY, readDeviceRow } from './device'
 import { prepareSwap, writeSwap } from './localStore'
 import { sealCopy, type RecoveryKey, type SealedCopy } from './sealedCopy'
-import { assertCurrentKey, requireVault } from './vault'
+import { assertCurrentKey, openUserId, requireVault } from './vault'
 
 /**
  * Changes waiting to be uploaded (AHMS-156), numbered without gaps in the order they were made, because the server
@@ -32,6 +32,8 @@ export interface EntryHeader {
   handOver?: boolean
   /** Settled while someone else was signed in: the author still has the server's answer to take in. */
   takeIn?: boolean
+  /** Refused, and its author has said that they saw it. */
+  seen?: boolean
 }
 export interface EntryRow extends EntryHeader {
   body: Sealed
@@ -176,7 +178,29 @@ export async function readEntry({ body, ...header }: EntryRow): Promise<Entry> {
   return { ...header, ...(await decryptJson<EntryBody>(key, body, place(header))) }
 }
 
-type Flags = Pick<EntryHeader, 'held' | 'unopenable' | 'handOver'>
+/** The signed-in user's own waiting entries of one type, in the order they were made. */
+export async function waitingEntries<T>(type: string): Promise<{ payload: T; eventAt: string }[]> {
+  const rows = (await listEntries()).filter(
+    // One handed over for approval was saved under a password its author has forgotten, and cannot be read.
+    (r) => r.status === 'PENDING' && r.userId === openUserId.value && !r.handOver,
+  )
+  const entries = await Promise.all(rows.map(readEntry))
+  return entries
+    .filter((e) => e.type === type)
+    .map((e) => ({ payload: JSON.parse(e.payload!) as T, eventAt: e.eventAt }))
+}
+
+/** The signed-in user's own refused entries of these types that they have not yet seen, oldest first. */
+export async function refusedEntries(types: readonly string[]): Promise<Entry[]> {
+  const rows = (await listEntries()).filter(
+    (r) => r.status === 'REJECTED' && r.userId === openUserId.value && !r.seen,
+  )
+  // One saved under a password its author has forgotten cannot be read, and is left to the sync screen.
+  const entries = await Promise.all(rows.map((row) => readEntry(row).catch(() => null)))
+  return entries.filter((entry) => entry !== null && types.includes(entry.type)) as Entry[]
+}
+
+type Flags = Pick<EntryHeader, 'held' | 'unopenable' | 'handOver' | 'seen'>
 
 /** Changes one row as it is in the store now. */
 async function updateRow(seq: number, change: (row: EntryRow) => EntryRow): Promise<void> {
