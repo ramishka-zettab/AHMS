@@ -26,7 +26,7 @@ class BedStateService {
     }
 
     /**
-     * The same change again, or making a bed free that already is free, changes nothing.
+     * The same change again changes nothing. Making a bed free that already is free only takes over the mark.
      *
      * @throws IpdConflictException when the bed is no longer as the person saw it
      */
