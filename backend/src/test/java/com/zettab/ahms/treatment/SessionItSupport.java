@@ -38,6 +38,9 @@ abstract class SessionItSupport extends PackageItSupport {
     long therapy;
     long therapist;
 
+    @Autowired
+    SessionRecordService records;
+
     @BeforeEach
     void sessionFixture() throws Exception {
         overrides = new SettingOverrides(jdbc, settings);
@@ -100,6 +103,17 @@ abstract class SessionItSupport extends PackageItSupport {
     }
 
     /** Every check in use ticked. */
+    /** A second therapist of the session starts it. */
+    void startedByColleague(long session) {
+        long colleague = id("INSERT INTO core.app_user (username, display_name) VALUES (?, 'Colleague')",
+            unique().toLowerCase());
+        long profile = id("INSERT INTO treatment.therapist_profile (user_id, gender_code) VALUES (?, 'M')", colleague);
+        jdbc.update("INSERT INTO treatment.session_therapist (session_id, therapist_id, busy) "
+            + "SELECT id, ?, busy FROM treatment.therapy_session WHERE id = ?", profile, session);
+        records.start(session, JSON.treeToValue(startBody(120, 80), StartSessionRequest.class),
+            String.valueOf(colleague), "session-it");
+    }
+
     ObjectNode startBody(int systolic, int diastolic) {
         ObjectNode body = JSON.createObjectNode().put("systolic", systolic).put("diastolic", diastolic);
         ArrayNode checks = body.putArray("preChecks");

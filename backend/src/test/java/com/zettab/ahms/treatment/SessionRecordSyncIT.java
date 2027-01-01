@@ -86,14 +86,26 @@ class SessionRecordSyncIT extends SessionItSupport {
 
     /** Also one queued by a computer that did not yet say what it had seen. */
     @Test
-    void aSkipUploadedForASessionThatRunsIsRefusedUnlessItKnewThat() throws Exception {
+    void aSkipUploadedForASessionAnotherTherapistRunsIsRefusedUnlessItKnewThat() throws Exception {
         long id = session(null, 0, 8);
+        startedByColleague(id);
+        // The offline computer's own start is refused; the skip queued behind it saw only that start.
         assertThat(upload(RECORD, change(START, id, startBody(120, 80)),
             change(END, id, endBody("SKIPPED", "OTHER", "SCHEDULED")), change(END, id, endBody("SKIPPED", "OTHER"))))
-            .containsExactly("APPLIED", "REJECTED SESSION_CLOSED", "REJECTED SESSION_CLOSED");
+            .containsExactly("REJECTED SESSION_CLOSED", "REJECTED SESSION_CLOSED", "REJECTED SESSION_CLOSED");
         assertThat(status(id)).isEqualTo("IN_PROGRESS");
         assertThat(upload(RECORD, change(END, id, endBody("SKIPPED", "OTHER", "IN_PROGRESS"))))
             .containsExactly("APPLIED");
+        assertThat(status(id)).isEqualTo("SKIPPED");
+    }
+
+    @Test
+    void aTherapistsOwnOfflineStartAndSkipAreAppliedAlsoWhenSentAgain() throws Exception {
+        long id = session(null, 0, 8);
+        ObjectNode[] batch = {change(START, id, startBody(120, 80)),
+            change(END, id, endBody("SKIPPED", "OTHER", "SCHEDULED"))};
+        assertThat(upload(RECORD, batch)).containsExactly("APPLIED", "APPLIED");
+        assertThat(upload(RECORD, batch)).containsExactly("APPLIED again", "APPLIED again");
         assertThat(status(id)).isEqualTo("SKIPPED");
     }
 

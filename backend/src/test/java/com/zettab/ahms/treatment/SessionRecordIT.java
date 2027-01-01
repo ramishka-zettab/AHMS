@@ -73,7 +73,8 @@ class SessionRecordIT extends SessionItSupport {
     /** Another therapist started it while this screen still showed it as scheduled. */
     @Test
     void aSkipThatDoesNotKnowTheSessionIsRunningIsRefused() throws Exception {
-        long id = started(null, 8);
+        long id = session(null, 0, 8);
+        startedByColleague(id);
         for (ObjectNode stale : List.of(endBody("SKIPPED", "PATIENT_REFUSED", "SCHEDULED"),
                 endBody("SKIPPED", "PATIENT_REFUSED"))) {
             assertThat(send("POST", PATH + id + "/end", RECORD, stale.toString()).statusCode()).isEqualTo(409);

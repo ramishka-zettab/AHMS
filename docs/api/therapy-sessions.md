@@ -52,8 +52,10 @@ Only a therapist of the session records it; for anyone else it is a 404. The sam
 | `systolic` | `BpOutsideWindow` | the therapy uses heat and the blood pressure is outside those settings |
 
 **End**: `PARTIAL` and `SKIPPED` need a reason from `session_skip_reason`. A session that has not started can only be skipped.
-`from` is the state the therapist saw, `SCHEDULED` or `IN_PROGRESS`. A running session is skipped only with
-`from: IN_PROGRESS`; otherwise it is a 409, because the person skipping may not know that another therapist started it.
+`from` is the state the therapist saw, `SCHEDULED` or `IN_PROGRESS`. A start saved on their computer and not yet sent
+does not count, because the server may refuse it. A running session is skipped only by the therapist who started it, or
+with `from: IN_PROGRESS`; otherwise it is a 409, because the person skipping may not know that another therapist started
+it.
 
 **What `DONE` and `PARTIAL` cost**, decided once, in the same transaction:
 
@@ -72,7 +74,8 @@ Change types `treatment.session-start` and `treatment.session-end`; the payload 
 times are those of the computer. A start that misses a rule when it arrives is **recorded and marked** (`ruleMissed`:
 `PRE_CHECK_MISSING`, `BP_WINDOW_NOT_SET`, `BP_OUTSIDE_WINDOW`), because the treatment was already given.
 Refused: `NOT_FOUND` (unknown, or not this therapist's), `SESSION_CLOSED` (cancelled or ended meanwhile, or a skip without
-`from: IN_PROGRESS` of a session that runs, as from a computer that does not send `from`), `VALIDATION_FAILED`. "My
+`from: IN_PROGRESS` of a session that another therapist started, also one queued behind the computer's own refused start),
+`VALIDATION_FAILED`. "My
 sessions" shows the therapist their own refused steps on that computer until they dismiss them. The list kept on the computer is [`therapySessions`](sync-pull.md#module-lists).
 
 ## Rooms and therapists

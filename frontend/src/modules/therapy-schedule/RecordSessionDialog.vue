@@ -119,7 +119,8 @@ async function submit() {
       const end: SessionEnd = {
         outcome: outcome.value,
         reasonCode: outcome.value === 'DONE' ? null : reason.value,
-        from: starting ? 'SCHEDULED' : 'IN_PROGRESS',
+        // A start still unsent here is not proof that the session runs: the server may refuse it.
+        from: starting || props.session.waiting ? 'SCHEDULED' : 'IN_PROGRESS',
       }
       errors.value =
         end.outcome !== 'DONE' && !end.reasonCode ? { reasonCode: 'validation.NotBlank' } : {}

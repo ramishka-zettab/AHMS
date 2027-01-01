@@ -181,10 +181,24 @@ describe('my sessions without a connection', () => {
       ],
       [
         'treatment.session-end',
-        { sessionId: 1, outcome: 'DONE', reasonCode: null, from: 'IN_PROGRESS' },
+        { sessionId: 1, outcome: 'DONE', reasonCode: null, from: 'SCHEDULED' },
       ],
     ])
     expect(api.start).not.toHaveBeenCalled()
+  })
+
+  it('does not count its own unsent start as having seen the session run', async () => {
+    const wrapper = await open()
+    await click('record-1')
+    await fillStart('120', '80')
+    await click('record-1')
+    await body().find('[data-test="outcome-SKIPPED"] input').setValue()
+    wrapper.findAllComponents({ name: 'VSelect' }).at(-1)!.vm.$emit('update:modelValue', 'OTHER')
+    await submit()
+    expect((await saved())[1]).toEqual([
+      'treatment.session-end',
+      { sessionId: 1, outcome: 'SKIPPED', reasonCode: 'OTHER', from: 'SCHEDULED' },
+    ])
   })
 
   it('blocks a heat therapy outside the limits kept here', async () => {
