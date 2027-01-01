@@ -2,9 +2,11 @@ package com.zettab.ahms.ipd;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 /** AHMS-79: what the bed board shows to whom, and the changes made on it. */
 class BedBoardIT extends BedItSupport {
@@ -40,7 +42,7 @@ class BedBoardIT extends BedItSupport {
     }
 
     private int change(String grants, long id, String from, String to, String reason) throws Exception {
-        return send("POST", BOARD + "/beds/" + id + "/state", grants, stateBody(from, to, reason)).statusCode();
+        return send("POST", BOARD + "/beds/" + id + "/state", grants, stateBody(id, from, to, reason)).statusCode();
     }
 
     private long admit(long patient, long bedId, int daysAgo, Integer stay) {
@@ -141,7 +143,7 @@ class BedBoardIT extends BedItSupport {
         assertThat(find(board(NURSE), bed).get("reason").asString()).isEqualTo("First");
         assertThat(change(NURSE, otherBed, "FREE", "BLOCKED", "Test")).isEqualTo(404);
         assertThat(change(NURSE, 0, "FREE", "BLOCKED", "Test")).isEqualTo(404);
-        assertThat(refusals(send("POST", BOARD + "/beds/" + bed + "/state", NURSE, stateBody("RESERVED", "BLOCKED", null))))
+        assertThat(refusals(send("POST", BOARD + "/beds/" + bed + "/state", NURSE, stateBody(bed, "RESERVED", "BLOCKED", null))))
             .containsExactly("reason NotBlank");
     }
 
@@ -150,5 +152,33 @@ class BedBoardIT extends BedItSupport {
         jdbc.update("UPDATE ipd.room SET active = false WHERE id = (SELECT room_id FROM ipd.bed WHERE id = ?)", bed);
         assertThat(find(board(DOCTOR), bed)).isNull();
         assertThat(change(DOCTOR, bed, "FREE", "BLOCKED", "Test")).isEqualTo(404);
+    }
+
+    private int sendState(ObjectNode body) throws Exception {
+        return send("POST", BOARD + "/beds/" + bed + "/state", NURSE, body).statusCode();
+    }
+
+    /** The bed is reserved again, but not by the reservation the person saw. */
+    @Test
+    void aStateThatOnlyLooksTheSameIsNotChanged() throws Exception {
+        assertThat(change(NURSE, bed, "FREE", "RESERVED", "Mine")).isEqualTo(204);
+        assertThat(find(board(NURSE), bed).get("mark").asString()).isEqualTo(mark(bed));
+        ObjectNode release = stateBody(bed, "RESERVED", "FREE", null);
+        assertThat(change(NURSE, bed, "RESERVED", "FREE", null)).isEqualTo(204);
+        assertThat(change(NURSE, bed, "FREE", "RESERVED", "Theirs")).isEqualTo(204);
+        assertThat(sendState(release)).isEqualTo(409);
+        assertThat(find(board(NURSE), bed).get("reason").asString()).isEqualTo("Theirs");
+        release.remove("seen");
+        assertThat(refusals(send("POST", BOARD + "/beds/" + bed + "/state", NURSE, release)))
+            .containsExactly("seen NotNull");
+    }
+
+    /** The answer was lost, and the person saves again. */
+    @Test
+    void theSameChangeAgainChangesTheBedOnce() throws Exception {
+        ObjectNode block = stateBody(bed, "FREE", "BLOCKED", "Broken").put("mark", UUID.randomUUID().toString());
+        assertThat(sendState(block)).isEqualTo(204);
+        assertThat(sendState(block)).isEqualTo(204);
+        assertThat(audited("BED_STATE_CHANGED", "bed", bed)).isEqualTo(1);
     }
 }

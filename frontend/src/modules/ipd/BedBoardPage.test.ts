@@ -7,7 +7,7 @@ import { ApiRequestError, NETWORK_ERROR } from '../../core/http/apiError'
 import { createAppI18n, messages } from '../../core/i18n'
 import { loadDevice, saveDevice } from '../../core/offline/device'
 import { applyPulled } from '../../core/offline/localStore'
-import { listEntries, readEntry, settleEntry } from '../../core/offline/outbox'
+import { addEntry, listEntries, readEntry, settleEntry } from '../../core/offline/outbox'
 import { closeVault, openVault } from '../../core/offline/vault'
 import { testUser } from '../../test/mountApp'
 import { resetOfflineStore } from '../../test/offline'
@@ -25,12 +25,14 @@ const bed = (id: number, state: BedState, over: Partial<BoardBed> = {}): BoardBe
   bedNo: '1',
   state,
   reason: null,
+  mark: `mark-${id}`,
   patient: null,
   ...over,
 })
 const board = (over: Partial<BedBoard> = {}): BedBoard => ({
   patients: true,
   canChange: true,
+  asOf: '2027-01-04T04:00:00Z',
   wards: [
     {
       code: 'PAY',
@@ -156,12 +158,16 @@ describe('bed board', () => {
       from: 'FREE',
       to: 'RESERVED',
       reason: 'Arrives tomorrow',
+      seen: 'mark-2',
+      mark: expect.any(String),
     })
     await change(3, 'FREE')
     expect(api.changeState).toHaveBeenLastCalledWith(3, {
       from: 'CLEANING',
       to: 'FREE',
       reason: null,
+      seen: 'mark-3',
+      mark: expect.any(String),
     })
     expect(api.board).toHaveBeenCalledTimes(3)
     expect(await listEntries()).toHaveLength(0)
@@ -174,6 +180,15 @@ describe('bed board', () => {
     await open()
     await change(3, 'FREE')
     expect(find('bed-error').text()).toBe(en.beds.changed)
+    // A second try is the same change, and closing shows what is there now.
+    await find('bed-form').trigger('submit')
+    await settle()
+    const [first, second] = api.changeState.mock.calls.map((call) => call[1].mark)
+    expect(second).toBe(first)
+    api.board.mockClear()
+    await find('close').trigger('click')
+    await settle()
+    expect(api.board).toHaveBeenCalled()
   })
 
   it('asks again every few seconds, but not while locked', async () => {
@@ -207,7 +222,8 @@ describe('bed board', () => {
     await connect(false)
     await open()
     expect(api.board).not.toHaveBeenCalled()
-    expect(find('offline').text()).toBe(en.beds.offline)
+    expect(find('offline').text()).toContain(en.beds.offline)
+    expect(find('as-of').text()).toContain('2027')
     expect(find('bed-1').text()).toContain('Test Patient')
     expect(body().findAll('[data-test^="change-"]')).toHaveLength(0)
   })
@@ -216,17 +232,23 @@ describe('bed board', () => {
     await computer(' pay ', true)
     await connect(false)
     await open()
-    expect(find('offline').text()).toBe(en.beds.offlineMain)
+    expect(find('offline').text()).toContain(en.beds.offlineMain)
     expect(find('change-3').exists()).toBe(false)
     await change(2, 'BLOCKED', 'Broken')
     expect(find('bed-2').text()).toContain(en.beds.state.BLOCKED)
     expect(find('bed-2').text()).toContain(en.mySessions.waiting)
     await change(2, 'FREE', 'Repaired')
     expect(find('bed-2').text()).toContain(en.beds.state.FREE)
-    expect(await saved()).toEqual([
-      ['ipd.bed-state', { bedId: 2, from: 'FREE', to: 'BLOCKED', reason: 'Broken' }],
+    const changes = await saved()
+    expect(changes).toMatchObject([
+      [
+        'ipd.bed-state',
+        { bedId: 2, from: 'FREE', to: 'BLOCKED', reason: 'Broken', seen: 'mark-2' },
+      ],
       ['ipd.bed-state', { bedId: 2, from: 'BLOCKED', to: 'FREE', reason: 'Repaired' }],
     ])
+    // The second change is built on the first, so the server refuses both or neither.
+    expect(changes[1]![1].seen).toBe(changes[0]![1].mark)
     expect(api.changeState).not.toHaveBeenCalled()
   })
 
@@ -243,6 +265,51 @@ describe('bed board', () => {
     await connect(false)
     await connect(true)
     expect(find('bed-waiting').exists()).toBe(false)
+  })
+
+  it('warns and blocks other wards when the server does not answer', async () => {
+    await computer('PAY', true)
+    api.board.mockRejectedValue(noAnswer())
+    await open()
+    expect(find('offline').text()).toContain(en.beds.offlineMain)
+    expect(find('change-2').exists()).toBe(true)
+    expect(find('change-3').exists()).toBe(false)
+  })
+
+  it('keeps the board it last showed, not an older one', async () => {
+    await computer('PAY', false)
+    const newer = board({ asOf: '2028-02-02T04:00:00Z' })
+    newer.wards[0]!.beds[1]!.state = 'RESERVED'
+    api.board.mockResolvedValue(newer)
+    await open()
+    await connect(false)
+    expect(find('bed-2').text()).toContain(en.beds.state.RESERVED)
+    expect(find('as-of').text()).toContain('2028')
+  })
+
+  it("warns while another user's changes wait on this computer", async () => {
+    await computer('PAY', true)
+    await open()
+    expect(find('others-waiting').exists()).toBe(false)
+    wrapper!.unmount()
+    closeVault()
+    await openVault({ id: 'other', username: 'other' }, 'pw')
+    await addEntry({ entity: 'bed', type: 'ipd.bed-state', payload: {} })
+    closeVault()
+    await openVault({ id: testUser().id, username: testUser().username }, 'pw')
+    await open()
+    expect(find('others-waiting').text()).toBe(en.beds.othersWaiting)
+  })
+
+  it('says why a change cannot be saved now', async () => {
+    await open()
+    await find('change-3').trigger('click')
+    await flushPromises()
+    await connect(false)
+    await find('bed-form').trigger('submit')
+    await settle()
+    expect(find('bed-error').text()).toBe(en.offline.blocked.WARD_MAIN_ONLY)
+    expect(api.changeState).not.toHaveBeenCalled()
   })
 
   it('says so when the board was never received', async () => {

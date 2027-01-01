@@ -366,6 +366,21 @@ describe('HeldEntries', () => {
 
   const walkIn = { pid: 'P-1', doctorId: 3, tokenNo: 'W-REC1-001' }
 
+  it('names the values of a bed change as what they are', async () => {
+    const wrapper = await openedWith('ipd.bed-state', {
+      bedId: 5,
+      from: 'FREE',
+      to: 'BLOCKED',
+      reason: 'Broken',
+      seen: 'mark-1',
+      mark: 'mark-2',
+    })
+
+    expect(valueOf(wrapper, messages.en.beds.reason)).toBe('Broken')
+    expect(valueOf(wrapper, t.field.seen)).toBe('mark-1')
+    expect(valueOf(wrapper, t.field.mark)).toBe('mark-2')
+  })
+
   it('names the doctor of a walk-in', async () => {
     const wrapper = await openedWith('opd.walk-in', walkIn)
 

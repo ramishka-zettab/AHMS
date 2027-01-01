@@ -14,6 +14,7 @@ const bed = (id: number, over: object = {}) => ({
   bedNo: '1',
   state: 'FREE',
   reason: null,
+  mark: `mark-${id}`,
   active: true,
   version: 0,
   ...over,
@@ -210,7 +211,7 @@ describe('ward setup', () => {
 
   it('blocks and unblocks a bed only with a reason', async () => {
     const setUpState = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(refusal(409))
-    await open(fakeApi({ setUpState }))
+    const { api } = await open(fakeApi({ setUpState }))
     // The occupied bed has no button, so the first is the one of room 10.
     await click('state')
     await submit('bed-form')
@@ -218,7 +219,13 @@ describe('ward setup', () => {
     expect(setUpState).not.toHaveBeenCalled()
     await type('reason', ' Repair ')
     await submit('bed-form')
-    expect(setUpState).toHaveBeenCalledWith(22, { from: 'FREE', to: 'BLOCKED', reason: 'Repair' })
+    expect(setUpState).toHaveBeenCalledWith(22, {
+      from: 'FREE',
+      to: 'BLOCKED',
+      reason: 'Repair',
+      seen: 'mark-22',
+      mark: expect.any(String),
+    })
     expect(find('bed-dialog').exists()).toBe(false)
     await click('state', 1)
     await type('reason', 'Repaired')
@@ -227,8 +234,27 @@ describe('ward setup', () => {
       from: 'BLOCKED',
       to: 'FREE',
       reason: 'Repaired',
+      seen: 'mark-23',
+      mark: expect.any(String),
     })
     expect(find('bed-error').text()).toBe(en.beds.changed)
+    expect(api.wards).toHaveBeenCalledTimes(2)
+    await click('close')
+    expect(api.wards).toHaveBeenCalledTimes(3)
+  })
+
+  it('reads the wards again after a change clashed, and says when a bed cannot be changed now', async () => {
+    const { api } = await open(fakeApi({ changeWard: vi.fn().mockRejectedValue(refusal(409)) }))
+    await click('change-ward')
+    await submit()
+    await click('close-form')
+    expect(api.wards).toHaveBeenCalledTimes(2)
+    await click('state')
+    await type('reason', 'Repair')
+    await connect(false)
+    await submit('bed-form')
+    expect(find('bed-error').text()).toBe(en.offline.blocked.NEEDS_CONNECTION)
+    expect(api.setUpState).not.toHaveBeenCalled()
   })
 
   it('saves nothing while offline and keeps what was typed', async () => {

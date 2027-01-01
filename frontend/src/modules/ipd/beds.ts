@@ -1,4 +1,4 @@
-import type { BedBoard, BedState, BoardWard } from './api'
+import type { BedBoard, BedChange, BedState, BoardWard } from './api'
 
 /** The changes a person may make by hand, as the server allows them (`bed_state_change_step`). */
 export const BY_HAND: Record<BedState, BedState[]> = {
@@ -38,12 +38,7 @@ export function figures(wards: BoardWard[]) {
 
 /** The change type the server knows, and what is saved for it on the ward's main computer. */
 export const BED_STATE = 'ipd.bed-state'
-export interface SavedChange {
-  bedId: number
-  from: BedState
-  to: BedState
-  reason: string | null
-}
+export type SavedChange = BedChange & { bedId: number }
 export type ShownBed = BoardWard['beds'][number] & { waiting?: boolean }
 export type ShownBoard = Omit<BedBoard, 'wards'> & {
   wards: (Omit<BoardWard, 'beds'> & { beds: ShownBed[] })[]
@@ -64,6 +59,7 @@ export function withChanges(board: BedBoard, changes: SavedChange[]): ShownBoard
                 ...bed,
                 state: change.to,
                 reason: change.to === 'FREE' ? null : change.reason,
+                mark: change.mark,
                 patient: null,
                 waiting: true,
               }

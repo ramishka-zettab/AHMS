@@ -87,6 +87,8 @@ const KNOWN = new Map<string, Field>([
   ],
   ['reasonCode', { label: 'therapySchedule.reason', kind: { list: 'sessionReason' } }],
   ['bedId', { label: 'held.field.bedId' }],
+  ['seen', { label: 'held.field.seen' }],
+  ['mark', { label: 'held.field.mark' }],
   ['from', { label: 'held.field.fromState', kind: bedState }],
   ['to', { label: 'held.field.toState', kind: bedState }],
   ['registration.titleCode', field('titleCode', { list: 'title' })],
@@ -142,6 +144,11 @@ const KNOWN = new Map<string, Field>([
   ['details.emergencyContact', { label: 'clashes.field.emergencyName' }],
   ...contact('details'),
 ])
+
+/** Where one kind of change uses a name for something else. */
+const OF_TYPE: Record<string, Field | undefined> = {
+  'ipd.bed-state reason': { label: 'beds.reason' },
+}
 
 interface Line {
   path: string
@@ -242,7 +249,8 @@ const rows = computed(() => {
     }
   }
   return found.map(({ path, key, position, value }) => {
-    const known = key === null ? undefined : KNOWN.get(key)
+    const known =
+      key === null ? undefined : (OF_TYPE[`${props.changeType} ${key}`] ?? KNOWN.get(key))
     const name = known ? t(known.label) : path
     const effect = key === null ? undefined : effects.get(key)
     return {

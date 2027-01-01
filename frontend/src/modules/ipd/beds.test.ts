@@ -9,12 +9,14 @@ const bed = (id: number, state: BedState, over: Partial<BoardBed> = {}): BoardBe
   bedNo: String(id),
   state,
   reason: null,
+  mark: `mark-${id}`,
   patient: null,
   ...over,
 })
 const board = (paying: BoardBed[], shared: BoardBed[] = []): BedBoard => ({
   patients: true,
   canChange: true,
+  asOf: '2027-01-04T04:00:00Z',
   wards: [
     { code: 'P', name: 'P', wardType: 'PAYING', sexCode: null, beds: paying },
     { code: 'N', name: 'N', wardType: 'NON_PAYING', sexCode: 'MALE', beds: shared },
@@ -47,11 +49,11 @@ describe('beds', () => {
 
   it('shows the last of the changes saved here', () => {
     const shown = withChanges(board([bed(1, 'FREE'), bed(2, 'FREE')]), [
-      { bedId: 1, from: 'FREE', to: 'BLOCKED', reason: 'Broken' },
-      { bedId: 1, from: 'BLOCKED', to: 'FREE', reason: 'Repaired' },
-      { bedId: 2, from: 'FREE', to: 'RESERVED', reason: 'Test' },
+      { bedId: 1, from: 'FREE', to: 'BLOCKED', reason: 'Broken', seen: 'mark-1', mark: 'a' },
+      { bedId: 1, from: 'BLOCKED', to: 'FREE', reason: 'Repaired', seen: 'a', mark: 'b' },
+      { bedId: 2, from: 'FREE', to: 'RESERVED', reason: 'Test', seen: 'mark-2', mark: 'c' },
     ]).wards[0]!.beds
-    expect(shown[0]).toMatchObject({ state: 'FREE', reason: null, waiting: true })
+    expect(shown[0]).toMatchObject({ state: 'FREE', reason: null, mark: 'b', waiting: true })
     expect(shown[1]).toMatchObject({ state: 'RESERVED', reason: 'Test', waiting: true })
   })
 

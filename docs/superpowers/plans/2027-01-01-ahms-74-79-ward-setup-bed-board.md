@@ -25,7 +25,7 @@ computer changes beds.
 | Live | Asks again every few seconds, like the queue board | Existing pattern |
 | A ward's main computer | The computer registered as "ward main" whose department is the ward's **code**. A code never changes and is unique, so a ward has one writer | Q30; `V009` allows one per department |
 | Offline | That computer saves changes for upload (`ipd.bed-state`); the server refuses them from any other. All others show the board read-only | Jira 79 step 3 |
-| Somebody changed the bed meanwhile | The upload is refused (`BED_CHANGED`), unless the bed already is as wanted; the entry stays on the Sync screen for a person | As walk-ins |
+| Somebody changed the bed meanwhile | The upload is refused (`BED_CHANGED`), unless the bed is to be free and already is; the entry stays on the Sync screen for a person | As walk-ins |
 | Patient into bed | Not here: admission is AHMS-82, transfer AHMS-91 | Jira |
 
 ## Steps
@@ -36,3 +36,12 @@ computer changes beds.
 4. Board API, upload, list for offline use → verify: `BedBoardIT`, `BedBoardSyncIT`.
 5. Board screen, online and offline → verify: Vitest; SC3 with a main computer.
 6. Docs and `CHANGELOG.md` for each.
+
+## What changed from the plan
+
+From the review:
+
+- A change says which state of the bed it was based on (`state_mark`), not only the state's name. Otherwise a change
+  saved offline could release a reservation that someone else made since.
+- The board warns when the server does not answer, keeps the board it last showed, says how old it is, and warns when
+  another user's changes still wait on the same computer.

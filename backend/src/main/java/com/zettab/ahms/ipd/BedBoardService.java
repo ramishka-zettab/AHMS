@@ -19,6 +19,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -112,7 +113,7 @@ public class BedBoardService {
             wards = " AND w.code = ANY (?)";
         }
         return jdbc.query("SELECT w.code, w.name, w.ward_type, w.sex_code, b.id, r.room_no, r.air_conditioned, "
-                + "b.bed_no, b.state, " + WardSetupService.REASON + " AS reason, a.patient_id, "
+                + "b.bed_no, b.state, b.state_mark, " + WardSetupService.REASON + " AS reason, a.patient_id, "
                 + "a.admitted_at, a.expected_discharge_date "
                 + "FROM ipd.bed b JOIN ipd.room r ON r.id = b.room_id JOIN ipd.ward w ON w.id = r.ward_id "
                 + "LEFT JOIN ipd.bed_allocation al ON al.bed_id = b.id AND upper_inf(al.during) "
@@ -122,6 +123,7 @@ public class BedBoardService {
                 PayerType.valueOf(rs.getString("ward_type")), rs.getString("sex_code"), List.of()), rs.getLong("id"),
                 rs.getString("room_no"), rs.getBoolean("air_conditioned"), rs.getString("bed_no"),
                 BedState.valueOf(rs.getString("state")), withPatients ? rs.getString("reason") : null,
+                rs.getObject("state_mark", UUID.class),
                 withPatients ? rs.getObject("patient_id", Long.class) : null, day(rs.getTimestamp("admitted_at")),
                 rs.getObject("expected_discharge_date", LocalDate.class)), args.toArray());
     }
@@ -133,10 +135,11 @@ public class BedBoardService {
         Map<BedBoard.Ward, List<BedBoard.Bed>> wards = new LinkedHashMap<>();
         for (Row row : rows) {
             wards.computeIfAbsent(row.ward(), ward -> new ArrayList<>()).add(new BedBoard.Bed(row.id(), row.roomNo(),
-                row.airConditioned(), row.bedNo(), row.state(), row.reason(), patient(row, names, today)));
+                row.airConditioned(), row.bedNo(), row.state(), row.reason(),
+                row.mark(), patient(row, names, today)));
         }
         boolean full = !principal.isLimited(KEY);
-        return new BedBoard(full, full, wards.entrySet().stream().map(e -> new BedBoard.Ward(e.getKey().code(),
+        return new BedBoard(full, full, clock.instant(), wards.entrySet().stream().map(e -> new BedBoard.Ward(e.getKey().code(),
             e.getKey().name(), e.getKey().wardType(), e.getKey().sexCode(), e.getValue())).toList());
     }
 
@@ -158,7 +161,7 @@ public class BedBoardService {
     }
 
     private record Row(BedBoard.Ward ward, long id, String roomNo, boolean airConditioned, String bedNo, BedState state,
-            String reason, Long patientId, LocalDate admitted, LocalDate expectedDischarge) {
+            String reason, UUID mark, Long patientId, LocalDate admitted, LocalDate expectedDischarge) {
     }
 
     /** The computer is not the main computer of the bed's ward. */

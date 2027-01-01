@@ -160,11 +160,13 @@ async function save() {
 /** Setup only blocks and unblocks; reserving and cleaning are daily work on the bed board. */
 const choices = (state: BedState): BedState[] => (state === 'BLOCKED' ? ['FREE'] : ['BLOCKED'])
 async function changeState(change: BedChange) {
-  if (!online.value) return false
+  if (!online.value) return 'offline.blocked.NEEDS_CONNECTION'
   await api.setUpState(changing.value!.bed.id, change)
-  return true
+  return null
 }
-async function changed() {
+/** Reads again also when nothing was saved: after a conflict the next try needs what is there now. */
+async function closed() {
+  open.value = null
   changing.value = null
   await load()
 }
@@ -189,12 +191,7 @@ onMounted(load)
     t(failure)
   }}</v-alert>
 
-  <v-dialog
-    :model-value="!!open"
-    max-width="560"
-    :persistent="busy"
-    @update:model-value="open = null"
-  >
+  <v-dialog :model-value="!!open" max-width="560" :persistent="busy" @update:model-value="closed">
     <v-card v-if="open">
       <v-card-title class="text-wrap">{{ title }}</v-card-title>
       <form data-test="form" @submit.prevent="save">
@@ -263,7 +260,7 @@ onMounted(load)
         </v-card-text>
         <v-card-actions>
           <v-spacer />
-          <v-btn :disabled="busy" data-test="close-form" @click="open = null">{{
+          <v-btn :disabled="busy" data-test="close-form" @click="closed">{{
             t('treatmentPlans.close')
           }}</v-btn>
           <v-btn type="submit" color="primary" :loading="busy" :disabled="!online">{{
@@ -403,8 +400,9 @@ onMounted(load)
     :name="changing.name"
     :from="changing.bed.state"
     :choices="choices(changing.bed.state)"
+    :seen="changing.bed.mark"
     :save="changeState"
-    @close="changing = null"
-    @saved="changed"
+    @close="closed"
+    @saved="closed"
   />
 </template>

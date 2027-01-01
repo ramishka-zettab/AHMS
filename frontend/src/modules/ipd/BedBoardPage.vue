@@ -4,9 +4,9 @@ import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '../../core/auth/authStore'
 import { unanswered } from '../../core/http/apiError'
 import type { LocaleCode } from '../../core/i18n'
-import { formatNumber } from '../../core/i18n/formats'
-import { getRecord } from '../../core/offline/localStore'
-import { waitingEntries } from '../../core/offline/outbox'
+import { formatDateTime, formatNumber } from '../../core/i18n/formats'
+import { getRecord, putRecord } from '../../core/offline/localStore'
+import { countPending, waitingEntries } from '../../core/offline/outbox'
 import { pulledPages } from '../../core/offline/pull'
 import { isMainOf, useOfflineAction } from '../../core/offline/useOfflineAction'
 import { useOnline } from '../../core/useOnline'
@@ -57,6 +57,11 @@ const outbox = useOfflineAction<SavedChange, 'sent'>({
 })
 
 const board = ref<ShownBoard | null>(null)
+/** The server did not answer, so the board is the one kept here. */
+const stale = ref(false)
+const cutOff = computed(() => offline.value || stale.value)
+/** Someone else's changes wait on this computer. They are encrypted for them, so the board cannot show them. */
+const othersWaiting = ref(false)
 const failure = ref('')
 /** Counts loads; an answer to an older one is dropped. */
 let loads = 0
@@ -72,27 +77,43 @@ const nameOf = (ward: ShownBoard['wards'][number], bed: ShownBed) =>
     : t('beds.bedInRoom', { number: bed.bedNo, room: bed.roomNo })
 /** A ward's main computer saves here and sends, so it needs its store; any other needs the connection. */
 const writable = (ward: ShownBoard['wards'][number]) =>
-  !!board.value?.canChange && (isMainOf(ward.code) ? store.allowed.value : !offline.value)
+  !!board.value?.canChange && (isMainOf(ward.code) ? store.allowed.value : !cutOff.value)
 const somethingWritable = computed(() => !!board.value?.wards.some(writable))
 
-async function read(): Promise<BedBoard | null> {
+/** Keeps what was just seen, so that losing the connection never brings back an older board. */
+async function keep(live: BedBoard) {
+  if (!store.allowed.value) return
+  try {
+    await putRecord('snapshot', 'bedBoard', live)
+  } catch {
+    // The store was closed meanwhile; the next pull brings the board.
+  }
+}
+
+async function read(turn: number): Promise<{ found: BedBoard | null; live: boolean }> {
   if (!offline.value) {
     try {
-      return await api.board()
+      const found = await api.board()
+      if (turn === loads) await keep(found)
+      return { found, live: true }
     } catch (error) {
       if (!unanswered(error) || !store.allowed.value) throw error
     }
   }
-  if (!store.allowed.value) return null
-  return (await getRecord<BedBoard | null>('snapshot', 'bedBoard')) ?? null
+  const kept = store.allowed.value && (await getRecord<BedBoard | null>('snapshot', 'bedBoard'))
+  return { found: kept || null, live: false }
 }
 
 async function load() {
   const turn = ++loads
   try {
-    const found = await read()
+    const { found, live } = await read(turn)
     const waiting = found && store.allowed.value ? await waitingEntries<SavedChange>(BED_STATE) : []
+    const others =
+      store.allowed.value && (await countPending()) > (await countPending(auth.user?.id))
     if (turn !== loads) return
+    stale.value = !live
+    othersWaiting.value = others
     board.value = found
       ? withChanges(
           found,
@@ -105,9 +126,12 @@ async function load() {
   }
 }
 
-const save = async (change: BedChange) =>
-  (await outbox.run({ bedId: changing.value!.bed.id, ...change })) !== undefined
-async function saved() {
+async function save(change: BedChange) {
+  const done = await outbox.run({ bedId: changing.value!.bed.id, ...change })
+  if (done !== undefined) return null
+  return `offline.blocked.${outbox.blockedReason.value ?? 'NEEDS_CONNECTION'}`
+}
+async function closed() {
   changing.value = null
   await load()
 }
@@ -122,9 +146,19 @@ watch([offline, store.allowed, pulledPages], () => {
 
 <template>
   <h1 class="text-h4 mb-4">{{ t('beds.title') }}</h1>
-  <v-alert v-if="offline" type="warning" class="mb-4" data-test="offline">{{
-    t(somethingWritable ? 'beds.offlineMain' : 'beds.offline')
-  }}</v-alert>
+  <v-alert v-if="cutOff" type="warning" class="mb-4" data-test="offline">
+    {{ t(somethingWritable ? 'beds.offlineMain' : 'beds.offline') }}
+    <span v-if="board" data-test="as-of">{{
+      t('beds.asOf', { time: formatDateTime(board.asOf, lang) })
+    }}</span>
+  </v-alert>
+  <v-alert
+    v-if="othersWaiting && somethingWritable"
+    type="warning"
+    class="mb-4"
+    data-test="others-waiting"
+    >{{ t('beds.othersWaiting') }}</v-alert
+  >
   <v-alert v-if="failure" type="error" class="mb-4" data-test="error">{{ t(failure) }}</v-alert>
 
   <template v-if="board">
@@ -205,8 +239,9 @@ watch([offline, store.allowed, pulledPages], () => {
     :name="nameOf(changing.ward, changing.bed)"
     :from="changing.bed.state"
     :choices="BY_HAND[changing.bed.state]"
+    :seen="changing.bed.mark"
     :save="save"
-    @close="changing = null"
-    @saved="saved"
+    @close="closed"
+    @saved="closed"
   />
 </template>

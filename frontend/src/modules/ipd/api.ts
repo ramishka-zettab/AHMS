@@ -9,6 +9,10 @@ export interface BedChange {
   from: BedState
   to: BedState
   reason: string | null
+  /** The mark of the state they saw, so that a change never lands on a later state that only looks the same. */
+  seen: string
+  /** Names the new state; the same change sent again carries the same one. */
+  mark: string
 }
 
 export interface SetupBed {
@@ -16,6 +20,7 @@ export interface SetupBed {
   bedNo: string
   state: BedState
   reason: string | null
+  mark: string
   active: boolean
   version: number
 }
@@ -48,6 +53,7 @@ export interface BoardBed {
   bedNo: string
   state: BedState
   reason: string | null
+  mark: string
   /** `days` is null while no discharge is expected. */
   patient: { pid: string; name: string; day: number; days: number | null } | null
 }
@@ -62,6 +68,8 @@ export interface BedBoard {
   /** False when the user may see only which beds are available. */
   patients: boolean
   canChange: boolean
+  /** When it was so. */
+  asOf: string
   wards: BoardWard[]
 }
 

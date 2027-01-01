@@ -9,6 +9,7 @@ import com.zettab.ahms.shared.error.InvalidInputException;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.LongSupplier;
 import java.util.stream.Collectors;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -45,10 +46,11 @@ public class WardSetupService {
 
     @Transactional(readOnly = true)
     public List<WardView> wards() {
-        Map<Long, List<WardView.Bed>> beds = jdbc.query("SELECT b.id, b.room_id, b.bed_no, b.state, b.active, "
+        Map<Long, List<WardView.Bed>> beds = jdbc.query("SELECT b.id, b.room_id, b.bed_no, b.state, b.state_mark, b.active, "
                     + "b.lock_version, " + REASON + " AS reason FROM ipd.bed b ORDER BY b.bed_no",
                 (rs, row) -> Map.entry(rs.getLong("room_id"), new WardView.Bed(rs.getLong("id"), rs.getString("bed_no"),
-                    BedState.valueOf(rs.getString("state")), rs.getString("reason"), rs.getBoolean("active"),
+                    BedState.valueOf(rs.getString("state")), rs.getString("reason"),
+                    rs.getObject("state_mark", UUID.class), rs.getBoolean("active"),
                     rs.getLong("lock_version")))).stream()
             .collect(Collectors.groupingBy(Map.Entry::getKey, Collectors.mapping(Map.Entry::getValue,
                 Collectors.toList())));

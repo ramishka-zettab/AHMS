@@ -48,7 +48,7 @@ class WardSetupIT extends BedItSupport {
             {"PUT", "wards/1", ward("PAYING", null).toString()}, {"POST", "wards/1/rooms", room("1").toString()},
             {"PUT", "rooms/1", room("1").toString()}, {"POST", "rooms/1/beds", bed("1").toString()},
             {"PUT", "beds/1", bed("1").toString()},
-            {"POST", "beds/1/state", stateBody("FREE", "BLOCKED", "Test").toString()}};
+            {"POST", "beds/1/state", stateBody(1, "FREE", "BLOCKED", "Test").toString()}};
         for (String[] call : calls) {
             assertThat(send(call[0], IPD + call[1], null, call[2]).statusCode()).as(call[1]).isEqualTo(401);
             assertThat(send(call[0], IPD + call[1], "bed.allocate:F", call[2]).statusCode()).as(call[1])
@@ -138,7 +138,7 @@ class WardSetupIT extends BedItSupport {
             "PAYING"), bed);
         assertThat(refusals(send("PUT", IPD + "rooms/" + room, ADMIN, room("1").put("active", false)
             .put("version", 0)))).containsExactly("active Occupied");
-        assertThat(send("POST", IPD + "beds/" + bed + "/state", ADMIN, stateBody("FREE", "BLOCKED", "Broken"))
+        assertThat(send("POST", IPD + "beds/" + bed + "/state", ADMIN, stateBody(bed, "FREE", "BLOCKED", "Broken"))
             .statusCode()).isEqualTo(409);
     }
 
@@ -148,19 +148,20 @@ class WardSetupIT extends BedItSupport {
         create("wards/" + ward + "/rooms", room("1"));
         long bed = read(ward).get("rooms").get(0).get("beds").get(0).get("id").asLong();
         String path = IPD + "beds/" + bed + "/state";
-        assertThat(refusals(send("POST", path, ADMIN, stateBody("FREE", "BLOCKED", "  "))))
+        assertThat(refusals(send("POST", path, ADMIN, stateBody(bed, "FREE", "BLOCKED", "  "))))
             .containsExactly("reason NotBlank");
-        assertThat(send("POST", path, ADMIN, stateBody("FREE", "BLOCKED", " Broken frame ")).statusCode())
+        assertThat(send("POST", path, ADMIN, stateBody(bed, "FREE", "BLOCKED", " Broken frame ")).statusCode())
             .isEqualTo(204);
         JsonNode blocked = read(ward).get("rooms").get(0).get("beds").get(0);
         assertThat(blocked.get("state").asString()).isEqualTo("BLOCKED");
+        assertThat(blocked.get("mark").asString()).isEqualTo(mark(bed));
         assertThat(blocked.get("reason").asString()).isEqualTo("Broken frame");
-        assertThat(refusals(send("POST", path, ADMIN, stateBody("BLOCKED", "FREE", null))))
+        assertThat(refusals(send("POST", path, ADMIN, stateBody(bed, "BLOCKED", "FREE", null))))
             .containsExactly("reason NotBlank");
-        assertThat(send("POST", path, ADMIN, stateBody("BLOCKED", "FREE", "Repaired")).statusCode()).isEqualTo(204);
+        assertThat(send("POST", path, ADMIN, stateBody(bed, "BLOCKED", "FREE", "Repaired")).statusCode()).isEqualTo(204);
         assertThat(read(ward).get("rooms").get(0).get("beds").get(0).get("reason").isNull()).isTrue();
         // Reserving is daily work on the board, not setup.
-        assertThat(refusals(send("POST", path, ADMIN, stateBody("FREE", "RESERVED", "Test"))))
+        assertThat(refusals(send("POST", path, ADMIN, stateBody(bed, "FREE", "RESERVED", "Test"))))
             .containsExactly("to invalid");
         assertThat(audited("BED_STATE_CHANGED", "bed", bed)).isEqualTo(2);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM audit.audit_event WHERE entity_id = ? "

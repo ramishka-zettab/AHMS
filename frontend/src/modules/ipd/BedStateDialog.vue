@@ -10,9 +10,11 @@ const props = defineProps<{
   /** What the staff call the bed. */
   name: string
   from: BedState
+  /** The mark of the state shown. */
+  seen: string
   choices: BedState[]
-  /** Answers false when nothing was done, because this computer may not do it now. */
-  save: (change: BedChange) => Promise<boolean>
+  /** Answers with a message key when nothing was done, because this computer may not do it now. */
+  save: (change: BedChange) => Promise<string | null>
 }>()
 const emit = defineEmits<{ close: []; saved: [] }>()
 
@@ -24,6 +26,8 @@ const reason = ref('')
 const errors = ref<Record<string, string>>({})
 const failure = ref('')
 const busy = ref(false)
+/** One mark for each change as typed: a second try after a lost answer changes the bed once. */
+let tried = { what: '', mark: '' }
 const reasonNeeded = computed(() => needsReason(props.from, to.value))
 
 async function submit() {
@@ -34,9 +38,12 @@ async function submit() {
   if (errors.value.reason) return
   busy.value = true
   try {
-    const change = { from: props.from, to: to.value, reason: reasonNeeded.value ? typed : null }
-    if (await props.save(change)) emit('saved')
-    else failure.value = 'offline.reason.WARD_MAIN_ONLY'
+    const what = { from: props.from, to: to.value, reason: reasonNeeded.value ? typed : null }
+    if (tried.what !== JSON.stringify(what))
+      tried = { what: JSON.stringify(what), mark: crypto.randomUUID() }
+    const refused = await props.save({ ...what, seen: props.seen, mark: tried.mark })
+    if (refused) failure.value = refused
+    else emit('saved')
   } catch (error) {
     errors.value = fieldErrorKeys(error, te)
     failure.value = isConflict(error) ? 'beds.changed' : errors.value.reason ? '' : errorKey(error)

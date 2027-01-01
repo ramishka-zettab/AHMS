@@ -30,6 +30,8 @@ class BedBoardSyncIT extends BedItSupport {
     private String device;
     private String credential;
     private long seq;
+    /** The mark of the bed as this computer shows it, its own waiting changes included. */
+    private String shown;
 
     @BeforeEach
     void ward() {
@@ -41,13 +43,16 @@ class BedBoardSyncIT extends BedItSupport {
         device = "B" + UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase();
         credential = devices.register(device, department, wardMain, "bed-it").credential();
         seq = 0;
+        shown = mark(bed);
     }
 
     private ObjectNode change(String from, String to, String reason) {
         String now = Instant.now().truncatedTo(ChronoUnit.SECONDS).toString();
         ObjectNode change = JSON.createObjectNode().put("seq", ++seq).put("idempotencyKey", UUID.randomUUID().toString())
             .put("type", "ipd.bed-state").put("eventAt", now).put("enteredAt", now).put("enteredBy", user());
-        change.set("payload", stateBody(from, to, reason).put("bedId", bed));
+        String next = UUID.randomUUID().toString();
+        change.set("payload", stateBody(bed, from, to, reason).put("bedId", bed).put("seen", shown).put("mark", next));
+        shown = next;
         return change;
     }
 
@@ -103,10 +108,11 @@ class BedBoardSyncIT extends BedItSupport {
     void whatCannotBeAppliedIsRefusedAndNeverBlocksTheQueue() throws Exception {
         computer(wards, true);
         jdbc.update("UPDATE ipd.bed SET state = 'CLEANING' WHERE id = ?", bed);
-        assertThat(upload(NURSE, change("FREE", "RESERVED", "Test"),
-            change("FREE", "NOWHERE", "Test"), change("CLEANING", "BLOCKED", null),
-            change("CLEANING", "FREE", null))).containsExactly("REJECTED BED_CHANGED", "REJECTED VALIDATION_FAILED",
-            "REJECTED VALIDATION_FAILED", "APPLIED");
+        assertThat(upload(NURSE, change("FREE", "RESERVED", "Test"), change("FREE", "NOWHERE", "Test"),
+            change("CLEANING", "BLOCKED", null))).containsExactly("REJECTED BED_CHANGED", "REJECTED VALIDATION_FAILED",
+            "REJECTED VALIDATION_FAILED");
+        shown = mark(bed);
+        assertThat(upload(NURSE, change("CLEANING", "FREE", null))).containsExactly("APPLIED");
         // Cleaned on another computer as well: as wanted already.
         assertThat(upload(NURSE, change("CLEANING", "FREE", null))).containsExactly("APPLIED");
         assertThat(history()).isEqualTo(1);
@@ -127,5 +133,40 @@ class BedBoardSyncIT extends BedItSupport {
         assertThat(kept.get("wards").get(0).get("beds").get(0).get("patient").get("day").asInt()).isEqualTo(1);
         assertThat(call("/api/v1/sync/changes?deviceId=" + device, "patient.create:F", null).get("snapshots").get("modules").get("bedBoard")
             .isNull()).isTrue();
+    }
+
+    /** Offline the nurse reserves and releases; meanwhile a doctor reserved the bed. That reservation must stay. */
+    @Test
+    void aChangeThatFollowsARefusedOneIsRefusedToo() throws Exception {
+        computer(wards, true);
+        ObjectNode reserve = change("FREE", "RESERVED", "Nurse");
+        ObjectNode release = change("RESERVED", "FREE", null);
+        assertThat(send("POST", "/api/v1/ipd/bed-board/beds/" + bed + "/state", NURSE,
+            stateBody(bed, "FREE", "RESERVED", "Doctor")).statusCode()).isEqualTo(204);
+        assertThat(upload(NURSE, reserve, release)).containsExactly("REJECTED BED_CHANGED", "REJECTED BED_CHANGED");
+        assertThat(state(bed)).isEqualTo("RESERVED");
+    }
+
+    /** "Cleaned" was said of an earlier patient's bed; another patient has come and gone since. */
+    @Test
+    void anOldCleaningDoesNotFreeTheBedAfterTheNextPatient() throws Exception {
+        computer(wards, true);
+        stay();
+        shown = mark(bed);
+        ObjectNode cleaned = change("CLEANING", "FREE", null);
+        assertThat(send("POST", "/api/v1/ipd/bed-board/beds/" + bed + "/state", NURSE,
+            stateBody(bed, "CLEANING", "FREE", null)).statusCode()).isEqualTo(204);
+        stay();
+        assertThat(upload(NURSE, cleaned)).containsExactly("REJECTED BED_CHANGED");
+        assertThat(state(bed)).isEqualTo("CLEANING");
+    }
+
+    private void stay() {
+        long admission = IpdTestData.admission(jdbc, IpdTestData.patient(jdbc), IpdTestData.doctor(jdbc),
+            "NON_PAYING");
+        IpdTestData.allocate(jdbc, admission, bed);
+        jdbc.update("WITH done AS (UPDATE ipd.admission SET status = 'DISCHARGED', discharged_at = now() WHERE id = ? "
+            + "RETURNING id) UPDATE ipd.bed_allocation SET during = tstzrange(lower(during), clock_timestamp()) "
+            + "WHERE admission_id = (SELECT id FROM done)", admission);
     }
 }

@@ -62,8 +62,15 @@ abstract class BedItSupport extends PostgresIntegrationTest {
         return found;
     }
 
-    static ObjectNode stateBody(String from, String to, String reason) {
-        return JSON.createObjectNode().put("from", from).put("to", to).put("reason", reason);
+    /** A change by someone who sees the bed as it is now. */
+    ObjectNode stateBody(long bed, String from, String to, String reason) {
+        return JSON.createObjectNode().put("from", from).put("to", to).put("reason", reason).put("seen", mark(bed));
+    }
+
+    /** The mark of the bed's state; any mark for a bed that does not exist. */
+    String mark(long bed) {
+        return jdbc.queryForList("SELECT state_mark::text FROM ipd.bed WHERE id = ?", String.class, bed).stream()
+            .findFirst().orElseGet(() -> UUID.randomUUID().toString());
     }
 
     String state(long bed) {

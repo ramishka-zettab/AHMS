@@ -8,6 +8,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,7 +26,7 @@ class BedStateService {
     }
 
     /**
-     * Making a bed free that already is free changes nothing.
+     * The same change again, or making a bed free that already is free, changes nothing.
      *
      * @throws IpdConflictException when the bed is no longer as the person saw it
      */
@@ -37,16 +38,19 @@ class BedStateService {
         if (request.reason() == null && request.from().needsReasonFor(request.to())) {
             throw invalid("reason", "NotBlank");
         }
-        BedState now = jdbc.query("SELECT state FROM ipd.bed WHERE id = ? FOR NO KEY UPDATE",
-                (rs, row) -> BedState.valueOf(rs.getString("state")), bedId).stream().findFirst()
+        Held held = jdbc.query("SELECT state, state_mark FROM ipd.bed WHERE id = ? FOR NO KEY UPDATE",
+                (rs, row) -> new Held(BedState.valueOf(rs.getString("state")), rs.getObject("state_mark", UUID.class)),
+                bedId).stream().findFirst()
             .orElseThrow(IpdNotFoundException::new);
-        if (now == BedState.FREE && request.to() == BedState.FREE) {
+        BedState now = held.state();
+        if (held.mark().equals(request.mark()) || now == BedState.FREE && request.to() == BedState.FREE) {
             return;
         }
-        if (now != request.from()) {
+        if (now != request.from() || !held.mark().equals(request.seen())) {
             throw new IpdConflictException();
         }
-        jdbc.update("UPDATE ipd.bed SET state = ? WHERE id = ?", request.to().name(), bedId);
+        jdbc.update("UPDATE ipd.bed SET state = ?, state_mark = COALESCE(?, gen_random_uuid()) WHERE id = ?",
+            request.to().name(), request.mark(), bedId);
         jdbc.update("INSERT INTO ipd.bed_state_change (bed_id, from_state, to_state, reason, changed_by, event_at) "
             + "VALUES (?, ?, ?, ?, ?, ?)", bedId, now.name(), request.to().name(), request.reason(), by.userId(),
             Timestamp.from(by.at()));
@@ -57,6 +61,9 @@ class BedStateService {
 
     private static InvalidInputException invalid(String field, String code) {
         return new InvalidInputException(List.of(FieldIssue.of(field, code)));
+    }
+
+    private record Held(BedState state, UUID mark) {
     }
 
     /** Who did it, where and when; no device for an online call. */

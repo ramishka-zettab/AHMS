@@ -40,12 +40,21 @@ UPDATE ipd.bed b SET state = 'OCCUPIED' WHERE state <> 'OCCUPIED'
 UPDATE ipd.bed b SET state = 'CLEANING' WHERE state = 'OCCUPIED'
     AND NOT EXISTS (SELECT 1 FROM ipd.bed_allocation WHERE bed_id = b.id AND upper_inf(during));
 
+-- Names the state a bed is in now, new at every change. A person's change says which one they saw, so it never lands on a
+-- later reservation or cleaning that only looks the same.
+ALTER TABLE ipd.bed ADD COLUMN state_mark uuid NOT NULL DEFAULT gen_random_uuid();
+
 -- A bed is occupied exactly while it has an active allocation.
 CREATE FUNCTION ipd.bed_state_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF (NEW.state = 'OCCUPIED') <> EXISTS (SELECT 1 FROM ipd.bed_allocation
             WHERE bed_id = NEW.id AND upper_inf(during)) THEN
         RAISE EXCEPTION 'a bed is occupied exactly while it has a patient' USING ERRCODE = 'check_violation';
+    END IF;
+    IF TG_OP = 'UPDATE' THEN
+        IF NEW.state <> OLD.state AND NEW.state_mark = OLD.state_mark THEN
+            NEW.state_mark := gen_random_uuid();
+        END IF;
     END IF;
     RETURN NEW;
 END;

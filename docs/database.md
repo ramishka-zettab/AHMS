@@ -417,9 +417,10 @@ it; the sessions of one day use one package session together),
   and the package keeps its patient and at least the sessions already used. Entitlements, plans and sessions are never deleted.
 - `V057` (AHMS-53): a package is sold at a visit or an admission, once per `request_key`, and points at its one charge. It
   is used only by a session within its days (Asia/Colombo). Only an unused package is cancelled, with who, when and why;
-  a cancelled one is never used or changed again.
+  a cancelled one is never used or changed again. The visit or admission it is sold at belongs to its patient.
 - `V058` (AHMS-61): a change of a plan adds a `treatment_plan_version` with its start date, package and lines. Versions
-  and lines are never changed or deleted, and the package belongs to the plan's patient.
+  and lines are never changed or deleted, a line is added only in the transaction that adds its version, and the package
+  belongs to the plan's patient. A plan keeps its patient and its admission, which is one of that patient's.
 - `V059` (AHMS-65): a session has a room and, in `session_therapist`, its therapists. Exclusion constraints refuse a second
   session of a room or therapist within its minutes and buffer, and of a patient within its minutes. A session that does
   not happen has an empty `busy` range, so it frees its time. A trigger allows only the state changes of the lifecycle. `ipd.admission.package_id` still has no foreign key.
@@ -474,6 +475,7 @@ erDiagram
   their case. A bed is `OCCUPIED` exactly while it has an active allocation: an allocation sets it, and the end of one
   sets `CLEANING`. A bed that is blocked or being cleaned takes no patient. `bed_state_change` keeps every change made by
   hand, with who, when and the reason (needed to reserve, block and unblock); it is never changed or deleted.
+  `bed.state_mark` names the state a bed is in now and is new at every change of it.
 - The admission number format is undecided (AHMS-82), and
   `package_id`, `advance_payment_id` and `core.user_ward.ward_code` have no foreign key yet.
 ```mermaid

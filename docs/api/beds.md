@@ -15,7 +15,7 @@ Full `settings.edit`. Every change is audited (`WARD_CREATED`, `ROOM_CHANGED`, `
 | `PUT /rooms/{id}` | the same and `version` | 204 |
 | `POST /rooms/{id}/beds` | `{ bedNo, active }` | 201 `{ id }` |
 | `PUT /beds/{id}` | the same and `version` | 204 |
-| `POST /beds/{id}/state` | `{ from, to, reason }`; only to or from `BLOCKED` | 204 |
+| `POST /beds/{id}/state` | `{ from, to, reason, seen, mark }` as on the [board](#bed-board); only to or from `BLOCKED` | 204 |
 
 - `wardType` is `PAYING` or `NON_PAYING`; a non-paying ward needs `sexCode` (reference list `gender`).
 - Adding a room to a paying ward adds its one bed. Another is refused (`validation.OneBed`).
@@ -30,19 +30,25 @@ Full `settings.edit`. Every change is audited (`WARD_CREATED`, `ROOM_CHANGED`, `
 
 | Method and path | Does |
 |---|---|
-| `GET /bed-board` | `{ patients, canChange, wards: [{ code, name, wardType, sexCode, beds: [{ id, roomNo, airConditioned, bedNo, state, reason, patient }] }] }`. Only what is in use |
-| `POST /bed-board/beds/{id}/state` | `{ from, to, reason }`, 204. Needs the full grant |
+| `GET /bed-board` | `{ patients, canChange, asOf, wards: [{ code, name, wardType, sexCode, beds: [{ id, roomNo, airConditioned, bedNo, state, reason, mark, patient }] }] }`. Only what is in use |
+| `POST /bed-board/beds/{id}/state` | `{ from, to, reason, seen, mark }`, 204. Needs the full grant |
 
 - `patient` is `{ pid, name, day, days }` or null. `day` counts from the day of admission as 1; `days` is the length of the
   stay up to the expected discharge, or null when none is expected.
 - `patients` is false when patients and reasons are left out, `canChange` when the user may only look.
 - Allowed by hand: `FREE` to `RESERVED` or `BLOCKED`, `RESERVED` to `FREE` or `BLOCKED`, `CLEANING` to `FREE` or `BLOCKED`, `BLOCKED` to `FREE`.
   `OCCUPIED` comes and goes with the patient only. Reserving, blocking and unblocking need a `reason` of at most 200 characters.
-- 409 when the bed is no longer in the state `from`. Freeing a bed that is already free changes nothing and succeeds.
+- A bed's `mark` names the state it is in now and is new at every change, also when a patient comes or goes. `seen` is the
+  mark the person saw. 409 when the bed is no longer in the state `from` or has another mark, so a change never lands on
+  a later reservation or cleaning that only looks the same.
+- `mark` in a change is a new UUID for the new state, and may be left out. The same change sent again with the same `mark`
+  succeeds and changes nothing more. Freeing a bed that is already free changes nothing and succeeds.
+- `asOf` is when the board was so, shown when a computer has no connection.
 
 ## Offline upload
 
-Change type `ipd.bed-state`, payload `{ bedId, from, to, reason }` ([upload](sync-upload.md)). Accepted only from the main
+Change type `ipd.bed-state`, payload `{ bedId, from, to, reason, seen, mark }` ([upload](sync-upload.md)).
+A change that follows another one not sent yet has that one's `mark` as its `seen`, so it is refused when that one is. Accepted only from the main
 computer of the bed's ward: registered as ward main, with the ward's code as its department (any case).
 
 | Refusal code | When |
