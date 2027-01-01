@@ -114,7 +114,7 @@ class AccountTakeoverIT extends PostgresIntegrationTest {
         long therapist = user("THERAPIST");
         // The therapist's grants are limited or full; the caller holds each in full.
         assertThat(link(therapist, "admin-1",
-            MANAGER + ",patient.view:F,consultation.view:F,therapy.session.record:F")).isEqualTo(201);
+            MANAGER + ",patient.view:F,consultation.view:F,therapy.session.record:F,treatment.plan.manage:F")).isEqualTo(201);
         assertThat(link(manager, "admin-1", MANAGER)).isEqualTo(201);
     }
 
@@ -123,7 +123,7 @@ class AccountTakeoverIT extends PostgresIntegrationTest {
         long therapist = user("THERAPIST");
 
         assertThat(link(therapist, "admin-1",
-            MANAGER + ",patient.view:L,consultation.view:L,therapy.session.record:L")).isEqualTo(403);
+            MANAGER + ",patient.view:L,consultation.view:L,therapy.session.record:L,treatment.plan.manage:L")).isEqualTo(403);
     }
 
     @Test
