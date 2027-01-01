@@ -13,11 +13,13 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
+import tools.jackson.databind.ObjectMapper;
 
 /** AHMS-291: a role can hold a permission as limited only when something narrows it; otherwise it acts as full. */
 class LimitedGrantIT extends PostgresIntegrationTest {
 
     private static final String ROLES = "/api/v1/admin/roles";
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     @Value("${local.server.port}")
     int port;
@@ -59,12 +61,27 @@ class LimitedGrantIT extends PostgresIntegrationTest {
         assertThat(create("patient.view", "LIMITED").statusCode()).isEqualTo(201);
     }
 
-    /** Otherwise saving a seeded role unchanged would be refused. */
+    /** A default role holds these as limited, but nothing narrows them yet. */
     @Test
-    void everyLimitedGrantOfTheDefaultRolesStaysAllowed() {
-        assertThat(LimitedGrants.KEYS).containsAll(jdbc.queryForList("SELECT DISTINCT p.key FROM core.role_permission rp "
-            + "JOIN core.permission p ON p.id = rp.permission_id JOIN core.role r ON r.id = rp.role_id "
-            + "WHERE rp.limited AND r.code NOT LIKE 'CUSTOM\\_%' AND r.can_see IS NOT NULL", String.class));
+    void aDefaultRolesGrantThatNothingNarrowsCannotBeChosenAnew() throws Exception {
+        for (String key : new String[] {"store1.view", "transfer.receive", "sync.status.view", "report.financial"}) {
+            assertThat(create(key, "LIMITED").body()).as(key).contains("validation.LimitedNotAllowed");
+        }
+        assertThat(create("inventory.adjust", "LIMITED").statusCode()).isEqualTo(201);
+    }
+
+    @Test
+    void aRoleKeepsALimitedGrantItAlreadyHasButGainsNone() throws Exception {
+        long id = JSON.readTree(create("audit.view", "FULL").body()).get("id").asLong();
+        jdbc.update("INSERT INTO core.role_permission (role_id, permission_id, limited) "
+            + "SELECT ?, id, true FROM core.permission WHERE key = 'store1.view'", id);
+        String name = jdbc.queryForObject("SELECT name FROM core.role WHERE id = ?", String.class, id);
+        String body = "{\"name\":\"" + name + "\",\"grants\":{\"store1.view\":\"LIMITED\",\"audit.view\":\"%s\"},"
+            + "\"stores\":{},\"lockVersion\":%d}";
+
+        assertThat(send("PUT", ROLES + "/" + id, body.formatted("FULL", 0)).statusCode()).isEqualTo(200);
+        assertThat(send("PUT", ROLES + "/" + id, body.formatted("LIMITED", 1)).body())
+            .contains("validation.LimitedNotAllowed");
     }
 
     @Test

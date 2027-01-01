@@ -65,7 +65,7 @@ public class RoleService {
         UserChanges.lock(jdbc);
         // The permission may have been taken away, or the account disabled, while waiting for the lock.
         UserChanges.requireStillHolds(jdbc, actor, ROLE_MANAGE);
-        requireNarrowableLimits(request);
+        requireNarrowableLimits(request, Map.of());
         // The code is permanent and only used by the system, so it is not derived from the name.
         Long id;
         try {
@@ -93,8 +93,8 @@ public class RoleService {
             && !ADMIN_MUST_KEEP.stream().allMatch(key -> request.grants().get(key) == GrantAccess.FULL)) {
             throw invalid("grants", "AdminMustKeep");
         }
-        requireNarrowableLimits(request);
         RoleView old = find(id);
+        requireNarrowableLimits(request, old.grants());
         int rows;
         try {
             rows = jdbc.update("UPDATE core.role SET name = ?, lock_version = lock_version + 1 "
@@ -135,9 +135,11 @@ public class RoleService {
         return name;
     }
 
-    private static void requireNarrowableLimits(RoleRequest request) {
+    /** A limited grant the role already has is kept, so that a default role can still be saved. */
+    private static void requireNarrowableLimits(RoleRequest request, Map<String, GrantAccess> held) {
         if (request.grants().entrySet().stream()
-                .anyMatch(g -> g.getValue() == GrantAccess.LIMITED && !LimitedGrants.KEYS.contains(g.getKey()))) {
+                .anyMatch(g -> g.getValue() == GrantAccess.LIMITED && !LimitedGrants.KEYS.contains(g.getKey())
+                    && held.get(g.getKey()) != GrantAccess.LIMITED)) {
             throw invalid("grants", "LimitedNotAllowed");
         }
     }

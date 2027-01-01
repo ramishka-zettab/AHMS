@@ -13,7 +13,7 @@ Code: `com.zettab.ahms.identity`, screen `/admin/roles`. Errors use the [standar
 
 Role body: `{"name":"...","grants":{"audit.view":"FULL"},"stores":{"S1":"VIEW"},"lockVersion":0}`.
 
-- Name 3 to 100 characters, unique ignoring case (400, `validation.NameTaken` or `validation.TooShort`). At least one grant; `FULL` or `LIMITED`. A permission or store left out is not granted. `LIMITED` only for a key whose `limitable` is true (400, `validation.LimitedNotAllowed`).
+- Name 3 to 100 characters, unique ignoring case (400, `validation.NameTaken` or `validation.TooShort`). At least one grant; `FULL` or `LIMITED`. A permission or store left out is not granted. `LIMITED` only for a key whose `limitable` is true, or one the role already holds as `LIMITED` (400, `validation.LimitedNotAllowed`).
 - Stores are `S1` and `S2`; levels `NONE`, `VIEW`, `FULL`. A user's level is the higher of their own and their roles'.
 - A stale `lockVersion` is refused with 409.
 - Creating and editing roles take turns with user changes. A caller who lost `role.manage`, or was disabled, while waiting is refused (`403`).
