@@ -255,6 +255,9 @@ describe('my sessions without a connection', () => {
   it('starts nothing while the list of checks is still loading', async () => {
     await open(vi.fn().mockReturnValue(new Promise(() => {})))
     await click('record-1')
+    await body().find('[data-test="systolic"] input').setValue('120')
+    await body().find('[data-test="diastolic"] input').setValue('80')
+    expect(find('record-save').attributes('disabled')).toBeDefined()
     await submit()
     expect(find('record-dialog').exists()).toBe(true)
     expect(await listEntries()).toHaveLength(0)
