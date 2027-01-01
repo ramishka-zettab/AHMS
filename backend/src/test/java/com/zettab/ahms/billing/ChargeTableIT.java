@@ -67,7 +67,8 @@ class ChargeTableIT extends PostgresIntegrationTest {
 
         rolledBack(() -> assertThatThrownBy(() -> jdbc.update("DELETE FROM billing.charge WHERE id = ?", id))
             .hasMessageContaining("append-only"));
-        rolledBack(() -> assertThatThrownBy(() -> jdbc.execute("TRUNCATE billing.charge"))
+        // CASCADE, because sold packages point at charges: without it PostgreSQL refuses before the trigger is asked.
+        rolledBack(() -> assertThatThrownBy(() -> jdbc.execute("TRUNCATE billing.charge CASCADE"))
             .hasMessageContaining("append-only"));
     }
 
