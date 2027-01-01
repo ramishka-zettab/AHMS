@@ -24,7 +24,7 @@ A key of `details` with no value is left out. `REGISTRATION` is dated when the p
 | `REGISTRATION` | PID | `quickRegistered`, `referredByCode` | patient |
 | `ALLERGY` | none | `substance`, `allergyTypeCode`, `severityCode`, `reaction`, `state` (`ACTIVE`, `INACTIVE`, `ENTERED_IN_ERROR`) | patient |
 | `VISIT` | visit number | `doctorId`, `doctorName` (the account's name, added by AHMS-139), `visitType`, `status`, `source` | opd |
-| `PRESCRIPTION` | paper number, else RX number | `doctorName`, `rxNo`; per line `medicineN`, `doseN`, `frequencyN`, `whenN`, `daysN`, `qtyN`, `unitN` (a `stock_unit` code); `prescriptionState` (`ENTERED_IN_ERROR`) and `errorReason` when so | prescription |
+| `PRESCRIPTION` | paper number, else RX number | `doctorName`, `rxNo`; per line `medicineN`, `doseN`, `frequencyN`, `whenN`, `daysN`, `qtyN`, `unitN`. `frequencyN`, `whenN` and `unitN` are the English labels, retired items included, with `…Si` and `…Ta` keys when the item has those; `prescriptionState` (`ENTERED_IN_ERROR`) and `errorReason` when so | prescription |
 
 `DISPENSING`, `ADMISSION` and `TREATMENT` are accepted and return nothing until their modules add a source.
 

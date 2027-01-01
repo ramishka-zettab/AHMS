@@ -4,6 +4,9 @@ import static com.zettab.ahms.prescription.PrescriptionFixtures.medicine;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.zettab.ahms.numbering.NumberSequenceService;
+import com.zettab.ahms.refdata.RefItemChange;
+import com.zettab.ahms.refdata.RefLabels;
+import com.zettab.ahms.refdata.ReferenceDataService;
 import com.zettab.ahms.support.PostgresIntegrationTest;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -32,6 +35,9 @@ class PrescriptionHistoryIT extends PostgresIntegrationTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    ReferenceDataService referenceData;
 
     private final HttpClient http = HttpClient.newHttpClient();
 
@@ -71,18 +77,35 @@ class PrescriptionHistoryIT extends PostgresIntegrationTest {
         assertThat(details.get("doctorName").asString()).isNotBlank();
         assertThat(details.get("medicine1").asString()).startsWith("Rx T");
         assertThat(details.get("dose1").asString()).isEqualTo("10 g");
-        assertThat(details.get("frequency1").asString()).isEqualTo("TWICE_DAILY");
+        assertThat(details.get("frequency1").asString()).isEqualTo("Twice a day");
         assertThat(details.get("days1").asString()).isEqualTo("5");
         assertThat(details.get("qty1").asString()).isEqualTo("50");
-        assertThat(details.get("unit1").asString()).isEqualTo("G");
+        assertThat(details.get("unit1").asString()).isEqualTo("g");
         assertThat(details.has("when1")).isFalse();
         assertThat(details.has("prescriptionState")).isFalse();
+
+        // A code retired since the prescription was written still reads as its label.
+        frequencyTwiceDaily("IT-SI", false, user);
+        try {
+            JsonNode retired = history(patient, user).get("details");
+            assertThat(retired.get("frequency1").asString()).isEqualTo("Twice a day");
+            assertThat(retired.get("frequency1Si").asString()).isEqualTo("IT-SI");
+        } finally {
+            frequencyTwiceDaily(null, true, user);
+        }
 
         send("POST", "/prescriptions/" + id + "/entered-in-error", user, PHARMACIST, Map.of("reason", "wrong paper"));
 
         JsonNode corrected = history(patient, user).get("details");
         assertThat(corrected.get("prescriptionState").asString()).isEqualTo("ENTERED_IN_ERROR");
         assertThat(corrected.get("errorReason").asString()).isEqualTo("wrong paper");
+    }
+
+    private void frequencyTwiceDaily(String si, boolean active, String actor) {
+        int order = jdbc.queryForObject("SELECT i.sort_order FROM core.ref_item i JOIN core.ref_list l "
+            + "ON l.id = i.list_id WHERE l.list_key = 'medicine_frequency' AND i.code = 'TWICE_DAILY'", Integer.class);
+        referenceData.updateItem("medicine_frequency", "TWICE_DAILY",
+            new RefItemChange(new RefLabels("Twice a day", si, null), order, active), actor, "127.0.0.1");
     }
 
     private JsonNode history(long patient, String user) throws Exception {

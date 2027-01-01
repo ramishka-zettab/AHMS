@@ -60,10 +60,11 @@ const prescription: HistoryEvent = {
     errorReason: 'wrong paper',
     medicine1: 'Medicine One',
     dose1: '10 g',
-    frequency1: 'TWICE_DAILY',
+    frequency1: 'Twice a day',
+    frequency1Si: 'දිනකට දෙවරක්',
     days1: '5',
     qty1: '50',
-    unit1: 'G',
+    unit1: 'grams',
   },
 }
 
@@ -88,7 +89,6 @@ async function show(
   locale: 'en' | 'si' = 'en',
   records: PatientsApi = patientsApi,
   pinia = createPinia(),
-  reference: ReferenceDataApi = referenceApi,
 ) {
   const router = createRouter({
     history: createMemoryHistory(),
@@ -98,7 +98,7 @@ async function show(
     ],
   })
   const wrapper = mount(PatientHistoryPage, {
-    props: { id: 7, api, patientsApi: records, referenceApi: reference },
+    props: { id: 7, api, patientsApi: records, referenceApi },
     global: { plugins: [pinia, createAppVuetify(), createAppI18n(locale), router] },
     attachTo: document.body,
   })
@@ -303,30 +303,13 @@ describe('patient history', () => {
     expect(text).toContain('RX-000001')
     expect(text).toContain(t.prescriptionState.ENTERED_IN_ERROR)
     expect(text).toContain('wrong paper')
-    expect(text).toContain('Medicine One · 10 g · TWICE_DAILY · Days: 5 · Quantity: 50 G')
+    expect(text).toContain('Medicine One · 10 g · Twice a day · Days: 5 · Quantity: 50 grams')
   })
 
-  it('names the unit by its label, also a retired one', async () => {
-    const units = {
-      getList: vi.fn((key: string) =>
-        Promise.resolve({
-          key,
-          name: key,
-          items:
-            key === 'stock_unit'
-              ? [{ code: 'G', labels: { en: 'grams', si: '', ta: '' }, active: false }]
-              : [],
-        }),
-      ),
-    } as unknown as ReferenceDataApi
-    const wrapper = await show(
-      fakeApi(vi.fn().mockResolvedValue(page([prescription]))),
-      'en',
-      patientsApi,
-      createPinia(),
-      units,
-    )
+  it('reads the labels the server sends in the language on screen, else in English', async () => {
+    const wrapper = await show(fakeApi(vi.fn().mockResolvedValue(page([prescription]))), 'si')
 
-    expect(wrapper.get('[data-test="timeline"]').text()).toContain('Quantity: 50 grams')
+    expect(wrapper.get('[data-test="timeline"]').text()).toContain('දිනකට දෙවරක්')
+    expect(wrapper.get('[data-test="timeline"]').text()).toContain('grams')
   })
 })

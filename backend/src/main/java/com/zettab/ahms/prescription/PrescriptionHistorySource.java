@@ -7,6 +7,9 @@ import com.zettab.ahms.patient.history.HistoryEventType;
 import com.zettab.ahms.patient.history.PatientHistorySource;
 import com.zettab.ahms.pharmacy.catalogue.CatalogueService;
 import com.zettab.ahms.pharmacy.catalogue.PrescribableItem;
+import com.zettab.ahms.refdata.RefItem;
+import com.zettab.ahms.refdata.RefLabels;
+import com.zettab.ahms.refdata.ReferenceDataService;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -28,11 +31,14 @@ class PrescriptionHistorySource implements PatientHistorySource {
     private final JdbcTemplate jdbc;
     private final DoctorProfileService doctors;
     private final CatalogueService catalogue;
+    private final ReferenceDataService referenceData;
 
-    PrescriptionHistorySource(JdbcTemplate jdbc, DoctorProfileService doctors, CatalogueService catalogue) {
+    PrescriptionHistorySource(JdbcTemplate jdbc, DoctorProfileService doctors, CatalogueService catalogue,
+            ReferenceDataService referenceData) {
         this.jdbc = jdbc;
         this.doctors = doctors;
         this.catalogue = catalogue;
+        this.referenceData = referenceData;
     }
 
     @Override
@@ -54,6 +60,9 @@ class PrescriptionHistorySource implements PatientHistorySource {
             lines.values().stream().flatMap(List::stream).map(Line::itemId).distinct().toList());
         Map<Long, String> names = doctors.list().stream()
             .collect(Collectors.toMap(DoctorProfileView::id, DoctorProfileView::name));
+        Map<String, RefLabels> frequencies = labels("medicine_frequency");
+        Map<String, RefLabels> whens = labels("medicine_when");
+        Map<String, RefLabels> units = labels("stock_unit");
         return jdbc.query("SELECT id, rx_no, paper_no, doctor_id, status, error_reason, event_at "
             + "FROM clinical.prescription WHERE patient_id = ?", (rs, i) -> {
                 long id = rs.getLong("id");
@@ -68,17 +77,33 @@ class PrescriptionHistorySource implements PatientHistorySource {
                     int n = line.lineNo();
                     details.put("medicine" + n, medicines.get(line.itemId()).nameEn());
                     details.put("dose" + n, line.dose());
-                    details.put("frequency" + n, line.frequencyCode());
-                    details.put("when" + n, line.whenCode());
+                    named(details, "frequency" + n, frequencies, line.frequencyCode());
+                    named(details, "when" + n, whens, line.whenCode());
                     details.put("days" + n, String.valueOf(line.days()));
                     details.put("qty" + n, line.qty().stripTrailingZeros().toPlainString());
-                    details.put("unit" + n, line.unit());
+                    named(details, "unit" + n, units, line.unit());
                 }
                 String paperNo = rs.getString("paper_no");
                 Instant at = rs.getTimestamp("event_at").toInstant();
                 return new HistoryEvent(HistoryEventType.PRESCRIPTION, at,
                     paperNo != null ? paperNo : rs.getString("rx_no"), id, details);
             }, patientId);
+    }
+
+    /** Every label of the list: a prescription may hold a code that has since been retired. */
+    private Map<String, RefLabels> labels(String list) {
+        return referenceData.find(list).stream().flatMap(l -> l.items().stream())
+            .collect(Collectors.toMap(RefItem::code, RefItem::labels));
+    }
+
+    /** The English label under {@code key}, and the others under {@code keySi} and {@code keyTa} when supplied. */
+    private static void named(Map<String, String> details, String key, Map<String, RefLabels> labels, String code) {
+        RefLabels label = code == null ? null : labels.get(code);
+        details.put(key, label == null ? code : label.en());
+        if (label != null) {
+            details.put(key + "Si", label.si());
+            details.put(key + "Ta", label.ta());
+        }
     }
 
     private record Line(long prescriptionId, int lineNo, long itemId, String dose, String frequencyCode,

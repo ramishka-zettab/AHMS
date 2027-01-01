@@ -42,9 +42,6 @@ const lists = {
   referral: useReferenceList('referral_source', refApi),
   allergyType: useReferenceList('allergy_type', refApi),
   severity: useReferenceList('allergy_severity', refApi),
-  frequency: useReferenceList('medicine_frequency', refApi),
-  when: useReferenceList('medicine_when', refApi),
-  unit: useReferenceList('stock_unit', refApi),
 }
 const fromList = (list: keyof typeof lists, value: string) =>
   lists[list].options.value.find((o) => o.value === value)?.title ?? value
@@ -146,27 +143,28 @@ const DETAILS: Record<string, [label: string, value: (v: string) => string]> = {
   errorReason: ['history.errorReason', (v) => v],
 }
 
-/** A retired unit still names what a quantity was given in. */
-function unitName(unit: string): string {
-  const item = lists.unit.items.value.find((u) => u.code === unit)
-  return item ? labelFor(item.labels, code.value) : unit
+/**
+ * The server sends the labels themselves, retired codes included: the reference lists here hold active items only.
+ */
+function named(details: HistoryEvent['details'], key: string): string {
+  const en = details[key]
+  if (en === undefined) return ''
+  return labelFor({ en, si: details[`${key}Si`] ?? '', ta: details[`${key}Ta`] ?? '' }, code.value)
 }
 
 /** A prescription's lines arrive as numbered keys: `medicine1`, `dose1`, and so on. */
 function medicineLines(details: HistoryEvent['details']): [string, string][] {
   const lines: [string, string][] = []
   for (let n = 1; details[`medicine${n}`] !== undefined; n++) {
-    const frequency = details[`frequency${n}`]
-    const taken = details[`when${n}`]
     lines.push([
       t('prescriptions.line', { number: n }),
       [
         details[`medicine${n}`],
         details[`dose${n}`],
-        frequency && fromList('frequency', frequency),
-        taken && fromList('when', taken),
+        named(details, `frequency${n}`),
+        named(details, `when${n}`),
         `${t('prescriptions.days')}: ${details[`days${n}`]}`,
-        `${t('prescriptions.qty')}: ${details[`qty${n}`]} ${unitName(details[`unit${n}`] ?? '')}`,
+        `${t('prescriptions.qty')}: ${details[`qty${n}`]} ${named(details, `unit${n}`)}`,
       ]
         .filter(Boolean)
         .join(' · '),
