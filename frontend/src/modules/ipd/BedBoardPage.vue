@@ -122,7 +122,9 @@ async function load() {
       : null
     failure.value = found ? '' : 'beds.notStored'
   } catch (error) {
-    if (turn === loads) failure.value = errorKey(error)
+    if (turn !== loads) return
+    if (unanswered(error)) stale.value = true
+    failure.value = errorKey(error)
   }
 }
 

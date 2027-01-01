@@ -147,6 +147,20 @@ class BedBoardSyncIT extends BedItSupport {
         assertThat(state(bed)).isEqualTo("RESERVED");
     }
 
+    /** Somebody else marked the bed cleaned first. Nobody took it, so the nurse's own reservation still holds. */
+    @Test
+    void aChangeThatFollowsAnAlreadyFreeBedIsApplied() throws Exception {
+        computer(wards, true);
+        jdbc.update("UPDATE ipd.bed SET state = 'CLEANING' WHERE id = ?", bed);
+        shown = mark(bed);
+        ObjectNode cleaned = change("CLEANING", "FREE", null);
+        ObjectNode reserve = change("FREE", "RESERVED", "Nurse");
+        assertThat(send("POST", "/api/v1/ipd/bed-board/beds/" + bed + "/state", NURSE,
+            stateBody(bed, "CLEANING", "FREE", null)).statusCode()).isEqualTo(204);
+        assertThat(upload(NURSE, cleaned, reserve)).containsExactly("APPLIED", "APPLIED");
+        assertThat(state(bed)).isEqualTo("RESERVED");
+    }
+
     /** "Cleaned" was said of an earlier patient's bed; another patient has come and gone since. */
     @Test
     void anOldCleaningDoesNotFreeTheBedAfterTheNextPatient() throws Exception {

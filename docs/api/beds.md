@@ -42,7 +42,8 @@ Full `settings.edit`. Every change is audited (`WARD_CREATED`, `ROOM_CHANGED`, `
   mark the person saw. 409 when the bed is no longer in the state `from` or has another mark, so a change never lands on
   a later reservation or cleaning that only looks the same.
 - `mark` in a change is a new UUID for the new state, and may be left out. The same change sent again with the same `mark`
-  succeeds and changes nothing more. Freeing a bed that is already free changes nothing and succeeds.
+  succeeds and changes nothing more. Freeing a bed that is already free
+  succeeds and only takes over the `mark`, so that a change built on it still fits.
 - `asOf` is when the board was so, shown when a computer has no connection.
 
 ## Offline upload

@@ -276,6 +276,19 @@ describe('bed board', () => {
     expect(find('change-3').exists()).toBe(false)
   })
 
+  it('warns and changes nothing when the server stops answering a computer without a store', async () => {
+    await open()
+    expect(find('change-3').exists()).toBe(true)
+    api.changeState.mockRejectedValue(noAnswer())
+    api.board.mockRejectedValue(noAnswer())
+    await change(3, 'FREE')
+    await find('close').trigger('click')
+    await settle()
+    expect(find('offline').text()).toContain(en.beds.offline)
+    expect(find('bed-1').text()).toContain('Test Patient')
+    expect(body().findAll('[data-test^="change-"]')).toHaveLength(0)
+  })
+
   it('keeps the board it last showed, not an older one', async () => {
     await computer('PAY', false)
     const newer = board({ asOf: '2028-02-02T04:00:00Z' })

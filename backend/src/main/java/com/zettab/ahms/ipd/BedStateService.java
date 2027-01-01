@@ -43,7 +43,12 @@ class BedStateService {
                 bedId).stream().findFirst()
             .orElseThrow(IpdNotFoundException::new);
         BedState now = held.state();
-        if (held.mark().equals(request.mark()) || now == BedState.FREE && request.to() == BedState.FREE) {
+        if (held.mark().equals(request.mark())) {
+            return;
+        }
+        if (now == BedState.FREE && request.to() == BedState.FREE) {
+            // The person's next change may already build on this one, so its mark is taken over.
+            jdbc.update("UPDATE ipd.bed SET state_mark = COALESCE(?, state_mark) WHERE id = ?", request.mark(), bedId);
             return;
         }
         if (now != request.from() || !held.mark().equals(request.seen())) {
