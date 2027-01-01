@@ -51,6 +51,14 @@ POST /api/v1/clinical-settings/{key}/reject settings.clinical.approve
 GET /api/v1/devices settings.edit
 POST /api/v1/devices settings.edit
 POST /api/v1/devices/{id}/revoke settings.edit
+PUT /api/v1/ipd/beds/{id} settings.edit
+POST /api/v1/ipd/beds/{id}/state settings.edit
+PUT /api/v1/ipd/rooms/{id} settings.edit
+POST /api/v1/ipd/rooms/{id}/beds settings.edit
+GET /api/v1/ipd/wards settings.edit
+POST /api/v1/ipd/wards settings.edit
+PUT /api/v1/ipd/wards/{id} settings.edit
+POST /api/v1/ipd/wards/{id}/rooms settings.edit
 POST /api/v1/opd/appointments appointment.manage
 GET /api/v1/opd/appointments/calendar appointment.manage
 POST /api/v1/opd/appointments/{id}/cancel appointment.manage

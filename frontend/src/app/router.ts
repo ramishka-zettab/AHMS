@@ -33,6 +33,7 @@ import PackageCataloguePage from '../modules/packages/PackageCataloguePage.vue'
 import SoldPackagesPage from '../modules/packages/SoldPackagesPage.vue'
 import MySessionsPage from '../modules/therapy-schedule/MySessionsPage.vue'
 import TherapistsPage from '../modules/therapy-schedule/TherapistsPage.vue'
+import WardSetupPage from '../modules/ipd/WardSetupPage.vue'
 import TherapyRoomsPage from '../modules/therapy-schedule/TherapyRoomsPage.vue'
 import TherapySchedulePage from '../modules/therapy-schedule/TherapySchedulePage.vue'
 import TreatmentPlansPage from '../modules/treatment-plans/TreatmentPlansPage.vue'
@@ -75,6 +76,7 @@ const NEEDS_CONNECTION = [
   'treatment-plans',
   'therapy-schedule',
   'therapy-rooms',
+  'ward-setup',
   'therapists',
   'clashes',
   'stock-ledger',
@@ -198,6 +200,12 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         name: 'my-sessions',
         component: MySessionsPage,
         meta: { permission: 'therapy.session.record' },
+      },
+      {
+        path: '/admin/wards',
+        name: 'ward-setup',
+        component: WardSetupPage,
+        meta: { permission: 'settings.edit' },
       },
       {
         path: '/admin/therapy-rooms',

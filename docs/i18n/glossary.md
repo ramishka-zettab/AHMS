@@ -58,6 +58,9 @@ One word for one thing, on screen and on paper. Look here before translating a l
 | Approve | අනුමත කරන්න | ஒப்புதல் அளி | `held.approve` |
 | Refuse | ප්‍රතික්ෂේප කරන්න | மறு | `held.refuse` |
 | Sent for approval | අනුමැතිය සඳහා යවා ඇත | ஒப்புதலுக்கு அனுப்பப்பட்டது | `syncStatus.changeState.HELD` |
+| Ward | වාට්ටුව | வார்டு | `wardSetup.name` |
+| Bed board | ඇඳන් පුවරුව | படுக்கைப் பலகை | `beds.title` |
+| Blocked (bed) | අවහිර කර ඇත | தடுக்கப்பட்டது | `beds.state.BLOCKED` |
 | Therapy | ප්‍රතිකාරය | சிகிச்சை | `therapies.name` |
 | Therapy catalogue | ප්‍රතිකාර නාමාවලිය | சிகிச்சைப் பட்டியல் | `therapies.title` |
 | Room type | කාමර වර්ගය | அறை வகை | `therapies.roomType` |

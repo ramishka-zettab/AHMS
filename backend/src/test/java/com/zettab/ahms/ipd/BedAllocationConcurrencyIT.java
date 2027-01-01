@@ -89,6 +89,39 @@ class BedAllocationConcurrencyIT extends PostgresIntegrationTest {
         }
     }
 
+    /** Both lock the bed before anything else, so neither waits for the other in a circle (AHMS-79). */
+    @RepeatedTest(15)
+    void aDischargeAndAnAdmissionToItsBedNeverDeadlock() throws Exception {
+        long bed = IpdTestData.bedOfKind(jdbc, "PAYING");
+        long doctor = IpdTestData.doctor(jdbc);
+        long leaving = IpdTestData.admission(jdbc, IpdTestData.patient(jdbc), doctor, "PAYING");
+        long allocation = IpdTestData.allocate(jdbc, leaving, bed);
+        long arriving = IpdTestData.admission(jdbc, IpdTestData.patient(jdbc), doctor, "PAYING");
+        CyclicBarrier together = new CyclicBarrier(2);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> discharge = pool.submit(() -> transactions.executeWithoutResult(status -> {
+                jdbc.update("UPDATE ipd.admission SET status = 'DISCHARGED', discharged_at = now() WHERE id = ?",
+                    leaving);
+                meet(together);
+                jdbc.update("UPDATE ipd.bed_allocation SET during = tstzrange(lower(during), clock_timestamp()) "
+                    + "WHERE id = ?", allocation);
+            }));
+            Future<?> admission = pool.submit(() -> transactions.executeWithoutResult(status -> {
+                meet(together);
+                IpdTestData.allocate(jdbc, arriving, bed);
+            }));
+            discharge.get(30, TimeUnit.SECONDS);
+            // Too early either way: the bed still has its patient, or is being cleaned.
+            assertThatThrownBy(() -> admission.get(30, TimeUnit.SECONDS)).satisfies(e -> assertThat(e.getMessage())
+                .containsAnyOf("bed_allocation_bed_no_overlap", "the bed is blocked or being cleaned"));
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(jdbc.queryForObject("SELECT state FROM ipd.bed WHERE id = ?", String.class, bed))
+            .isEqualTo("CLEANING");
+    }
+
     private static void meet(CyclicBarrier barrier) {
         try {
             barrier.await(10, TimeUnit.SECONDS);

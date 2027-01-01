@@ -14,8 +14,8 @@ final class IpdTestData {
     }
 
     static long ward(JdbcTemplate jdbc, String wardType) {
-        return jdbc.queryForObject("INSERT INTO ipd.ward (code, name, ward_type) VALUES (?, 'Test ward', ?) "
-            + "RETURNING id", Long.class, code(), wardType);
+        return jdbc.queryForObject("INSERT INTO ipd.ward (code, name, ward_type) VALUES (?, ?, ?) RETURNING id",
+            Long.class, code(), "Ward " + code(), wardType);
     }
 
     static long room(JdbcTemplate jdbc, long wardId) {

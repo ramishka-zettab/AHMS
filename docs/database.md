@@ -470,13 +470,18 @@ erDiagram
   is recorded afterwards.
 - A paying room has one active bed, and an occupied bed, its room and its ward cannot be deactivated. A ward's code and kind, a room's ward and a bed's room never change.
 - A patient has one open admission; an admission has one open leave, which does not release the bed.
-- `bed.state` is kept in step by the workflows (AHMS-79). The admission number format is undecided (AHMS-82), and
+- `V061` (AHMS-74, AHMS-79): ward codes and names, room numbers in a ward and bed numbers in a room are unique whatever
+  their case. A bed is `OCCUPIED` exactly while it has an active allocation: an allocation sets it, and the end of one
+  sets `CLEANING`. A bed that is blocked or being cleaned takes no patient. `bed_state_change` keeps every change made by
+  hand, with who, when and the reason (needed to reserve, block and unblock); it is never changed or deleted.
+- The admission number format is undecided (AHMS-82), and
   `package_id`, `advance_payment_id` and `core.user_ward.ward_code` have no foreign key yet.
 ```mermaid
 erDiagram
     PATIENT ||--o{ ADMISSION : has
     WARD ||--o{ ROOM : has
     ROOM ||--o{ BED : has
+    BED ||--o{ BED_STATE_CHANGE : "is changed in"
     ADMISSION ||--o{ BED_ALLOCATION : "sleeps in"
     BED ||--o{ BED_ALLOCATION : "is held by"
     ADMISSION ||--o{ BED_MOVE : has

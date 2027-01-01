@@ -224,6 +224,12 @@ export const MENU: readonly MenuItem[] = [
     permission: 'settings.edit',
   },
   {
+    name: 'ward-setup',
+    path: '/admin/wards',
+    labelKey: 'menu.wardSetup',
+    permission: 'settings.edit',
+  },
+  {
     name: 'therapy-rooms',
     path: '/admin/therapy-rooms',
     labelKey: 'menu.therapyRooms',

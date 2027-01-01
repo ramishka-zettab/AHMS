@@ -117,8 +117,102 @@ class IpdSchemaIT extends PostgresIntegrationTest {
             Stay stay = stay();
             discharge(stay.admission());
             close(stay.allocation());
+            assertThat(state(stay.bed())).isEqualTo("CLEANING");
+            setState(stay.bed(), "FREE");
             allocate(jdbc, admission(jdbc, IpdTestData.patient(jdbc), stay.doctor(), "PAYING"), stay.bed());
+            assertThat(state(stay.bed())).isEqualTo("OCCUPIED");
         });
+    }
+
+    private String state(long bed) {
+        return jdbc.queryForObject("SELECT state FROM ipd.bed WHERE id = ?", String.class, bed);
+    }
+
+    private void setState(long bed, String state) {
+        jdbc.update("UPDATE ipd.bed SET state = ? WHERE id = ?", state, bed);
+    }
+
+    /** AHMS-79 */
+    @Test
+    void aBedIsOccupiedExactlyWhileItHasAPatient() {
+        refused("a bed is occupied exactly while it has a patient",
+            () -> setState(bedOfKind(jdbc, "PAYING"), "OCCUPIED"));
+        refused("a bed is occupied exactly while it has a patient", () -> setState(stay().bed(), "FREE"));
+        refused("a bed is occupied exactly while it has a patient", () -> jdbc.update("INSERT INTO ipd.bed (room_id, "
+            + "bed_no, state) VALUES (?, '1', 'OCCUPIED')", room(jdbc, ward(jdbc, "PAYING"))));
+    }
+
+    @Test
+    void aBlockedBedOrOneBeingCleanedTakesNoPatientAndAReservedOneDoes() {
+        for (String state : new String[] {"BLOCKED", "CLEANING"}) {
+            refused("the bed is blocked or being cleaned", () -> allocateIn(state));
+        }
+        rolledBack(() -> allocateIn("RESERVED"));
+    }
+
+    private void allocateIn(String state) {
+        long bed = bedOfKind(jdbc, "PAYING");
+        setState(bed, state);
+        allocate(jdbc, admission(jdbc, IpdTestData.patient(jdbc), IpdTestData.doctor(jdbc), "PAYING"), bed);
+    }
+
+    private void stateChange(long bed, String from, String to, String reason) {
+        jdbc.update("INSERT INTO ipd.bed_state_change (bed_id, from_state, to_state, reason, changed_by, event_at) "
+            + "VALUES (?, ?, ?, ?, 'test', now())", bed, from, to, reason);
+    }
+
+    @Test
+    void aChangeOfStateIsAStepAPersonMayTakeWithItsReason() {
+        long bed = bedOfKind(jdbc, "PAYING");
+        refused("bed_state_change_step", () -> stateChange(bed, "OCCUPIED", "FREE", "Test"));
+        refused("bed_state_change_step", () -> stateChange(bed, "FREE", "CLEANING", "Test"));
+        refused("bed_state_change_reason", () -> stateChange(bed, "FREE", "BLOCKED", " "));
+        refused("bed_state_change_reason_given", () -> stateChange(bed, "FREE", "BLOCKED", null));
+        refused("bed_state_change_reason_given", () -> stateChange(bed, "FREE", "RESERVED", null));
+        refused("bed_state_change_reason_given", () -> stateChange(bed, "BLOCKED", "FREE", null));
+        rolledBack(() -> {
+            stateChange(bed, "CLEANING", "FREE", null);
+            stateChange(bed, "RESERVED", "FREE", null);
+        });
+    }
+
+    @Test
+    void theHistoryOfStatesIsNeverChanged() {
+        long bed = bedOfKind(jdbc, "PAYING");
+        for (String change : new String[] {"UPDATE ipd.bed_state_change SET reason = 'x'",
+            "DELETE FROM ipd.bed_state_change"}) {
+            assertThatThrownBy(() -> rolledBack(() -> {
+                stateChange(bed, "FREE", "BLOCKED", "Test");
+                jdbc.update(change);
+            })).isInstanceOf(org.springframework.dao.DataAccessException.class);
+        }
+    }
+
+    @Test
+    void namesAreUniqueWhateverTheirCase() {
+        refused("ward_lower_code_key", () -> {
+            String code = code();
+            insertWard(code, code());
+            insertWard(code.toLowerCase(), code());
+        });
+        refused("ward_lower_name_key", () -> {
+            insertWard(code(), "Test ward q");
+            insertWard(code(), " TEST WARD Q");
+        });
+        refused("room_ward_id_lower_room_no_key", () -> {
+            long ward = ward(jdbc, "PAYING");
+            jdbc.update("INSERT INTO ipd.room (ward_id, room_no, air_conditioned) VALUES (?, 'A1', true)", ward);
+            jdbc.update("INSERT INTO ipd.room (ward_id, room_no, air_conditioned) VALUES (?, 'a1', true)", ward);
+        });
+        refused("bed_room_id_lower_bed_no_key", () -> {
+            long room = room(jdbc, ward(jdbc, "NON_PAYING"));
+            jdbc.update("INSERT INTO ipd.bed (room_id, bed_no) VALUES (?, 'K-1')", room);
+            jdbc.update("INSERT INTO ipd.bed (room_id, bed_no) VALUES (?, 'k-1')", room);
+        });
+    }
+
+    private void insertWard(String code, String name) {
+        jdbc.update("INSERT INTO ipd.ward (code, name, ward_type) VALUES (?, ?, 'PAYING')", code, name);
     }
 
     @Test

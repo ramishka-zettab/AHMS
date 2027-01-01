@@ -59,7 +59,8 @@
     "therapySchedule": "Therapy schedule",
     "mySessions": "My sessions",
     "therapyRooms": "Therapy rooms",
-    "therapists": "Therapists"
+    "therapists": "Therapists",
+    "wardSetup": "Wards, rooms and beds"
   },
   "home": {
     "subtitle": "Hospital management system",
@@ -204,7 +205,9 @@
     "hiddenRow": "This row is hidden or filtered out. Show it, or delete it from the file.",
     "PastDate": "The date cannot be in the past.",
     "EndBeforeStart": "The last day cannot be before the first.",
-    "EndNotAfterStart": "The end time must be after the start time."
+    "EndNotAfterStart": "The end time must be after the start time.",
+    "Occupied": "There is a patient in it, so it stays in use.",
+    "OneBed": "A paying room has one bed."
   },
   "audit": {
     "title": "Audit log",
@@ -796,7 +799,10 @@
       "complaint": "Main complaint",
       "noticeVersion": "Privacy notice version",
       "version": "Record version edited",
-      "sessionId": "Session number"
+      "sessionId": "Session number",
+      "bedId": "Bed",
+      "fromState": "From",
+      "toState": "To"
     }
   },
   "syncStatus": {
@@ -844,7 +850,8 @@
       "patient_update": "Patient details change",
       "opd_walk-in": "Walk-in check-in",
       "treatment_session-start": "Therapy session start",
-      "treatment_session-end": "Therapy session end"
+      "treatment_session-end": "Therapy session end",
+      "ipd_bed-state": "Bed change"
     }
   },
   "walkIn": {
@@ -938,7 +945,8 @@
       "nameTaken": "That name has been used before, or the department already has a ward main computer.",
       "apiOff": "The server does not allow setting up computers yet.",
       "storageFailed": "This browser cannot save on this computer. If the name was accepted by the server, ask an administrator to revoke it.",
-      "persistRefused": "The browser may delete saved work if the disk fills up. Do not clear browsing data on this computer."
+      "persistRefused": "The browser may delete saved work if the disk fills up. Do not clear browsing data on this computer.",
+      "wardCode": "For a ward's main computer, type the ward's code here."
     },
     "sample": {
       "title": "Offline sample (development only)",
@@ -1659,5 +1667,77 @@
       "pending": "A change of this price is already waiting. Reload the page.",
       "decide": "This could not be done. It may be decided already, or its start date has passed: reject it and enter the price again."
     }
+  },
+  "beds": {
+    "title": "Bed board",
+    "offline": "You are offline. The board is shown as this computer last received it, and can be changed only on the ward's main computer.",
+    "offlineMain": "You are offline. This is the ward's main computer, so changes to its beds are saved here and sent later. Everything else is shown as last received.",
+    "notStored": "The board is not on this computer. Wait for the connection.",
+    "empty": "No beds to show. An administrator sets up the wards and assigns you to yours.",
+    "changed": "Someone else changed this bed. Close this and look at the board again.",
+    "mainComputer": "This is the main computer",
+    "kind": {
+      "PAYING": "Paying",
+      "NON_PAYING": "Non-paying"
+    },
+    "state": {
+      "FREE": "Free",
+      "RESERVED": "Reserved",
+      "OCCUPIED": "Occupied",
+      "CLEANING": "Cleaning",
+      "BLOCKED": "Blocked"
+    },
+    "action": {
+      "RESERVED": "Reserve",
+      "BLOCKED": "Block",
+      "FREE": "Make free",
+      "CLEANED": "Mark as cleaned",
+      "UNBLOCK": "Unblock"
+    },
+    "figure": {
+      "occupied": "Occupied",
+      "freePaying": "Free, paying",
+      "freeNonPaying": "Free, non-paying",
+      "cleaning": "Cleaning"
+    },
+    "room": "Room {number}",
+    "bed": "Bed {number}",
+    "bedInRoom": "Bed {number}, room {room}",
+    "ac": "AC",
+    "nonAc": "Non-AC",
+    "day": "Day {day}",
+    "dayOf": "Day {day} of {days}",
+    "now": "Now: {state}",
+    "what": "What do you want to do?",
+    "reason": "Reason",
+    "reasonHint": "Do not write a patient's name or illness.",
+    "changeNamed": "Change {name}"
+  },
+  "wardSetup": {
+    "title": "Wards, rooms and beds",
+    "intro": "A paying room has one bed. A non-paying room can have several. Room rates are on the price list.",
+    "addWard": "Add a ward",
+    "addRoom": "Add a room",
+    "addBed": "Add a bed",
+    "addRoomTo": "Add a room to {name}",
+    "addBedTo": "Add a bed to room {number}",
+    "name": "Ward name",
+    "code": "Ward code",
+    "codeHint": "Capital letters, digits and _. It cannot be changed later.",
+    "kind": "Kind of ward",
+    "sex": "For patients of sex",
+    "sexHint": "Needed for a non-paying ward.",
+    "room": "Room",
+    "roomNo": "Room number",
+    "bedNo": "Bed number",
+    "beds": "Beds",
+    "cooling": "AC",
+    "ac": "Air-conditioned",
+    "noRooms": "This ward has no rooms yet.",
+    "empty": "There are no wards yet.",
+    "changeNamed": "Change {name}",
+    "blockNamed": "Block {name}",
+    "unblockNamed": "Unblock {name}",
+    "conflict": "Someone else changed this. Close it and try again."
   }
 }
