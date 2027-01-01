@@ -111,3 +111,13 @@ The Jira issue moves to Done after the last PR merges.
 - `medicine_frequency`, `medicine_when` and unit labels show in English in Sinhala and Tamil: the seed has no other
   labels, and an admin adds them under Reference data.
 - The browser check used headless Chrome at 768 px driven by a script, not the Claude in Chrome extension.
+
+## What changed from the plan (PR 3)
+
+- Owner, 2026-12-30 (AHMS-190), made the photo kept rather than optional; owner, 2027-01-02, set the rule: it is
+  expected but never blocks saving, and a prescription without one says so.
+- The photo has its own table, `clinical.prescription_photo` (`V062`; `V056` to `V061` are held by open PRs), instead of
+  a kind of patient document: nothing then has to hide it from the general list.
+- "No photo yet" shows on the saved card and the ready list. A prescription that leaves the list (AHMS-121) needs its
+  own place to show it.
+

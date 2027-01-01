@@ -48,6 +48,26 @@ const allergy: HistoryEvent = {
   details: { substance: 'පොල් තෙල්', reaction: 'rash', state: 'ENTERED_IN_ERROR' },
 }
 
+const prescription: HistoryEvent = {
+  type: 'PRESCRIPTION',
+  occurredAt: '2027-01-02T03:30:00Z',
+  reference: 'P-000123',
+  sourceId: 3,
+  details: {
+    doctorName: 'Doctor Sample',
+    rxNo: 'RX-000001',
+    prescriptionState: 'ENTERED_IN_ERROR',
+    errorReason: 'wrong paper',
+    medicine1: 'Medicine One',
+    dose1: '10 g',
+    frequency1: 'Twice a day',
+    frequency1Si: 'දිනකට දෙවරක්',
+    days1: '5',
+    qty1: '50',
+    unit1: 'grams',
+  },
+}
+
 const page = (items: HistoryEvent[], number = 0, totalPages = 1) => ({
   items,
   page: number,
@@ -272,5 +292,24 @@ describe('patient history', () => {
 
     expect(wrapper.get('[data-test="error"]').text()).toContain(messages.en.error.http['403'])
     expect(wrapper.find('[data-test="timeline"]').exists()).toBe(false)
+  })
+
+  it('shows a prescription line by line, and that it was entered in error', async () => {
+    const wrapper = await show(fakeApi(vi.fn().mockResolvedValue(page([prescription]))))
+
+    const text = wrapper.get('[data-test="timeline"]').text()
+    expect(text).toContain(t.type.PRESCRIPTION)
+    expect(text).toContain('P-000123')
+    expect(text).toContain('RX-000001')
+    expect(text).toContain(t.prescriptionState.ENTERED_IN_ERROR)
+    expect(text).toContain('wrong paper')
+    expect(text).toContain('Medicine One · 10 g · Twice a day · Days: 5 · Quantity: 50 grams')
+  })
+
+  it('reads the labels the server sends in the language on screen, else in English', async () => {
+    const wrapper = await show(fakeApi(vi.fn().mockResolvedValue(page([prescription]))), 'si')
+
+    expect(wrapper.get('[data-test="timeline"]').text()).toContain('දිනකට දෙවරක්')
+    expect(wrapper.get('[data-test="timeline"]').text()).toContain('grams')
   })
 })

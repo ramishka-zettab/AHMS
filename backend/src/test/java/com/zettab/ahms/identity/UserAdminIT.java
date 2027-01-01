@@ -99,6 +99,13 @@ class UserAdminIT extends PostgresIntegrationTest {
             "{\"roleIds\":" + java.util.Arrays.toString(ids) + ",\"reason\":\"" + reason + "\"}");
     }
 
+    /** These grants plus the role's, for a caller without role.manage who acts on its holder (AHMS-289). */
+    private String covering(String grants, String role) {
+        return grants + "," + String.join(",", jdbc.queryForList("SELECT p.key || CASE WHEN rp.limited THEN ':L' "
+            + "ELSE ':F' END FROM core.role r JOIN core.role_permission rp ON rp.role_id = r.id "
+            + "JOIN core.permission p ON p.id = rp.permission_id WHERE r.code = ?", String.class, role));
+    }
+
     private HttpResponse<String> disable(long userId, String grants, String reason) throws Exception {
         return send("POST", USERS + "/" + userId + "/disable", grants, "{\"reason\":\"" + reason + "\"}");
     }
@@ -180,11 +187,12 @@ class UserAdminIT extends PostgresIntegrationTest {
 
     @Test
     void theSummaryCountsUsableUsersDisabledOnesAndAdmins() throws Exception {
-        JsonNode before = json.readTree(send("GET", USERS + "/summary", MANAGER, null).body());
+        String manager = covering(MANAGER, "NURSE");
+        JsonNode before = json.readTree(send("GET", USERS + "/summary", manager, null).body());
         givePassword(add("ADMIN"));
-        disable(add("NURSE"), MANAGER, "LONG_LEAVE");
+        disable(add("NURSE"), manager, "LONG_LEAVE");
 
-        JsonNode after = json.readTree(send("GET", USERS + "/summary", MANAGER, null).body());
+        JsonNode after = json.readTree(send("GET", USERS + "/summary", manager, null).body());
 
         assertThat(after.get("total").asInt()).isEqualTo(before.get("total").asInt() + 2);
         assertThat(after.get("active").asInt()).isEqualTo(before.get("active").asInt() + 1);
@@ -208,11 +216,12 @@ class UserAdminIT extends PostgresIntegrationTest {
 
     @Test
     void aRoleChangeNeedsAReasonAndKeepsItOutOfTheAuditLog() throws Exception {
+        String manager = covering(MANAGER, "NURSE");
         long id = add("NURSE");
 
-        assertThat(changeRoles(id, MANAGER, " ab ", "CASHIER").body()).contains("validation.TooShort");
-        assertThat(changeRoles(id, MANAGER, "Moved desk", "NURSE").body()).contains("validation.Unchanged");
-        HttpResponse<String> changed = changeRoles(id, MANAGER, "Moved to the cash desk", "CASHIER");
+        assertThat(changeRoles(id, manager, " ab ", "CASHIER").body()).contains("validation.TooShort");
+        assertThat(changeRoles(id, manager, "Moved desk", "NURSE").body()).contains("validation.Unchanged");
+        HttpResponse<String> changed = changeRoles(id, manager, "Moved to the cash desk", "CASHIER");
 
         assertThat(changed.statusCode()).as(changed.body()).isEqualTo(200);
         assertThat(json.readTree(changed.body()).get("roles").get(0).get("code").asString()).isEqualTo("CASHIER");
@@ -227,22 +236,23 @@ class UserAdminIT extends PostgresIntegrationTest {
 
     @Test
     void disablingKeepsTheUserWithTheReasonAndEnablingAsksForANewPassword() throws Exception {
+        String manager = covering(MANAGER, "NURSE");
         long id = add("NURSE");
         givePassword(id);
 
-        assertThat(disable(id, MANAGER, "BORED").body()).contains("validation.UnknownCode");
-        assertThat(disable(id, MANAGER, "SUSPECTED_MISUSE").statusCode()).isEqualTo(200);
+        assertThat(disable(id, manager, "BORED").body()).contains("validation.UnknownCode");
+        assertThat(disable(id, manager, "SUSPECTED_MISUSE").statusCode()).isEqualTo(200);
         assertThat(listed(id).get("status").asString()).isEqualTo("DISABLED");
         assertThat(listed(id).get("disabledReason").asString()).isEqualTo("SUSPECTED_MISUSE");
-        assertThat(disable(id, MANAGER, "LONG_LEAVE").statusCode()).isEqualTo(409);
-        assertThat(changeRoles(id, MANAGER, "While away", "CASHIER").statusCode()).isEqualTo(409);
+        assertThat(disable(id, manager, "LONG_LEAVE").statusCode()).isEqualTo(409);
+        assertThat(changeRoles(id, manager, "While away", "CASHIER").statusCode()).isEqualTo(409);
 
-        HttpResponse<String> enabled = send("POST", USERS + "/" + id + "/enable", MANAGER, null);
+        HttpResponse<String> enabled = send("POST", USERS + "/" + id + "/enable", manager, null);
 
         assertThat(enabled.statusCode()).as(enabled.body()).isEqualTo(200);
         assertThat(json.readTree(enabled.body()).get("link").get("token").asString()).isNotBlank();
         assertThat(listed(id).get("status").asString()).isEqualTo("INVITED");
-        assertThat(send("POST", USERS + "/" + id + "/enable", MANAGER, null).statusCode()).isEqualTo(409);
+        assertThat(send("POST", USERS + "/" + id + "/enable", manager, null).statusCode()).isEqualTo(409);
         assertThat(auditDetails(id, "USER_DISABLED")).singleElement().asString().contains("SUSPECTED_MISUSE");
         assertThat(auditDetails(id, "USER_ENABLED")).hasSize(1);
     }
@@ -410,7 +420,7 @@ class UserAdminIT extends PostgresIntegrationTest {
         assertThat(send("POST", USERS, "user.manage:F", newUser("Nimal Perera", email(), roleId("NURSE")))
             .statusCode()).isEqualTo(403);
         assertThat(changeRoles(nurse, "user.manage:F", "Moved desk", "CASHIER").statusCode()).isEqualTo(403);
-        assertThat(disable(nurse, "user.manage:F", "LONG_LEAVE").statusCode()).isEqualTo(200);
+        assertThat(disable(nurse, covering("user.manage:F", "NURSE"), "LONG_LEAVE").statusCode()).isEqualTo(200);
     }
 
     @Test

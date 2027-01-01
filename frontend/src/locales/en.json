@@ -53,7 +53,8 @@
     "doctors": "Doctors",
     "myQueue": "My OPD queue",
     "prescriptions": "Prescriptions",
-    "priceList": "Price list"
+    "priceList": "Price list",
+    "therapies": "Therapy catalogue"
   },
   "home": {
     "subtitle": "Hospital management system",
@@ -1251,7 +1252,8 @@
     "type": {
       "REGISTRATION": "Registration",
       "ALLERGY": "Allergy",
-      "VISIT": "Visit"
+      "VISIT": "Visit",
+      "PRESCRIPTION": "Prescription"
     },
     "doctor": "Doctor",
     "status": "Status",
@@ -1270,7 +1272,11 @@
     "visitSource": {
       "WALK_IN": "Walk-in",
       "APPOINTMENT": "Appointment"
-    }
+    },
+    "prescriptionState": {
+      "ENTERED_IN_ERROR": "Entered in error"
+    },
+    "errorReason": "Reason"
   },
   "prescriptions": {
     "title": "Prescriptions",
@@ -1328,7 +1334,14 @@
     "errorReason": "Why was it entered in error?",
     "confirmError": "Mark as entered in error",
     "cancel": "Cancel",
-    "notWaiting": "This prescription is no longer waiting. The list has been refreshed."
+    "notWaiting": "This prescription is no longer waiting. The list has been refreshed.",
+    "noPhoto": "No photo of the paper yet",
+    "addPhoto": "Add photo of the paper",
+    "newPhoto": "Add another photo",
+    "viewPhoto": "View photo",
+    "photoAdded": "Photo saved.",
+    "photoLater": "Add the photo from the ready list after this prescription is sent.",
+    "photoLaterOther": "Someone who can dispense can add the photo after this prescription is sent."
   },
   "store1": {
     "dashboard": {
@@ -1365,10 +1378,52 @@
     "carton": "Carton",
     "perCarton": "{size} {unit} per carton",
     "import": {
-      "field": { "reorderLevel": "Reorder level (in the row’s unit)" },
+      "field": {
+        "reorderLevel": "Reorder level (in the row’s unit)"
+      },
       "title": "Import item list",
       "hint": "The Head Office item list: a CSV or XLSX file with these column headings. Check it first; only good rows are saved. name_en is a medicine already in the catalogue. carton_size and reorder_level are counted in unit. No stock is added.",
       "imported": "Store items saved: {count}"
+    }
+  },
+  "therapies": {
+    "title": "Therapy catalogue",
+    "intro": "The therapies the hospital gives. The price comes from the price list; a new price applies to new charges only.",
+    "offline": "You are offline. The therapy catalogue cannot be changed until the connection is back.",
+    "noRoomTypes": "There are no therapy room types yet. Add them under Reference data first.",
+    "noPriceItems": "The price list has no therapy items yet. Add one under Price list first.",
+    "listsFailed": "Some lists could not be loaded.",
+    "retry": "Try again",
+    "add": "Add therapy",
+    "empty": "No therapies yet.",
+    "name": "Therapy",
+    "nameEn": "Name (English)",
+    "nameSi": "Name (Sinhala)",
+    "nameTa": "Name (Tamil)",
+    "minutes": "Minutes",
+    "roomType": "Room type",
+    "staff": "Staff needed",
+    "range": "{min} to {max}",
+    "priceItem": "Price list item",
+    "priceHint": "Change the amount on the Price list screen.",
+    "priceToday": "Price today",
+    "noPrice": "No price yet",
+    "oil": "Usual oil",
+    "temperature": "Usual temperature (°C)",
+    "status": "Status",
+    "active": "In use",
+    "inactive": "Not in use",
+    "activeLabel": "In use: can be planned for patients",
+    "actions": "Actions",
+    "edit": "Edit",
+    "editName": "Edit {name}",
+    "save": "Save",
+    "close": "Close",
+    "added": "The therapy was added.",
+    "changed": "The therapy was saved.",
+    "conflict": {
+      "name": "A therapy with this name already exists.",
+      "change": "Another therapy has this name, or someone else changed this therapy. Close, reload the page and try again."
     }
   },
   "priceList": {

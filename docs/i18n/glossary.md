@@ -58,6 +58,9 @@ One word for one thing, on screen and on paper. Look here before translating a l
 | Approve | අනුමත කරන්න | ஒப்புதல் அளி | `held.approve` |
 | Refuse | ප්‍රතික්ෂේප කරන්න | மறு | `held.refuse` |
 | Sent for approval | අනුමැතිය සඳහා යවා ඇත | ஒப்புதலுக்கு அனுப்பப்பட்டது | `syncStatus.changeState.HELD` |
+| Therapy | ප්‍රතිකාරය | சிகிச்சை | `therapies.name` |
+| Therapy catalogue | ප්‍රතිකාර නාමාවලිය | சிகிச்சைப் பட்டியல் | `therapies.title` |
+| Room type | කාමර වර්ගය | அறை வகை | `therapies.roomType` |
 | Dose | මාත්‍රාව | மருந்தளவு | `label.dose` |
 | When | ගත යුතු වේලාව | எடுக்கும் நேரம் | `label.when` |
 | Rx no | වට්ටෝරු අංකය | மருந்துச்சீட்டு எண் | `label.rxNo` |
