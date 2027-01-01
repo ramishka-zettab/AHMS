@@ -5,6 +5,8 @@ declare module 'vue-router' {
   interface RouteMeta {
     /** Permission key (for example `patient.view`) the user needs to open this route. */
     permission?: string
+    /** A second key the route also needs. */
+    alsoNeeds?: string
     /** Open to people who are not signed in (the sign-in page). */
     public?: boolean
   }
@@ -23,7 +25,6 @@ export async function permissionGuard(
   if (!auth.isSignedIn && !(await auth.restore(to.name === 'queue-display'))) {
     return { name: 'login', query: to.fullPath === '/' ? {} : { redirect: to.fullPath } }
   }
-  const required = to.meta.permission
-  if (!required) return true
-  return auth.has(required) ? true : { name: 'no-access' }
+  const required = [to.meta.permission, to.meta.alsoNeeds]
+  return required.every((key) => !key || auth.has(key)) ? true : { name: 'no-access' }
 }

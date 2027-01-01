@@ -17,6 +17,11 @@ public interface ReportDefinition {
 
     ReportScope scope();
 
+    /** True for a report of how things stand now: it takes no period, and {@code select} is given today. */
+    default boolean snapshot() {
+        return false;
+    }
+
     List<ReportColumn> columns();
 
     /** The rows of the period, with no {@code ORDER BY}; its output must include the scope column. */

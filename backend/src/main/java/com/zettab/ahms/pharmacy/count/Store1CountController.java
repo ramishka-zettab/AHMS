@@ -1,10 +1,12 @@
 package com.zettab.ahms.pharmacy.count;
 
 import com.zettab.ahms.security.AhmsPrincipal;
+import com.zettab.ahms.security.StoreViewLog;
 import com.zettab.ahms.shared.paging.PageQuery;
 import com.zettab.ahms.shared.paging.PageResult;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -28,9 +30,11 @@ class Store1CountController {
     private static final String KEY = "store1.count";
 
     private final StockCountService counts;
+    private final StoreViewLog views;
 
-    Store1CountController(StockCountService counts) {
+    Store1CountController(StockCountService counts, StoreViewLog views) {
         this.counts = counts;
+        this.views = views;
     }
 
     @PostMapping
@@ -42,13 +46,23 @@ class Store1CountController {
 
     @GetMapping
     PageResult<StockCountView> list(@RequestParam(required = false) Integer page,
-            @RequestParam(required = false) Integer size, @AuthenticationPrincipal AhmsPrincipal principal) {
-        return counts.list(LOCATION, KEY, PageQuery.of(page, size), principal);
+            @RequestParam(required = false) Integer size, @AuthenticationPrincipal AhmsPrincipal principal,
+            HttpServletRequest request) {
+        PageResult<StockCountView> found = counts.list(LOCATION, KEY, PageQuery.of(page, size), principal);
+        viewed(principal, request);
+        return found;
     }
 
     @GetMapping("/{id}")
-    StockCountView get(@PathVariable long id, @AuthenticationPrincipal AhmsPrincipal principal) {
-        return counts.get(LOCATION, KEY, id, principal);
+    StockCountView get(@PathVariable long id, @AuthenticationPrincipal AhmsPrincipal principal,
+            HttpServletRequest request) {
+        StockCountView found = counts.get(LOCATION, KEY, id, principal);
+        viewed(principal, request);
+        return found;
+    }
+
+    private void viewed(AhmsPrincipal principal, HttpServletRequest request) {
+        views.viewed(principal, List.of(LOCATION), "counts", request.getRemoteAddr());
     }
 
     @PutMapping("/{id}/lines")

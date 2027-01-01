@@ -25,11 +25,23 @@ The screen `/stores/head-office` for Store 1 (`S1`). Read with `store1.view` and
 
 The file is CSV or XLSX with `name_en, unit, carton_size, reorder_level`; the last two are counted in `unit`, which is
 one of the medicine's own units. A name that is not an active catalogue medicine is rejected. Importing again updates
-the listed items and leaves the others. The import adds no stock: receiving is AHMS-145. Admin views are not logged yet
-(AHMS-150). The column layout is ours until the hospital answers Q19.
+the listed items and leaves the others. The import adds no stock: receiving is AHMS-145. The column layout is ours
+until the hospital answers Q19.
+
+## Store 1 dashboard and requests (AHMS-150)
+- `GET /api/v1/stores/store1/dashboard` (`store1.view`, view access to `S1`): counts of items, items at or below their
+  reorder level, expired or expiring batches (`limits.expiry_warning`) and, with `transfer.receive`, requests waiting,
+  with every low and expiring row and the latest 5 requests. Shown on Home to a full `store1.view` grant.
+- `GET /api/v1/stores/transfers?from=S1` is refused (403, audited) without view access to the store, except for the
+  receiving counter.
+- `/stores/head-office/requests` (`store1.issue` and `transfer.receive`) issues or rejects the waiting requests with the
+  [transfer](#transfers-ahms-105) endpoints; buttons need a full `transfer.issue` grant.
+- A read of `S1` items, batches, dashboard, counts or transfers by a user with view-only access to the store writes a
+  `STORE_VIEWED` audit row. A transfer outside the caller's scope answers 404 and writes `ACCESS_REFUSED`.
+- Not built: the list of Head Office notes on the way (AHMS-145).
 
 ## API group
-The stock service is Java only; [transfers](#transfers-ahms-105) have their own HTTP endpoints, with no screen yet, and counter stock can be [read over HTTP](../api/stock.md). **The caller checks the permission and the store scope**
+The stock service is Java only; [transfers](#transfers-ahms-105) have their own HTTP endpoints (Store 1 issues on a screen; the counter's side has none yet), and counter stock can be [read over HTTP](../api/stock.md). **The caller checks the permission and the store scope**
 (`DataScope.requireStore`); the service has no signed-in user.
 
 - `List<PostedMovement> post(StockPosting)`: all movements or none, in the caller's transaction.
@@ -106,7 +118,7 @@ Stock moves from Store 1 (`S1`) or Store 2 (`S2`) to the pharmacy counter (`PH`)
 | `POST /{id}/reject` `{lockVersion, reason}` | `transfer.issue` | full access to the sender |
 | `POST /{id}/cancel` `{lockVersion}` | `transfer.request` | the counter |
 | `POST /{id}/receive` `{lockVersion, lots:[{lineId, lotId, qtyReceived, qtyDamaged, unitCode}]}` | `transfer.receive` | the counter |
-| `GET /`, `GET /{id}` | `transfer.receive` | rows are limited to the caller's ends |
+| `GET /`, `GET /{id}` | `transfer.receive` | rows are limited to the caller's ends; the list takes `status` and `from` (`S1` or `S2`) |
 
 - **The counter** has no store-scope level: acting for it means holding `inventory.receive`.
 - **Seeing.** A store's transfers are seen with view access to that store; the counter's with `inventory.receive`.
