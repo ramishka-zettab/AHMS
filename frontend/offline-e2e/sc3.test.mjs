@@ -9,8 +9,11 @@
  * The last test goes on with those patients as their doctor (AHMS-139, the part of SC5 that is built): the queue and
  * the view-only history. It is here because it needs what the walk-in test leaves on the server.
  *
- * Needs a backend with the device API on, over a throwaway database: the run adds users, a doctor's schedule, a
- * computer, patients and visits.
+ * The test after that leaves entries behind for a colleague to send for review (AHMS-273), with copies sealed by
+ * the real browser and opened by the real server.
+ *
+ * Needs a backend with the device API on and `OFFLINE_RECOVERY_KEY` set, over a throwaway database: the run adds
+ * users, a doctor's schedule, computers, patients and visits.
  * AHMS_SC3_API_URL (default http://localhost:8080), AHMS_SC3_ADMIN_USERNAME, AHMS_SC3_ADMIN_PASSWORD.
  */
 import assert from 'node:assert/strict'
@@ -46,6 +49,10 @@ const run = Array.from(randomBytes(5), (byte) => String.fromCharCode(97 + (byte 
 const computer = `SC${run.toUpperCase()}`
 const receptionist = {
   username: `sc3.${run}@example.test`,
+  password: randomBytes(18).toString('base64url'),
+}
+const colleague = {
+  username: `sc3.colleague.${run}@example.test`,
   password: randomBytes(18).toString('base64url'),
 }
 const patient = (first) => ({
@@ -114,9 +121,9 @@ async function forward(req, res, path) {
 }
 
 /** A call by the test itself, straight to the backend. */
-async function call(path, { token, body, expect = 200 } = {}) {
+async function call(path, { token, body, method = body ? 'POST' : 'GET', expect = 200 } = {}) {
   const answer = await fetch(new URL(`/api/v1${path}`, API), {
-    method: body ? 'POST' : 'GET',
+    method,
     headers: {
       ...(body && { 'Content-Type': 'application/json' }),
       ...(token && { Authorization: `Bearer ${token}` }),
@@ -128,6 +135,18 @@ async function call(path, { token, body, expect = 200 } = {}) {
 }
 
 const login = async (user) => (await call('/auth/login', { body: user })).accessToken
+
+async function addReceptionist(adminToken, roles, name, user) {
+  const { link } = await call('/admin/users', {
+    token: adminToken,
+    body: { name, email: user.username, roleIds: [roles.find((r) => r.code === 'RECEPTION').id] },
+    expect: 201,
+  })
+  await call('/auth/password-reset', {
+    body: { token: link.token, newPassword: user.password },
+    expect: 204,
+  })
+}
 
 /** A doctor on duty all of today, so that there is someone to check a walk-in in with. */
 async function addDoctorOnDuty(adminToken, roles) {
@@ -169,16 +188,8 @@ before(async () => {
   )
   const token = await login(ADMIN)
   const roles = await call('/admin/users/roles', { token })
-  const role = roles.find((r) => r.code === 'RECEPTION')
-  const { link } = await call('/admin/users', {
-    token,
-    body: { name: 'SC3 Receptionist', email: receptionist.username, roleIds: [role.id] },
-    expect: 201,
-  })
-  await call('/auth/password-reset', {
-    body: { token: link.token, newPassword: receptionist.password },
-    expect: 204,
-  })
+  await addReceptionist(token, roles, 'SC3 Receptionist', receptionist)
+  await addReceptionist(token, roles, 'SC3 Colleague', colleague)
   await addDoctorOnDuty(token, roles)
   await setUp(forward)
 })
@@ -205,10 +216,10 @@ const temporary = (count) =>
   Array.from({ length: count }, (_, i) => `TMP-${computer}-${String(i + 1).padStart(4, '0')}`)
 
 /** Each patient is on the server exactly once, under its own permanent number. */
-async function checkServer() {
+async function checkServer(patients = ACTIONS) {
   const token = await login(receptionist) // the admin's limited grant sees no patient
   const pids = []
-  for (const { firstName, mobile } of ACTIONS) {
+  for (const { firstName, mobile } of patients) {
     for (const q of [firstName, mobile]) {
       const found = await call('/patients/search', { token, body: { q } })
       assert.equal(found.totalItems, 1, `patients found for ${firstName} by ${q}`)
@@ -217,7 +228,7 @@ async function checkServer() {
       pids.push(found.items[0].pid)
     }
   }
-  assert.equal(new Set(pids).size, ACTIONS.length, `one number each: ${pids}`)
+  assert.equal(new Set(pids).size, patients.length, `one number each: ${pids}`)
 }
 
 test('SC3: an outage, a killed browser and a lost reply lose and double nothing', async () => {
@@ -491,4 +502,174 @@ test('the doctor sees their own queue and the full history, and can change neith
   assert.ok(paper.includes(first.firstName) && paper.includes(doctorName), paper)
   assert.ok(!paper.includes(registration), 'the filter holds on paper')
   assert.ok(paper.includes(substance), 'allergies are on paper whatever the filter shows')
+})
+
+/** Entries left behind on a second computer, by someone who does not come back for a day. */
+const STUCK = [patient('Gayan'), patient('Hiruni'), patient('Isuru')]
+const stuckComputer = `SR${run.toUpperCase()}`
+/** Past `offline.admin_alert`, seeded as 24 hours. */
+const HOURS_LATER = 25
+
+/** A row of the app's own store, read as it lies on disk. */
+const stored = (read) =>
+  chrome.evaluate(`new Promise((resolve, reject) => {
+    const open = indexedDB.open('ahms-offline')
+    open.onerror = () => reject(open.error)
+    open.onsuccess = () => {
+      const db = open.result
+      const done = (value) => { db.close(); resolve(value) }
+      ${read}
+    }
+  })`)
+
+const deviceHasKey = () =>
+  stored(`const get = db.transaction('device').objectStore('device').get('this')
+    get.onsuccess = () => done(!!get.result?.recoveryKey)`)
+
+const outbox = () =>
+  stored(`const get = db.transaction('outbox').objectStore('outbox').getAll()
+    get.onsuccess = () => done(get.result.map((r) => ({
+      status: r.status, copy: !!r.copy, held: !!r.held, takeIn: !!r.takeIn,
+    })))`)
+
+/** The server's answers to what was uploaded from the second computer since `from`. */
+const answersSince = (from) =>
+  uploads
+    .slice(from)
+    .filter((u) => u.sent.deviceId === stuckComputer)
+    .flatMap((u) => u.answer.results ?? [])
+    .map((r) => [r.seq, r.status, r.replayed])
+    .sort((a, b) => a[0] - b[0])
+
+/** What makes the app upload again: the browser says the connection is back. */
+const uploadAgain = () => chrome.evaluate(`window.dispatchEvent(new Event('online')), true`)
+
+async function heldRows(token) {
+  const { items } = await call('/sync/held?page=0&size=100', { token })
+  return items.filter((row) => row.deviceId === stuckComputer).sort((a, b) => a.seq - b.seq)
+}
+
+test('SC3: entries their author left behind are reviewed or uploaded, once each', async () => {
+  await chrome?.kill() // none when this test is run alone
+  await newProfile()
+  await open()
+  await signIn(chrome, ADMIN.username, ADMIN.password)
+  await setUpComputer(chrome, stuckComputer, 'Reception')
+  await chrome.wait('the app to be cached', `navigator.serviceWorker.ready.then(() => true)`)
+  await chrome.kill()
+
+  await open()
+  await signIn(chrome, receptionist.username, receptionist.password)
+  await chrome.goTo('/dev/offline-sample')
+  await chrome.wait('the sample screen', `!!document.querySelector('input[name="firstName"]')`)
+  await until('the key for copies (is OFFLINE_RECOVERY_KEY set on the backend?)', deviceHasKey)
+  await stopServer()
+  for (const [index, { firstName, mobile }] of STUCK.entries()) {
+    await saveEntry(chrome, firstName, index + 1, mobile)
+  }
+  const waiting = { status: 'PENDING', copy: true, held: false, takeIn: false }
+  assert.deepEqual(await outbox(), [waiting, waiting, waiting])
+  await chrome.kill()
+
+  // A day later, for this browser only, someone else signs in.
+  let from = uploads.length
+  await startServer()
+  await open()
+  await chrome.wait('the app', `!!document.querySelector('#app')?.__vue_app__`)
+  await chrome.evaluate(`(() => {
+    const now = Date.now.bind(Date)
+    Date.now = () => now() + ${HOURS_LATER * 3_600_000}
+    return true
+  })()`)
+  await signIn(chrome, colleague.username, colleague.password)
+  await until('the copies to be sent', () => answersSince(from).length >= STUCK.length)
+  await sleep(1000) // time for a wrong further send to show
+  assert.deepEqual(
+    answersSince(from),
+    STUCK.map((_, i) => [i + 1, 'HELD', false]),
+  )
+  const sent = uploads.slice(from).flatMap((u) => u.sent.changes)
+  for (const change of sent) {
+    assert.deepEqual(
+      Object.keys(change).sort(),
+      ['enteredBy', 'idempotencyKey', 'sealed', 'seq'],
+      'nothing readable of another user is sent',
+    )
+  }
+
+  from = uploads.length
+  await uploadAgain()
+  await until('the copies to be offered again', () => answersSince(from).length >= STUCK.length)
+  assert.deepEqual(
+    answersSince(from),
+    STUCK.map((_, i) => [i + 1, 'HELD', true]),
+  )
+  assert.deepEqual(
+    uploads.slice(from).flatMap((u) => u.sent.changes),
+    sent,
+    'the same copies',
+  )
+
+  const admin = await login(ADMIN)
+  const rows = await heldRows(admin)
+  assert.deepEqual(
+    rows.map((row) => row.seq),
+    [1, 2, 3],
+    'one row for each entry',
+  )
+  // The administrator approves two of them. The server has opened what the browser sealed.
+  for (const row of rows.slice(0, 2)) {
+    const detail = await call(`/sync/held/${row.id}`, { token: admin })
+    assert.equal(detail.cannotOpen, false)
+    assert.equal(detail.payload.registration.firstName, STUCK[row.seq - 1].firstName)
+    const decision = await call(`/sync/held/${row.id}/approve`, { token: admin, method: 'POST' })
+    assert.deepEqual([decision.status, decision.code], ['APPROVED', null])
+  }
+
+  from = uploads.length
+  await uploadAgain()
+  await until('the decisions to be learned', () => answersSince(from).length >= STUCK.length)
+  assert.deepEqual(answersSince(from), [
+    [1, 'APPLIED', true],
+    [2, 'APPLIED', true],
+    [3, 'HELD', true],
+  ])
+  const approved = { status: 'UPLOADED', copy: false, held: false, takeIn: true }
+  await until(
+    'the approvals to be noted',
+    async () =>
+      JSON.stringify(await outbox()) ===
+      JSON.stringify([approved, approved, { ...waiting, held: true }]),
+  )
+  await chrome.kill()
+
+  // The author is back, while the third entry still waits for the administrator.
+  from = uploads.length
+  await open()
+  await signIn(chrome, receptionist.username, receptionist.password)
+  await chrome.goTo('/dev/offline-sample')
+  await allUploaded(chrome, STUCK.length)
+  await sleep(1000) // time for a wrong further send to show
+  assert.deepEqual(answersSince(from), [
+    [1, 'APPLIED', true],
+    [2, 'APPLIED', true],
+    [3, 'APPLIED', false],
+  ])
+  const done = { status: 'UPLOADED', copy: false, held: false, takeIn: false }
+  assert.deepEqual(await outbox(), [done, done, done])
+  await checkServer(STUCK)
+  assert.deepEqual(await heldRows(admin), [], 'nothing is left to approve')
+  const clashes = await call('/sync/conflicts?status=OPEN', { token: admin })
+  assert.equal(clashes.totalItems, 0)
+
+  // Reload and sign in once more: nothing is sent or created again.
+  const sends = uploads.length
+  await chrome.kill()
+  await open()
+  await signIn(chrome, receptionist.username, receptionist.password)
+  await chrome.goTo('/dev/offline-sample')
+  await allUploaded(chrome, STUCK.length)
+  await sleep(2000)
+  assert.equal(uploads.length, sends)
+  await checkServer(STUCK)
 })

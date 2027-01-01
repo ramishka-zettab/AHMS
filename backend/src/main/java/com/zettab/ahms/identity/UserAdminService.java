@@ -41,6 +41,7 @@ public class UserAdminService {
     private static final String ADMIN_CODE = "ADMIN";
     private static final String ROLE_MANAGE = "role.manage";
     private static final String SCOPE_ASSIGN = "user.scope.assign";
+    private static final String USER_MANAGE = "user.manage";
     private static final String DISABLED = "DISABLED";
     private static final String DISABLE_REASONS = "user_disable_reason";
 
@@ -129,7 +130,7 @@ public class UserAdminService {
             throw invalid("name", "Pattern");
         }
         String email = request.email().toLowerCase(Locale.ROOT);
-        UserChanges.lock(jdbc);
+        lockChanges(actor);
         requireMayAssign(actor, request.roleIds());
         Long id;
         try {
@@ -153,11 +154,11 @@ public class UserAdminService {
         if (reason.indexOf('\0') >= 0) {
             throw invalid("reason", "Pattern");
         }
-        UserChanges.lock(jdbc);
+        lockChanges(actor);
         String status = lock(id);
-        requireMayTouch(actor, id);
+        UserChanges.requireMayTouch(jdbc, actor, id);
         requireMayAssign(actor, request.roleIds());
-        if (String.valueOf(id).equals(actor.userId()) && !actor.holds(ROLE_MANAGE)) {
+        if (String.valueOf(id).equals(actor.userId()) && !UserChanges.holdsNow(jdbc, actor, ROLE_MANAGE)) {
             throw new AccessDeniedException("role.manage is needed to change your own roles");
         }
         if (DISABLED.equals(status)) {
@@ -189,9 +190,9 @@ public class UserAdminService {
         if (!known) {
             throw invalid("reason", "UnknownCode");
         }
-        UserChanges.lock(jdbc);
+        lockChanges(actor);
         String status = lock(id);
-        requireMayTouch(actor, id);
+        UserChanges.requireMayTouch(jdbc, actor, id);
         if (String.valueOf(id).equals(actor.userId())) {
             throw invalid("reason", "CannotDisableSelf");
         }
@@ -215,9 +216,9 @@ public class UserAdminService {
     /** The old password goes too, so the user has to set a new one with the link. */
     @Transactional
     public InvitedUserView enable(long id, AhmsPrincipal actor, String ip) {
-        UserChanges.lock(jdbc);
+        lockChanges(actor);
         String status = lock(id);
-        requireMayTouch(actor, id);
+        UserChanges.requireMayTouch(jdbc, actor, id);
         if (!DISABLED.equals(status)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT);
         }
@@ -238,14 +239,15 @@ public class UserAdminService {
         return status.get(0);
     }
 
-    private void requireMayTouch(AhmsPrincipal actor, long userId) {
-        requireMayGive(actor, Set.copyOf(
-            jdbc.queryForList("SELECT role_id FROM core.user_role WHERE user_id = ?", Long.class, userId)));
+    /** One change at a time; the caller may have lost the right to make it while waiting. */
+    private void lockChanges(AhmsPrincipal actor) {
+        UserChanges.lock(jdbc);
+        UserChanges.requireStillHolds(jdbc, actor, USER_MANAGE);
     }
 
     /** Whoever manages users but not roles must not be able to make, change or shut out someone who manages roles. */
     private void requireMayGive(AhmsPrincipal actor, Set<Long> roleIds) {
-        if (actor.holds(ROLE_MANAGE)) {
+        if (UserChanges.holdsNow(jdbc, actor, ROLE_MANAGE)) {
             return;
         }
         List<Long> restricted = jdbc.queryForList(RESTRICTED_ROLES, Long.class);
@@ -256,8 +258,7 @@ public class UserAdminService {
 
     /** Giving roles is assigning access, which has its own permission. */
     private void requireMayAssign(AhmsPrincipal actor, Set<Long> roleIds) {
-        if (!actor.holds(SCOPE_ASSIGN)
-                || UserChanges.lostSinceRequestStarted(jdbc, actor.userId(), SCOPE_ASSIGN)) {
+        if (!UserChanges.holdsNow(jdbc, actor, SCOPE_ASSIGN)) {
             throw new AccessDeniedException("user.scope.assign is needed to give roles");
         }
         requireMayGive(actor, roleIds);

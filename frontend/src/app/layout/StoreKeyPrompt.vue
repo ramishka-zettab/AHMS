@@ -5,6 +5,7 @@ import { useAuthStore } from '../../core/auth/authStore'
 import { WrongPasswordError } from '../../core/offline/crypto'
 import {
   closeVault,
+  HandOverNeededError,
   needsPreviousPassword,
   PendingEntriesError,
   replaceVault,
@@ -19,11 +20,14 @@ const busy = ref(false)
 const errorKey = ref<string | null>(null)
 /** Forgotten, but entries are waiting that only the previous password can read. */
 const kept = ref(false)
+/** Forgotten, and the waiting entries can be sent for approval: the user is asked before they are. */
+const handOver = ref(false)
 
 watch(needsPreviousPassword, () => {
   previous.value = ''
   errorKey.value = null
   kept.value = false
+  handOver.value = false
 })
 
 async function attempt(work: () => Promise<void>) {
@@ -35,6 +39,7 @@ async function attempt(work: () => Promise<void>) {
     await auth.cacheProfile()
   } catch (error) {
     if (error instanceof PendingEntriesError) kept.value = true
+    else if (error instanceof HandOverNeededError) handOver.value = true
     else if (error instanceof WrongPasswordError) errorKey.value = 'offline.keyPrompt.wrong'
     else errorKey.value = 'error.unknown'
   } finally {
@@ -43,7 +48,7 @@ async function attempt(work: () => Promise<void>) {
 }
 
 const submit = () => attempt(() => rewrapVault(previous.value))
-const forgot = () => attempt(replaceVault)
+const forgot = () => attempt(() => replaceVault(handOver.value))
 </script>
 
 <template>
@@ -54,6 +59,9 @@ const forgot = () => attempt(replaceVault)
         <p class="mb-4">{{ t('offline.keyPrompt.body') }}</p>
         <v-alert v-if="kept" type="warning" variant="tonal" class="mb-4" role="alert">
           {{ t('offline.keyPrompt.kept') }}
+        </v-alert>
+        <v-alert v-else-if="handOver" type="warning" variant="tonal" class="mb-4" role="alert">
+          {{ t('offline.keyPrompt.handOver') }}
         </v-alert>
         <v-text-field
           v-model="previous"
@@ -70,7 +78,7 @@ const forgot = () => attempt(replaceVault)
           {{ t('offline.keyPrompt.submit') }}
         </v-btn>
         <v-btn variant="text" block class="mt-2 forgot" :disabled="busy" @click="forgot">
-          {{ t('offline.keyPrompt.forgot') }}
+          {{ t(handOver ? 'offline.keyPrompt.sendForApproval' : 'offline.keyPrompt.forgot') }}
         </v-btn>
         <v-btn variant="text" block class="not-now" @click="closeVault">
           {{ t('offline.keyPrompt.notNow') }}

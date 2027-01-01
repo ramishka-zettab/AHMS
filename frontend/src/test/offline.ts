@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto'
 import { IDBFactory } from 'fake-indexeddb'
 import { closeDb, STORES, transaction, request } from '../core/offline/db'
+import type { CopyBinding, RecoveryKey, SealedCopy } from '../core/offline/sealedCopy'
 
 /** An empty browser: no database, and Web Locks, which jsdom lacks. */
 export async function resetOfflineStore() {
@@ -33,4 +34,57 @@ export async function dumpDatabase(): Promise<string> {
   return JSON.stringify(rows, (_key, value: unknown) =>
     ArrayBuffer.isView(value) ? new TextDecoder().decode(value) : value,
   )
+}
+
+const base64 = (bytes: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(bytes)))
+const unbase64 = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0))
+
+/**
+ * The server's side of a sealed copy, as `sync/RecoveryKeys.java` and `SealedCopy.java` do it. The real server is
+ * checked against the browser by the SC3 test.
+ */
+export async function testRecoveryKey(id = 'key-1') {
+  const pair = await crypto.subtle.generateKey(
+    {
+      name: 'RSA-OAEP',
+      modulusLength: 3072,
+      publicExponent: new Uint8Array([1, 0, 1]),
+      hash: 'SHA-256',
+    },
+    false,
+    ['wrapKey', 'unwrapKey'],
+  )
+  const spki = await crypto.subtle.exportKey('spki', pair.publicKey)
+
+  async function open(copy: SealedCopy, binding: CopyBinding) {
+    const dataKey = await crypto.subtle.unwrapKey(
+      'raw',
+      unbase64(copy.wrappedKey),
+      pair.privateKey,
+      { name: 'RSA-OAEP' },
+      { name: 'AES-GCM' },
+      false,
+      ['decrypt'],
+    )
+    const fields = [
+      'ahms.offline-copy.v1',
+      binding.deviceId,
+      String(binding.seq),
+      binding.idempotencyKey,
+      binding.authorId,
+    ].flatMap((field) => {
+      const bytes = new TextEncoder().encode(field)
+      const length = new Uint8Array(4)
+      new DataView(length.buffer).setUint32(0, bytes.length)
+      return [...length, ...bytes]
+    })
+    const plain = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: unbase64(copy.iv), additionalData: new Uint8Array(fields) },
+      dataKey,
+      unbase64(copy.data),
+    )
+    return new TextDecoder().decode(plain)
+  }
+
+  return { info: { id, publicKey: base64(spki) } satisfies RecoveryKey, open }
 }

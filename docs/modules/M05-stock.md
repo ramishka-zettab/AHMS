@@ -14,6 +14,20 @@ grant and return no cost. Low stock is usable stock at or below the counter's re
 catalogue. A retired batch holds nothing, so only its ledger entries show. Write off is disabled until approvals exist
 (AHMS-129).
 
+## Head Office store item list and stock view (AHMS-142)
+The screen `/stores/head-office` for Store 1 (`S1`). Read with `store1.view` and view access to the store.
+
+| Endpoint under `/api/v1/stores/store1/items` | Permission | Also needs |
+|---|---|---|
+| `GET /?q=&page=&size=` | `store1.view` | view access to `S1` |
+| `GET /{itemId}/lots` | `store1.view` | view access to `S1` |
+| `POST /import/check`, `POST /import` (multipart `file`) | `store1.receive` | full access to `S1` |
+
+The file is CSV or XLSX with `name_en, unit, carton_size, reorder_level`; the last two are counted in `unit`, which is
+one of the medicine's own units. A name that is not an active catalogue medicine is rejected. Importing again updates
+the listed items and leaves the others. The import adds no stock: receiving is AHMS-145. Admin views are not logged yet
+(AHMS-150). The column layout is ours until the hospital answers Q19.
+
 ## API group
 The stock service is Java only; [transfers](#transfers-ahms-105) have their own HTTP endpoints, with no screen yet, and counter stock can be [read over HTTP](../api/stock.md). **The caller checks the permission and the store scope**
 (`DataScope.requireStore`); the service has no signed-in user.
@@ -110,8 +124,40 @@ Stock moves from Store 1 (`S1`) or Store 2 (`S2`) to the pharmacy counter (`PH`)
   Retired counter lots do not count. Goods from a sender lot retired since issue (a wrong expiry date) arrive as
   `QUARANTINE`, so the receiving lot can be corrected the same way.
 
+## Stock counts (AHMS-109)
+A count checks the shelf against the system for one location, and is the only way a `COUNT_ADJUSTMENT` is posted.
+
+| Path | Key |
+|---|---|
+| `/api/v1/pharmacy/counts` (`PH`) | `inventory.adjust` |
+| `/api/v1/stores/store1/counts` (`S1`) | `store1.count` |
+| `/api/v1/stores/store2/counts` (`S2`) | `store2.count` |
+| `/api/v1/stock-counts` | `stock.count.approve` |
+
+Each location path has `POST /` `{blind}`, `GET /`, `GET /{id}`, `PUT /{id}/lines`
+`{lockVersion, lines:[{lineId, qtyCounted, unitCode, reasonCode}]}`, and `POST /{id}/finish` and `/{id}/cancel`
+`{lockVersion}`. The approval path has `GET /` (awaiting), `GET /{id}`, and `POST /{id}/approve` and `/{id}/reject`.
+
+`OPEN` → `POSTED` (every difference within tolerance, or none) or `AWAITING_APPROVAL` → `POSTED` or `CANCELLED`.
+
+- **Sheet.** Every lot with stock, including expired and held lots. A location has one unfinished count.
+- **Lines.** Save them as they are counted. A save with `qtyCounted` null changes only the reason.
+- **Blind.** `qtyExpected` and `difference` are null on the counting paths until the count is posted. The approval
+  path shows them once the count is finished.
+- **Cancel.** Counters cancel only an open count; a finished one is decided on the approval path, by someone who
+  did not start it, finish it or enter a quantity in it, with a full grant. `recount` there marks lots that moved since they were counted.
+- **Finish.** Every line must be counted (400). A lot that moved after its quantity was entered is marked `recount`
+  and must be entered again (409). A difference needs a reason from `count_difference_reason` (400, one field per line).
+- **Tolerance.** A percentage of each line's expected quantity: `limits.count_tolerance_raw` for raw materials,
+  `limits.count_tolerance_labelled` for everything else; not set means 0. One line above it holds the whole count.
+  The values are the plan's defaults until Q25 is confirmed.
+- **Approve.** Posts the differences as counted, even if stock has moved since; refused (409) if a lot no longer holds
+  enough, and the count can then be rejected.
+- **Scope.** Counting in a store needs full access to it; approving needs sight of it.
+- **Not built:** screens, monthly and weekly reminders, offline counting.
+
 ## Not here
-Counts and tolerance (AHMS-109), dispensing with its charge and allergy check
+Dispensing with its charge and allergy check
 (AHMS-121), returns and approvals (AHMS-129), changing a lot's state (AHMS-27).
 
 ## Waiting for the hospital (Q12, AHMS-184)

@@ -110,3 +110,13 @@ that computer while online. An entry the server always fails on still blocks its
 - **For PR 7:** `REFUSED_BY_REVIEW` needs a message on the computer's conflict queue.
 - **For PR 8:** seal from the stored payload text, unchanged.
 
+## Decided while building PR 8 (client copies and sending)
+
+- **The copy is sealed when the entry is saved** and kept on the outbox row; entries without one are sealed the next time the author's store is open. An entry saved before this change whose author never signs in again, or whose previous password is forgotten first, stays as before: kept and unreadable.
+- **Copies go one to a request,** so a copy the server refuses outright (for example over the size limit) holds back only that author's later ones.
+- **Readable uploads carry no `sealed`.** A change that waits for a held registration is then `WAITS_FOR_HELD_CHANGE` and tried again, instead of being held too.
+- **An entry approved while someone else is signed in** is marked uploaded and its content kept; the author sends it readably once more, to get the record's number. If the server then answers `IDEMPOTENCY_KEY_REUSED` (a forged copy was approved), it goes back to waiting.
+- **Forgetting the previous password asks twice** when entries would be handed over.
+- **A copy is made again only after `CANNOT_OPEN` with another key,** which records nothing, so no second row results.
+- **Not covered:** a held entry still counts as waiting (header count and the overdue warning) until the server settles it.
+

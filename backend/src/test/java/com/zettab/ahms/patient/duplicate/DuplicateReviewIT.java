@@ -301,4 +301,23 @@ class DuplicateReviewIT extends PostgresIntegrationTest {
         assertThat(post(missing, "confirm", "{\"primaryPatientId\":1}").statusCode()).isEqualTo(404);
         assertThat(post(missing, "undo", null).statusCode()).isEqualTo(404);
     }
+
+    private int views(long patientId) {
+        return jdbc.queryForObject("SELECT count(*) FROM audit.audit_event WHERE action = 'PATIENT_RECORD_VIEWED' "
+            + "AND entity = 'patient' AND entity_id = ? AND details ->> 'view' = 'duplicate-review'", Integer.class,
+            String.valueOf(patientId));
+    }
+
+    @Test
+    void readingAFlagRecordsThatBothPatientsWereSeen() throws Exception {
+        long[] ids = pair();
+        long flag = new DuplicateFixtures(jdbc).openFlag(ids[0], ids[1]);
+
+        assertThat(send("GET", "/api/v1/patients/duplicates/" + flag, REVIEWER, null).statusCode()).isEqualTo(200);
+        assertThat(views(ids[0])).isEqualTo(1);
+        assertThat(views(ids[1])).isEqualTo(1);
+
+        assertThat(send("GET", "/api/v1/patients/duplicates?size=100", REVIEWER, null).statusCode()).isEqualTo(200);
+        assertThat(views(ids[0])).isEqualTo(2);
+    }
 }

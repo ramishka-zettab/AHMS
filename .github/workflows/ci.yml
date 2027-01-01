@@ -74,6 +74,24 @@ jobs:
       # Inside the database image, so the tools match the server (ADR-0001).
       - run: docker run --rm --user postgres -v "$PWD:/repo:ro" postgres:18.7 bash /repo/scripts/tests/test-backup-restore.sh
 
+  dependencies:
+    name: Dependency scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - run: ./mvnw -B -q -DskipTests package
+        working-directory: backend
+      # AHMS-30: fails on a known high or critical vulnerability.
+      - run: scripts/scan-dependencies
+
   sc3:
     name: SC3 offline acceptance
     runs-on: ubuntu-latest
@@ -105,6 +123,7 @@ jobs:
           export DB_PASSWORD="$(openssl rand -hex 16)" JWT_SECRET="$(openssl rand -hex 32)"
           export FIRST_ADMIN_USERNAME=sc3.admin FIRST_ADMIN_PASSWORD="$(openssl rand -hex 16)"
           export AHMS_SYNC_DEVICE_API_ENABLED=true
+          export OFFLINE_RECOVERY_KEY="$(openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 | sed '/^-----/d' | tr -d '\r\n')"
           docker run -d --name sc3-db -p 127.0.0.1:5432:5432 -e POSTGRES_DB="$DB_NAME" -e POSTGRES_USER="$DB_USER" \
             -e POSTGRES_PASSWORD="$DB_PASSWORD" postgres:18.7
           timeout 60 bash -c 'until docker exec sc3-db pg_isready -h 127.0.0.1 -U ahms; do sleep 1; done'

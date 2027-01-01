@@ -236,6 +236,12 @@ class TempNumbersIT extends PostgresIntegrationTest {
     }
 
     @Test
+    void aLimitedPatientViewCannotLookUpTemporaryNumbers() throws Exception {
+        assertThat(send("GET", "/api/v1/sync/temp-numbers?permanentNumber=PID000134", null, "u-adm", "patient.view:L")
+            .statusCode()).isEqualTo(403);
+    }
+
+    @Test
     void thePermissionsAreChecked() throws Exception {
         String path = "/api/v1/sync/temp-numbers?permanentNumber=PID000134";
 
@@ -243,5 +249,24 @@ class TempNumbersIT extends PostgresIntegrationTest {
         assertThat(send("GET", path, null, "u-x", "patient.create:F").statusCode()).isEqualTo(403);
         assertThat(send("POST", "/api/v1/sync/temp-numbers/1/reissued", null, "u-x", "patient.view:F").statusCode())
             .isEqualTo(403);
+    }
+
+    /** AHMS-116: a number made by another computer, and the way back from the permanent number. */
+    @Test
+    void aMappingIsFoundByItsTemporaryAndByItsPermanentNumber(@Autowired TempNumbers tempNumbers) {
+        String other = newDevice();
+        String temp = "TMP-" + device + "-0001";
+        String permanent = "PID" + device;
+        tempNumbers.map(device, "PATIENT", temp, permanent, "u-temp", null);
+
+        assertThat(tempNumbers.permanentOf(other, "PATIENT", temp)).contains(permanent);
+        assertThat(tempNumbers.permanentOf(other, "RX", temp)).isEmpty();
+        assertThat(tempNumbers.temporaryOf("PATIENT", List.of(permanent, "NONE")))
+            .isEqualTo(Map.of(permanent, temp));
+        assertThat(tempNumbers.temporaryOf("PATIENT", List.of())).isEmpty();
+
+        tempNumbers.map(other, "PATIENT", temp, permanent + "X", "u-temp", null);
+        assertThat(tempNumbers.permanentOf(device, "PATIENT", temp)).contains(permanent);
+        assertThat(tempNumbers.permanentOf(newDevice(), "PATIENT", temp)).isEmpty();
     }
 }

@@ -387,8 +387,13 @@ erDiagram
     CONSULTATION ||--o{ DIAGNOSIS : records
     VISIT ||--o{ PRESCRIPTION : "is for"
     PATIENT ||--o{ PRESCRIPTION : "is for"
-    PRESCRIPTION ||--o{ PRESCRIPTION_ITEM : lists
+    PRESCRIPTION ||--o{ PRESCRIPTION_LINE : lists
 ```
+Built (V051, AHMS-116): `prescription` and `prescription_line`; the others are planned. A prescription is saved already
+checked (`checked_at`, `checked_by` not null) with a unique client `entry_key`, RX number and, unless it was entered in
+error, paper number. It holds its visit, patient and doctor. Triggers refuse deleting it and any change except `CHECKED`
+to `ENTERED_IN_ERROR` with reason, time and user; its lines are written in the same transaction and never changed. See
+[M06](modules/M06-prescriptions.md).
 
 ### ayurveda
 ```mermaid
@@ -458,6 +463,9 @@ ledger only for the foreign key lock) and only SELECT on `stock_balance`. See [s
 `V031` (AHMS-268) adds `retired_at`, `retired_by` and `retire_reason` to `lot`. A lot number is unique among the lots
 in use, so a retired lot frees its number. A retired lot never changes and takes no ledger entry.
 
+`store1_item` (`V053`, AHMS-142) keeps how the Head Office store counts a catalogue medicine: a unit and the number of
+them in a carton (above zero). Its reorder level is the `S1` row of `item_reorder_level`. It holds no stock.
+
 `raw_material` (`V030`, AHMS-21) adds a kind and a reorder level (base unit) to an item of the manufacturing store. The
 average weight of a bundle or piece is that item's unit conversion.
 
@@ -467,6 +475,10 @@ is in base units, one row per item and location (the catalogue writes `PH` only)
 
 `V034` (AHMS-105) adds `transfer.request_key` (a retried request adds nothing), a trigger that keeps finished transfers
 unchanged and their places fixed, and the append-only `transfer_variance` (short and damaged quantities per drawn lot).
+
+`V054` (AHMS-109) adds `stock_count.blind`, `finished_by`, `finished_at` and `counted_by` (everyone who entered a
+quantity), and `stock_count_line.counted_ledger_id` (the lot's last entry when it was counted). A location has one unfinished count
+(`stock_count_one_unfinished`), a finished count never changes or is deleted, and lines change only while it is open.
 
 ```mermaid
 erDiagram
@@ -491,6 +503,7 @@ erDiagram
     LOT ||--o{ STOCK_COUNT_LINE : "is counted as"
     ITEM ||--o{ ITEM_REORDER_LEVEL : "is reordered at"
     STOCK_LOCATION ||--o{ ITEM_REORDER_LEVEL : "keeps"
+    ITEM ||--o| STORE1_ITEM : "Head Office list"
     ITEM {
         bigint id PK
         varchar code UK
@@ -559,8 +572,8 @@ AHMS-170), so they may move or be dropped.
 ### billing
 ```mermaid
 erDiagram
-    SERVICE ||--o{ PRICE : "is priced by"
-    SERVICE ||--o{ CHARGE : "is charged as"
+    PRICE_ITEM ||--o{ PRICE_VERSION : "is priced by"
+    PRICE_ITEM ||--o{ CHARGE : "is charged as"
     PATIENT ||--o{ CHARGE : "is billed"
     INVOICE ||--o{ INVOICE_ITEM : has
     CHARGE |o--o| INVOICE_ITEM : "is invoiced as"
@@ -662,7 +675,7 @@ Built (`V044`, AHMS-273): `sync.idempotency.temp_number` keeps the temporary num
 
 Built (V023, AHMS-28): `sync.conflict` holds both versions of a clash (`device_values`, `server_values` as JSON, which can contain personal data), its kind (`RECORD`, `STOCK`, `MONEY`) and the decision. Rows cannot be deleted, the two versions cannot be rewritten, and a stock or money clash can only be resolved as `CORRECTED` with a correction reference. `sync.device_edit` remembers each computer's own run of offline edits of a record; since `V042` (AHMS-273) with its author (`user_id`) and the latest change number (`last_seq`), and a row without them counts as no run. Uploads are ordered per author; `sync.device_cursor.last_seq` is still the number up to which every change of the device is settled. See [sync-conflicts](api/sync-conflicts.md).
 
-Built (V018, AHMS-19): `sync.change_mark` (one row per record: `entity`, `entity_id`, `version`, `changed_at`; no record contents), the one-row `sync.change_counter` and `sync.change_version` (version and random token, to detect a restore) back the [sync pull API](api/sync-pull.md). `sync.mark_change` takes versions from the counter row, which stays locked until commit, so versions appear in commit order. Call it from a deferred trigger, so the counter is the last lock a transaction takes. Since `V036` (AHMS-256) a booking or visit (`opd.appointment`, `opd.visit`) also marks its patient. `sync.ChangeMarks` (AHMS-272) calls the function outside a trigger, as a statement of its own that holds no other lock, for today's appointment patients.
+Built (V018, AHMS-19): `sync.change_mark` (one row per record: `entity`, `entity_id`, `version`, `changed_at`; no record contents), the one-row `sync.change_counter` and `sync.change_version` (version and random token, to detect a restore) back the [sync pull API](api/sync-pull.md). `sync.mark_change` takes versions from the counter row, which stays locked until commit, so versions appear in commit order. Call it from a deferred trigger, so the counter is the last lock a transaction takes. Since `V036` (AHMS-256) a booking or visit (`opd.appointment`, `opd.visit`) also marks its patient, and since `V050` (AHMS-272) so does an admission (`ipd.admission`). `sync.ChangeMarks` (AHMS-272) calls the function outside a trigger, as a statement of its own that holds no other lock, for today's appointment patients and admitted patients.
 
 ### audit
 ```mermaid
@@ -717,7 +730,7 @@ not map rules to tasks, so keys were chosen from the task titles and each owner 
 | 10 | Inpatient orders stay blocked until allergy status is set | Application check on a stored status | AHMS-87, AHMS-103 |
 | 11 | A skipped medication dose always has a reason | `CHECK` (skipped needs reason) | AHMS-103, AHMS-97 |
 | 12 | A finalised clinical note is locked; changes add a version (`version`, `amends_id`); errors are voided with a reason, never deleted | Status `CHECK`, no update path, new row per amendment | AHMS-90 |
-| 13 | A typed prescription cannot be dispensed until it is checked against the paper | Status column and check in the dispensing transaction | AHMS-116, AHMS-121 |
+| 13 | A typed prescription cannot be dispensed until it is checked against the paper | Status column and check in the dispensing transaction. **Built (V051, AHMS-116):** only checked prescriptions can be saved and their lines cannot change; the dispensing check is AHMS-121 | AHMS-116, AHMS-121 |
 | 14 | Stock is never edited as a number; it changes only by ledger transactions against a batch or lot with an expiry date | **Built (V024)** for the ledger and balance: append-only triggers, `on_hand` written only by the ledger trigger, `CHECK` not below zero. **Built (V026, AHMS-75):** `StockService` is the only writer, with a test that says so | AHMS-72, AHMS-75 |
 | 15 | Dispensing, the stock reduction and the charge are one transaction; an expired or unavailable batch cannot be dispensed, even by override | Transaction; `CHECK`/service on expiry. **Built (AHMS-75):** `StockService` refuses an expired or held lot, with no override; the charge is AHMS-121 | AHMS-121, AHMS-75 |
 | 16 | Stock moves between locations only by a transfer document, sent then confirmed; transfers balance between locations | **Built (V034, AHMS-105):** `TRANSFER_OUT` at issue, `TRANSFER_IN` at receipt; what did not arrive usable is on `transfer_variance`; finished transfers cannot change | AHMS-105 |
@@ -746,6 +759,8 @@ not map rules to tasks, so keys were chosen from the task titles and each owner 
 | 39 | A lot is retired only when every movement on it is reversed and it is not blocked or rejected; a retired lot never changes and takes no movement | **Built** (`V031`). Triggers; `CHECK` for who, when and why | AHMS-268 |
 | 40 | A medicine's cost is above zero, its selling price is not below cost, its name is unique ignoring case, a reorder level is not negative, and the form cannot change once stock or a transfer refers to the item | **Built** (`V032`). `CHECK`, unique index, trigger | AHMS-80 |
 | 41 | Every export and print of a report is logged, and the log cannot be changed | **Built (V038, AHMS-146):** append-only triggers and `CHECK`s on `audit.print_log`; written in one transaction with the audit row | AHMS-146 |
+| 42 | A recorded price is never edited or deleted; a waiting one is decided once, and never approved by its proposer; one waiting change per item | **Built** (`V052`). Trigger, `CHECK`s and a partial unique index | AHMS-86 |
+| 43 | A Head Office store item's carton size is above zero | **Built** (`V053`). CHECK on `pharmacy.store1_item` | AHMS-142 |
 
 Rule 14 and rule 15 meet offline dispensing, where two computers may dispense the last units. Stock never goes below
 zero: `StockService` refuses the second upload as `INSUFFICIENT`, and the module that uploads it keeps both versions as

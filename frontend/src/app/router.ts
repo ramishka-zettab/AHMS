@@ -18,11 +18,13 @@ import MyQueuePage from '../modules/queue/MyQueuePage.vue'
 import ReportsPage from '../modules/reports/ReportsPage.vue'
 import StockAlertsPage from '../modules/stock/StockAlertsPage.vue'
 import StockLedgerPage from '../modules/stock/StockLedgerPage.vue'
+import Store1Page from '../modules/store1/Store1Page.vue'
 import RolesPage from '../modules/roles/RolesPage.vue'
 import MedicinesPage from '../modules/medicines/MedicinesPage.vue'
 import UsersPage from '../modules/users/UsersPage.vue'
 import RegistrationPage from '../modules/registration/RegistrationPage.vue'
 import ClinicalSettingsPage from '../modules/settings/ClinicalSettingsPage.vue'
+import PriceListPage from '../modules/price-list/PriceListPage.vue'
 import SettingsPage from '../modules/settings/SettingsPage.vue'
 import DeviceSetupPage from '../modules/sync/DeviceSetupPage.vue'
 import ClashReviewPage from '../modules/sync/ClashReviewPage.vue'
@@ -48,8 +50,8 @@ declare module 'vue-router' {
   }
 }
 
-// Screens that change or read what only the server holds (Q3), by route name. Refunds, price list and
-// discounts join this list when their screens are built.
+// Screens that change or read what only the server holds (Q3), by route name. Refunds and discounts
+// join this list when their screens are built.
 const NEEDS_CONNECTION = [
   'settings',
   'clinicalSettings',
@@ -58,9 +60,11 @@ const NEEDS_CONNECTION = [
   'roles',
   'users',
   'this-computer',
+  'price-list',
   'clashes',
   'stock-ledger',
   'stock-alerts',
+  'store1',
   'medicines',
   'appointments',
   'schedules',
@@ -139,6 +143,12 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         meta: { permission: 'settings.edit' },
       },
       {
+        path: '/admin/prices',
+        name: 'price-list',
+        component: PriceListPage,
+        meta: { permission: 'settings.edit' },
+      },
+      {
         path: '/clinical-settings',
         name: 'clinicalSettings',
         component: ClinicalSettingsPage,
@@ -149,6 +159,12 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         name: 'medicines',
         component: MedicinesPage,
         meta: { permission: 'catalogue.manage' },
+      },
+      {
+        path: '/stores/head-office',
+        name: 'store1',
+        component: Store1Page,
+        meta: { permission: 'store1.view' },
       },
       {
         path: '/admin/users',

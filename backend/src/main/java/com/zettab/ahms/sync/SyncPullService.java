@@ -113,10 +113,13 @@ public class SyncPullService {
         }
         long reached = marks.isEmpty() ? after : marks.getLast().version();
 
-        if (!changes.isEmpty()) {
+        int snapshotRecords = !sendSnapshots ? 0 : moduleSnapshots.entrySet().stream()
+            .mapToInt(s -> s.getValue().patientRecords(modules.get(s.getKey()))).sum();
+        if (!changes.isEmpty() || snapshotRecords > 0) {
             // Personal data left the server for this computer: who, which computer and how much, never what.
             audit.record(new AuditEvent(principal.userId(), deviceId, ipAddress, PULLED_AUDIT, AUDIT_ENTITY, deviceId,
-                null, null, Map.of("records", String.valueOf(changes.size()))));
+                null, null, Map.of("records", String.valueOf(changes.size()),
+                    "snapshotRecords", String.valueOf(snapshotRecords))));
         }
         return new Response(new SyncCursor(monthsKey, feedsKey, hash, reached, tokenOf(reached)).encode(), reset, hasMore,
             new Window(months, from), changes, sendSnapshots ? snapshots : null);

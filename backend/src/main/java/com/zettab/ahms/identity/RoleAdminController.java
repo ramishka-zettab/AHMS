@@ -42,12 +42,12 @@ public class RoleAdminController {
     @ResponseStatus(HttpStatus.CREATED)
     public RoleView create(@Valid @RequestBody RoleRequest body, @AuthenticationPrincipal AhmsPrincipal principal,
             HttpServletRequest request) {
-        return service.create(body, principal.userId(), request.getRemoteAddr());
+        return service.create(body, principal, request.getRemoteAddr());
     }
 
     @PutMapping("/{id}")
     public RoleView update(@PathVariable long id, @Valid @RequestBody RoleRequest body,
             @AuthenticationPrincipal AhmsPrincipal principal, HttpServletRequest request) {
-        return service.update(id, body, principal.userId(), request.getRemoteAddr());
+        return service.update(id, body, principal, request.getRemoteAddr());
     }
 }

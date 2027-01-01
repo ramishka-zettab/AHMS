@@ -3,6 +3,7 @@
     "name": "Ayurvedic Hospital Management System"
   },
   "shell": {
+    "searchHint": "Name, PID, phone or NIC",
     "searchShort": "Search",
     "menu": "Menu",
     "needsConnection": "Needs a connection",
@@ -49,7 +50,8 @@
     "stockAlerts": "Stock alerts",
     "schedules": "Doctor schedules",
     "doctors": "Doctors",
-    "myQueue": "My OPD queue"
+    "myQueue": "My OPD queue",
+    "priceList": "Price list"
   },
   "home": {
     "subtitle": "Hospital management system",
@@ -809,6 +811,7 @@
     "overdue": "Upload overdue",
     "changeState": {
       "PENDING": "Waiting",
+      "HELD": "Sent for approval",
       "REJECTED": "Refused: {code}",
       "REFUSED_BY_REVIEW": "Refused: an administrator reviewed this entry and refused it"
     },
@@ -894,6 +897,8 @@
       "wrong": "That is not the previous password.",
       "forgot": "I have forgotten it",
       "kept": "Entries saved on this computer are still waiting to upload. They are kept, but cannot be read without the previous password. Tell an administrator.",
+      "handOver": "Entries saved on this computer are still waiting to upload, and cannot be read without the previous password. They can be sent to an administrator to approve instead. You will not be able to open them here again.",
+      "sendForApproval": "Send them for approval",
       "notNow": "Not now"
     },
     "device": {
@@ -961,6 +966,7 @@
       "dispensedFactor": "Stored units in one dispensed unit",
       "costPrice": "Cost (LKR)",
       "salePrice": "Selling price (LKR)",
+      "cartonSize": "Units per carton",
       "reorderLevel": "Reorder level (stored units)",
       "row": "Row",
       "batchNo": "Batch number",
@@ -1258,6 +1264,82 @@
     "visitSource": {
       "WALK_IN": "Walk-in",
       "APPOINTMENT": "Appointment"
+    }
+  },
+  "store1": {
+    "noItems": "No items in the Head Office store yet.",
+    "noMatch": "No item matches this search.",
+    "carton": "Carton",
+    "perCarton": "{size} {unit} per carton",
+    "import": {
+      "field": { "reorderLevel": "Reorder level (in the row’s unit)" },
+      "title": "Import item list",
+      "hint": "The Head Office item list: a CSV or XLSX file with these column headings. Check it first; only good rows are saved. name_en is a medicine already in the catalogue. carton_size and reorder_level are counted in unit. No stock is added.",
+      "imported": "Store items saved: {count}"
+    }
+  },
+  "priceList": {
+    "title": "Price list",
+    "intro": "What can be charged, and its price from each date. A charge already made keeps its price.",
+    "offline": "You are offline. The price list cannot be changed until the connection is back.",
+    "addTitle": "Add an item",
+    "categoryLabel": "Category",
+    "nameEn": "Name (English)",
+    "nameSi": "Name (Sinhala)",
+    "nameTa": "Name (Tamil)",
+    "amount": "Price (LKR)",
+    "effectiveFrom": "From date",
+    "reason": "Reason",
+    "add": "Add item",
+    "added": "The item was added.",
+    "filter": "Show one category",
+    "empty": "No items yet.",
+    "name": "Item",
+    "priceToday": "Price today",
+    "waitingColumn": "Waiting for approval",
+    "actions": "Actions",
+    "notYet": "No price yet",
+    "pendingFrom": "{amount} from {date}",
+    "approve": "Approve",
+    "reject": "Reject",
+    "withdraw": "Withdraw",
+    "change": "Change price",
+    "history": "History",
+    "changeTitle": "Change the price of {name}",
+    "save": "Save price",
+    "close": "Close",
+    "changed": "The price was saved.",
+    "waiting": "The change is large, so it waits until a second person approves it.",
+    "approved": "The price was approved.",
+    "rejected": "The waiting price was removed.",
+    "historyTitle": "Prices of {name}",
+    "oldPrice": "Old price",
+    "statusColumn": "Status",
+    "by": "By",
+    "category": {
+      "CONSULTATION": "Consultation",
+      "BED": "Bed",
+      "SERVICE": "Service",
+      "THERAPY": "Therapy",
+      "PACKAGE": "Package",
+      "OIL": "Oil"
+    },
+    "status": {
+      "APPROVED": "Approved",
+      "PENDING": "Waiting",
+      "REJECTED": "Rejected",
+      "WITHDRAWN": "Withdrawn"
+    },
+    "decidedBy": {
+      "APPROVED": "Approved by {name}",
+      "PENDING": "Waiting",
+      "REJECTED": "Rejected by {name}",
+      "WITHDRAWN": "Withdrawn by {name}"
+    },
+    "conflict": {
+      "name": "An item with this name is already in the category.",
+      "pending": "A change of this price is already waiting. Reload the page.",
+      "decide": "This could not be done. It may be decided already, or its start date has passed: reject it and enter the price again."
     }
   }
 }

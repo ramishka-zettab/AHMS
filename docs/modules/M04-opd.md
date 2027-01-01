@@ -135,7 +135,8 @@ the key `opd-visit-<id>-consultation`.
   has an earlier visit.
 - **Non-paying:** no charge is sent; the visit records `0.00`.
 
-**Until the price list (AHMS-86) exists, no paying visit can be completed**: there is no price to look up.
+**A paying visit can be completed only when its price item has a price** on the visit date
+([price list](../api/price-list.md), AHMS-86).
 
 ## Data
 Schema `opd`, migration `V017` ([database](../database.md)). Visit number: `VISIT`
@@ -147,7 +148,8 @@ On a computer that is set up for offline work, the walk-in screen saves without 
 up but the server does not answer (a server error is shown, not queued). It searches the patients
 kept on the computer and those registered there and not yet uploaded, lists doctors from the pulled `opdDoctors` list,
 and gives the token itself. A second walk-in for a patient whose first is still waiting to upload is refused. That check covers only the signed-in
-user's own waiting entries (another user's are encrypted); the server refuses the rest at upload. Quick
+user's own waiting entries (another user's are encrypted, and ones handed over for approval after a forgotten password
+cannot be read, AHMS-273); the server refuses the rest at upload. Quick
 registration saves there too, under a temporary number, after checking the required fields and the pulled
 `registrationRules` (phone digits, adult age); the server flags likely duplicates on upload. The queue board and
 Today's visits need a connection. The walk-in uploads as change type

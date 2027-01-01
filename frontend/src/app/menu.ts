@@ -125,7 +125,6 @@ export const MENU: readonly MenuItem[] = [
     path: '/stores/head-office',
     labelKey: 'menu.store1',
     permission: 'store1.view',
-    placeholder: true,
   },
   {
     name: 'store2',
@@ -180,6 +179,12 @@ export const MENU: readonly MenuItem[] = [
     name: 'settings',
     path: '/admin/settings',
     labelKey: 'menu.settings',
+    permission: 'settings.edit',
+  },
+  {
+    name: 'price-list',
+    path: '/admin/prices',
+    labelKey: 'menu.priceList',
     permission: 'settings.edit',
   },
   {

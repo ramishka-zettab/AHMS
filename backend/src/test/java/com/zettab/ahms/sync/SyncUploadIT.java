@@ -151,6 +151,21 @@ class SyncUploadIT extends PostgresIntegrationTest {
         assertNothingRecorded();
     }
 
+    /** Audit rows can never be changed, so one that breaks {@code ->>} would break it for good (AHMS-282). */
+    @Test
+    void aNulCharacterInATimeLeavesEveryAuditRowReadable() throws Exception {
+        String sent = "2026-12-18T08:00:00Z";
+        String entered = "2026-12-18T08:05:00Z";
+
+        JsonNode result = ok(batch(change(1, "k1", "test.note", "a").replace(sent, "x\\u0000y"),
+            change(2, "k2", "test.note", "b").replace(entered, "x\\u0000y")));
+
+        assertThat(statuses(result)).containsExactly("REJECTED", "REJECTED");
+        assertThat(jdbc.queryForList("SELECT concat(details ->> 'eventAt', ' ', details ->> 'enteredAt') "
+            + "FROM audit.audit_event WHERE device_id = ? ORDER BY id", String.class, device))
+            .hasSize(2).first().asString().startsWith("x\uFFFDy ");
+    }
+
     private void assertNothingRecorded() {
         assertThat(SyncTestHandlers.APPLIED).isEmpty();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM sync.idempotency WHERE device_id = ?", Integer.class,
