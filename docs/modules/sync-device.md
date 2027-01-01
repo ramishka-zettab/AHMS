@@ -52,8 +52,8 @@ Know before relying on it:
 with the list of its files (not the `.eot`, `.ttf` and `.woff` fonts); it answers page loads and those files from its cache and never touches
 `/api`. A web manifest makes the app installable; the icon is a plain placeholder until the hospital's logo is supplied.
 - A new version takes over only when **every** AHMS tab and window is closed. Until then the computer runs the old one.
-- The web server must answer `index.html` and `sw.js` with `Cache-Control: no-cache`, and serve `index.html` for unknown paths. There is no web
-  server configuration in the repository yet (`infra/nginx/` is empty).
+- The web server must answer `index.html` and `sw.js` with `Cache-Control: no-cache`, and serve `index.html` for unknown paths. The server
+  setup does both (`infra/nginx/default.conf.template`).
 - It needs HTTPS or `localhost`, and one online visit first. The dev server does not register it.
 
 ## Recovery key (AHMS-273)

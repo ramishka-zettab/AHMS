@@ -147,6 +147,8 @@ sleep 3
 
 auth -o /dev/null "$URL/api/v1/patients?q=SECRETNAME"
 check "container logs are rotated, whatever the host default is" "[ \"\$(compose config | grep -c '^      driver: local')\" = 2 ]"
+# the backend trusts these from the proxy, so a caller's own values must never pass through
+check "the proxy sets the forwarded host and drops the forwarded port" "compose exec -T web sh -c 'nginx -T 2>/dev/null' | grep -qx 'proxy_set_header X-Forwarded-Host [$]host;' && compose exec -T web sh -c 'nginx -T 2>/dev/null' | grep -qx 'proxy_set_header X-Forwarded-Port \"\";'"
 check "query strings are not logged" "! compose logs web 2>&1 | grep -q SECRETNAME"
 
 codes=""; for _ in 1 2 3 4 5 6 7 8; do codes="$codes $(login wrong-password)"; done
