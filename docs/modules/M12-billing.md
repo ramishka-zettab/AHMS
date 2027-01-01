@@ -17,6 +17,9 @@ Java only, no HTTP endpoint yet. Every charging task links to this page and call
 `com.zettab.ahms.billing.ChargeService`:
 
 - `Optional<Charge> emit(ChargeRequest)`: send a charge. Empty means "no charge" (non-paying patient).
+- `Optional<Charge> emitMedicine(ChargeRequest)`: the same for a medicine, whose price stays on the medicine catalogue
+  (AHMS-86): `priceItemId` is the pharmacy item, `qty` is in its dispensing unit and the price is its selling price now.
+  So `price_item_id` of a charge from source module `pharmacy` is an item id, not a price-list id.
 - `Charge reverse(long chargeId, String reason, String userId)`: cancel a charge that is not invoiced yet.
 
 When an HTTP endpoint wraps either method it must check a permission server-side (`ahms-domain-rules` 7 and 14);

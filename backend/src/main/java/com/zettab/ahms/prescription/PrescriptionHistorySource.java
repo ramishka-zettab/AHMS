@@ -22,7 +22,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * The patient's paper prescriptions in the clinical history. The lines of one are numbered keys ({@code medicine1},
- * {@code dose1}, ...), which the screen joins into one row per medicine. One entered in error is shown, and says so.
+ * {@code dose1}, ...), which the screen joins into one row per medicine. One sent back or entered in error is shown, and says so.
  */
 @Component
 class PrescriptionHistorySource implements PatientHistorySource {
@@ -68,8 +68,11 @@ class PrescriptionHistorySource implements PatientHistorySource {
                 Map<String, String> details = new LinkedHashMap<>();
                 details.put("doctorName", names.get(rs.getLong("doctor_id")));
                 details.put("rxNo", rs.getString("rx_no"));
-                if (rs.getString("status").equals("ENTERED_IN_ERROR")) {
-                    details.put("prescriptionState", rs.getString("status"));
+                String status = rs.getString("status");
+                if (status.equals("SENT_BACK") || status.equals("ENTERED_IN_ERROR")) {
+                    details.put("prescriptionState", status);
+                }
+                if (status.equals("ENTERED_IN_ERROR")) {
                     details.put("errorReason", rs.getString("error_reason"));
                 }
                 for (Line line : lines.getOrDefault(id, List.of())) {
