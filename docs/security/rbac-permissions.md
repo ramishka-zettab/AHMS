@@ -77,7 +77,7 @@ Scope notes for limited grants, from the plan: Admin on `store1.*`, `store2.*`, 
 
 ## Acting on other accounts (AHMS-289)
 
-Without `role.manage`, a user can create a password reset link for, disable, enable or change the roles of an account only if they hold every permission that account has (a limited grant does not cover a full one) and at least its level at every store. They also cannot raise their own store level. Holders of `role.manage` are not restricted, as they can already give themselves any role; of the default roles only Admin has `user.manage`, and Admin has `role.manage`.
+Without `role.manage`, a user can create a password reset link for, disable, enable or change the roles or store access of an account only if they hold every permission that account has (a limited grant does not cover a full one) and at least its level at every store. They also cannot raise their own store level with their own account. This does not stop them inviting a second account and using it to raise their level. Holders of `role.manage` are not restricted, as they can already give themselves any role; of the default roles only Admin has `user.manage`, and Admin has `role.manage`.
 
 Inviting a new user is not covered: `user.scope.assign` already allows giving those roles.
 

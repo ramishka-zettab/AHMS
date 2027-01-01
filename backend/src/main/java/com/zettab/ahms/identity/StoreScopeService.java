@@ -63,6 +63,9 @@ public class StoreScopeService {
         UserChanges.requireMayTouch(jdbc, actor, userId);
         if (String.valueOf(userId).equals(actor.userId())) {
             requireNoRaise(request, userId, actor);
+        } else {
+            // Or a level could be removed, a reset link made and used, and the level put back.
+            UserChanges.requireCovers(jdbc, principals, actor, userId);
         }
         String before = Stores.describe(own(userId));
         request.stores().forEach((code, level) -> {

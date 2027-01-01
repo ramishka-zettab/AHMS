@@ -156,6 +156,28 @@ class AccountTakeoverIT extends PostgresIntegrationTest {
             + "WHERE ur.user_id = ?", String.class, doctor)).isEqualTo("DOCTOR");
     }
 
+    /** Otherwise the level could be removed, a link made and used, and the level put back. */
+    @Test
+    void theStoreAccessOfAnAccountWithMoreAccessCannotBeTakenAway() throws Exception {
+        long keeper = user();
+        storeLevel(keeper, "S1", "FULL");
+
+        assertThat(send("PATCH", SCOPES + keeper, "admin-1", MANAGER, "S1:VIEW", "{\"stores\":{\"S1\":\"NONE\"}}"))
+            .isEqualTo(403);
+        assertThat(jdbc.queryForObject("SELECT level FROM core.user_store_scope WHERE user_id = ?", String.class,
+            keeper)).isEqualTo("FULL");
+    }
+
+    /** The request's grants were read before it waited for its turn; the account may hold less by then. */
+    @Test
+    void whatTheCallerNoLongerHoldsDoesNotCoverAnything() throws Exception {
+        long caller = user(roleWith("user.manage"));
+        long therapist = user("THERAPIST");
+
+        assertThat(link(therapist, String.valueOf(caller),
+            MANAGER + ",patient.view:F,consultation.view:F,therapy.session.record:F")).isEqualTo(403);
+    }
+
     @Test
     void nobodyWithoutRoleManageRaisesTheirOwnStoreLevel() throws Exception {
         // The account must really hold user.scope.assign, or it is refused for that instead.
