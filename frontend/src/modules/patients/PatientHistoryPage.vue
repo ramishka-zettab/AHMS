@@ -5,6 +5,7 @@ import { useAuthStore } from '../../core/auth/authStore'
 import { isLocaleCode } from '../../core/i18n'
 import { formatDateTime, formatNumber } from '../../core/i18n/formats'
 import { createReferenceDataApi, type ReferenceDataApi } from '../reference-data/api'
+import { labelFor } from '../reference-data/labels'
 import { useReferenceList } from '../reference-data/useReferenceList'
 import { errorKey } from '../settings/formatError'
 import PageButtons from '../stock/PageButtons.vue'
@@ -137,6 +138,39 @@ const DETAILS: Record<string, [label: string, value: (v: string) => string]> = {
   visitType: ['registration.field.patientType', (v) => known(`registration.patientType.${v}`, v)],
   status: ['history.status', (v) => known(`history.visitStatus.${v}`, v)],
   source: ['history.source', (v) => known(`history.visitSource.${v}`, v)],
+  rxNo: ['prescriptions.number', (v) => v],
+  prescriptionState: ['history.status', (v) => known(`history.prescriptionState.${v}`, v)],
+  errorReason: ['history.errorReason', (v) => v],
+}
+
+/**
+ * The server sends the labels themselves, retired codes included: the reference lists here hold active items only.
+ */
+function named(details: HistoryEvent['details'], key: string): string {
+  const en = details[key]
+  if (en === undefined) return ''
+  return labelFor({ en, si: details[`${key}Si`] ?? '', ta: details[`${key}Ta`] ?? '' }, code.value)
+}
+
+/** A prescription's lines arrive as numbered keys: `medicine1`, `dose1`, and so on. */
+function medicineLines(details: HistoryEvent['details']): [string, string][] {
+  const lines: [string, string][] = []
+  for (let n = 1; details[`medicine${n}`] !== undefined; n++) {
+    lines.push([
+      t('prescriptions.line', { number: n }),
+      [
+        details[`medicine${n}`],
+        details[`dose${n}`],
+        named(details, `frequency${n}`),
+        named(details, `when${n}`),
+        `${t('prescriptions.days')}: ${details[`days${n}`]}`,
+        `${t('prescriptions.qty')}: ${details[`qty${n}`]} ${named(details, `unit${n}`)}`,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    ])
+  }
+  return lines
 }
 
 function item(event: HistoryEvent): TimelineItem {
@@ -151,6 +185,7 @@ function item(event: HistoryEvent): TimelineItem {
       lines.push([t(label), value(raw)])
     }
   }
+  lines.push(...medicineLines(event.details))
   return {
     key: `${event.type}-${event.sourceId}`,
     when: when(event.occurredAt),
