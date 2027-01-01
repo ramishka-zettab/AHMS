@@ -185,9 +185,9 @@ public class AuthService {
      */
     Optional<AhmsPrincipal> principalFor(long userId, UUID sessionId, boolean waitingRoomRead) {
         List<Instant> seen = jdbc.query("SELECT last_seen_at FROM core.auth_session WHERE id = ? AND user_id = ? "
-                + "AND ended_at IS NULL AND (lock_state IS NULL OR (lock_state = ? AND ?))",
-            (rs, i) -> rs.getObject(1, OffsetDateTime.class).toInstant(), sessionId, userId, DISPLAY,
-            waitingRoomRead);
+                + "AND ended_at IS NULL AND created_at >= ? AND (lock_state IS NULL OR (lock_state = ? AND ?))",
+            (rs, i) -> rs.getObject(1, OffsetDateTime.class).toInstant(), sessionId, userId,
+            at(clock.instant().minus(settings.sessionMaxLength())), DISPLAY, waitingRoomRead);
         if (seen.isEmpty()) {
             return Optional.empty();
         }
@@ -277,9 +277,10 @@ public class AuthService {
     /** Inside a transaction. Null means refused; a revocation made here is kept. */
     private SessionResponse rotate(String hash, String ip) {
         // Locked: of two refreshes at once the second waits, then no longer finds the hash.
-        List<Current> found = jdbc.query("SELECT id, user_id, last_seen_at, lock_state, "
+        List<Current> found = jdbc.query("SELECT id, user_id, created_at, last_seen_at, lock_state, "
                 + "ended_at IS NOT NULL AS ended FROM core.auth_session WHERE refresh_hash = ? FOR UPDATE",
             (rs, i) -> new Current(rs.getObject("id", UUID.class), rs.getLong("user_id"),
+                rs.getObject("created_at", OffsetDateTime.class).toInstant(),
                 rs.getObject("last_seen_at", OffsetDateTime.class).toInstant(), rs.getString("lock_state"),
                 rs.getBoolean("ended")), hash);
         if (found.isEmpty()) {
@@ -287,7 +288,8 @@ public class AuthService {
             return null;
         }
         Current current = found.get(0);
-        if (current.ended() || current.lastSeenAt().isBefore(clock.instant().minus(settings.idleTimeout()))) {
+        if (current.ended() || current.lastSeenAt().isBefore(clock.instant().minus(settings.idleTimeout()))
+                || current.createdAt().isBefore(clock.instant().minus(settings.sessionMaxLength()))) {
             return null;
         }
         String next = SecretTokens.create();
@@ -378,7 +380,7 @@ public class AuthService {
         }
     }
 
-    private record Current(UUID sessionId, long userId, Instant lastSeenAt, String lockState, boolean ended) {
+    private record Current(UUID sessionId, long userId, Instant createdAt, Instant lastSeenAt, String lockState, boolean ended) {
     }
 
     private record Ended(UUID sessionId, long userId) {

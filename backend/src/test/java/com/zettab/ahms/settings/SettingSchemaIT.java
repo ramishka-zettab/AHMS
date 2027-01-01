@@ -41,6 +41,7 @@ class SettingSchemaIT extends PostgresIntegrationTest {
         "money.non_paying_charges_package|CHOICE|MONEY|-|-|-|-|-",
         "money.non_paying_charges_oil|CHOICE|MONEY|-|-|-|-|-",
         "security.idle_timeout|INTEGER|SECURITY|15|-|1|480|MINUTES",
+        "security.session_max_length|INTEGER|SECURITY|12|-|1|168|HOURS",
         "security.mfa|CHOICE|SECURITY|-|-|-|-|-",
         "security.password_min_length|INTEGER|SECURITY|10|-|8|128|CHARACTERS",
         "security.reset_link_validity|INTEGER|SECURITY|30|-|5|1440|MINUTES",

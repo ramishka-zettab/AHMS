@@ -58,6 +58,7 @@ All notable changes to this project are recorded here.
 - AHMS-265: the medicine list import now rejects hidden or filtered-out rows, cells the spreadsheet turned into a date or time, and names held as a number that may show differently, so nothing is saved that was not seen.
 
 ### Fixed
+- AHMS-290: a sign-in now ends 12 hours after it started, however much it is used (setting `security.session_max_length`), so a copied token cannot be renewed for ever. A waiting-room screen must be signed in again after that time too.
 - AHMS-30: upgraded the embedded Tomcat to 11.0.29 for a critical vulnerability (CVE-2026-118028).
 - AHMS-282: a NUL character in an uploaded entry's time is replaced before it is written to the audit log, so the row, which can never be changed, stays readable by queries on its details
 - AHMS-30: looking up temporary patient numbers now needs a full `patient.view`, and reading the duplicate review queue is recorded in the audit log for each patient shown (security review findings).

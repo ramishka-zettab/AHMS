@@ -26,6 +26,8 @@ Reset field errors: `token` `validation.ResetLinkInvalid` (unknown, used, replac
   and reads the grants again. Sign-out, disabling a user and role changes therefore apply at the next request.
 - **Idle.** A session with no contact for longer than `security.idle_timeout` is refused. While the user is active, the browser renews it
   once a third of that time has passed, so typing a long form keeps it alive.
+- **Maximum length.** A session older than `security.session_max_length` is refused, however much it is used, so a copied refresh token cannot
+  be renewed for ever. The user signs in again. This includes the waiting-room screen below.
 - **Lock.** When the idle lock comes up the browser calls `lock`, and the server then refuses every request of that session. A lock is never
   lifted or changed: unlocking is a normal sign-in, which makes a new session and ends the old one. A locked session can still be renewed, so a
   reloaded page can show the lock screen (`lock` in the answer), but the renewal does not count as contact and the session times out.
