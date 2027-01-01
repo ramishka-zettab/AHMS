@@ -1,12 +1,17 @@
 package com.zettab.ahms.prescription;
 
+import com.zettab.ahms.patient.document.DocumentLink;
 import com.zettab.ahms.security.AhmsPrincipal;
 import com.zettab.ahms.security.ScopeViolationException;
 import com.zettab.ahms.shared.paging.PageQuery;
 import com.zettab.ahms.shared.paging.PageResult;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import java.io.IOException;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -17,6 +22,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 /**
  * Paper prescriptions typed and checked by the pharmacist (AHMS-116). A limited grant is refused everywhere: no rule
@@ -31,9 +37,11 @@ public class PrescriptionController {
     static final String DISPENSE = "pharmacy.dispense";
 
     private final PrescriptionService service;
+    private final PrescriptionPhotoService photos;
 
-    PrescriptionController(PrescriptionService service) {
+    PrescriptionController(PrescriptionService service, PrescriptionPhotoService photos) {
         this.service = service;
+        this.photos = photos;
     }
 
     @GetMapping("/entry-data")
@@ -83,6 +91,25 @@ public class PrescriptionController {
             @AuthenticationPrincipal AhmsPrincipal principal, HttpServletRequest request) {
         requireFull(principal, VERIFY);
         service.enteredInError(id, body.reason(), principal.userId(), request.getRemoteAddr());
+    }
+
+    @PostMapping(path = "/{id}/photo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasPermission(null, 'prescription.enter')")
+    public void addPhoto(@PathVariable long id, @RequestParam("file") MultipartFile file,
+            @AuthenticationPrincipal AhmsPrincipal principal, HttpServletRequest request) throws IOException {
+        requireFull(principal, ENTER);
+        photos.add(id, file.getBytes(), principal.userId(), request.getRemoteAddr());
+    }
+
+    /** A POST because it writes an audit row. */
+    @PostMapping("/{id}/photo/link")
+    @PreAuthorize("hasPermission(null, 'pharmacy.dispense')")
+    public ResponseEntity<DocumentLink> photoLink(@PathVariable long id,
+            @AuthenticationPrincipal AhmsPrincipal principal, HttpServletRequest request) {
+        requireFull(principal, DISPENSE);
+        DocumentLink link = photos.link(id, principal.userId(), request.getRemoteAddr());
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(link);
     }
 
     static void requireFull(AhmsPrincipal principal, String key) {

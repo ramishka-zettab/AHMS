@@ -1287,7 +1287,8 @@
     "type": {
       "REGISTRATION": "Registration",
       "ALLERGY": "Allergy",
-      "VISIT": "Visit"
+      "VISIT": "Visit",
+      "PRESCRIPTION": "Prescription"
     },
     "doctor": "Doctor",
     "status": "Status",
@@ -1306,7 +1307,11 @@
     "visitSource": {
       "WALK_IN": "Walk-in",
       "APPOINTMENT": "Appointment"
-    }
+    },
+    "prescriptionState": {
+      "ENTERED_IN_ERROR": "Entered in error"
+    },
+    "errorReason": "Reason"
   },
   "prescriptions": {
     "title": "Prescriptions",
@@ -1364,7 +1369,14 @@
     "errorReason": "Why was it entered in error?",
     "confirmError": "Mark as entered in error",
     "cancel": "Cancel",
-    "notWaiting": "This prescription is no longer waiting. The list has been refreshed."
+    "notWaiting": "This prescription is no longer waiting. The list has been refreshed.",
+    "noPhoto": "No photo of the paper yet",
+    "addPhoto": "Add photo of the paper",
+    "newPhoto": "Add another photo",
+    "viewPhoto": "View photo",
+    "photoAdded": "Photo saved.",
+    "photoLater": "Add the photo from the ready list after this prescription is sent.",
+    "photoLaterOther": "Someone who can dispense can add the photo after this prescription is sent."
   },
   "store1": {
     "dashboard": {
