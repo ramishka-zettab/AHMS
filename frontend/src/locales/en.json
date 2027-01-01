@@ -1285,6 +1285,8 @@
     "offline": "You are offline. The therapy catalogue cannot be changed until the connection is back.",
     "noRoomTypes": "There are no therapy room types yet. Add them under Reference data first.",
     "noPriceItems": "The price list has no therapy items yet. Add one under Price list first.",
+    "listsFailed": "Some lists could not be loaded.",
+    "retry": "Try again",
     "add": "Add therapy",
     "empty": "No therapies yet.",
     "name": "Therapy",

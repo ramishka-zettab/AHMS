@@ -157,7 +157,8 @@ DECLARE
 BEGIN
     -- Locked, so two sessions ending together cannot both take the last one.
     SELECT * INTO entitlement FROM treatment.package_entitlement WHERE id = NEW.entitlement_id FOR UPDATE;
-    SELECT * INTO session FROM treatment.therapy_session WHERE id = NEW.session_id;
+    -- Shared lock: the session cannot be cancelled between this check and the commit.
+    SELECT * INTO session FROM treatment.therapy_session WHERE id = NEW.session_id FOR SHARE;
     IF session.patient_id <> entitlement.patient_id THEN
         RAISE EXCEPTION 'the package belongs to another patient' USING ERRCODE = 'check_violation';
     END IF;
@@ -175,6 +176,39 @@ $$;
 
 CREATE TRIGGER entitlement_usage_check BEFORE INSERT ON treatment.entitlement_usage
     FOR EACH ROW EXECUTE FUNCTION treatment.entitlement_usage_check();
+
+-- The same rules, kept by later changes of the session and of the package.
+CREATE FUNCTION treatment.used_session_protect() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF (NEW.patient_id <> OLD.patient_id OR NEW.status NOT IN ('DONE', 'PARTIAL'))
+            AND EXISTS (SELECT 1 FROM treatment.entitlement_usage WHERE session_id = OLD.id) THEN
+        RAISE EXCEPTION 'a session that used a package stays completed or partial, for the same patient'
+            USING ERRCODE = 'restrict_violation';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER therapy_session_used_protect BEFORE UPDATE ON treatment.therapy_session
+    FOR EACH ROW EXECUTE FUNCTION treatment.used_session_protect();
+
+CREATE FUNCTION treatment.used_entitlement_protect() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    used bigint;
+BEGIN
+    SELECT count(*) INTO used FROM treatment.entitlement_usage WHERE entitlement_id = OLD.id;
+    IF used > NEW.sessions_total THEN
+        RAISE EXCEPTION 'more sessions were already used' USING ERRCODE = 'restrict_violation';
+    END IF;
+    IF used > 0 AND NEW.patient_id <> OLD.patient_id THEN
+        RAISE EXCEPTION 'a used package keeps its patient' USING ERRCODE = 'restrict_violation';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER package_entitlement_used_protect BEFORE UPDATE ON treatment.package_entitlement
+    FOR EACH ROW EXECUTE FUNCTION treatment.used_entitlement_protect();
 
 CREATE FUNCTION treatment.entitlement_usage_protect() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN

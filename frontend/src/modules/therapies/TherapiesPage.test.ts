@@ -244,6 +244,18 @@ describe('therapy catalogue', () => {
     expect(wrapper.find('[data-test="no-price-items"]').exists()).toBe(true)
   })
 
+  it('says when a list cannot be loaded, and tries it again', async () => {
+    const refApi = fakeRefApi()
+    vi.mocked(refApi.getList).mockRejectedValueOnce(refusal(500))
+    const { wrapper } = await open(fakeApi(), refApi)
+    expect(wrapper.find('[data-test="lists-failed"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="no-room-types"]').exists()).toBe(false)
+    await wrapper.find('[data-test="retry-lists"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-test="lists-failed"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="therapy"]').text()).toContain('Room type A')
+  })
+
   it('says when the catalogue cannot be loaded', async () => {
     const { wrapper } = await open(fakeApi([], { list: vi.fn().mockRejectedValue(refusal(500)) }))
     expect(wrapper.find('[data-test="error"]').exists()).toBe(true)

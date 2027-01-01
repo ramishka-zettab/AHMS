@@ -19,6 +19,10 @@ const online = useOnline()
 const roomTypes = useReferenceList('therapy_room_type', refApi)
 const oils = useReferenceList('therapy_oil', refApi)
 
+const listsFailed = computed(() => roomTypes.failed.value || oils.failed.value)
+const reloadLists = () =>
+  [roomTypes, oils].filter((list) => list.failed.value).forEach((list) => void list.reload())
+
 const therapies = ref<Therapy[] | null>(null)
 const priceItems = ref<PriceItem[] | null>(null)
 const failure = ref('')
@@ -120,6 +124,14 @@ onMounted(load)
   }}</v-alert>
   <v-alert v-if="failure" type="error" class="mb-4" data-test="error">{{ t(failure) }}</v-alert>
   <v-alert v-if="done" type="success" class="mb-4" data-test="done">{{ t(done) }}</v-alert>
+  <v-alert v-if="listsFailed" type="warning" class="mb-4" data-test="lists-failed">
+    {{ t('therapies.listsFailed') }}
+    <template #append>
+      <v-btn variant="text" data-test="retry-lists" @click="reloadLists">{{
+        t('therapies.retry')
+      }}</v-btn>
+    </template>
+  </v-alert>
   <v-alert v-if="noRoomTypes" type="info" class="mb-4" data-test="no-room-types">{{
     t('therapies.noRoomTypes')
   }}</v-alert>

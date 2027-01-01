@@ -175,6 +175,23 @@ class TreatmentSchemaIT extends PostgresIntegrationTest {
     }
 
     @Test
+    void aPackageNameIsUsedOnceWhateverItsCase() {
+        String sql = "INSERT INTO treatment.package_def (name_en, days, sessions, price_item_id) VALUES (?, 1, 1, ?)";
+        refused("package_def_name_en_key", () -> {
+            id(sql, "Test package x", priceItem("PACKAGE"));
+            id(sql, "TEST PACKAGE X", priceItem("PACKAGE"));
+        });
+        refused("package_def_name_en_not_blank", () -> id(sql, " ", priceItem("PACKAGE")));
+    }
+
+    @Test
+    void anEntitlementNumberIsUsedOnce() {
+        refused("package_entitlement_entitlement_no_key", () -> jdbc.update(
+            "UPDATE treatment.package_entitlement SET entitlement_no = 'TEST-SAME' WHERE id IN (?, ?)",
+            entitlement(patient(), 1), entitlement(patient(), 1)));
+    }
+
+    @Test
     void anEntitlementHasSessionsAndAPeriod() {
         refused("package_entitlement_sessions_total", () -> entitlement(patient(), 0));
         refused("package_entitlement_period", () -> entitlement(patient(), 1, "2027-01-02", "2027-01-01"));
@@ -198,6 +215,13 @@ class TreatmentSchemaIT extends PostgresIntegrationTest {
     void aSessionThatDidNotRunInFullSaysWhy(String status, boolean needsReason) {
         rolledBack(() -> session(patient(), status, needsReason ? "TEST" : null));
         refused("therapy_session_reason", () -> session(patient(), status, needsReason ? null : "TEST"));
+    }
+
+    @Test
+    void aSessionTakesTime() {
+        refused("therapy_session_duration_minutes", () -> jdbc.update(
+            "UPDATE treatment.therapy_session SET duration_minutes = 0 WHERE id = ?",
+            session(patient(), "SCHEDULED", null)));
     }
 
     @Test
@@ -244,9 +268,46 @@ class TreatmentSchemaIT extends PostgresIntegrationTest {
         refused("never changed or deleted", () -> jdbc.execute("TRUNCATE treatment.entitlement_usage"));
     }
 
+    /** The rules of a use hold afterwards too: its session stays given, to the same patient. */
+    @Test
+    void aSessionThatUsedAPackageStaysGivenToThatPatient() {
+        String cancel = "UPDATE treatment.therapy_session SET status = 'CANCELLED', reason_code = 'TEST' WHERE id = ?";
+        rolledBack(() -> assertThat(jdbc.update(cancel, session(patient(), "DONE", null))).isEqualTo(1));
+        rolledBack(() -> assertThat(jdbc.update("UPDATE treatment.therapy_session SET status = 'PARTIAL', "
+            + "reason_code = 'TEST' WHERE id = ?", usedSession())).isEqualTo(1));
+        refused("a session that used a package", () -> jdbc.update(cancel, usedSession()));
+        refused("a session that used a package", () -> jdbc.update(
+            "UPDATE treatment.therapy_session SET patient_id = ? WHERE id = ?", patient(), usedSession()));
+    }
+
+    @Test
+    void aUsedPackageKeepsItsPatientAndTheSessionsAlreadyTaken() {
+        String total = "UPDATE treatment.package_entitlement SET sessions_total = ? WHERE id = ?";
+        rolledBack(() -> assertThat(jdbc.update(total, 1, usedEntitlement())).isEqualTo(1));
+        refused("more sessions were already used", () -> {
+            long entitlement = usedEntitlement();
+            long patient = jdbc.queryForObject("SELECT patient_id FROM treatment.package_entitlement WHERE id = ?",
+                Long.class, entitlement);
+            use(entitlement, session(patient, "DONE", null));
+            jdbc.update(total, 1, entitlement);
+        });
+        refused("a used package keeps its patient", () -> jdbc.update(
+            "UPDATE treatment.package_entitlement SET patient_id = ? WHERE id = ?", patient(), usedEntitlement()));
+    }
+
+    private long usedSession() {
+        return jdbc.queryForObject("SELECT session_id FROM treatment.entitlement_usage WHERE id = ?", Long.class,
+            recordedUse());
+    }
+
+    private long usedEntitlement() {
+        return jdbc.queryForObject("SELECT entitlement_id FROM treatment.entitlement_usage WHERE id = ?", Long.class,
+            recordedUse());
+    }
+
     private long recordedUse() {
         long patient = patient();
-        return use(entitlement(patient, 1), session(patient, "DONE", null));
+        return use(entitlement(patient, 2), session(patient, "DONE", null));
     }
 
     @Test

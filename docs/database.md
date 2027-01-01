@@ -412,7 +412,8 @@ erDiagram
   of the category `THERAPY`, and that room type and oil are on their reference lists.
 - A session has the status `SCHEDULED`, `IN_PROGRESS`, `DONE`, `PARTIAL`, `SKIPPED`, `CANCELLED` or `NO_SHOW`; the last
   four need a reason.
-- A use of a package is never changed or deleted. Entitlements, plans and sessions are never deleted.
+- A use of a package is never changed or deleted. Afterwards its session stays `DONE` or `PARTIAL` for the same patient,
+  and the package keeps its patient and at least the sessions already used. Entitlements, plans and sessions are never deleted.
 - Cancelling a package (AHMS-53), plan versions (AHMS-61), and who gives a session, where, and the clash rules (AHMS-65)
   are not in the tables yet. `ipd.admission.package_id` still has no foreign key.
 ```mermaid
