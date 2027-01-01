@@ -52,7 +52,9 @@
     "schedules": "Doctor schedules",
     "doctors": "Doctors",
     "myQueue": "My OPD queue",
-    "priceList": "Price list"
+    "prescriptions": "Prescriptions",
+    "priceList": "Price list",
+    "therapies": "Therapy catalogue"
   },
   "home": {
     "subtitle": "Hospital management system",
@@ -182,7 +184,8 @@
     "hiddenRow": "This row is hidden or filtered out. Show it, or delete it from the file.",
     "PastDate": "The date cannot be in the past.",
     "EndBeforeStart": "The last day cannot be before the first.",
-    "EndNotAfterStart": "The end time must be after the start time."
+    "EndNotAfterStart": "The end time must be after the start time.",
+    "duplicatePaperNo": "This paper number is already entered."
   },
   "audit": {
     "title": "Audit log",
@@ -819,7 +822,8 @@
     "changeType": {
       "patient_register": "Patient registration",
       "patient_update": "Patient details change",
-      "opd_walk-in": "Walk-in check-in"
+      "opd_walk-in": "Walk-in check-in",
+      "pharmacy_prescription": "Paper prescription"
     }
   },
   "walkIn": {
@@ -1268,6 +1272,64 @@
       "APPOINTMENT": "Appointment"
     }
   },
+  "prescriptions": {
+    "title": "Prescriptions",
+    "offline": "You are offline. A prescription cannot be saved until the connection is back.",
+    "offlineQueue": "You are offline. The prescription is saved on this computer and sent later.",
+    "noStored": "This computer holds no medicines or doctors yet. Connect once so that it can fetch them.",
+    "noVerify": "You also need permission to check prescriptions before you can save one.",
+    "header": "Patient and paper",
+    "todayVisit": "Patient seen today",
+    "noVisits": "No visits today.",
+    "pid": "Or patient number (PID)",
+    "findPid": "Find patient",
+    "patientNotFound": "No patient has this number.",
+    "noVisit": "This patient has no visit. A prescription needs a visit.",
+    "unknownPatient": "This computer does not hold this patient. The number is checked when the prescription is sent.",
+    "change": "Change patient",
+    "visit": "Visit",
+    "doctor": "Prescribing doctor",
+    "paperNo": "Paper number",
+    "paperNoHint": "3 to 6 digits",
+    "badPaperNo": "Type 3 to 6 digits.",
+    "noPaperNumber": "The paper has no printed number",
+    "lines": "Medicines",
+    "line": "Medicine {number}",
+    "medicine": "Medicine",
+    "noMedicine": "No medicine found.",
+    "dose": "Dose",
+    "frequency": "Frequency",
+    "when": "When to take",
+    "days": "Days",
+    "qty": "Quantity",
+    "external": "External use",
+    "badDays": "Type a whole number of days above 0.",
+    "badQty": "Type a number above 0, with at most 3 decimals.",
+    "addLine": "Add medicine",
+    "removeLine": "Remove medicine {number}",
+    "checked": "Checked every line against the paper",
+    "save": "Save prescription",
+    "refused": "The prescription could not be saved. Check the patient, the doctor and each line.",
+    "saved": "Prescription saved",
+    "paper": "Paper number {number}",
+    "writeNumber": "Write {number} on the paper.",
+    "queued": "Saved on this computer. It joins the dispensing list when it is sent.",
+    "held": "Sent for approval. It is not on the dispensing list yet.",
+    "refusedBySync": "The server refused this prescription. It is not on the dispensing list. Check the {screen} screen.",
+    "next": "Next prescription",
+    "ready": "Ready to dispense",
+    "readyEmpty": "Nothing is waiting.",
+    "readyOffline": "The list needs a connection.",
+    "number": "Prescription number",
+    "patient": "Patient",
+    "checkedAt": "Checked at",
+    "action": "Action",
+    "markError": "Entered in error",
+    "errorReason": "Why was it entered in error?",
+    "confirmError": "Mark as entered in error",
+    "cancel": "Cancel",
+    "notWaiting": "This prescription is no longer waiting. The list has been refreshed."
+  },
   "store1": {
     "dashboard": {
       "items": "Items in Store 1",
@@ -1307,6 +1369,46 @@
       "title": "Import item list",
       "hint": "The Head Office item list: a CSV or XLSX file with these column headings. Check it first; only good rows are saved. name_en is a medicine already in the catalogue. carton_size and reorder_level are counted in unit. No stock is added.",
       "imported": "Store items saved: {count}"
+    }
+  },
+  "therapies": {
+    "title": "Therapy catalogue",
+    "intro": "The therapies the hospital gives. The price comes from the price list; a new price applies to new charges only.",
+    "offline": "You are offline. The therapy catalogue cannot be changed until the connection is back.",
+    "noRoomTypes": "There are no therapy room types yet. Add them under Reference data first.",
+    "noPriceItems": "The price list has no therapy items yet. Add one under Price list first.",
+    "listsFailed": "Some lists could not be loaded.",
+    "retry": "Try again",
+    "add": "Add therapy",
+    "empty": "No therapies yet.",
+    "name": "Therapy",
+    "nameEn": "Name (English)",
+    "nameSi": "Name (Sinhala)",
+    "nameTa": "Name (Tamil)",
+    "minutes": "Minutes",
+    "roomType": "Room type",
+    "staff": "Staff needed",
+    "range": "{min} to {max}",
+    "priceItem": "Price list item",
+    "priceHint": "Change the amount on the Price list screen.",
+    "priceToday": "Price today",
+    "noPrice": "No price yet",
+    "oil": "Usual oil",
+    "temperature": "Usual temperature (°C)",
+    "status": "Status",
+    "active": "In use",
+    "inactive": "Not in use",
+    "activeLabel": "In use: can be planned for patients",
+    "actions": "Actions",
+    "edit": "Edit",
+    "editName": "Edit {name}",
+    "save": "Save",
+    "close": "Close",
+    "added": "The therapy was added.",
+    "changed": "The therapy was saved.",
+    "conflict": {
+      "name": "A therapy with this name already exists.",
+      "change": "Another therapy has this name, or someone else changed this therapy. Close, reload the page and try again."
     }
   },
   "priceList": {

@@ -91,6 +91,12 @@ export const MENU: readonly MenuItem[] = [
     permission: 'settings.clinical.approve',
   },
   {
+    name: 'prescriptions',
+    path: '/pharmacy/prescriptions',
+    labelKey: 'menu.prescriptions',
+    permission: 'prescription.enter',
+  },
+  {
     name: 'pharmacy',
     path: '/pharmacy',
     labelKey: 'menu.pharmacy',
@@ -194,6 +200,12 @@ export const MENU: readonly MenuItem[] = [
     name: 'price-list',
     path: '/admin/prices',
     labelKey: 'menu.priceList',
+    permission: 'settings.edit',
+  },
+  {
+    name: 'therapies',
+    path: '/admin/therapies',
+    labelKey: 'menu.therapies',
     permission: 'settings.edit',
   },
   {

@@ -6,6 +6,7 @@
  *
  * A module that works offline adds its action to `ACTIONS`, with the check of what the server then holds. An
  * action done on its own screen, such as the walk-in check-in (AHMS-276), is a test of its own below.
+ * Paper prescriptions (AHMS-116) are a test of their own too: one whose reply is lost, two typed without a connection.
  * The last test goes on with those patients as their doctor (AHMS-139, the part of SC5 that is built): the queue and
  * the view-only history. It is here because it needs what the walk-in test leaves on the server.
  *
@@ -71,6 +72,11 @@ const doctor = {
   password: randomBytes(18).toString('base64url'),
 }
 let doctorId
+const pharmacist = {
+  username: `sc3.pharmacist.${run}@example.test`,
+  password: randomBytes(18).toString('base64url'),
+}
+let loseNextPrescriptionReply = false
 /** The two patients of the walk-in test, in the order of their tokens. */
 let checkedIn
 
@@ -113,6 +119,15 @@ async function forward(req, res, path) {
       res.destroy()
       return
     }
+  }
+  if (path === '/api/v1/prescriptions' && req.method === 'POST' && loseNextPrescriptionReply) {
+    loseNextPrescriptionReply = false
+    // As above: the server has saved it, and the screen never learns that.
+    assert.equal(answer.status, 201)
+    res.writeHead(answer.status, { 'Content-Length': body.length })
+    res.flushHeaders()
+    res.destroy()
+    return
   }
   res.writeHead(answer.status, {
     'Content-Type': answer.headers.get('content-type') ?? 'application/json',
@@ -435,6 +450,181 @@ test('SC3: a walk-in online, and a new patient checked in without a connection',
   ]
   await checkQueue(token, [online, { tokenNo: offlineToken, pid: found.items[0].pid }])
   const clashes = await call('/sync/conflicts?status=OPEN', { token: await login(ADMIN) })
+  assert.equal(clashes.totalItems, 0)
+})
+
+/** A user with one seeded role, who can sign in. */
+async function addUser(name, user, roleCode) {
+  const token = await login(ADMIN)
+  const roles = await call('/admin/users/roles', { token })
+  const { link } = await call('/admin/users', {
+    token,
+    body: { name, email: user.username, roleIds: [roles.find((r) => r.code === roleCode).id] },
+    expect: 201,
+  })
+  await call('/auth/password-reset', {
+    body: { token: link.token, newPassword: user.password },
+    expect: 204,
+  })
+}
+
+/** Opens the list of the select marked `name` and picks the choice that holds `text`. */
+async function choose(name, text) {
+  await click(`the ${name} list`, `document.querySelector('[data-test="${name}"] .v-field')`)
+  await click(
+    `the ${text} choice`,
+    `[...document.querySelectorAll('.v-overlay--active .v-list-item')]
+      .find((i) => i.textContent.includes('${text}'))`,
+  )
+  await chrome.wait('the list to close', `!document.querySelector('.v-overlay--active')`)
+}
+
+/** Whether this computer has stored what prescription entry needs without a connection. */
+const ENTRY_DATA_STORED = `(async () => {
+  for (const { name } of await indexedDB.databases()) {
+    const db = await new Promise((done) => (indexedDB.open(name).onsuccess = (e) => done(e.target.result)))
+    const keys = db.objectStoreNames.contains('records')
+      ? await new Promise((done) =>
+          (db.transaction('records').objectStore('records').getAllKeys().onsuccess = (e) => done(e.target.result)))
+      : []
+    db.close()
+    if (keys.some((key) => key.includes('prescriptionEntry'))) return true
+  }
+  return false
+})()`
+
+/** Types the line and the paper number, ticks the check, saves and returns the number shown. */
+async function enterPrescription(medicine, paper) {
+  if (paper) await fill('paper', paper)
+  else await click('the no number box', `document.querySelector('[data-test="no-paper"] input')`)
+  await choose('medicine-0', medicine)
+  await fill('dose-0', '10 ml')
+  await fill('days-0', '5')
+  await fill('qty-0', '2')
+  await click('the checked box', `document.querySelector('[data-test="checked"] input')`)
+  await click('the save button', byTest('save'))
+  return chrome.wait(
+    'the prescription number',
+    `document.querySelector('[data-test="done"] .text-h5')?.textContent.trim()`,
+  )
+}
+
+/** This run's prescriptions on the server: those of its doctor. */
+async function prescriptionsOnServer(token) {
+  const found = []
+  for (let page = 0, pages = 1; page < pages; page += 1) {
+    const answer = await call(`/prescriptions/queue?page=${page}&size=100`, { token })
+    pages = answer.totalPages
+    found.push(...answer.items.filter((item) => item.doctorId === doctorId))
+  }
+  return found
+}
+
+test('SC3: paper prescriptions typed with a lost reply and without a connection', async () => {
+  const admin = await login(ADMIN)
+  await addUser('SC3 Pharmacist', pharmacist, 'PHARMACIST')
+  const token = await login(pharmacist)
+  const form = `SC3_${run.toUpperCase()}`
+  await call('/admin/reference-data/medicine_form/items', {
+    token: admin,
+    body: { code: form, labels: { en: form }, sortOrder: 1 },
+    expect: 201,
+  })
+  const medicine = `Medicine ${run}`
+  await call('/pharmacy/items', {
+    token,
+    body: {
+      nameEn: medicine,
+      formCode: form,
+      rxOnly: false,
+      containsMetal: false,
+      visha: false,
+      externalOnly: false,
+      boughtUnit: 'CARTON',
+      boughtFactor: 12,
+      baseUnit: 'BOTTLE',
+      dispensedUnit: 'BOTTLE',
+      costPrice: 100,
+      salePrice: 120,
+      reorderLevel: 5,
+    },
+    expect: 201,
+  })
+  const reception = await login(receptionist) // the pharmacist's limited grant cannot search patients
+  const [first, second] = await Promise.all(
+    checkedIn.map(async (p) => ({
+      ...p,
+      pid: (await call('/patients/search', { token: reception, body: { q: p.firstName } })).items[0]
+        .pid,
+    })),
+  )
+  const paper = () => String(randomInt(1e6)).padStart(6, '0')
+  const [onlinePaper, offlinePaper] = [paper(), paper()]
+
+  // The same computer, now with the pharmacist, whose first sign-in online fetches what entry needs.
+  await chrome.kill()
+  await open()
+  await signIn(chrome, pharmacist.username, pharmacist.password)
+  await chrome.goTo('/pharmacy/prescriptions')
+  await chrome.wait('what entry needs to be stored', ENTRY_DATA_STORED)
+  const uploadsBefore = uploads.length
+  const changes = () => uploads.slice(uploadsBefore).flatMap((u) => u.answer.results ?? [])
+
+  // The server saves it and the reply is lost: the screen queues the same entry.
+  loseNextPrescriptionReply = true
+  await choose('visit', first.firstName)
+  const lostReply = await enterPrescription(medicine, onlinePaper)
+  assert.equal(lostReply, `RX-${computer}-0001`)
+  assert.equal(loseNextPrescriptionReply, false, 'the reply was lost')
+  await until('the queued copy to be sent', () => changes().length >= 1)
+  await click('the next button', byTest('next'))
+
+  await stopServer()
+  await setOffline(chrome, true)
+  await chrome.wait('the offline notice', `!!${byTest('offline')}`)
+  const sends = uploads.length
+
+  await choose('visit', second.firstName)
+  assert.equal(await enterPrescription(medicine, offlinePaper), `RX-${computer}-0002`)
+  await click('the next button', byTest('next'))
+  // By patient number, and a paper with no printed number.
+  await fill('pid', first.pid)
+  await click('the find button', byTest('find-pid'))
+  await chrome.wait('the patient to be chosen', `!!${byTest('chosen')}`)
+  assert.equal(await enterPrescription(medicine), `RX-${computer}-0003`)
+  assert.ok(await chrome.evaluate(`!!${byTest('write-number')}`), 'says what to write on the paper')
+  assert.equal(uploads.length, sends, 'nothing can have reached the server')
+
+  await startServer()
+  await setOffline(chrome, false)
+  await until('the offline prescriptions to be sent', () => changes().length >= 3)
+  await sleep(1000) // time for a wrong further send to show
+  assert.deepEqual(
+    changes().map((r) => [r.status, r.replayed]),
+    [1, 2, 3].map(() => ['APPLIED', false]),
+  )
+
+  const saved = await prescriptionsOnServer(token)
+  const line = ({ pid, paperNo, tempNo }) => `${pid} ${paperNo} ${tempNo}`
+  assert.deepEqual(
+    saved.map(line).sort(),
+    [
+      { pid: first.pid, paperNo: `P-${onlinePaper}`, tempNo: `RX-${computer}-0001` },
+      { pid: second.pid, paperNo: `P-${offlinePaper}`, tempNo: `RX-${computer}-0002` },
+      { pid: first.pid, paperNo: null, tempNo: `RX-${computer}-0003` },
+    ]
+      .map(line)
+      .sort(),
+    'each prescription is on the server exactly once',
+  )
+  for (const { id } of saved) {
+    const { lines } = await call(`/prescriptions/${id}`, { token })
+    assert.deepEqual(
+      lines.map((l) => [l.nameEn, l.dose, l.days, l.qty]),
+      [[medicine, '10 ml', 5, 2]],
+    )
+  }
+  const clashes = await call('/sync/conflicts?status=OPEN', { token: admin })
   assert.equal(clashes.totalItems, 0)
 })
 

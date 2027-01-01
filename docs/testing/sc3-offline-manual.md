@@ -7,7 +7,7 @@ AHMS-42, step 2. SC3: **work offline, reconnect, and nothing is lost or doubled.
 - **Based on:** system plan, "Try it: an hour without internet"; prototype v10, walkthrough "A morning without internet".
 
 The plan also registers, dispenses and takes a payment while offline, and v10 shows a sync status page and the evening print. Only
-patient registration and walk-in check-in can be saved offline so far, so the actions here are three registrations and one walk-in. Each later module adds its own action
+patient registration, walk-in check-in and paper prescription entry can be saved offline so far, so the actions here are three registrations, one walk-in and one prescription. Each later module adds its own action
 (see [Adding a module](#adding-a-module)).
 
 **Not covered:** this run does not force a change to be sent twice (a reply lost during upload), because a tester cannot time that
@@ -96,6 +96,21 @@ A new patient checked in without a connection (AHMS-100), on computer A, after s
   → verify: a token like `W-TSTA1-001` and "Saved on this computer. It reaches the doctor queue when it is sent." Write the token in
   the [results log](#results-log). The header now shows 6 waiting.
 
+## Paper prescription
+
+A paper prescription typed without a connection (AHMS-116). **Before step 4**, make one more user with the Pharmacist
+role, add one invented medicine (`/pharmacy/medicines`; its form is added under Reference data), and on computer A sign
+in once as the pharmacist, open **Prescriptions** and sign out. Do this after the walk-in of a patient of today is on the
+server: a computer only offers the visits it fetched.
+
+- **P1.** After W2, still offline, sign in as the pharmacist on computer A and open **Prescriptions**. Type the PID of a
+  patient checked in today, choose the doctor, type an unused paper number and one line, tick "Checked every line against
+  the paper" and press **Save prescription**.
+  → verify: a number like `RX-TSTA1-0001` and "Saved on this computer". Write it in the [results log](#results-log).
+- **P2.** After step 11, on the pharmacist's screen under **Ready to dispense**.
+  → verify: the prescription is listed **exactly once**, with a permanent `RX-` number, the P1 number beside it, the paper
+  number and the right patient. (Sign in as the pharmacist on computer A so that it uploads.)
+
 ## A stuck entry (AHMS-273)
 
 Run this after the pass above, on computer A, with the server's `OFFLINE_RECOVERY_KEY` set and `offline.admin_alert` at its
@@ -162,6 +177,7 @@ Copy this block for each run. Keep the filled copy in this folder as `sc3-result
 | Upload time after reconnect | | |
 | Permanent numbers (1 to 4) | | |
 | Walk-in token (W2), and found in the queue (W3) | | not run |
+| Prescription number (P1), and listed once (P2) | | not run |
 | Result (pass/fail) and notes | | |
 
 ## After
@@ -177,8 +193,8 @@ A module that works offline adds one action to steps 5 and 9 and one server chec
 |---|---|---|
 | Patient | Register a patient | One patient, permanent number |
 | OPD | Quick-register a walk-in and issue a token ([above](#walk-in-check-in)) | One patient; the token once in the doctor's queue |
-| Pharmacy | Type a paper prescription and dispense | One prescription; stock reduced once |
+| Pharmacy | Type a paper prescription ([above](#paper-prescription)); dispensing when it is built | One prescription; stock reduced once |
 | Cashier | Take a payment | One receipt; amount counted once |
 
-The Patient and OPD rows are written. They can run once the items in [Before this can be run](#before-this-can-be-run) are in place. The others are
+The Patient, OPD and prescription entry actions are written. They can run once the items in [Before this can be run](#before-this-can-be-run) are in place. The others are
 the plan's intent and are written when their screens exist.

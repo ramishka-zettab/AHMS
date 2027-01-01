@@ -22,6 +22,7 @@ import Store1Page from '../modules/store1/Store1Page.vue'
 import Store1RequestsPage from '../modules/store1/Store1RequestsPage.vue'
 import RolesPage from '../modules/roles/RolesPage.vue'
 import MedicinesPage from '../modules/medicines/MedicinesPage.vue'
+import PrescriptionEntryPage from '../modules/prescriptions/PrescriptionEntryPage.vue'
 import UsersPage from '../modules/users/UsersPage.vue'
 import RegistrationPage from '../modules/registration/RegistrationPage.vue'
 import ClinicalSettingsPage from '../modules/settings/ClinicalSettingsPage.vue'
@@ -29,6 +30,7 @@ import PriceListPage from '../modules/price-list/PriceListPage.vue'
 import SettingsPage from '../modules/settings/SettingsPage.vue'
 import DeviceSetupPage from '../modules/sync/DeviceSetupPage.vue'
 import ClashReviewPage from '../modules/sync/ClashReviewPage.vue'
+import TherapiesPage from '../modules/therapies/TherapiesPage.vue'
 import SyncStatusPage from '../modules/sync/SyncStatusPage.vue'
 import { useAuthStore } from '../core/auth/authStore'
 import { MENU } from './menu'
@@ -62,6 +64,7 @@ const NEEDS_CONNECTION = [
   'users',
   'this-computer',
   'price-list',
+  'therapies',
   'clashes',
   'stock-ledger',
   'stock-alerts',
@@ -151,10 +154,22 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         meta: { permission: 'settings.edit' },
       },
       {
+        path: '/admin/therapies',
+        name: 'therapies',
+        component: TherapiesPage,
+        meta: { permission: 'settings.edit' },
+      },
+      {
         path: '/clinical-settings',
         name: 'clinicalSettings',
         component: ClinicalSettingsPage,
         meta: { permission: 'settings.clinical.approve' },
+      },
+      {
+        path: '/pharmacy/prescriptions',
+        name: 'prescriptions',
+        component: PrescriptionEntryPage,
+        meta: { permission: 'prescription.enter' },
       },
       {
         path: '/pharmacy/medicines',
