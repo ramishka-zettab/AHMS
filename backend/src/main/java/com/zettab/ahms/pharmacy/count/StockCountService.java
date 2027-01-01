@@ -138,11 +138,14 @@ public class StockCountService {
             // One statement, so the quantity and the last entry are read from the same moment.
             jdbc.update("UPDATE pharmacy.stock_count_line c SET qty_counted = ?, difference_reason_code = ?, "
                 + "qty_expected = (SELECT b.on_hand FROM pharmacy.stock_balance b WHERE b.lot_id = c.lot_id), "
-                + "counted_ledger_id = " + LAST_ENTRY + ", counted_by = ? WHERE c.id = ?",
-                base(item.get(0), line.qtyCounted(), line.unitCode()), line.reasonCode(), who.userId(),
-                line.lineId());
+                + "counted_ledger_id = " + LAST_ENTRY + " WHERE c.id = ?",
+                base(item.get(0), line.qtyCounted(), line.unitCode()), line.reasonCode(), line.lineId());
         }
         jdbc.update("UPDATE pharmacy.stock_count SET lock_version = lock_version + 1 WHERE id = ?", id);
+        if (body.lines().stream().anyMatch(line -> line.qtyCounted() != null)) {
+            jdbc.update("UPDATE pharmacy.stock_count SET counted_by = array_append(counted_by, ?::varchar) "
+                + "WHERE id = ? AND NOT (?::varchar = ANY(counted_by))", who.userId(), id, who.userId());
+        }
         return view(id, false);
     }
 
@@ -267,9 +270,8 @@ public class StockCountService {
             throw new ScopeViolationException("a limited grant cannot decide a stock count");
         }
         require(lock(id), lockVersion, StockCountStatus.AWAITING_APPROVAL);
-        if (jdbc.queryForObject("SELECT count(*) FROM pharmacy.stock_count s WHERE s.id = ? AND (s.started_by = ? "
-                + "OR s.finished_by = ? OR EXISTS (SELECT 1 FROM pharmacy.stock_count_line c "
-                + "WHERE c.stock_count_id = s.id AND c.counted_by = ?))", Long.class, id, who.userId(), who.userId(),
+        if (jdbc.queryForObject("SELECT count(*) FROM pharmacy.stock_count WHERE id = ? AND (started_by = ? "
+                + "OR finished_by = ? OR ?::varchar = ANY(counted_by))", Long.class, id, who.userId(), who.userId(),
                 who.userId()) > 0) {
             throw new StockCountConflictException("someone who did not count must decide");
         }

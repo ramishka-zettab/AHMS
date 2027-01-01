@@ -153,6 +153,8 @@ class StockCountIT extends PostgresIntegrationTest {
         Who finisher = new Who("7108", "store1.count:F", "S1:FULL");
         JsonNode count = start(S1, KEEPER1, false);
         JsonNode saved = fill(S1, enterer, count, lot, "8", "DAMAGE");
+        // Entered again by someone else: the first enterer still counted.
+        saved = fill(S1, finisher, saved, lot, "8", "DAMAGE");
         JsonNode waiting = ok(200, call("POST", S1 + "/" + id(saved) + "/finish", finisher, version(saved)));
         String approve = APPROVALS + "/" + id(waiting) + "/approve";
 

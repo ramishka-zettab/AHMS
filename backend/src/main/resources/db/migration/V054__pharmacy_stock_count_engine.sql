@@ -4,15 +4,13 @@ ALTER TABLE pharmacy.stock_count
     ADD COLUMN blind boolean NOT NULL DEFAULT false,   -- the counters do not see what the system holds
     ADD COLUMN finished_by varchar(100),
     ADD COLUMN finished_at timestamptz,
+    -- Everyone who entered a quantity, also one later entered again by someone else: none of them can approve.
+    ADD COLUMN counted_by varchar(100)[] NOT NULL DEFAULT '{}',
     ADD CONSTRAINT stock_count_finished CHECK ((finished_by IS NULL) = (finished_at IS NULL)),
     ADD CONSTRAINT stock_count_finished_by_not_blank CHECK (btrim(finished_by) <> '');
 
 -- The lot's last ledger entry when its quantity was entered: a later one means it must be counted again.
--- Who entered the quantity: they cannot approve it.
-ALTER TABLE pharmacy.stock_count_line
-    ADD COLUMN counted_ledger_id bigint,
-    ADD COLUMN counted_by varchar(100),
-    ADD CONSTRAINT stock_count_line_counted_by_not_blank CHECK (btrim(counted_by) <> '');
+ALTER TABLE pharmacy.stock_count_line ADD COLUMN counted_ledger_id bigint;
 
 -- Two counts of one place would adjust the same difference twice.
 CREATE UNIQUE INDEX stock_count_one_unfinished ON pharmacy.stock_count (location_code)

@@ -40,4 +40,4 @@ Counter paths: `POST /`, `GET /`, `GET /{id}`, `PUT /{id}/lines`, `POST /{id}/fi
 ## What changed from the plan
 
 From the review: counters cancel only open counts; a blind count stays hidden from counters until it is posted; nobody
-decides a count they started or finished, and a limited grant cannot decide; the approver sees which lots moved.
+decides a count they started, finished or entered a quantity in, and a limited grant cannot decide; the approver sees which lots moved.
