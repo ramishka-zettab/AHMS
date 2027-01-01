@@ -62,6 +62,7 @@ A refusal dispenses nothing.
 - `paperNo`: the number printed on the pad. Spaces and case are ignored, 3 to 6 digits with an optional `P` or `P-`,
   stored as `P-000123`. It is unique. A paper with no printed number needs `noPaperNumber: true`; the RX number is then
   written on the paper.
+- `qty` in the base unit of stock must have at most 3 decimals, else 400 `lines[i].qty` `Digits`.
 - `checked` must be `true`.
 - Sending the same `entryKey` again returns what was saved, whatever else the request holds.
 - A used paper number is `400 VALIDATION_FAILED` with field `paperNo` and key `validation.duplicatePaperNo`.

@@ -122,6 +122,23 @@ class PrescriptionIT extends PostgresIntegrationTest {
             + "WHERE entity = ? AND entity_id = ? ORDER BY id", String.class, entity, String.valueOf(id));
     }
 
+    /** Stock is kept to 3 decimals, so such a line could be saved but never dispensed. */
+    @Test
+    void aQuantityThatStockCannotHoldInItsBaseUnitIsRefused() throws Exception {
+        String unit = "IT_" + PrescriptionFixtures.unique();
+        jdbc.update("INSERT INTO pharmacy.unit (code) VALUES (?)", unit);
+        jdbc.update("INSERT INTO pharmacy.item_unit_conversion (item_id, unit_code, factor_to_base) "
+            + "VALUES (?, ?, 2.5)", item, unit);
+        jdbc.update("UPDATE pharmacy.item SET dispensed_unit_code = ? WHERE id = ?", unit, item);
+        Map<String, Object> body = prescription(null);
+        Map<String, Object> line = line(item);
+        line.put("qty", 0.125);
+        body.put("lines", List.of(line));
+
+        assertThat(issues(body)).containsExactly("lines[0].qty validation.Digits");
+        assertThat(prescriptions()).isZero();
+    }
+
     @Test
     void everyEndpointNeedsSignInAndItsFullPermission() throws Exception {
         long id = saved(prescription(null)).get("id").asLong();

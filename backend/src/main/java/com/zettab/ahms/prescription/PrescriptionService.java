@@ -13,6 +13,7 @@ import com.zettab.ahms.patient.PatientName;
 import com.zettab.ahms.patient.PatientRecordService;
 import com.zettab.ahms.patient.PatientRegistrationService;
 import com.zettab.ahms.pharmacy.catalogue.CatalogueService;
+import com.zettab.ahms.pharmacy.catalogue.DispensingItem;
 import com.zettab.ahms.pharmacy.catalogue.PrescribableItem;
 import com.zettab.ahms.refdata.ReferenceDataService;
 import com.zettab.ahms.security.AhmsPrincipal;
@@ -54,6 +55,8 @@ public class PrescriptionService {
     private static final String ENTITY = "prescription";
     private static final String EXTERNAL_WHEN = "EXTERNAL_ONLY";
     private static final int LOOKUP_VISITS = 5;
+    /** Decimals of a stock quantity in its base unit ({@code numeric(12,3)}). */
+    private static final int STOCK_DECIMALS = 3;
     /** Waiting to be dispensed, wholly or in part. */
     private static final String WAITING = "status IN ('CHECKED', 'PART_DISPENSED')";
     private static final String HEADER = "SELECT id, rx_no, paper_no, patient_id, doctor_id, event_at, status, "
@@ -193,12 +196,16 @@ public class PrescriptionService {
         String paperNo = paperNo(request, issues);
         Map<Long, PrescribableItem> medicines = catalogue.medicines(
             request.lines().stream().map(PrescriptionRequest.Line::itemId).distinct().toList());
+        Map<Long, DispensingItem> units = catalogue.dispensingItems(List.copyOf(medicines.keySet()));
         Set<String> frequencies = codes("medicine_frequency");
         Set<String> whens = codes("medicine_when");
         for (int i = 0; i < request.lines().size(); i++) {
             PrescriptionRequest.Line line = request.lines().get(i);
             if (!medicines.containsKey(line.itemId())) {
                 issues.add(FieldIssue.of("lines[" + i + "].itemId", "Unknown"));
+            } else if (line.qty().multiply(units.get(line.itemId()).dispensedFactor()).stripTrailingZeros()
+                    .scale() > STOCK_DECIMALS) {
+                issues.add(FieldIssue.of("lines[" + i + "].qty", "Digits"));
             }
             if (blankToNull(line.frequencyCode()) != null && !frequencies.contains(line.frequencyCode())) {
                 issues.add(FieldIssue.of("lines[" + i + "].frequencyCode", "Unknown"));
