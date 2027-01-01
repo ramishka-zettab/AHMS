@@ -5,6 +5,7 @@ import { useAuthStore } from '../../core/auth/authStore'
 import { isLocaleCode } from '../../core/i18n'
 import { formatDateTime, formatNumber } from '../../core/i18n/formats'
 import { createReferenceDataApi, type ReferenceDataApi } from '../reference-data/api'
+import { labelFor } from '../reference-data/labels'
 import { useReferenceList } from '../reference-data/useReferenceList'
 import { errorKey } from '../settings/formatError'
 import PageButtons from '../stock/PageButtons.vue'
@@ -43,6 +44,7 @@ const lists = {
   severity: useReferenceList('allergy_severity', refApi),
   frequency: useReferenceList('medicine_frequency', refApi),
   when: useReferenceList('medicine_when', refApi),
+  unit: useReferenceList('stock_unit', refApi),
 }
 const fromList = (list: keyof typeof lists, value: string) =>
   lists[list].options.value.find((o) => o.value === value)?.title ?? value
@@ -144,6 +146,12 @@ const DETAILS: Record<string, [label: string, value: (v: string) => string]> = {
   errorReason: ['history.errorReason', (v) => v],
 }
 
+/** A retired unit still names what a quantity was given in. */
+function unitName(unit: string): string {
+  const item = lists.unit.items.value.find((u) => u.code === unit)
+  return item ? labelFor(item.labels, code.value) : unit
+}
+
 /** A prescription's lines arrive as numbered keys: `medicine1`, `dose1`, and so on. */
 function medicineLines(details: HistoryEvent['details']): [string, string][] {
   const lines: [string, string][] = []
@@ -158,7 +166,7 @@ function medicineLines(details: HistoryEvent['details']): [string, string][] {
         frequency && fromList('frequency', frequency),
         taken && fromList('when', taken),
         `${t('prescriptions.days')}: ${details[`days${n}`]}`,
-        `${t('prescriptions.qty')}: ${details[`qty${n}`]}`,
+        `${t('prescriptions.qty')}: ${details[`qty${n}`]} ${unitName(details[`unit${n}`] ?? '')}`,
       ]
         .filter(Boolean)
         .join(' · '),

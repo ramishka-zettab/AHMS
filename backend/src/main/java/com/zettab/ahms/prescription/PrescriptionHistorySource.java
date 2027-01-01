@@ -71,7 +71,8 @@ class PrescriptionHistorySource implements PatientHistorySource {
                     details.put("frequency" + n, line.frequencyCode());
                     details.put("when" + n, line.whenCode());
                     details.put("days" + n, String.valueOf(line.days()));
-                    details.put("qty" + n, line.qty().stripTrailingZeros().toPlainString() + " " + line.unit());
+                    details.put("qty" + n, line.qty().stripTrailingZeros().toPlainString());
+                    details.put("unit" + n, line.unit());
                 }
                 String paperNo = rs.getString("paper_no");
                 Instant at = rs.getTimestamp("event_at").toInstant();

@@ -73,7 +73,8 @@ class PrescriptionHistoryIT extends PostgresIntegrationTest {
         assertThat(details.get("dose1").asString()).isEqualTo("10 g");
         assertThat(details.get("frequency1").asString()).isEqualTo("TWICE_DAILY");
         assertThat(details.get("days1").asString()).isEqualTo("5");
-        assertThat(details.get("qty1").asString()).isEqualTo("50 G");
+        assertThat(details.get("qty1").asString()).isEqualTo("50");
+        assertThat(details.get("unit1").asString()).isEqualTo("G");
         assertThat(details.has("when1")).isFalse();
         assertThat(details.has("prescriptionState")).isFalse();
 
