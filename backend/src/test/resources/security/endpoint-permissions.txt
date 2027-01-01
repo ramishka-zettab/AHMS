@@ -170,3 +170,6 @@ GET /api/v1/sync/temp-numbers patient.view
 POST /api/v1/sync/temp-numbers/{id}/reissued patient.create
 POST /api/v1/sync/upload SIGNED_IN
 GET /api/v1/sync/upload-policy SIGNED_IN
+GET /api/v1/treatment/therapies settings.edit
+POST /api/v1/treatment/therapies settings.edit
+PUT /api/v1/treatment/therapies/{id} settings.edit

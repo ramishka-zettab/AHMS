@@ -30,6 +30,7 @@ import PriceListPage from '../modules/price-list/PriceListPage.vue'
 import SettingsPage from '../modules/settings/SettingsPage.vue'
 import DeviceSetupPage from '../modules/sync/DeviceSetupPage.vue'
 import ClashReviewPage from '../modules/sync/ClashReviewPage.vue'
+import TherapiesPage from '../modules/therapies/TherapiesPage.vue'
 import SyncStatusPage from '../modules/sync/SyncStatusPage.vue'
 import { useAuthStore } from '../core/auth/authStore'
 import { MENU } from './menu'
@@ -63,6 +64,7 @@ const NEEDS_CONNECTION = [
   'users',
   'this-computer',
   'price-list',
+  'therapies',
   'clashes',
   'stock-ledger',
   'stock-alerts',
@@ -149,6 +151,12 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         path: '/admin/prices',
         name: 'price-list',
         component: PriceListPage,
+        meta: { permission: 'settings.edit' },
+      },
+      {
+        path: '/admin/therapies',
+        name: 'therapies',
+        component: TherapiesPage,
         meta: { permission: 'settings.edit' },
       },
       {
