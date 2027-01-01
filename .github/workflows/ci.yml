@@ -63,6 +63,17 @@ jobs:
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: npm run test:offline
 
+  backup:
+    name: Backup and restore
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Inside the database image, so the tools match the server (ADR-0001).
+      - run: docker run --rm --user postgres -v "$PWD:/repo:ro" postgres:18.7 bash /repo/scripts/tests/test-backup-restore.sh
+
   dependencies:
     name: Dependency scan
     runs-on: ubuntu-latest
