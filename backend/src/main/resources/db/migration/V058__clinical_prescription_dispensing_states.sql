@@ -51,12 +51,13 @@ $$;
 -- prescription must still mean the same amount. Stops, changing nothing, if a saved line's unit is already gone.
 ALTER TABLE clinical.prescription_line ADD COLUMN factor_to_base numeric(12,3);
 
+-- UPDATE stays granted from here on (V051 had revoked it): the foreign key from pharmacy.dispensing_line locks the row
+-- FOR KEY SHARE, which needs it. prescription_line_protect still refuses every real update.
 GRANT UPDATE ON clinical.prescription_line TO CURRENT_USER;
 ALTER TABLE clinical.prescription_line DISABLE TRIGGER prescription_line_protect;
 UPDATE clinical.prescription_line l SET factor_to_base = c.factor_to_base
     FROM pharmacy.item_unit_conversion c WHERE c.item_id = l.item_id AND c.unit_code = l.unit_code;
 ALTER TABLE clinical.prescription_line ENABLE TRIGGER prescription_line_protect;
-REVOKE UPDATE ON clinical.prescription_line FROM CURRENT_USER;
 ALTER TABLE clinical.prescription_line ALTER COLUMN factor_to_base SET NOT NULL;
 
 CREATE FUNCTION clinical.prescription_line_factor() RETURNS trigger LANGUAGE plpgsql AS $$

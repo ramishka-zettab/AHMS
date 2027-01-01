@@ -284,6 +284,19 @@ class DispensingSchemaIT extends PostgresIntegrationTest {
         }
     }
 
+    // A foreign key check locks the referenced row as the table's owner, which needs UPDATE. The test user is a
+    // superuser and would pass without it, so the owner's grants are read.
+    @Test
+    void theOwnerKeepsTheRightTheForeignKeysNeed() {
+        for (String table : new String[] {"clinical.prescription", "clinical.prescription_line",
+            "pharmacy.dispensing", "pharmacy.lot"}) {
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM pg_class c, "
+                + "aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a WHERE c.oid = ?::regclass "
+                + "AND a.grantee = c.relowner AND a.privilege_type = 'UPDATE'", Long.class, table))
+                .as(table).isEqualTo(1);
+        }
+    }
+
     @Test
     void theSendBackReasonsAreSeeded() {
         assertThat(jdbc.queryForList("SELECT i.code FROM core.ref_item i JOIN core.ref_list l ON l.id = i.list_id "

@@ -92,4 +92,7 @@ CREATE TRIGGER dispensing_line_protect BEFORE UPDATE OR DELETE ON pharmacy.dispe
 CREATE TRIGGER dispensing_line_protect_truncate BEFORE TRUNCATE ON pharmacy.dispensing_line
     FOR EACH STATEMENT EXECUTE FUNCTION pharmacy.dispensing_protect();
 
-REVOKE UPDATE, DELETE, TRUNCATE ON pharmacy.dispensing, pharmacy.dispensing_line FROM PUBLIC, CURRENT_USER;
+-- UPDATE stays granted on dispensing: the foreign key from its lines locks the row FOR KEY SHARE, which needs it. The
+-- triggers above refuse every real update.
+REVOKE DELETE, TRUNCATE ON pharmacy.dispensing, pharmacy.dispensing_line FROM PUBLIC, CURRENT_USER;
+REVOKE UPDATE ON pharmacy.dispensing_line FROM PUBLIC, CURRENT_USER;
