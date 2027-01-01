@@ -122,6 +122,8 @@ for store in stores/store1 stores/store2 pharmacy; do
   check "$store count lines accept a large body" "[ '$CODE' != 413 ]"
 done
 
+check "a prescription photo is accepted" "[ \"\$(status $WORK/medium /api/v1/prescriptions/1/photo)\" != 413 ]"
+
 # reading an upload path is outside the upload cap, so it may not carry an upload-sized body
 DOCS=/api/v1/patients/1/documents
 check "a read of an upload path reaches the backend" "[ \"\$(c -o /dev/null -w '%{http_code}' $URL$DOCS)\" = 401 ]"

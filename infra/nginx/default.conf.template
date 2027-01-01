@@ -80,7 +80,7 @@ server {
     }
 
     # Every path that takes a file or a large batch. A new one must be added here.
-    location ~ ^/api/v1/(sync/upload|patients/[0-9]+/documents|pharmacy/items/import(/check)?|pharmacy/opening-stock/(check|import)|pharmacy/raw-materials/import|stores/store1/items/import(/check)?|(stores/store1|stores/store2|pharmacy)/counts/[0-9]+/lines)$ {
+    location ~ ^/api/v1/(sync/upload|patients/[0-9]+/documents|pharmacy/items/import(/check)?|pharmacy/opening-stock/(check|import)|pharmacy/raw-materials/import|stores/store1/items/import(/check)?|(stores/store1|stores/store2|pharmacy)/counts/[0-9]+/lines|prescriptions/[0-9]+/photo)$ {
         # A read takes no file and is not counted as an upload, so it must not get the upload body limit.
         if ($request_method ~ ^(GET|HEAD)$) {
             rewrite ^ /_read$uri last;
