@@ -137,6 +137,13 @@ public class DeviceService implements DeviceRegistry {
         return authenticate(credential).filter(d -> d.shortName().equals(deviceId)).isPresent();
     }
 
+    /** True when this active computer is the main computer of that department; for a ward, its code (AHMS-79, Q30). */
+    public boolean isWardMain(String shortName, String department) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM sync.device WHERE short_name = ? "
+            + "AND is_ward_main AND status = 'ACTIVE' AND lower(btrim(department)) = lower(btrim(?)))", Boolean.class,
+            shortName, department));
+    }
+
     /** Same as {@link #recordUpload(long)}, for the device's short name. */
     @Override
     public void recordUpload(String deviceId) {

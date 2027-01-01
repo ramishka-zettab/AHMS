@@ -24,11 +24,11 @@ async function computer(setUp: 'none' | 'ordinary' | 'wardMain') {
 }
 const connection = (online: boolean) => vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(online)
 
-async function action(mode: OfflineMode) {
+async function action(mode: OfflineMode, ward?: () => string) {
   let result!: ReturnType<typeof useOfflineAction<{ n: number }, string>>
   mount(
     defineComponent(() => {
-      result = useOfflineAction({ mode, entity: 'patient', type: 'patient.register', send })
+      result = useOfflineAction({ mode, ward, entity: 'patient', type: 'patient.register', send })
       return () => h('div')
     }),
   )
@@ -78,6 +78,25 @@ describe('useOfflineAction', () => {
       expect(await listEntries()).toHaveLength(0)
     }
   })
+
+  it.each([
+    [' reception ', true, 'outbox'],
+    ['RECEPTION', false, 'outbox'],
+    ['W2', true, 'direct'],
+    ['W2', false, 'WARD_MAIN_ONLY'],
+  ])(
+    'the main computer of Reception, for ward %s, online %s: %s',
+    async (ward, online, expected) => {
+      await computer('wardMain')
+      connection(online)
+      const it = await action('WARD_MAIN_ONLY', () => ward)
+      const answer = await it.run({ n: 1 })
+      expect(it.blockedReason.value).toBe(expected === 'WARD_MAIN_ONLY' ? expected : null)
+      expect(await listEntries()).toHaveLength(expected === 'outbox' ? 1 : 0)
+      expect(send).toHaveBeenCalledTimes(expected === 'direct' ? 1 : 0)
+      expect(answer === undefined).toBe(expected === 'WARD_MAIN_ONLY')
+    },
+  )
 
   it('is blocked while the store is locked', async () => {
     await computer('ordinary')

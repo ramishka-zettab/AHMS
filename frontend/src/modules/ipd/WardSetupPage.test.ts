@@ -250,6 +250,7 @@ describe('ward setup', () => {
 
 it.each([
   ['/admin/wards', 'settings.edit', true],
+  ['/beds', 'bed.allocate', false],
 ])('%s opens with %s only', async (path, key, needsConnection) => {
   const allowed = await mountApp(path, testUser({ permissions: [key] }))
   expect(allowed.router.currentRoute.value.path).toBe(path)

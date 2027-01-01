@@ -49,6 +49,10 @@ const patientType = {
   codes: 'registration.patientType',
   known: ['PAYING', 'NON_PAYING'],
 }
+const bedState = {
+  codes: 'beds.state',
+  known: ['FREE', 'RESERVED', 'OCCUPIED', 'CLEANING', 'BLOCKED'],
+}
 const field = (name: string, kind?: Kind): Field => ({ label: `registration.field.${name}`, kind })
 
 const contact = (parent: string): [string, Field][] => [
@@ -82,6 +86,9 @@ const KNOWN = new Map<string, Field>([
     },
   ],
   ['reasonCode', { label: 'therapySchedule.reason', kind: { list: 'sessionReason' } }],
+  ['bedId', { label: 'held.field.bedId' }],
+  ['from', { label: 'held.field.fromState', kind: bedState }],
+  ['to', { label: 'held.field.toState', kind: bedState }],
   ['registration.titleCode', field('titleCode', { list: 'title' })],
   ['registration.firstName', field('firstName')],
   ['registration.lastName', field('lastName')],

@@ -51,6 +51,8 @@ POST /api/v1/clinical-settings/{key}/reject settings.clinical.approve
 GET /api/v1/devices settings.edit
 POST /api/v1/devices settings.edit
 POST /api/v1/devices/{id}/revoke settings.edit
+GET /api/v1/ipd/bed-board bed.allocate
+POST /api/v1/ipd/bed-board/beds/{id}/state bed.allocate
 PUT /api/v1/ipd/beds/{id} settings.edit
 POST /api/v1/ipd/beds/{id}/state settings.edit
 PUT /api/v1/ipd/rooms/{id} settings.edit

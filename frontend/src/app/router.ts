@@ -33,6 +33,7 @@ import PackageCataloguePage from '../modules/packages/PackageCataloguePage.vue'
 import SoldPackagesPage from '../modules/packages/SoldPackagesPage.vue'
 import MySessionsPage from '../modules/therapy-schedule/MySessionsPage.vue'
 import TherapistsPage from '../modules/therapy-schedule/TherapistsPage.vue'
+import BedBoardPage from '../modules/ipd/BedBoardPage.vue'
 import WardSetupPage from '../modules/ipd/WardSetupPage.vue'
 import TherapyRoomsPage from '../modules/therapy-schedule/TherapyRoomsPage.vue'
 import TherapySchedulePage from '../modules/therapy-schedule/TherapySchedulePage.vue'
@@ -200,6 +201,12 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         name: 'my-sessions',
         component: MySessionsPage,
         meta: { permission: 'therapy.session.record' },
+      },
+      {
+        path: '/beds',
+        name: 'beds',
+        component: BedBoardPage,
+        meta: { permission: 'bed.allocate' },
       },
       {
         path: '/admin/wards',

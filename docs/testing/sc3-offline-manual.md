@@ -7,7 +7,7 @@ AHMS-42, step 2. SC3: **work offline, reconnect, and nothing is lost or doubled.
 - **Based on:** system plan, "Try it: an hour without internet"; prototype v10, walkthrough "A morning without internet".
 
 The plan also registers, dispenses and takes a payment while offline, and v10 shows a sync status page and the evening print. Only
-patient registration, walk-in check-in and therapy sessions are part of this test so far, so the actions here are three registrations, one walk-in and one therapy session. Each later module adds its own action
+patient registration, walk-in check-in, therapy sessions and bed states are part of this test so far, so the actions here are three registrations, one walk-in, one therapy session and one bed. Each later module adds its own action
 (see [Adding a module](#adding-a-module)).
 
 **Not covered:** this run does not force a change to be sent twice (a reply lost during upload), because a tester cannot time that
@@ -111,6 +111,22 @@ open **My sessions**, and sign out. Signing in as the therapist does not touch t
 - **S2.** Press **End session**, keep **Done**, and save. Sign out and sign in as the Receptionist user for step 11.
   → verify: the session has no button any more.
 
+## Bed board
+
+A bed changed without a connection (AHMS-79). It needs its own computer, C, because a ward's main computer is set up with the
+ward's code. It can be run on its own.
+
+Before the test, online, as the admin: two paying wards with one room each (`/admin/wards`), codes `TSTW1` and `TSTW2`, and a
+user with the Nurse role assigned to both (`POST /api/v1/admin/users/{userId}/wards`; there is no screen for it yet). On
+computer C open `/admin/this-computer`, enter a new short name, department `TSTW1`, and tick **Ward main computer**. Sign in
+there once as the nurse and open **Beds and wards**.
+
+- **B1.** Cut the internet. On **Beds and wards** reserve the bed of `TSTW1` with a reason, make it free, then block it.
+  → verify: the bed says "Blocked" and "Waiting to be sent". The bed of `TSTW2` has no **Change** button.
+- **B2.** Restore the internet and wait for the header to show nothing waiting.
+  → verify: on the third device, as the nurse, the bed is blocked with the reason typed, and `/sync` on computer C shows no
+  refused entry.
+
 ## A stuck entry (AHMS-273)
 
 Run this after the pass above, on computer A, with the server's `OFFLINE_RECOVERY_KEY` set and `offline.admin_alert` at its
@@ -151,7 +167,7 @@ limited patient access shows no patients, which would look like lost work.
 ## Pass or fail
 
 **Pass:** on both computers, all eight patients are on the server exactly once, each with its own permanent number; `Test W1` is there
-once with the W2 token once in the doctor's queue (W3); the therapy session is done and used the package once (S3); and no entry was lost, typed again, refused or left waiting.
+once with the W2 token once in the doctor's queue (W3); the therapy session is done and used the package once (S3); the bed is blocked with its reason (B2); and no entry was lost, typed again, refused or left waiting.
 
 Anything else is a **fail**. So is a result nobody wrote down.
 
@@ -182,6 +198,7 @@ Copy this block for each run. Keep the filled copy in this folder as `sc3-result
 | Permanent numbers (1 to 4) | | |
 | Walk-in token (W2), and found in the queue (W3) | | not run |
 | Therapy session done, package sessions used (S3) | not run | |
+| Bed blocked with its reason, nothing refused (B2) | not run | |
 | Result (pass/fail) and notes | | |
 
 ## After
@@ -198,8 +215,9 @@ A module that works offline adds one action to steps 5 and 9 and one server chec
 | Patient | Register a patient | One patient, permanent number |
 | OPD | Quick-register a walk-in and issue a token ([above](#walk-in-check-in)) | One patient; the token once in the doctor's queue |
 | Treatment | Start and end a therapy session ([above](#therapy-session)) | The session done; the package used once |
+| Inpatient | Reserve, free and block a bed on the ward's main computer ([above](#bed-board)) | The bed in its last state, nothing refused |
 | Pharmacy | Type a paper prescription and dispense | One prescription; stock reduced once |
 | Cashier | Take a payment | One receipt; amount counted once |
 
-The Patient, OPD and Treatment rows are written. They can run once the items in [Before this can be run](#before-this-can-be-run) are in place. The others are
+The Patient, OPD, Treatment and Inpatient rows are written. They can run once the items in [Before this can be run](#before-this-can-be-run) are in place. The others are
 the plan's intent and are written when their screens exist.

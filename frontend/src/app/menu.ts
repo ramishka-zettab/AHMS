@@ -98,7 +98,6 @@ export const MENU: readonly MenuItem[] = [
     path: '/beds',
     labelKey: 'menu.beds',
     permission: 'bed.allocate',
-    placeholder: true,
   },
   {
     name: 'clinicalSettings',

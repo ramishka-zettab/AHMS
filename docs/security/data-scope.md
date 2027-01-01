@@ -67,6 +67,17 @@ lets a therapist reach a plan before any session is assigned to them; it is not 
 - **Recording** (AHMS-69): the same sessions only, online and by upload; any other is a 404. Today's and tomorrow's are also
   kept, encrypted, on the computers the therapist signs in on.
 
+### Bed board (AHMS-79)
+
+- **Limited `bed.allocate`** (Reception): which beds of every ward are free, without patients or reasons, and no changes.
+- **Full `bed.allocate`** (Nurse): the beds of the user's own wards with the patient's name, number and day, and changes of
+  state there. A bed of another ward is a 404. A user without a ward sees none.
+- With a full `admission.create` as well (Doctor): every ward, because who admits must find a bed. **Proposed**, not yet
+  confirmed by the hospital.
+- Patients shown are audited, once a day per user and patient. Admin holds no `bed.allocate` by default.
+
+The board is also kept, encrypted, on the computers the user signs in on.
+
 ### Clinical history (AHMS-112)
 
 `GET /api/v1/patients/{id}/history` needs a full `consultation.view` grant and a full `patient.view` grant, so by default only the Doctor reads it. Admin holds no `consultation.view` by default and is refused, although the table above says Admin sees everything; an admin can grant it. Every view is audited. See [patient-history](../api/patient-history.md).
@@ -89,4 +100,4 @@ The report framework (AHMS-146) applies this itself: a report only describes its
 
 Added by AHMS-240. The nurse rule ("own ward only") uses `core.user_ward` (user, `ward_code`), one row per ward a user is assigned to. `PrincipalLoader` puts the codes into `AhmsPrincipal.wardIds()`, and `DataScope.requireWard` refuses any ward not in that set. A user with no rows sees no ward, so the default is the safe direction. The table holds no seed data: an admin assigns wards.
 
-`ward_code` is text with no foreign key yet, like `core.user_store_scope.location_code`. The ward table arrives with the inpatient module (ward/bed model), which adds the key and may change the type then. An admin assigns wards through `/api/v1/admin/users/{userId}/wards` (AHMS-241, needs `user.manage`; see [ward-assignment API](../api/ward-assignment.md)). A change applies from the user's next request, because the principal is built for every request (AHMS-123). Every change is audited with a hash of the ward set before and after. The admin screen is not built yet: it waits for the user screens (AHMS-137, AHMS-141).
+`ward_code` is text with no foreign key yet, like `core.user_store_scope.location_code`. The codes are those of `ipd.ward` (AHMS-74). An admin assigns wards through `/api/v1/admin/users/{userId}/wards` (AHMS-241, needs `user.manage`; see [ward-assignment API](../api/ward-assignment.md)). A change applies from the user's next request, because the principal is built for every request (AHMS-123). Every change is audited with a hash of the ward set before and after. The admin screen is not built yet: it waits for the user screens (AHMS-137, AHMS-141).
