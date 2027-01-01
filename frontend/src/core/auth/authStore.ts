@@ -77,6 +77,8 @@ export const useAuthStore = defineStore('auth', {
     refused: false,
     /** When the request that gave the current session was sent. */
     renewedAt: 0,
+    /** When the server ends this sign-in, by this computer's clock; 0 when it is not known. */
+    endsAt: 0,
   }),
   getters: {
     isSignedIn: (state) => state.accessToken !== null || state.offline,
@@ -93,6 +95,9 @@ export const useAuthStore = defineStore('auth', {
 
     apply(session: SessionResponse, sentAt = Date.now()) {
       this.renewedAt = sentAt
+      // From when the request was sent, so this is never later than the server's own end.
+      this.endsAt =
+        session.sessionSecondsLeft === undefined ? 0 : sentAt + session.sessionSecondsLeft * 1000
       this.refused = false
       this.accessToken = session.accessToken
       this.refreshToken = session.refreshToken
@@ -112,6 +117,7 @@ export const useAuthStore = defineStore('auth', {
       const stale = this.refreshToken ?? savedSession.refreshToken()
       sessionGeneration += 1
       this.renewedAt = Date.now()
+      this.endsAt = 0
       this.refused = false
       this.accessToken = null
       this.refreshToken = null
@@ -146,6 +152,7 @@ export const useAuthStore = defineStore('auth', {
       this.pageHeld = false
       this.refused = false
       this.renewedAt = 0
+      this.endsAt = 0
       savedSession.clear()
     },
 
@@ -234,7 +241,11 @@ export const useAuthStore = defineStore('auth', {
         const limited = error instanceof ApiRequestError && error.status === 429
         if (isRefusal(error) && !limited && generation === sessionGeneration) {
           if (this.locked) this.refused = true
-          else this.clear()
+          else if (this.hasRunOut()) {
+            // The sign-in reached its maximum length while in use: lock, so that what is typed stays.
+            this.lock(false, 'ended')
+            this.refused = true
+          } else this.clear()
         }
         return null
       }
@@ -262,6 +273,10 @@ export const useAuthStore = defineStore('auth', {
       }
       this.pageHeld = this.locked
       return true
+    },
+
+    hasRunOut(): boolean {
+      return this.endsAt > 0 && Date.now() >= this.endsAt
     },
 
     async logout() {
