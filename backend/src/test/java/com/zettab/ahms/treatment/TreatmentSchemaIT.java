@@ -5,6 +5,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.zettab.ahms.support.PostgresIntegrationTest;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -325,5 +329,52 @@ class TreatmentSchemaIT extends PostgresIntegrationTest {
     void theRoomTypeAndOilListsExist() {
         assertThat(jdbc.queryForList("SELECT list_key FROM core.ref_list WHERE list_key LIKE 'therapy_%'",
             String.class)).containsExactlyInAnyOrder("therapy_room_type", "therapy_oil");
+    }
+
+    /** Without the lock on the package, both would count the sessions before the other's use is committed. */
+    @Test
+    void twoSessionsEndingTogetherCannotBothTakeTheLastOne() throws Exception {
+        long patient = patient();
+        long entitlement = entitlement(patient, 1);
+        long first = session(patient, "DONE", null);
+        long second = session(patient, "DONE", null);
+        assertThatThrownBy(() -> whileUncommitted(() -> use(entitlement, first), () -> use(entitlement, second)))
+            .rootCause().hasMessageContaining("the package has no sessions left");
+    }
+
+    /** Without the lock on the session, the change would not see the use that is being recorded. */
+    @Test
+    void aSessionCannotBeMovedWhileItsUseIsBeingRecorded() throws Exception {
+        long patient = patient();
+        long other = patient();
+        long entitlement = entitlement(patient, 1);
+        long session = session(patient, "DONE", null);
+        assertThatThrownBy(() -> whileUncommitted(() -> use(entitlement, session), () -> jdbc.update(
+            "UPDATE treatment.therapy_session SET patient_id = ? WHERE id = ?", other, session)))
+            .rootCause().hasMessageContaining("a session that used a package stays completed or partial");
+    }
+
+    /**
+     * Runs {@code second} on another connection while {@code first} is done but not committed, and commits
+     * {@code first} once {@code second} waits for a lock or has gone through without one.
+     */
+    private void whileUncommitted(Runnable first, Runnable second) throws Exception {
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            Future<?> later = transactions.execute(status -> {
+                first.run();
+                int holder = jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class);
+                Future<?> started = pool.submit(second);
+                long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+                while (!started.isDone() && !jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM pg_stat_activity "
+                        + "WHERE ? = ANY (pg_blocking_pids(pid)))", Boolean.class, holder)) {
+                    assertThat(System.nanoTime()).as("the second change neither waits nor ends").isLessThan(end);
+                }
+                return started;
+            });
+            later.get(20, TimeUnit.SECONDS);
+        } finally {
+            pool.shutdownNow();
+        }
     }
 }
