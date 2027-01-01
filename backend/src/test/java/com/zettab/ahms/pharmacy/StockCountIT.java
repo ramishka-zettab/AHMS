@@ -146,6 +146,25 @@ class StockCountIT extends PostgresIntegrationTest {
     }
 
     @Test
+    void whoeverEnteredAQuantityOrFinishedTheCountCannotDecideIt() throws Exception {
+        long item = StockTestData.item(jdbc);
+        long lot = receive(item, "S1", "Y", "10");
+        Who enterer = new Who("7107", "store1.count:F", "S1:FULL");
+        Who finisher = new Who("7108", "store1.count:F", "S1:FULL");
+        JsonNode count = start(S1, KEEPER1, false);
+        JsonNode saved = fill(S1, enterer, count, lot, "8", "DAMAGE");
+        JsonNode waiting = ok(200, call("POST", S1 + "/" + id(saved) + "/finish", finisher, version(saved)));
+        String approve = APPROVALS + "/" + id(waiting) + "/approve";
+
+        for (Who counter : List.of(KEEPER1, enterer, finisher)) {
+            refused(409, call("POST", approve, new Who(counter.user(), "stock.count.approve:F", "S1:VIEW"),
+                version(waiting)));
+        }
+        assertThat(onHand(lot)).isEqualByComparingTo("10");
+        ok(200, call("POST", approve, ADMIN, version(waiting)));
+    }
+
+    @Test
     void aBlindCountStaysHiddenFromCountersUntilItIsPosted() throws Exception {
         long item = StockTestData.item(jdbc);
         long lot = receive(item, "S1", "X", "10");

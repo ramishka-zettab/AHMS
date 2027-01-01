@@ -145,7 +145,7 @@ Each location path has `POST /` `{blind}`, `GET /`, `GET /{id}`, `PUT /{id}/line
 - **Blind.** `qtyExpected` and `difference` are null on the counting paths until the count is posted. The approval
   path shows them once the count is finished.
 - **Cancel.** Counters cancel only an open count; a finished one is decided on the approval path, by someone who
-  neither started nor finished it, with a full grant. `recount` there marks lots that moved since they were counted.
+  did not start it, finish it or enter a quantity in it, with a full grant. `recount` there marks lots that moved since they were counted.
 - **Finish.** Every line must be counted (400). A lot that moved after its quantity was entered is marked `recount`
   and must be entered again (409). A difference needs a reason from `count_difference_reason` (400, one field per line).
 - **Tolerance.** A percentage of each line's expected quantity: `limits.count_tolerance_raw` for raw materials,

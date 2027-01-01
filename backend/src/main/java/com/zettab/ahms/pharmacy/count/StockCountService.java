@@ -138,8 +138,9 @@ public class StockCountService {
             // One statement, so the quantity and the last entry are read from the same moment.
             jdbc.update("UPDATE pharmacy.stock_count_line c SET qty_counted = ?, difference_reason_code = ?, "
                 + "qty_expected = (SELECT b.on_hand FROM pharmacy.stock_balance b WHERE b.lot_id = c.lot_id), "
-                + "counted_ledger_id = " + LAST_ENTRY + " WHERE c.id = ?",
-                base(item.get(0), line.qtyCounted(), line.unitCode()), line.reasonCode(), line.lineId());
+                + "counted_ledger_id = " + LAST_ENTRY + ", counted_by = ? WHERE c.id = ?",
+                base(item.get(0), line.qtyCounted(), line.unitCode()), line.reasonCode(), who.userId(),
+                line.lineId());
         }
         jdbc.update("UPDATE pharmacy.stock_count SET lock_version = lock_version + 1 WHERE id = ?", id);
         return view(id, false);
@@ -212,8 +213,7 @@ public class StockCountService {
 
     @Transactional
     public StockCountView approve(long id, long lockVersion, AhmsPrincipal who, String ip) {
-        requireDecider(id, who);
-        require(lock(id), lockVersion, StockCountStatus.AWAITING_APPROVAL);
+        lockForDecision(id, lockVersion, who);
         // The difference was true when it was counted, so what moved since does not change it. The ledger refuses
         // it if a lot no longer holds enough.
         post(id, rows(id), who);
@@ -225,8 +225,7 @@ public class StockCountService {
 
     @Transactional
     public StockCountView reject(long id, long lockVersion, AhmsPrincipal who, String ip) {
-        requireDecider(id, who);
-        require(lock(id), lockVersion, StockCountStatus.AWAITING_APPROVAL);
+        lockForDecision(id, lockVersion, who);
         close(id, "STOCK_COUNT_REJECTED", who, ip);
         return view(id, true);
     }
@@ -258,14 +257,20 @@ public class StockCountService {
         }
     }
 
-    /** Deciding needs a full grant, and a second person: nobody decides a count they started or finished. */
-    private void requireDecider(long id, AhmsPrincipal who) {
+    /**
+     * Deciding needs a full grant, and a second person: nobody decides a count they started, finished or entered a
+     * quantity in. Who did is read after the lock, so a finish running at the same moment is seen.
+     */
+    private void lockForDecision(long id, long lockVersion, AhmsPrincipal who) {
         requireReviewable(id, who);
         if (DataScope.of(who).ownRecordsOnly(APPROVE_PERMISSION)) {
             throw new ScopeViolationException("a limited grant cannot decide a stock count");
         }
-        if (jdbc.queryForObject("SELECT count(*) FROM pharmacy.stock_count WHERE id = ? "
-                + "AND (started_by = ? OR finished_by = ?)", Long.class, id, who.userId(), who.userId()) > 0) {
+        require(lock(id), lockVersion, StockCountStatus.AWAITING_APPROVAL);
+        if (jdbc.queryForObject("SELECT count(*) FROM pharmacy.stock_count s WHERE s.id = ? AND (s.started_by = ? "
+                + "OR s.finished_by = ? OR EXISTS (SELECT 1 FROM pharmacy.stock_count_line c "
+                + "WHERE c.stock_count_id = s.id AND c.counted_by = ?))", Long.class, id, who.userId(), who.userId(),
+                who.userId()) > 0) {
             throw new StockCountConflictException("someone who did not count must decide");
         }
     }

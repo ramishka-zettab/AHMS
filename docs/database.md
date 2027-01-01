@@ -477,7 +477,7 @@ is in base units, one row per item and location (the catalogue writes `PH` only)
 unchanged and their places fixed, and the append-only `transfer_variance` (short and damaged quantities per drawn lot).
 
 `V054` (AHMS-109) adds `stock_count.blind`, `finished_by` and `finished_at`, and
-`stock_count_line.counted_ledger_id` (the lot's last entry when it was counted). A location has one unfinished count
+`stock_count_line.counted_ledger_id` (the lot's last entry when it was counted) and `counted_by`. A location has one unfinished count
 (`stock_count_one_unfinished`), a finished count never changes or is deleted, and lines change only while it is open.
 
 ```mermaid
