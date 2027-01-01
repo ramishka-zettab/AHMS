@@ -40,7 +40,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class TransferService {
 
     private static final String COUNTER = "PH";
-    static final Set<String> SENDERS =Set.of("S1", "S2");
+    static final Set<String> SENDERS = Set.of("S1", "S2");
     private static final String COUNTER_PERMISSION = "inventory.receive";
     private static final String ISSUE_PERMISSION = "transfer.issue";
     private static final String READ_PERMISSION = "transfer.receive";
@@ -252,6 +252,10 @@ public class TransferService {
     public PageResult<TransferView> list(TransferStatus status, String from, PageQuery page, AhmsPrincipal who) {
         if (from != null && !SENDERS.contains(from)) {
             throw invalid("from", "Invalid");
+        }
+        // Naming a store is asking for it: refused without the store. The counter receives from both.
+        if (from != null && !actsForCounter(who)) {
+            DataScope.of(who).requireStore(from, StoreAccess.READ, READ_PERMISSION);
         }
         SqlFragment visible = visible(who);
         String where = " WHERE (" + visible.sql() + ")";

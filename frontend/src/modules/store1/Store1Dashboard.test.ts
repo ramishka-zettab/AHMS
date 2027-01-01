@@ -74,6 +74,15 @@ describe('store 1 dashboard', () => {
     expect(wrapper.get('[data-test="low-list"]').text()).toContain('Sample oil')
   })
 
+  it('heads the low list with usable stock, and links only the requests figure', async () => {
+    const wrapper = await show(vi.fn().mockResolvedValue(data))
+
+    expect(wrapper.get('[data-test="low-list"]').text()).toContain(messages.en.stock.column.usable)
+    expect(wrapper.get('[data-test="figure-low"]').attributes('href')).toBeUndefined()
+    expect(wrapper.get('[data-test="figure-expiring"]').attributes('href')).toBeUndefined()
+    expect(wrapper.get('[data-test="figure-requests"]').attributes('href')).toBeDefined()
+  })
+
   it('leaves out requests for someone who may not see transfers', async () => {
     const wrapper = await show(
       vi.fn().mockResolvedValue({ ...data, requestsToIssue: null, requests: [] }),

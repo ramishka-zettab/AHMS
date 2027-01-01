@@ -75,12 +75,15 @@ class Store1ScopeIT extends PostgresIntegrationTest {
         assertThat(get(one, keeper2).statusCode()).isEqualTo(404);
         assertThat(post(one + "/issue", keeper2, issueBody(transfer, "10")).statusCode()).isEqualTo(404);
         assertThat(refusals(keeper2)).isEqualTo(stockPaths.length + 2);
-        JsonNode list = json.readTree(get(TRANSFERS + "?size=100&from=S1", keeper2).body());
-        assertThat(list.get("totalItems").asLong()).isZero();
+        // Asking for the other store's transfers is refused, not answered with an empty list.
+        assertThat(get(TRANSFERS + "?from=S1", keeper2).statusCode()).isEqualTo(403);
+        assertThat(refusals(keeper2)).isEqualTo(stockPaths.length + 3);
+        // The counter receives from Store 1 without holding the store, so it may still ask.
+        assertThat(get(TRANSFERS + "?from=S1", counter).statusCode()).isEqualTo(200);
 
         // A transfer that really does not exist is not a refusal.
         assertThat(get(TRANSFERS + "/999999999", keeper2).statusCode()).isEqualTo(404);
-        assertThat(refusals(keeper2)).isEqualTo(stockPaths.length + 2);
+        assertThat(refusals(keeper2)).isEqualTo(stockPaths.length + 3);
     }
 
     @Test
@@ -122,7 +125,9 @@ class Store1ScopeIT extends PostgresIntegrationTest {
         assertThat(delta(before, after, "expiring")).isEqualTo(2);
         assertThat(delta(before, after, "requestsToIssue")).isEqualTo(1);
         assertThat(after.get("warningDays").asInt()).isEqualTo(90);
-        assertThat(after.get("expiringBatches").size()).isLessThanOrEqualTo(5);
+        // The lists hold everything their figure counts: the screen has nowhere else to show the rest.
+        assertThat(after.get("expiringBatches").size()).isEqualTo(after.get("expiring").asInt());
+        assertThat(after.get("lowStock").size()).isEqualTo(after.get("belowReorder").asInt());
         assertThat(after.get("requests").get(0).get("fromLocation").asString()).isEqualTo("S1");
         assertThat(response.body()).doesNotContain("cost");
         // Without the transfer permission there is nothing about requests.

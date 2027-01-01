@@ -27,13 +27,9 @@ const figures = computed(() => {
       : t('store1.dashboard.expiring', { days: text.number(d.warningDays) })
   return [
     { key: 'items', label: t('store1.dashboard.items'), value: d.items, to: 'store1' },
-    {
-      key: 'low',
-      label: t('store1.dashboard.belowReorder'),
-      value: d.belowReorder,
-      to: 'store1',
-    },
-    { key: 'expiring', label: expiring, value: d.expiring, to: 'store1' },
+    // No link: the lists below are where these are shown; the items page cannot filter to them.
+    { key: 'low', label: t('store1.dashboard.belowReorder'), value: d.belowReorder, to: null },
+    { key: 'expiring', label: expiring, value: d.expiring, to: null },
     ...(d.requestsToIssue === null
       ? []
       : [
@@ -68,7 +64,11 @@ onMounted(async () => {
     <template v-if="data">
       <v-row dense class="mb-2">
         <v-col v-for="figure in figures" :key="figure.key" cols="12" sm="6" md="3">
-          <v-card :to="{ name: figure.to }" class="pa-3" :data-test="`figure-${figure.key}`">
+          <v-card
+            :to="figure.to ? { name: figure.to } : undefined"
+            class="pa-3"
+            :data-test="`figure-${figure.key}`"
+          >
             <div class="text-subtitle-2">{{ figure.label }}</div>
             <div class="text-h4">{{ text.number(figure.value) }}</div>
           </v-card>
@@ -131,7 +131,7 @@ onMounted(async () => {
               <thead>
                 <tr>
                   <th scope="col">{{ t('stock.column.item') }}</th>
-                  <th scope="col">{{ t('stock.column.onHand') }}</th>
+                  <th scope="col">{{ t('stock.column.usable') }}</th>
                   <th scope="col">{{ t('stock.column.reorderLevel') }}</th>
                 </tr>
               </thead>

@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -68,22 +69,33 @@ public class Store1StockService {
         return stock.lots(STORE, itemId);
     }
 
-    /** What the keeper has to act on: counts and the first few of each list. No cost. */
+    /** What the keeper has to act on: counts, every low or expiring row, and the latest requests. No cost. */
     @Transactional(readOnly = true)
     public Store1DashboardView dashboard(AhmsPrincipal principal) {
         requireRead(principal);
         StockAlertsView alerts = stock.alerts(STORE);
         // Expired batches first: they are the more urgent, and both kinds come earliest expiry first.
-        List<AlertLotView> batches = new ArrayList<>(
-            stock.alertLots(STORE, AlertStatus.EXPIRED, FIRST_FEW).items());
-        batches.addAll(stock.alertLots(STORE, AlertStatus.EXPIRING, FIRST_FEW).items());
+        List<AlertLotView> batches = new ArrayList<>(all(page -> stock.alertLots(STORE, AlertStatus.EXPIRED, page)));
+        batches.addAll(all(page -> stock.alertLots(STORE, AlertStatus.EXPIRING, page)));
         PageResult<TransferView> requests = DataScope.of(principal).holds(TRANSFER_KEY)
             ? transfers.list(TransferStatus.REQUESTED, STORE, FIRST_FEW, principal) : null;
         return new Store1DashboardView(stock.items(STORE, null, false, FIRST_FEW).totalItems(), alerts.lowStock(),
             alerts.expired() + alerts.expiring(), alerts.warningDays(),
             requests == null ? null : requests.totalItems(),
-            stock.items(STORE, null, true, FIRST_FEW).items(),
-            batches.stream().limit(FIRST_FEW.size()).toList(), requests == null ? List.of() : requests.items());
+            all(page -> stock.items(STORE, null, true, page)), batches,
+            requests == null ? List.of() : requests.items());
+    }
+
+    /** Every row of a paged list, so a dashboard list holds all that its figure counts. */
+    private static <T> List<T> all(Function<PageQuery, PageResult<T>> read) {
+        List<T> rows = new ArrayList<>();
+        PageResult<T> found;
+        int page = 0;
+        do {
+            found = read.apply(PageQuery.of(page++, PageQuery.MAX_SIZE));
+            rows.addAll(found.items());
+        } while (rows.size() < found.totalItems() && !found.items().isEmpty());
+        return rows;
     }
 
     private static void requireRead(AhmsPrincipal principal) {

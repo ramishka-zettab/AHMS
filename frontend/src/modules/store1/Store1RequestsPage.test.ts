@@ -88,6 +88,56 @@ describe('store 1 requests', () => {
     )
   })
 
+  it('does not read a blank quantity as zero', async () => {
+    const two: Transfer = {
+      ...request,
+      lines: [...request.lines, { ...request.lines[0]!, lineId: 2, itemName: 'Sample herb' }],
+    }
+    const api = fakeApi({ requests: vi.fn().mockResolvedValue(page([two])) })
+    const wrapper = await render(api)
+
+    await wrapper.get('[data-test="send-2"] input').setValue('')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(api.issue).not.toHaveBeenCalled()
+    expect(wrapper.get('[data-test="error"]').text()).toContain(
+      messages.en.store1.requests.badQuantity,
+    )
+  })
+
+  it('keeps what was typed when the list is read again', async () => {
+    const other: Transfer = {
+      ...request,
+      id: 10,
+      lines: [{ ...request.lines[0]!, lineId: 2 }],
+    }
+    const api = fakeApi({ requests: vi.fn().mockResolvedValue(page([request, other])) })
+    const wrapper = await render(api)
+
+    await wrapper.get('[data-test="send-2"] input').setValue('20')
+    await wrapper.get('[data-test="request-9"] form').trigger('submit')
+    await flushPromises()
+
+    const typed = wrapper.get('[data-test="send-2"] input').element as HTMLInputElement
+    expect(typed.value).toBe('20')
+  })
+
+  it('goes back a page when the last request of a page is done', async () => {
+    const pages = vi
+      .fn()
+      .mockResolvedValueOnce({ ...page([request]), page: 1, totalPages: 2 })
+      .mockResolvedValueOnce({ ...page([]), page: 1 })
+      .mockResolvedValueOnce(page([{ ...request, id: 10, transferNo: 'TR-2027-000010' }]))
+    const wrapper = await render(fakeApi({ requests: pages }))
+
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(pages).toHaveBeenLastCalledWith(0)
+    expect(wrapper.text()).toContain('TR-2027-000010')
+  })
+
   it('rejects only with a reason', async () => {
     const api = fakeApi()
     const wrapper = await render(api)

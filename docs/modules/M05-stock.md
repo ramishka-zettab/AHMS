@@ -31,7 +31,9 @@ until the hospital answers Q19.
 ## Store 1 dashboard and requests (AHMS-150)
 - `GET /api/v1/stores/store1/dashboard` (`store1.view`, view access to `S1`): counts of items, items at or below their
   reorder level, expired or expiring batches (`limits.expiry_warning`) and, with `transfer.receive`, requests waiting,
-  with the first 5 of each list. Shown on Home to a full `store1.view` grant.
+  with every low and expiring row and the latest 5 requests. Shown on Home to a full `store1.view` grant.
+- `GET /api/v1/stores/transfers?from=S1` is refused (403, audited) without view access to the store, except for the
+  receiving counter.
 - `/stores/head-office/requests` (`store1.issue`) issues or rejects the waiting requests with the
   [transfer](#transfers-ahms-105) endpoints; buttons need a full `transfer.issue` grant.
 - A read of `S1` items, batches, dashboard, counts or transfers by a user with view-only access to the store writes a

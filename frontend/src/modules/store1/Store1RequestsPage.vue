@@ -31,8 +31,11 @@ const blocked = computed(() => busy.value || !online.value)
 async function load(page = 0): Promise<void> {
   try {
     const result = await api.requests(page)
+    // The last request of a later page was just dealt with.
+    if (!result.items.length && page > 0) return load(page - 1)
     for (const request of result.items) {
-      for (const line of request.lines) sending[line.lineId] = String(line.qtyRequested)
+      // Only new lines: reading again must not replace what the keeper has typed.
+      for (const line of request.lines) sending[line.lineId] ??= String(line.qtyRequested)
     }
     requests.value = result
   } catch (error) {
@@ -56,11 +59,11 @@ async function act(request: Transfer, action: () => Promise<void>, message: stri
 }
 
 function issue(request: Transfer) {
-  const lines = request.lines.map((line) => ({
-    lineId: line.lineId,
-    qty: Number(sending[line.lineId]),
-    unitCode: line.baseUnitCode,
-  }))
+  const lines = request.lines.map((line) => {
+    const typed = String(sending[line.lineId] ?? '').trim()
+    // Number('') is 0, and a blank box must not send nothing of an item.
+    return { lineId: line.lineId, qty: typed ? Number(typed) : NaN, unitCode: line.baseUnitCode }
+  })
   if (lines.some((line) => !(line.qty >= 0)) || !lines.some((line) => line.qty > 0)) {
     failure.value = 'store1.requests.badQuantity'
     return
