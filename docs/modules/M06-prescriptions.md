@@ -23,19 +23,21 @@ dispensed (AHMS-121). The system records; it never suggests a medicine or a dose
 `/api/v1/prescriptions`, see [prescriptions](../api/prescriptions.md).
 
 ## Entities
-`clinical.prescription` and `clinical.prescription_line` (`V051`), `clinical.prescription_photo` (`V062`), see [database](../database.md). Number type `RX`.
+`clinical.prescription` and `clinical.prescription_line` (`V051`), `clinical.prescription_photo` (`V062`),
+`pharmacy.dispensing` and `dispensing_line` (`V063`), statuses in `V064`, see [database](../database.md). Number type `RX`.
 
 ## Rules
 - A prescription is saved already checked; an unchecked one cannot exist.
 - Lines are written with their prescription and never changed, added or removed.
-- A saved prescription is never edited or deleted. The one change is `CHECKED` to `ENTERED_IN_ERROR` with a reason,
-  which frees its paper number.
+- A saved prescription is never edited or deleted; only its status moves. `CHECKED` goes to `PART_DISPENSED`,
+  `DISPENSED`, `SENT_BACK` or `ENTERED_IN_ERROR`; `PART_DISPENSED` to `DISPENSED`; `SENT_BACK` to `ENTERED_IN_ERROR`,
+  which frees its paper number. Nothing dispenses or sends back yet: the endpoints are the next part of AHMS-121.
 - One paper number, one prescription.
 - A patient is found from today's visits or by the exact PID; there is no name search
   ([data scope](../security/data-scope.md)).
 
 ## Settings used
-Reference lists `medicine_frequency` and `medicine_when` (proposed values), number format `RX`.
+Reference lists `medicine_frequency`, `medicine_when` and `prescription_send_back_reason` (proposed values), number format `RX`.
 
 ## Offline mode
 Entry works offline and uploads later (`pharmacy.prescription`), with the temporary number `RX-<device>-0001`. The

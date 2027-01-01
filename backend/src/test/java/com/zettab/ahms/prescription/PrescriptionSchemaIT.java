@@ -215,7 +215,7 @@ class PrescriptionSchemaIT extends PostgresIntegrationTest {
             });
         }
         refused("prescription lines cannot be changed",
-            () -> jdbc.execute("TRUNCATE clinical.prescription_line"));
+            () -> jdbc.execute("TRUNCATE clinical.prescription_line CASCADE"));
     }
 
     @Test

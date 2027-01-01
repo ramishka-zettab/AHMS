@@ -122,7 +122,8 @@ erDiagram
     PATIENT ||--o{ ADMISSION : has
     PATIENT ||--o{ TREATMENT_PLAN : has
     PRESCRIPTION ||--o{ DISPENSING : "is dispensed as"
-    LOT ||--o{ DISPENSING : "supplies"
+    DISPENSING ||--|{ DISPENSING_LINE : has
+    LOT ||--o{ DISPENSING_LINE : "supplies"
     PATIENT ||--o{ CHARGE : "is billed"
     CHARGE |o--o| INVOICE_ITEM : "is invoiced as"
     INVOICE ||--o{ INVOICE_ITEM : has
@@ -390,10 +391,13 @@ erDiagram
     PRESCRIPTION ||--o{ PRESCRIPTION_LINE : lists
     PRESCRIPTION ||--o{ PRESCRIPTION_PHOTO : "is shown by"
 ```
-Built (V051 and V062, AHMS-116): `prescription`, `prescription_line` and `prescription_photo` (rows only added); the others are planned. A prescription is saved already
+Built (V051 and V062, AHMS-116): `prescription`, `prescription_line` and `prescription_photo` (rows only added); the
+others are planned. `V064` (AHMS-121) adds the statuses `PART_DISPENSED`, `DISPENSED` and `SENT_BACK` with the
+send-back reason, person and time; what was dispensed is in `pharmacy.dispensing` and `dispensing_line`. Each
+prescription line keeps `factor_to_base`, its unit in base units when saved. A prescription is saved already
 checked (`checked_at`, `checked_by` not null) with a unique client `entry_key`, RX number and, unless it was entered in
-error, paper number. It holds its visit, patient and doctor. Triggers refuse deleting it and any change except `CHECKED`
-to `ENTERED_IN_ERROR` with reason, time and user; its lines are written in the same transaction and never changed. See
+error, paper number. It holds its visit, patient and doctor. Triggers refuse deleting it and any change but an allowed status change
+(`CHECKED` to any other status, `PART_DISPENSED` to `DISPENSED`, `SENT_BACK` to `ENTERED_IN_ERROR`); its lines are written in the same transaction and never changed. See
 [M06](modules/M06-prescriptions.md).
 
 ### ayurveda
@@ -511,6 +515,9 @@ ledger only for the foreign key lock) and only SELECT on `stock_balance`. See [s
 `V031` (AHMS-268) adds `retired_at`, `retired_by` and `retire_reason` to `lot`. A lot number is unique among the lots
 in use, so a retired lot frees its number. A retired lot never changes and takes no ledger entry.
 
+`dispensing` and `dispensing_line` (`V063`, AHMS-121) record what was given against a prescription, one line per lot in
+base units. Both are append-only.
+
 `store1_item` (`V053`, AHMS-142) keeps how the Head Office store counts a catalogue medicine: a unit and the number of
 them in a carton (above zero). Its reorder level is the `S1` row of `item_reorder_level`. It holds no stock.
 
@@ -552,6 +559,9 @@ erDiagram
     ITEM ||--o{ ITEM_REORDER_LEVEL : "is reordered at"
     STOCK_LOCATION ||--o{ ITEM_REORDER_LEVEL : "keeps"
     ITEM ||--o| STORE1_ITEM : "Head Office list"
+    PRESCRIPTION ||--o{ DISPENSING : "is dispensed as"
+    DISPENSING ||--|{ DISPENSING_LINE : has
+    LOT ||--o{ DISPENSING_LINE : supplies
     ITEM {
         bigint id PK
         varchar code UK
@@ -611,8 +621,6 @@ erDiagram
     SUPPLIER ||--o{ PURCHASE_ORDER : receives
     PURCHASE_ORDER ||--o{ GOODS_RECEIPT : "is received as"
     GOODS_RECEIPT ||--o{ LOT : creates
-    PRESCRIPTION ||--o{ DISPENSING : "is dispensed as"
-    LOT ||--o{ DISPENSING : supplies
 ```
 `SUPPLIER`, `PURCHASE_ORDER` and `GOODS_RECEIPT` are in the plan, but Q16 says no direct buying for now (conflict C10,
 AHMS-170), so they may move or be dropped.
@@ -778,7 +786,7 @@ not map rules to tasks, so keys were chosen from the task titles and each owner 
 | 10 | Inpatient orders stay blocked until allergy status is set | Application check on a stored status | AHMS-87, AHMS-103 |
 | 11 | A skipped medication dose always has a reason | `CHECK` (skipped needs reason) | AHMS-103, AHMS-97 |
 | 12 | A finalised clinical note is locked; changes add a version (`version`, `amends_id`); errors are voided with a reason, never deleted | Status `CHECK`, no update path, new row per amendment | AHMS-90 |
-| 13 | A typed prescription cannot be dispensed until it is checked against the paper | Status column and check in the dispensing transaction. **Built (V051, AHMS-116):** only checked prescriptions can be saved and their lines cannot change; the dispensing check is AHMS-121 | AHMS-116, AHMS-121 |
+| 13 | A typed prescription cannot be dispensed until it is checked against the paper | Status column and check in the dispensing transaction. **Built (V051, AHMS-116):** only checked prescriptions can be saved and their lines cannot change; a dispensing is saved only for a waiting prescription (**Built, V063, AHMS-121**) | AHMS-116, AHMS-121 |
 | 14 | Stock is never edited as a number; it changes only by ledger transactions against a batch or lot with an expiry date | **Built (V024)** for the ledger and balance: append-only triggers, `on_hand` written only by the ledger trigger, `CHECK` not below zero. **Built (V026, AHMS-75):** `StockService` is the only writer, with a test that says so | AHMS-72, AHMS-75 |
 | 15 | Dispensing, the stock reduction and the charge are one transaction; an expired or unavailable batch cannot be dispensed, even by override | Transaction; `CHECK`/service on expiry. **Built (AHMS-75):** `StockService` refuses an expired or held lot, with no override; the charge is AHMS-121 | AHMS-121, AHMS-75 |
 | 16 | Stock moves between locations only by a transfer document, sent then confirmed; transfers balance between locations | **Built (V034, AHMS-105):** `TRANSFER_OUT` at issue, `TRANSFER_IN` at receipt; what did not arrive usable is on `transfer_variance`; finished transfers cannot change | AHMS-105 |
@@ -809,6 +817,7 @@ not map rules to tasks, so keys were chosen from the task titles and each owner 
 | 41 | Every export and print of a report is logged, and the log cannot be changed | **Built (V038, AHMS-146):** append-only triggers and `CHECK`s on `audit.print_log`; written in one transaction with the audit row | AHMS-146 |
 | 42 | A recorded price is never edited or deleted; a waiting one is decided once, and never approved by its proposer; one waiting change per item | **Built** (`V052`). Trigger, `CHECK`s and a partial unique index | AHMS-86 |
 | 43 | A Head Office store item's carton size is above zero | **Built** (`V053`). CHECK on `pharmacy.store1_item` | AHMS-142 |
+| 44 | A dispensing and its lines are never changed or deleted; a prescription line is given in one dispensing only, from lots of its own medicine; prescription statuses move only forward | **Built** (`V063`, `V064`). Triggers and `CHECK`s; no line gets more than was prescribed, and a dispensed prescription is not sent back or marked entered in error | AHMS-121 |
 
 Rule 14 and rule 15 meet offline dispensing, where two computers may dispense the last units. Stock never goes below
 zero: `StockService` refuses the second upload as `INSUFFICIENT`, and the module that uploads it keeps both versions as

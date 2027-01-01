@@ -54,6 +54,7 @@ Every value below is a **proposal** from the system plan or a typical value; non
 | `mar_skip_reason` | Medicine dose skip reasons | System plan MAR, "a skipped dose needs a reason" (values proposed) | PATIENT_REFUSED, FASTING, AWAY_AT_THERAPY, VOMITED, HELD_BY_DOCTOR, OTHER |
 | `medicine_frequency` | Medicine frequencies | Prescription entry (AHMS-116, proposed) | ONCE_DAILY, TWICE_DAILY, THREE_TIMES_DAILY, FOUR_TIMES_DAILY, AS_NEEDED |
 | `medicine_when` | When to take a medicine | Prescription entry (AHMS-116, proposed) | BEFORE_MEALS, AFTER_MEALS, WITH_MEALS, AT_BEDTIME, EXTERNAL_ONLY. `EXTERNAL_ONLY` makes a line external; do not give the code another meaning |
+| `prescription_send_back_reason` | Prescription send-back reasons | Dispensing (AHMS-121, proposed, pending sign-off) | DOES_NOT_MATCH_PAPER, UNCLEAR, ALLERGY, OTHER |
 | `city` | Cities | Patient contact (AHMS-46) | (no items; from the hospital) |
 | `medicine_form` | Medicine forms | Stock engine (AHMS-72) | (no items; from the hospital) |
 | `raw_material_kind` | Raw material kinds | Raw materials master (AHMS-21) | BARK, ROOTS, SEEDS, POWDER, OIL, MILK, GHEE, RESIN, BINDER, FRESH_LEAVES. A kind added by an admin has no default shelf life setting |
