@@ -7,7 +7,7 @@ AHMS-42, step 2. SC3: **work offline, reconnect, and nothing is lost or doubled.
 - **Based on:** system plan, "Try it: an hour without internet"; prototype v10, walkthrough "A morning without internet".
 
 The plan also registers, dispenses and takes a payment while offline, and v10 shows a sync status page and the evening print. Only
-patient registration, walk-in check-in, therapy sessions and bed states are part of this test so far, so the actions here are three registrations, one walk-in, one therapy session and one bed. Each later module adds its own action
+patient registration, walk-in check-in, therapy sessions, bed states and paper prescription entry can be saved offline so far, so the actions here are three registrations, one walk-in, one therapy session, one bed and one prescription. Each later module adds its own action
 (see [Adding a module](#adding-a-module)).
 
 **Not covered:** this run does not force a change to be sent twice (a reply lost during upload), because a tester cannot time that
@@ -127,6 +127,21 @@ there once as the nurse and open **Beds and wards**.
   → verify: on the third device, as the nurse, the bed is blocked with the reason typed, **Beds and wards** on computer C
   shows no "server refused" notice, and `/sync` there shows no refused entry.
 
+## Paper prescription
+
+A paper prescription typed without a connection (AHMS-116). **Before step 4**, make one more user with the Pharmacist
+role, add one invented medicine (`/pharmacy/medicines`; its form is added under Reference data), and on computer A sign
+in once as the pharmacist, open **Prescriptions** and sign out. Do this after the walk-in of a patient of today is on the
+server: a computer only offers the visits it fetched.
+
+- **P1.** After W2, still offline, sign in as the pharmacist on computer A and open **Prescriptions**. Type the PID of a
+  patient checked in today, choose the doctor, type an unused paper number and one line, tick "Checked every line against
+  the paper" and press **Save prescription**.
+  → verify: a number like `RX-TSTA1-0001` and "Saved on this computer". Write it in the [results log](#results-log).
+- **P2.** After step 11, on the pharmacist's screen under **Ready to dispense**.
+  → verify: the prescription is listed **exactly once**, with a permanent `RX-` number, the P1 number beside it, the paper
+  number and the right patient. (Sign in as the pharmacist on computer A so that it uploads.)
+
 ## A stuck entry (AHMS-273)
 
 Run this after the pass above, on computer A, with the server's `OFFLINE_RECOVERY_KEY` set and `offline.admin_alert` at its
@@ -167,7 +182,7 @@ limited patient access shows no patients, which would look like lost work.
 ## Pass or fail
 
 **Pass:** on both computers, all eight patients are on the server exactly once, each with its own permanent number; `Test W1` is there
-once with the W2 token once in the doctor's queue (W3); the therapy session is done and used the package once (S3); the bed is blocked with its reason (B2); and no entry was lost, typed again, refused or left waiting.
+once with the W2 token once in the doctor's queue (W3); the therapy session is done and used the package once (S3); the bed is blocked with its reason (B2); the prescription is listed once (P2); and no entry was lost, typed again, refused or left waiting.
 
 Anything else is a **fail**. So is a result nobody wrote down.
 
@@ -199,6 +214,7 @@ Copy this block for each run. Keep the filled copy in this folder as `sc3-result
 | Walk-in token (W2), and found in the queue (W3) | | not run |
 | Therapy session done, package sessions used (S3) | not run | |
 | Bed blocked with its reason, nothing refused (B2) | not run | |
+| Prescription number (P1), and listed once (P2) | | not run |
 | Result (pass/fail) and notes | | |
 
 ## After
@@ -216,8 +232,8 @@ A module that works offline adds one action to steps 5 and 9 and one server chec
 | OPD | Quick-register a walk-in and issue a token ([above](#walk-in-check-in)) | One patient; the token once in the doctor's queue |
 | Treatment | Start and end a therapy session ([above](#therapy-session)) | The session done; the package used once |
 | Inpatient | Reserve, free and block a bed on the ward's main computer ([above](#bed-board)) | The bed in its last state, nothing refused |
-| Pharmacy | Type a paper prescription and dispense | One prescription; stock reduced once |
+| Pharmacy | Type a paper prescription ([above](#paper-prescription)); dispensing when it is built | One prescription; stock reduced once |
 | Cashier | Take a payment | One receipt; amount counted once |
 
-The Patient, OPD, Treatment and Inpatient rows are written. They can run once the items in [Before this can be run](#before-this-can-be-run) are in place. The others are
+The Patient, OPD, Treatment, Inpatient and prescription entry actions are written. They can run once the items in [Before this can be run](#before-this-can-be-run) are in place. The others are
 the plan's intent and are written when their screens exist.
