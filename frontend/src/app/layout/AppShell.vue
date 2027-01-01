@@ -56,6 +56,7 @@ let keepAlive: ReturnType<typeof setInterval> | undefined
 function renewIfActive() {
   cancelRenewSoon()
   idle.expireIfDue()
+  if (auth.hasRunOut()) auth.lock(false, 'ended')
   if (!auth.isSignedIn || auth.locked || idle.lastActivityAt <= auth.renewedAt) return
   lastTryAt = Date.now()
   void auth.refresh()

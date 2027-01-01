@@ -90,8 +90,8 @@ One queue per doctor, restarting each day. Every endpoint needs `appointment.man
   so nothing is charged.
 - **Walk-ins:** `QueueService.walkIn` creates the visit and its `W` token; its screen is AHMS-100.
 - **Waiting-room screen** (`/queue/display`): signed in like any page. Opening it locks the session, so it keeps
-  refreshing but leaving it asks for the password. Because it keeps refreshing, its session does not time out; if the server
-  refuses the session (sign-out, disabled user), the screen goes to sign-in. Use an account with only `appointment.manage` on the TV.
+  refreshing but leaving it asks for the password. Because it keeps refreshing, its session does not time out when idle, but it ends after
+  `security.session_max_length` like any other; when the server refuses the session (that, sign-out, disabled user), the screen goes to sign-in. Use an account with only `appointment.manage` on the TV.
 - **Locked queue board:** it stops refreshing until it is unlocked, and a token slip that was open is hidden.
 - **Offline:** the queue needs the server.
 

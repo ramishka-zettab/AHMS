@@ -25,6 +25,11 @@ class SignInSettings {
         return Duration.ofMinutes(required(SettingKeys.SECURITY_IDLE_TIMEOUT));
     }
 
+    /** How long after sign-in a session ends, however much it is used (AHMS-290). */
+    Duration sessionMaxLength() {
+        return Duration.ofHours(required(SettingKeys.SECURITY_SESSION_MAX_LENGTH));
+    }
+
     Duration accessTokenLifetime() {
         return Duration.ofMinutes(required(SettingKeys.SECURITY_ACCESS_TOKEN_LIFETIME));
     }
