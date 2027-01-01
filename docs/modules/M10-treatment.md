@@ -1,7 +1,8 @@
 # M10 · Treatment
 
 - **Jira epic:** M10 · Treatment
-- **Built so far:** AHMS-48 (tables, therapy catalogue), AHMS-53 (packages and entitlements)
+- **Built so far:** AHMS-48 (tables, therapy catalogue), AHMS-53 (packages and entitlements),
+  AHMS-61 (treatment plans)
 
 ## Purpose
 The therapies the hospital gives, the packages it sells, each patient's treatment plan and the therapy sessions.
@@ -15,25 +16,32 @@ item, usual oil and temperature, in use or not.
 **Patient packages** (`/packages`, reception, cashier, admin): each package sold, with sessions used and left, the last valid
 day and its state; sell a package at a visit of today; cancel an unused one.
 
+**Treatment plans** (`/treatment-plans`, doctor, therapist): find a patient by number, type the plan from the doctor's paper
+(therapy, days, how often, time), change it, and see its days against the package.
+
 ## API group
-`/api/v1/treatment`: [therapies](../api/therapies.md), [packages](../api/packages.md).
+`/api/v1/treatment`: [therapies](../api/therapies.md), [packages](../api/packages.md),
+[treatment plans](../api/treatment-plans.md).
 
 ## Entities
-Schema `treatment`, `V056` and `V057` ([database](../database.md#treatment)). `therapy`, `package_def` and
-`package_entitlement` have a service and a screen; the other tables are filled by AHMS-61 (plans), AHMS-65 (rooms,
-therapists, sessions) and AHMS-69 (session record, which calls `EntitlementService.useSession`).
+Schema `treatment`, `V056` to `V058` ([database](../database.md#treatment)). Therapies, packages and plans have a
+service and a screen; the other tables are filled by AHMS-65 (rooms, therapists, sessions) and AHMS-69 (session record, which calls `EntitlementService.useSession`).
 
 ## Rules
 - A therapy takes 10 to 180 minutes and needs 1 to 4 staff.
 - Its price is an item of the price list in the category `THERAPY`; the therapy holds no amount. A charge keeps the
   price of its service date, so a new price reaches new charges only.
 - A therapy is never deleted, only taken out of use.
-- A package session is used once, only by a completed or partial session of the same patient, and never beyond the
+- **One package session is one therapy day** (AHMS-61; project owner, 2027-01-01): the completed or partial sessions of
+  one day use one package session together. A session counts once, only for the same patient, and never beyond the
   sessions bought. The database enforces it.
 - A package is charged once, when it is sold. Using a session sends no charge.
 - It can be used from the day of sale for `limits.package_validity` days, that day included.
 - Only a package with no used session can be cancelled, within `limits.package_cancel_window` days of the sale; the whole
   charge is reversed (project owner, 2027-01-01). Refunding part of a used package is AHMS-135.
+- A plan is versioned: a change adds a version, and earlier ones are kept as they were. The system records the plan; it
+  never proposes one.
+- A planned day outside its package's valid days, or after the last free session, is shown as charged separately.
 
 ## Therapy defaults
 None is in code, and none has a starting value: the hospital supplies them (Q26).
@@ -55,7 +63,7 @@ None is in code, and none has a starting value: the hospital supplies them (Q26)
 | `limits.package_nearly_used` (starts at 2, from AHMS-53) | nothing is called nearly used up |
 
 ## Offline mode
-The catalogues need a connection, like the price list. So does selling or cancelling a package, because it sends or
+The catalogues and the plans need a connection, like the price list. So does selling or cancelling a package, because it sends or
 reverses a charge.
 
 ## Charges emitted
@@ -67,11 +75,12 @@ Cancelling reverses it. Sessions outside a package (AHMS-69) will send theirs.
 
 ## Permissions
 `settings.edit`, full grant, for the catalogues. `package.sell` to sell (full) or only see the list (limited), and
-`package.cancel` to cancel ([defaults](../security/rbac-permissions.md)).
+`package.cancel` to cancel. `treatment.plan.manage`, full grant, for plans ([defaults](../security/rbac-permissions.md)).
 
 ## Open decisions
 - When package money counts as revenue (C21, AHMS-195). Built as the plan has it: one charge at the sale.
 - No package, price, validity or cancellation period is known yet (Q26).
 - `package.cancel` for Admin only is a proposal.
+- On which days "twice a week" falls: built as the 1st and 4th day of each 7 days, counted from the line's first day.
 - No therapy, room type, oil or slot time is known yet (Q26: real values needed before go-live).
 - No screen maintains therapy rooms and therapist profiles; AHMS-65 needs both.

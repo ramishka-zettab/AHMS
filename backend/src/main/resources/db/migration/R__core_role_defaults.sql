@@ -72,6 +72,7 @@ JOIN (VALUES
     ('DOCTOR', 'nursing.note', false),
     ('DOCTOR', 'vitals.record', false),
     ('DOCTOR', 'therapy.session.record', true),
+    ('DOCTOR', 'treatment.plan.manage', false),
     ('DOCTOR', 'settings.clinical.approve', false),
 
     ('NURSE', 'patient.view', false),
@@ -84,6 +85,7 @@ JOIN (VALUES
 
     ('THERAPIST', 'patient.view', true),
     ('THERAPIST', 'consultation.view', true),
+    ('THERAPIST', 'treatment.plan.manage', false),
     ('THERAPIST', 'therapy.session.record', false),
 
     ('PHARMACIST', 'patient.view', true),

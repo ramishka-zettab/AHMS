@@ -405,7 +405,8 @@ erDiagram
 ### treatment
 
 **Built** (`V056`, AHMS-48): `therapy`, `therapy_room`, `therapist_profile` (sex required), `package_def`,
-`package_entitlement` (a package sold to a patient), `entitlement_usage` (one row per session taken from it),
+`package_entitlement` (a package sold to a patient), `entitlement_usage` (one row per therapy session counted against
+it; the sessions of one day use one package session together),
 `treatment_plan`, `treatment_plan_line` and `therapy_session`. Nothing is seeded. See [M10](modules/M10-treatment.md).
 
 - No amount is stored: a therapy and a package point at `billing.price_item`. The service checks that a therapy's item is
@@ -417,7 +418,9 @@ erDiagram
 - `V057` (AHMS-53): a package is sold at a visit or an admission, once per `request_key`, and points at its one charge. It
   is used only by a session within its days (Asia/Colombo). Only an unused package is cancelled, with who, when and why;
   a cancelled one is never used or changed again.
-- Plan versions (AHMS-61), and who gives a session, where, and the clash rules (AHMS-65) are not in the tables yet. `ipd.admission.package_id` still has no foreign key.
+- `V058` (AHMS-61): a change of a plan adds a `treatment_plan_version` with its start date, package and lines. Versions
+  and lines are never changed or deleted, and the package belongs to the plan's patient.
+- Who gives a session, where, and the clash rules (AHMS-65) are not in the tables yet. `ipd.admission.package_id` still has no foreign key.
 ```mermaid
 erDiagram
     PRICE_ITEM ||--o{ THERAPY : prices
@@ -425,7 +428,9 @@ erDiagram
     APP_USER ||--o| THERAPIST_PROFILE : "is a"
     PATIENT ||--o{ TREATMENT_PLAN : has
     ADMISSION |o--o{ TREATMENT_PLAN : has
-    TREATMENT_PLAN ||--o{ TREATMENT_PLAN_LINE : lists
+    TREATMENT_PLAN ||--|{ TREATMENT_PLAN_VERSION : "is versioned in"
+    TREATMENT_PLAN_VERSION ||--o{ TREATMENT_PLAN_LINE : lists
+    PACKAGE_ENTITLEMENT |o--o{ TREATMENT_PLAN_VERSION : "is planned with"
     THERAPY ||--o{ TREATMENT_PLAN_LINE : "is planned as"
     PACKAGE_DEF ||--o{ PACKAGE_ENTITLEMENT : "is sold as"
     PATIENT ||--o{ PACKAGE_ENTITLEMENT : holds
@@ -765,7 +770,7 @@ not map rules to tasks, so keys were chosen from the task titles and each owner 
 | 20 | A charge is unique per source module, source record and idempotency key; a retry never bills twice | **Built** (`V005`). Unique on (source module, source id, key) and on the key alone, so a key reused for another source is a conflict; `ChargeService.emit` returns the existing row | AHMS-154 |
 | 21 | Finalised invoices and payments are never edited; corrections are refunds, reversals, credit notes | Status `CHECK`; no update path; separate tables | AHMS-115, AHMS-119, AHMS-135 |
 | 22 | A payment's allocations never exceed the payment; an advance stays a liability until allocated | Transaction; `CHECK` on the allocated total | AHMS-119, AHMS-122 |
-| 23 | A package session is consumed once and reduces the entitlement without creating new revenue | **Built** (`V056`, `V057`): unique session on `entitlement_usage`; a trigger locks the entitlement and refuses a use beyond the sessions bought, outside its days, of a cancelled package, by another patient's session, or by one not completed or partial; uses are append-only. `EntitlementService` sells with one charge per request and records a use without one | AHMS-53, AHMS-69 |
+| 23 | A package session is consumed once and reduces the entitlement without creating new revenue | **Built** (`V056`, `V057`): unique session on `entitlement_usage`; the sessions of one day count as one; a trigger locks the entitlement and refuses a use beyond the sessions bought, outside its days, of a cancelled package, by another patient's session, or by one not completed or partial; uses are append-only. `EntitlementService` sells with one charge per request and records a use without one | AHMS-53, AHMS-69 |
 | 24 | The cashier session records expected and counted amounts; closing waits for the upload | Columns; service check against pending sync | AHMS-138 |
 | 25 | A change uploaded twice is recorded once; two edits of one record both survive as a conflict; money and stock are never overwritten automatically | **Built:** idempotency key (primary key `(device_id, idempotency_key)`, AHMS-157); conflicts (`V023`, AHMS-28): version check on `patient.update`, and CHECK `conflict_money_and_stock_need_a_correction` | AHMS-157, AHMS-28 |
 | 26 | Each device has a registered short name; receipt and temporary numbers carry it so they never clash | **Built** (`V009`). `UNIQUE` short name, kept even after a device is revoked; at most one active ward main computer per department; only a hash of the device credential is stored | AHMS-155 |

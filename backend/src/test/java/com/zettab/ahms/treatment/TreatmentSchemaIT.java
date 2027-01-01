@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.zettab.ahms.support.PostgresIntegrationTest;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -95,13 +96,20 @@ class TreatmentSchemaIT extends PostgresIntegrationTest {
         + "cancelled_by = 'test', cancel_reason = 'Test' WHERE id = ?";
 
     private long plan(long patient) {
-        return id("INSERT INTO treatment.treatment_plan (patient_id, start_date, created_by) "
-            + "VALUES (?, DATE '2027-01-01', 'test')", patient);
+        return id("INSERT INTO treatment.treatment_plan (patient_id, request_key, created_by) "
+            + "VALUES (?, ?, 'test')", patient, unique());
+    }
+
+    private long planVersion(long plan, int version, Long entitlement) {
+        jdbc.update("INSERT INTO treatment.treatment_plan_version (plan_id, version, start_date, entitlement_id, "
+            + "created_by) VALUES (?, ?, DATE '2027-01-01', ?, 'test')", plan, version, entitlement);
+        return plan;
     }
 
     private long line(int from, int to, String frequency) {
-        return id("INSERT INTO treatment.treatment_plan_line (plan_id, therapy_id, from_day, to_day, frequency, "
-            + "start_time) VALUES (?, ?, ?, ?, ?, TIME '09:00')", plan(patient()), therapy(), from, to, frequency);
+        return id("INSERT INTO treatment.treatment_plan_line (plan_id, version, therapy_id, from_day, to_day, "
+            + "frequency, start_time) VALUES (?, 1, ?, ?, ?, ?, TIME '09:00')", planVersion(plan(patient()), 1, null),
+            therapy(), from, to, frequency);
     }
 
     private long session(long patient, String status, String reason) {
@@ -228,6 +236,44 @@ class TreatmentSchemaIT extends PostgresIntegrationTest {
         refused("treatment_plan_line_frequency", () -> line(1, 2, "HOURLY"));
     }
 
+    /** AHMS-61: a change of a plan is a new version, and the earlier ones stay as they were. */
+    @Test
+    void aVersionOfAPlanIsNeverChangedOrDeleted() {
+        for (String sql : List.of("UPDATE treatment.treatment_plan_version SET start_date = start_date + 1 "
+            + "WHERE plan_id = ?", "DELETE FROM treatment.treatment_plan_version WHERE plan_id = ?")) {
+            refused("never changed or deleted", () -> jdbc.update(sql, planVersion(plan(patient()), 1, null)));
+        }
+        refused("never changed or deleted", () -> jdbc.update(
+            "UPDATE treatment.treatment_plan_line SET to_day = 9 WHERE id = ?", line(1, 2, "DAILY")));
+        refused("never changed or deleted", () -> jdbc.update(
+            "DELETE FROM treatment.treatment_plan_line WHERE id = ?", line(1, 2, "DAILY")));
+    }
+
+    @Test
+    void aPlanVersionCountsFromOneAndExistsOnce() {
+        refused("treatment_plan_version_number", () -> planVersion(plan(patient()), 0, null));
+        refused("treatment_plan_version_pkey", () -> planVersion(planVersion(plan(patient()), 1, null), 1, null));
+        refused("treatment_plan_line_version_fkey", () -> id("INSERT INTO treatment.treatment_plan_line (plan_id, "
+            + "version, therapy_id, from_day, to_day, frequency, start_time) VALUES (?, 2, ?, 1, 1, 'DAILY', "
+            + "TIME '09:00')", planVersion(plan(patient()), 1, null), therapy()));
+    }
+
+    @Test
+    void aPlanUsesAPackageOfItsOwnPatient() {
+        rolledBack(() -> {
+            long patient = patient();
+            planVersion(plan(patient), 1, entitlement(patient, 1));
+        });
+        refused("another patient", () -> planVersion(plan(patient()), 1, entitlement(patient(), 1)));
+    }
+
+    @Test
+    void aRequestMakesOnePlan() {
+        refused("treatment_plan_request_key_key", () -> jdbc.update(
+            "UPDATE treatment.treatment_plan SET request_key = 'TEST-SAME' WHERE id IN (?, ?)", plan(patient()),
+            plan(patient())));
+    }
+
     @ParameterizedTest
     @CsvSource({"SCHEDULED,false", "IN_PROGRESS,false", "DONE,false", "PARTIAL,true", "SKIPPED,true",
         "CANCELLED,true", "NO_SHOW,true"})
@@ -264,9 +310,29 @@ class TreatmentSchemaIT extends PostgresIntegrationTest {
             long patient = patient();
             long entitlement = entitlement(patient, 2);
             use(entitlement, session(patient, "DONE", null));
-            use(entitlement, session(patient, "PARTIAL", "TEST"));
-            use(entitlement, session(patient, "DONE", null));
+            use(entitlement, onDay(session(patient, "PARTIAL", "TEST"), 1));
+            use(entitlement, onDay(session(patient, "DONE", null), 2));
         });
+    }
+
+    /** One package session is one therapy day (AHMS-61): the sessions of a day use one together. */
+    @Test
+    void theSessionsOfOneDayUseOnePackageSession() {
+        rolledBack(() -> {
+            long patient = patient();
+            long entitlement = entitlement(patient, 1);
+            use(entitlement, session(patient, "DONE", null));
+            assertThat(use(entitlement, session(patient, "PARTIAL", "TEST"))).isPositive();
+            assertThat(jdbc.update("UPDATE treatment.package_entitlement SET valid_to = valid_to + 1 WHERE id = ?",
+                entitlement)).isEqualTo(1);
+        });
+    }
+
+    /** Moves a session some days on, before it uses a package. */
+    private long onDay(long session, int plusDays) {
+        jdbc.update("UPDATE treatment.therapy_session SET starts_at = now() + ? * interval '1 day' WHERE id = ?",
+            plusDays, session);
+        return session;
     }
 
     @Test
@@ -307,7 +373,8 @@ class TreatmentSchemaIT extends PostgresIntegrationTest {
             long entitlement = usedEntitlement();
             long patient = jdbc.queryForObject("SELECT patient_id FROM treatment.package_entitlement WHERE id = ?",
                 Long.class, entitlement);
-            use(entitlement, session(patient, "DONE", null));
+            jdbc.update("UPDATE treatment.package_entitlement SET sessions_total = 2 WHERE id = ?", entitlement);
+            use(entitlement, onDay(session(patient, "DONE", null), 1));
             jdbc.update(total, 1, entitlement);
         });
         refused("a used package keeps its patient", () -> jdbc.update(

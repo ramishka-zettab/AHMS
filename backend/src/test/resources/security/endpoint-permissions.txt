@@ -176,6 +176,9 @@ POST /api/v1/treatment/entitlements/{id}/cancel package.cancel
 GET /api/v1/treatment/packages settings.edit
 POST /api/v1/treatment/packages settings.edit
 PUT /api/v1/treatment/packages/{id} settings.edit
+POST /api/v1/treatment/plans treatment.plan.manage
+POST /api/v1/treatment/plans/lookup treatment.plan.manage
+PUT /api/v1/treatment/plans/{id} treatment.plan.manage
 GET /api/v1/treatment/therapies settings.edit
 POST /api/v1/treatment/therapies settings.edit
 PUT /api/v1/treatment/therapies/{id} settings.edit

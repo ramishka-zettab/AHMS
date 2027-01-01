@@ -16,6 +16,7 @@ VALUES
     ('diagnosis.edit',          'Record and change a diagnosis', 'clinical'),
     ('vitals.record',           'Record vital signs', 'clinical'),
     ('therapy.session.record',  'Record a therapy session', 'clinical'),
+    ('treatment.plan.manage',   'Enter treatment plans and book therapy sessions', 'clinical'),
     ('admission.create',        'Admit a patient to a ward', 'inpatient'),
     ('discharge.authorize',     'Authorise a patient''s discharge', 'inpatient'),
     ('bed.allocate',            'Allocate a patient to a bed or move them to another bed', 'inpatient'),

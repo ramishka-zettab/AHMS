@@ -52,6 +52,12 @@ shows the patient with an exact PID and today's visits (audited). There is no na
 `patient.view` grant: the Patient records rule above is unchanged. By default Reception, Cashier and Admin (limited: sees
 the list, sells nothing).
 
+### Treatment plans (AHMS-61)
+
+With a full `treatment.plan.manage` grant (Doctor and Therapist by default) the plan screen shows the patient with an exact
+PID: name, open admission, packages and treatment plans (audited). There is no name search and no money is shown. This
+lets a therapist reach a plan before any session is assigned to them; it is not a `patient.view` grant.
+
 ### Clinical history (AHMS-112)
 
 `GET /api/v1/patients/{id}/history` needs a full `consultation.view` grant and a full `patient.view` grant, so by default only the Doctor reads it. Admin holds no `consultation.view` by default and is refused, although the table above says Admin sees everything; an admin can grant it. Every view is audited. See [patient-history](../api/patient-history.md).

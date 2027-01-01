@@ -76,6 +76,12 @@ export const MENU: readonly MenuItem[] = [
     permission: 'queue.serve',
   },
   {
+    name: 'treatment-plans',
+    path: '/treatment-plans',
+    labelKey: 'menu.treatmentPlans',
+    permission: 'treatment.plan.manage',
+  },
+  {
     name: 'beds',
     path: '/beds',
     labelKey: 'menu.beds',

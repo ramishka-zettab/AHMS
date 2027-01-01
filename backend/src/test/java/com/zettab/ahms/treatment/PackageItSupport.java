@@ -83,6 +83,32 @@ abstract class PackageItSupport extends PostgresIntegrationTest {
         return JSON.readTree(created.body());
     }
 
+    long id(String sql, Object... args) {
+        return jdbc.queryForObject(sql + " RETURNING id", Long.class, args);
+    }
+
+    long patient(String number) {
+        return id("INSERT INTO patient.patient (pid, first_name, sex_code, date_of_birth, preferred_language, "
+            + "patient_type_default) VALUES (?, 'Test', 'M', DATE '1980-01-01', 'EN', 'PAYING')", number);
+    }
+
+    long doctor() {
+        return id("INSERT INTO opd.doctor_profile (user_id, registration_number) VALUES (?, ?)",
+            id("INSERT INTO core.app_user (username, display_name) VALUES (?, 'Test doctor')",
+                unique().toLowerCase()), unique());
+    }
+
+    long visit(long ofPatient, String type, int daysAgo) {
+        return id("INSERT INTO opd.visit (visit_no, patient_id, doctor_id, visit_date, visit_type, source, created_by) "
+            + "VALUES (?, ?, ?, ?, ?, 'WALK_IN', 'test')", unique(), ofPatient, doctor(), today().minusDays(daysAgo),
+            type);
+    }
+
+    long packageOf(int sessions) throws Exception {
+        return createPackage(packageBody(priceItem("PACKAGE", "42000.00")).put("sessions", sessions)).get("id")
+            .asLong();
+    }
+
     static void refused(HttpResponse<String> response, String field, String code) {
         assertThat(response.statusCode()).as(response.body()).isEqualTo(400);
         JsonNode issue = JSON.readTree(response.body()).get("fieldErrors").get(0);

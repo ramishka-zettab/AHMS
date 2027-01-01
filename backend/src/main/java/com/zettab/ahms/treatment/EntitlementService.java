@@ -25,13 +25,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Packages sold to patients (AHMS-53): bought once and charged once; each completed or partial session uses one and
- * sends no charge. Audit rows carry ids, never the reason text. The rules of a use are also kept by the database
+ * Packages sold to patients (AHMS-53): bought once and charged once. A day with a completed or partial session uses one
+ * package session, however many therapies it had, and sends no charge. Audit rows carry ids, never the reason text. The rules of a use are also kept by the database
  * (V056, V057).
  */
 @Service
@@ -51,7 +52,9 @@ public class EntitlementService {
         + "WHEN e.valid_to < ?::date THEN 'EXPIRED' WHEN e.sessions_total - u.used <= ? THEN 'NEARLY_USED' "
         + "ELSE 'ACTIVE' END AS state "
         + "FROM treatment.package_entitlement e JOIN treatment.package_def p ON p.id = e.package_id "
-        + "CROSS JOIN LATERAL (SELECT count(*) AS used FROM treatment.entitlement_usage WHERE entitlement_id = e.id) u";
+        + "CROSS JOIN LATERAL (SELECT count(DISTINCT treatment.session_day(s.starts_at)) AS used "
+        + "FROM treatment.entitlement_usage n JOIN treatment.therapy_session s ON s.id = n.session_id "
+        + "WHERE n.entitlement_id = e.id) u";
 
     private final JdbcTemplate jdbc;
     private final PackageService packages;
@@ -166,6 +169,22 @@ public class EntitlementService {
             total == null ? 0 : total);
     }
 
+    /** Every package of a patient, newest first. */
+    @Transactional(readOnly = true)
+    public List<EntitlementView> ofPatient(long patientId) {
+        List<Object> args = new ArrayList<>(rowArgs());
+        args.add(patientId);
+        return views(ROWS + " WHERE e.patient_id = ? ORDER BY e.id DESC", args);
+    }
+
+    /** The days that used a session of the package. */
+    @Transactional(readOnly = true)
+    public Set<LocalDate> usedDays(long entitlementId) {
+        return Set.copyOf(jdbc.queryForList("SELECT DISTINCT treatment.session_day(s.starts_at) "
+            + "FROM treatment.entitlement_usage u JOIN treatment.therapy_session s ON s.id = u.session_id "
+            + "WHERE u.entitlement_id = ?", LocalDate.class, entitlementId));
+    }
+
     /**
      * Cancels a package nobody used and reverses its charge. Again on a cancelled package changes nothing.
      *
@@ -193,9 +212,10 @@ public class EntitlementService {
     }
 
     /**
-     * Takes one session from a package, in the caller's transaction. For the session record (AHMS-69), after the
-     * session got its final status. A completed or partial session uses one; a skipped one uses none. The same session
-     * again changes nothing. No charge is sent: the package was charged when it was sold.
+     * Counts a session against a package, in the caller's transaction. For the session record (AHMS-69), after the
+     * session got its final status. A completed or partial session uses the package session of its day, together with
+     * the other sessions of that day; a skipped one uses none. The same session again changes nothing. No charge is
+     * sent: the package was charged when it was sold.
      *
      * @return true when the session counts against the package
      * @throws PackageConflictException when the package cannot pay for the session: cancelled, used up, another
@@ -223,10 +243,12 @@ public class EntitlementService {
             return true;
         }
         Boolean usable = jdbc.queryForObject("SELECT cancelled_at IS NULL AND patient_id = ? "
-                + "AND ?::date BETWEEN valid_from AND valid_to AND sessions_total > (SELECT count(*) "
-                + "FROM treatment.entitlement_usage WHERE entitlement_id = e.id) "
+                + "AND ?::date BETWEEN valid_from AND valid_to AND sessions_total > "
+                + "(SELECT count(DISTINCT treatment.session_day(s.starts_at)) FROM treatment.entitlement_usage u "
+                + "JOIN treatment.therapy_session s ON s.id = u.session_id WHERE u.entitlement_id = e.id "
+                + "AND treatment.session_day(s.starts_at) <> ?::date) "
                 + "FROM treatment.package_entitlement e WHERE id = ?", Boolean.class, session.patientId(),
-            session.day(), entitlementId);
+            session.day(), session.day(), entitlementId);
         if (!Boolean.TRUE.equals(usable)) {
             throw new PackageConflictException("The package cannot be used for this session");
         }

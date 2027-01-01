@@ -59,32 +59,6 @@ class EntitlementIT extends PackageItSupport {
         overrides.close();
     }
 
-    private long id(String sql, Object... args) {
-        return jdbc.queryForObject(sql + " RETURNING id", Long.class, args);
-    }
-
-    private long patient(String number) {
-        return id("INSERT INTO patient.patient (pid, first_name, sex_code, date_of_birth, preferred_language, "
-            + "patient_type_default) VALUES (?, 'Test', 'M', DATE '1980-01-01', 'EN', 'PAYING')", number);
-    }
-
-    private long doctor() {
-        return id("INSERT INTO opd.doctor_profile (user_id, registration_number) VALUES (?, ?)",
-            id("INSERT INTO core.app_user (username, display_name) VALUES (?, 'Test doctor')",
-                unique().toLowerCase()), unique());
-    }
-
-    private long visit(long ofPatient, String type, int daysAgo) {
-        return id("INSERT INTO opd.visit (visit_no, patient_id, doctor_id, visit_date, visit_type, source, created_by) "
-            + "VALUES (?, ?, ?, ?, ?, 'WALK_IN', 'test')", unique(), ofPatient, doctor(), today().minusDays(daysAgo),
-            type);
-    }
-
-    private long packageOf(int sessions) throws Exception {
-        return createPackage(packageBody(priceItem("PACKAGE", "42000.00")).put("sessions", sessions)).get("id")
-            .asLong();
-    }
-
     private String sale(long atVisit, long ofPackage, String key) {
         return JSON.createObjectNode().put("visitId", atVisit).put("packageId", ofPackage).put("requestKey", key)
             .toString();
@@ -221,11 +195,24 @@ class EntitlementIT extends PackageItSupport {
     void aCompletedOrPartialSessionUsesOneAndChargesNothing() throws Exception {
         long sold = sell().get("id").asLong();
         assertThat(entitlements.useSession(sold, session(patient, "DONE", 0), user())).isTrue();
-        assertThat(entitlements.useSession(sold, session(patient, "PARTIAL", 0), user())).isTrue();
-        assertThat(entitlements.useSession(sold, session(patient, "SKIPPED", 0), user())).isFalse();
+        assertThat(entitlements.useSession(sold, session(patient, "PARTIAL", -1), user())).isTrue();
+        assertThat(entitlements.useSession(sold, session(patient, "SKIPPED", -2), user())).isFalse();
         assertThat(search(pid, null).get(0).get("sessionsUsed").asInt()).isEqualTo(2);
         assertThat(charges()).hasSize(1);
         assertThat(audited("PACKAGE_SESSION_USED", sold)).isEqualTo(2);
+    }
+
+    /** "One package session = one therapy day" (AHMS-61). */
+    @Test
+    void theTherapiesOfOneDayUseOneSessionTogether() throws Exception {
+        packageId = packageOf(1);
+        long sold = sell().get("id").asLong();
+        assertThat(entitlements.useSession(sold, session(patient, "DONE", 0), user())).isTrue();
+        assertThat(entitlements.useSession(sold, session(patient, "DONE", 0), user())).isTrue();
+        assertThat(search(pid, null).get(0).get("sessionsUsed").asInt()).isEqualTo(1);
+        long nextDay = session(patient, "DONE", -1);
+        assertThatThrownBy(() -> entitlements.useSession(sold, nextDay, user()))
+            .isInstanceOf(PackageConflictException.class);
     }
 
     @Test
@@ -247,7 +234,7 @@ class EntitlementIT extends PackageItSupport {
         packageId = packageOf(1);
         long sold = sell().get("id").asLong();
         long first = session(patient, "DONE", 0);
-        long second = session(patient, "DONE", 0);
+        long second = session(patient, "DONE", -1);
         int refused = 0;
         for (Future<Boolean> used : together(() -> entitlements.useSession(sold, first, user()),
                 () -> entitlements.useSession(sold, second, user()))) {
@@ -281,7 +268,7 @@ class EntitlementIT extends PackageItSupport {
         jdbc.update("UPDATE treatment.package_entitlement SET valid_from = valid_from - ?, valid_to = valid_to - ? "
             + "WHERE id = ?", daysAgo, daysAgo, sold);
         for (int i = 0; i < used; i++) {
-            entitlements.useSession(sold, session(patient, "DONE", daysAgo), user());
+            entitlements.useSession(sold, session(patient, "DONE", daysAgo - i), user());
         }
         assertThat(search(pid, null).get(0).get("state").asString()).isEqualTo(state);
         assertThat(search(pid, state).size()).isEqualTo(1);

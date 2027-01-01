@@ -1,6 +1,7 @@
 -- Selling and cancelling a package (AHMS-53): where it was sold, its charge, the request that sold it, and who
--- cancelled it and why. A package is used only within its days and never after it was cancelled; the functions of V056
--- are replaced to say so. Also the keys package.sell and package.cancel for roles that already exist.
+-- cancelled it and why. A package is used only within its days and never after it was cancelled, and the sessions of one
+-- day use one package session together ("one package session = one therapy day", AHMS-61); the functions of V056 are
+-- replaced to say so. Also the keys package.sell and package.cancel for roles that already exist.
 -- Fails on a database that already holds entitlements, because they say neither where nor by which request they were
 -- sold. None can exist: nothing sold packages before this script.
 
@@ -44,9 +45,12 @@ BEGIN
     IF treatment.session_day(session.starts_at) NOT BETWEEN entitlement.valid_from AND entitlement.valid_to THEN
         RAISE EXCEPTION 'the session is outside the days of the package' USING ERRCODE = 'check_violation';
     END IF;
-    -- A session already taken from a package is left to the unique constraint, which names the real mistake.
-    IF (SELECT count(*) FROM treatment.entitlement_usage u WHERE u.entitlement_id = NEW.entitlement_id
-            AND u.session_id <> NEW.session_id) >= entitlement.sessions_total THEN
+    -- The days already used, without this one: a second session of the same day takes nothing more.
+    IF (SELECT count(DISTINCT treatment.session_day(s.starts_at))
+            FROM treatment.entitlement_usage u JOIN treatment.therapy_session s ON s.id = u.session_id
+            WHERE u.entitlement_id = NEW.entitlement_id
+                AND treatment.session_day(s.starts_at) <> treatment.session_day(session.starts_at))
+            >= entitlement.sessions_total THEN
         RAISE EXCEPTION 'the package has no sessions left' USING ERRCODE = 'check_violation';
     END IF;
     RETURN NEW;
@@ -73,7 +77,8 @@ BEGIN
     IF OLD.cancelled_at IS NOT NULL THEN
         RAISE EXCEPTION 'a cancelled package is never changed' USING ERRCODE = 'restrict_violation';
     END IF;
-    SELECT count(*), min(treatment.session_day(s.starts_at)), max(treatment.session_day(s.starts_at))
+    SELECT count(DISTINCT treatment.session_day(s.starts_at)), min(treatment.session_day(s.starts_at)),
+            max(treatment.session_day(s.starts_at))
         INTO used, first_day, last_day
         FROM treatment.entitlement_usage u JOIN treatment.therapy_session s ON s.id = u.session_id
         WHERE u.entitlement_id = OLD.id;

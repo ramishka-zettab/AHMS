@@ -6,7 +6,7 @@ Source: the system plan, "Permissions" matrix (AHMS-118, [plan](../superpowers/p
 - **Default roles** (code, name): ADMIN Admin, RECEPTION Receptionist, DOCTOR Doctor, NURSE Nurse, THERAPIST Therapist, PHARMACIST Pharmacist, CASHIER Cashier, STORE1_KEEPER Head Office store keeper, STORE2_KEEPER Manufacturing store keeper.
 - **F** = full grant (`limited = false`). **L** = limited grant (`limited = true`). Not listed = no grant. A user can hold several roles, and their grants add up.
 - **Scope rule:** a limited grant is narrowed by the role's row in [data-scope.md](data-scope.md). A limited grant passes the permission check (`AhmsPermissionEvaluator`) and is then narrowed in code by `DataScope` and `ScopeSql` (see [data-scope.md](data-scope.md#how-it-is-enforced)). A full grant has no extra narrowing beyond the role's data scope. Across roles, a full grant beats a limited one for the same key.
-- **A new key for a role that already exists** is granted by a versioned migration, because the role script grants only to roles it creates (`V016` grants `settings.clinical.approve` to an existing DOCTOR role, AHMS-144; `V043` grants `queue.serve` to it, AHMS-139; `V055` grants `stock.count.approve` to ADMIN, AHMS-109; `V057` grants the `package.*` keys, AHMS-53).
+- **A new key for a role that already exists** is granted by a versioned migration, because the role script grants only to roles it creates (`V016` grants `settings.clinical.approve` to an existing DOCTOR role, AHMS-144; `V043` grants `queue.serve` to it, AHMS-139; `V055` grants `stock.count.approve` to ADMIN, AHMS-109; `V057` grants the `package.*` keys, AHMS-53; `V058` grants `treatment.plan.manage`, AHMS-61).
 - **Admin can change grants** (and add roles) afterwards. The defaults are inserted only once: a role is created, with its default grants, only if its code is missing. Re-running the script never puts back a grant that admin removed. A default role that admin deleted is created again, with its default grants, the next time this script's file is edited (a role added to the file later must still get its defaults); to retire a role, disable its users or remove its grants instead of deleting it. The key catalogue itself is refreshed on every change to its script (new keys, description, area) and keys are never deleted.
 - **One's own account needs no key.** Changing your own password (AHMS-258) is open to every signed-in user through `@SignedInEndpoint`, so no role can lose it. It is never used for hospital data or another person's account.
 - The [V10] prototype's role builder keys and permission grid need no new keys; both are mapped in [[V10] role builder](#v10-role-builder).
@@ -28,6 +28,7 @@ Roles: ADM Admin, REC Receptionist, DOC Doctor, NUR Nurse, THE Therapist, PHA Ph
 | `diagnosis.edit` | Record and change a diagnosis | clinical | none (hospital Q17: the doctor only views in OPD; admin grants it per role) |
 | `vitals.record` | Record vital signs | clinical | DOC F, NUR F |
 | `therapy.session.record` | Record a therapy session | clinical | DOC L, THE F |
+| `treatment.plan.manage` | Enter treatment plans and book therapy sessions (AHMS-61, decided by the project owner; no plan matrix row) | clinical | DOC F, THE F |
 | `admission.create` | Admit a patient to a ward | inpatient | DOC F |
 | `discharge.authorize` | Authorise a patient's discharge | inpatient | DOC F |
 | `bed.allocate` | Allocate a patient to a bed or move them to another bed | inpatient | REC L, DOC F, NUR F |
@@ -100,7 +101,7 @@ Read on 2026-12-30 from the [V10] prototype, screen "Roles and permissions" (AHM
 | `settings.edit` | Edit settings (prices, rules, taxes, limits) | `settings.edit` |
 | `dayprint` | End-of-day print | `dayprint.print` |
 
-Store 1 and Store 2 access is None, View or Full for each created role. It says which of the `store1.*` and `store2.*` keys the `store.*` entries stand for. The builder has no entry for stock counts (`store1.count`, `store2.count`, `stock.count.approve`), for the pharmacy counter stock (`inventory.*`) for patient documents (`patient.document.*`) or for treatment packages (`package.*`).
+Store 1 and Store 2 access is None, View or Full for each created role. It says which of the `store1.*` and `store2.*` keys the `store.*` entries stand for. The builder has no entry for stock counts (`store1.count`, `store2.count`, `stock.count.approve`), for the pharmacy counter stock (`inventory.*`) for patient documents (`patient.document.*`), for treatment packages (`package.*`) or for treatment plans (`treatment.plan.manage`).
 
 ### Default access grid
 
@@ -114,7 +115,7 @@ Role codes as in the key table, plus GOV Clinical governance (not seeded: Releas
 | Appointments and queue | REC F, DOC L, THE L, CSH L, ADM L | `appointment.manage` |
 | Consultation and prescribing | DOC L, PHA F, GOV L | `consultation.view`, `diagnosis.edit`, `prescription.enter`, `prescription.verify` |
 | Ward, rounds and MAR | DOC F, NUR F, PHA L, GOV L | `admission.create`, `discharge.authorize`, `bed.allocate`, `nursing.note`, `mar.administer`, `vitals.record` |
-| Therapy and Panchakarma | REC L, DOC F, NUR L, THE F, GOV L | `therapy.session.record` |
+| Therapy and Panchakarma | REC L, DOC F, NUR L, THE F, GOV L | `therapy.session.record`, `treatment.plan.manage` |
 | Pharmacy and stock | DOC L, NUR L, PHA F, ADM L | `pharmacy.dispense`, `inventory.view`, `inventory.receive`, `inventory.adjust`, `catalogue.manage` |
 | Store 1 · Head Office products | ADM L, ST1 F | `store1.view`, `store1.receive`, `store1.issue`, `store1.count` |
 | Store 2 · raw materials and production | ADM L, ST2 F | `store2.view`, `store2.receive`, `store2.issue`, `store2.count`, `qc.approve`, `recipe.manage`, `production.record` |

@@ -10,6 +10,7 @@ Jira: https://zettabv2.atlassian.net/browse/AHMS-53. Builds on AHMS-48 (`V056`) 
 |---|---|---|
 | Charge on sale | One `PACKAGE` charge through `ChargeService.emit`; a used session sends none | Jira, C21 (AHMS-195) as the plan follows it now |
 | Validity | One setting, `limits.package_validity` (days, the day of sale included). Unset: nothing can be sold | Jira "validity rule (settings)", Q26 |
+| What a session uses | One package session per therapy day: the therapies of one day use one together (AHMS-61) | User, 2027-01-01 |
 | Nearly used up | `limits.package_nearly_used`, starts at 2 | Jira |
 | Expiry | A session after the last valid day cannot use the package | Jira step 5 |
 | Cancelling | Only a package with no used session, within `limits.package_cancel_window` days of the sale; the whole charge is reversed. Unset: nothing can be cancelled | User, 2027-01-01 |
