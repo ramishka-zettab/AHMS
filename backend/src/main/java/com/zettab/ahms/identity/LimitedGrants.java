@@ -15,7 +15,7 @@ final class LimitedGrants {
         "prescription.enter", "prescription.verify", "pharmacy.dispense",
         "inventory.view", "inventory.adjust", "catalogue.manage", "transfer.issue",
         "store1.receive", "store1.count", "store2.receive", "store2.count", "stock.count.approve",
-        "conflict.resolve");
+        "conflict.resolve", "bed.allocate", "package.sell");
 
     private LimitedGrants() {
     }
