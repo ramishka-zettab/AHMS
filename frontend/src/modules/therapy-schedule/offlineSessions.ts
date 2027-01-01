@@ -2,7 +2,7 @@
  * What "My sessions" does without a connection (AHMS-69): it reads the sessions kept on this computer, adds what was
  * recorded here and not yet sent, and checks the blood pressure against the kept settings. The server checks again.
  */
-import { getRecord } from '../../core/offline/localStore'
+import { getRecord, putRecord } from '../../core/offline/localStore'
 import { waitingEntries } from '../../core/offline/outbox'
 import type { MySession, SessionEnd, SessionStart } from './api'
 
@@ -12,13 +12,38 @@ export const END = 'treatment.session-end'
 /** A session as shown; `waiting` when its last step is saved here only. */
 export type ShownSession = MySession & { waiting?: boolean }
 
+interface KeptDay {
+  date: string
+  sessions: MySession[]
+}
+/** What a step changes on a session. */
+export type Step = Pick<MySession, 'status' | 'reasonCode'>
+
 /** The sessions of a day as last received, or null when this computer does not hold that day. */
 export async function storedSessions(date: string): Promise<MySession[] | null> {
-  const days = await getRecord<{ date: string; sessions: MySession[] }[] | null>(
-    'snapshot',
-    'therapySessions',
-  )
+  const days = await getRecord<KeptDay[] | null>('snapshot', 'therapySessions')
   return days?.find((day) => day.date === date)?.sessions ?? null
+}
+
+/**
+ * Keeps what the server just said about a kept day, so that losing the connection never brings back an older state of a
+ * session, such as one already started. Needs the store open.
+ */
+export async function keepSessions(
+  date: string,
+  change: (sessions: MySession[]) => MySession[],
+): Promise<void> {
+  try {
+    const days = await getRecord<KeptDay[] | null>('snapshot', 'therapySessions')
+    if (!days?.some((day) => day.date === date)) return
+    await putRecord(
+      'snapshot',
+      'therapySessions',
+      days.map((day) => (day.date === date ? { ...day, sessions: change(day.sessions) } : day)),
+    )
+  } catch {
+    // The store was closed meanwhile; the next pull brings the list.
+  }
 }
 
 /** The sessions with the steps saved here and not yet sent. */

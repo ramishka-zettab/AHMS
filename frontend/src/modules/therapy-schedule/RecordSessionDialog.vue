@@ -9,7 +9,7 @@ import type { ReferenceDataApi } from '../reference-data/api'
 import { useReferenceList } from '../reference-data/useReferenceList'
 import { errorKey, fieldErrorKeys, isConflict } from '../settings/formatError'
 import type { Outcome, SessionEnd, SessionStart, TherapyScheduleApi } from './api'
-import { END, heatProblem, START, type ShownSession } from './offlineSessions'
+import { END, heatProblem, START, type ShownSession, type Step } from './offlineSessions'
 import { therapyName } from './schedule'
 
 /** Starts a session after its checks and blood pressure, or ends it, or skips it (AHMS-69). */
@@ -20,7 +20,7 @@ const props = defineProps<{
   /** Without a server session the step is saved on this computer. */
   offline: boolean
 }>()
-const emit = defineEmits<{ close: []; saved: [queued: boolean] }>()
+const emit = defineEmits<{ close: []; saved: [queued: boolean, step: Step] }>()
 
 /** The same limits as the API's request record; they catch typing errors only. */
 const BP_MAX = 300
@@ -104,13 +104,17 @@ async function keep(send: () => Promise<void>, save: () => Promise<unknown>) {
   return (await save()) ? true : null
 }
 
+/** Without the list of checks nobody can say that they were done. */
+const checksUnknown = computed(() => !ending.value && (checks.loading.value || checks.failed.value))
+
 async function submit() {
-  if (busy.value) return
+  if (busy.value || checksUnknown.value) return
   busy.value = true
   failure.value = ''
   try {
     const sessionId = props.session.id
     let queued: boolean | null
+    let step: Step = { status: 'IN_PROGRESS', reasonCode: null }
     if (ending.value) {
       const end = {
         outcome: outcome.value,
@@ -119,6 +123,7 @@ async function submit() {
       errors.value =
         end.outcome !== 'DONE' && !end.reasonCode ? { reasonCode: 'validation.NotBlank' } : {}
       if (errors.value.reasonCode) return
+      step = { status: end.outcome, reasonCode: end.reasonCode }
       queued = await keep(
         () => props.api.end(sessionId, end),
         () => endOutbox.run({ sessionId, ...end }),
@@ -134,7 +139,7 @@ async function submit() {
         () => startOutbox.run({ sessionId, ...start }),
       )
     }
-    if (queued !== null) emit('saved', queued)
+    if (queued !== null) emit('saved', queued, step)
   } catch (error) {
     const found = fieldErrorKeys(error, te)
     errors.value = found
@@ -243,7 +248,7 @@ async function submit() {
             type="submit"
             color="primary"
             :loading="busy"
-            :disabled="(offline && !startOutbox.allowed.value) || (!ending && checks.failed.value)"
+            :disabled="(offline && !startOutbox.allowed.value) || checksUnknown"
             data-test="record-save"
             >{{ t(ending ? 'mySessions.end' : 'mySessions.start') }}</v-btn
           >

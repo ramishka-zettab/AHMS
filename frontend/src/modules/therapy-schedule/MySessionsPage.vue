@@ -15,7 +15,14 @@ import { useReferenceList } from '../reference-data/useReferenceList'
 import { errorKey } from '../settings/formatError'
 import { shortTime } from '../treatment-plans/planForm'
 import { createTherapyScheduleApi, type TherapyScheduleApi } from './api'
-import { START, storedSessions, withWaiting, type ShownSession } from './offlineSessions'
+import {
+  keepSessions,
+  START,
+  storedSessions,
+  withWaiting,
+  type ShownSession,
+  type Step,
+} from './offlineSessions'
 import RecordSessionDialog from './RecordSessionDialog.vue'
 import { plusDays, STATUS_COLORS, therapyName } from './schedule'
 
@@ -49,11 +56,13 @@ const genderLabel = (code: string) =>
   genders.options.value.find((option) => option.value === code)?.title ?? code
 
 /** From the server, or from this computer when the server cannot be reached and the store is open. */
-async function load(wanted: string): Promise<ShownSession[] | null> {
+async function load(wanted: string, turn: number): Promise<ShownSession[] | null> {
   if (!offline.value) {
     try {
       const list = await api.mine(wanted)
-      return outbox.allowed.value ? await withWaiting(list) : list
+      if (!outbox.allowed.value) return list
+      if (turn === loads) await keepSessions(wanted, () => list)
+      return await withWaiting(list)
     } catch (error) {
       if (!unanswered(error) || !outbox.allowed.value) throw error
     }
@@ -69,7 +78,7 @@ async function show(wanted: string) {
   busy.value = true
   failure.value = ''
   try {
-    const list = await load(wanted)
+    const list = await load(wanted, turn)
     if (turn !== loads) return
     sessions.value = list
     if (!list) failure.value = 'mySessions.notStored'
@@ -87,10 +96,16 @@ const recordable = (session: ShownSession) =>
   session.status === 'IN_PROGRESS' ||
   (session.status === 'SCHEDULED' && date.value === hospitalToday())
 
-function done(queued: boolean) {
+async function done(queued: boolean, step: Step) {
+  const id = recording.value?.id
   recording.value = null
   saved.value = queued ? 'queued' : 'sent'
-  void show(date.value)
+  // At once, because the connection may be gone before the list is read again.
+  if (!queued && outbox.allowed.value)
+    await keepSessions(date.value, (kept) =>
+      kept.map((session) => (session.id === id ? { ...session, ...step } : session)),
+    )
+  await show(date.value)
 }
 
 function move(wanted: string) {

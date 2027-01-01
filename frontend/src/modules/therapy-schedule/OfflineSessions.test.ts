@@ -95,7 +95,7 @@ async function settle() {
     await flushPromises()
   }
 }
-async function open() {
+async function open(getList = vi.fn().mockRejectedValue(noAnswer())) {
   const pinia = createPinia()
   setActivePinia(pinia)
   useAuthStore().apply({
@@ -106,7 +106,7 @@ async function open() {
   const wrapper = mount(MySessionsPage, {
     props: {
       api,
-      refApi: { getList: vi.fn().mockRejectedValue(noAnswer()) },
+      refApi: { getList },
     } as never,
     global: { plugins: [pinia, createAppVuetify(), createAppI18n('en')] },
     attachTo: document.body,
@@ -228,6 +228,38 @@ describe('my sessions without a connection', () => {
     expect(await listEntries()).toHaveLength(2)
   })
 
+  it('ends here a session that was started while connected', async () => {
+    await connect(true)
+    api.mine.mockResolvedValueOnce([session(1)]).mockRejectedValue(noAnswer())
+    api.start.mockResolvedValue(undefined)
+    const wrapper = await open()
+    await click('record-1')
+    await fillStart('120', '80')
+    expect(rowOf(wrapper, 0)).toContain(en.therapySchedule.status.IN_PROGRESS)
+    await connect(false)
+    await click('record-1')
+    await submit()
+    expect(await saved()).toEqual([
+      ['treatment.session-end', { sessionId: 1, outcome: 'DONE', reasonCode: null }],
+    ])
+  })
+
+  it('keeps the list it last showed, not an older one', async () => {
+    await connect(true)
+    api.mine.mockResolvedValue([session(1, { status: 'DONE' })])
+    const wrapper = await open()
+    await connect(false)
+    expect(rowOf(wrapper, 0)).toContain(en.therapySchedule.status.DONE)
+  })
+
+  it('starts nothing while the list of checks is still loading', async () => {
+    await open(vi.fn().mockReturnValue(new Promise(() => {})))
+    await click('record-1')
+    await submit()
+    expect(find('record-dialog').exists()).toBe(true)
+    expect(await listEntries()).toHaveLength(0)
+  })
+
   it('does not save here what the server refused', async () => {
     await connect(true)
     api.mine.mockResolvedValue([session(1)])
@@ -248,8 +280,8 @@ describe('my sessions without a connection', () => {
     await settleEntry(1, { status: 'UPLOADED' })
     api.mine.mockResolvedValue([session(1, { status: 'IN_PROGRESS' })])
     await connect(true)
+    await vi.waitFor(() => expect(find('waiting').exists()).toBe(false))
     expect(rowOf(wrapper, 0)).toContain(en.therapySchedule.status.IN_PROGRESS)
-    expect(find('waiting').exists()).toBe(false)
   })
 
   it('cannot record on a computer that is not set up', async () => {
