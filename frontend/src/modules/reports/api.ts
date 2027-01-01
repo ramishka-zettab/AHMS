@@ -10,6 +10,8 @@ export type ReportOutput = 'PDF' | 'CSV' | 'PRINT'
 export interface ReportSummary {
   code: string
   title: string
+  /** True for a report of today, which takes no period. */
+  snapshot?: boolean
 }
 
 export interface ReportRequest {

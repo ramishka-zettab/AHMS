@@ -14,6 +14,7 @@ const EXPECTED_MENU: Record<string, string[]> = {
     m.patients,
     m.duplicates,
     m.store1,
+    m.store1Requests,
     m.store2,
     m.reports,
     m.sync,
@@ -54,7 +55,7 @@ const EXPECTED_MENU: Record<string, string[]> = {
     m.clashes,
   ],
   CASHIER: [m.home, m.patients, m.billing, m.reports, m.sync, m.clashes],
-  STORE1_KEEPER: [m.home, m.store1, m.reports, m.sync, m.clashes],
+  STORE1_KEEPER: [m.home, m.store1, m.store1Requests, m.reports, m.sync, m.clashes],
   STORE2_KEEPER: [m.home, m.store2, m.reports, m.sync, m.clashes],
 }
 

@@ -47,6 +47,10 @@ function fakeApi(overrides: Partial<Store1Api> = {}): Store1Api {
     }),
     checkImport: vi.fn(),
     importFile: vi.fn(),
+    dashboard: vi.fn(),
+    requests: vi.fn(),
+    issue: vi.fn(),
+    reject: vi.fn(),
     ...overrides,
   }
 }

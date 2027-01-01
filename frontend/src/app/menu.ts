@@ -127,6 +127,12 @@ export const MENU: readonly MenuItem[] = [
     permission: 'store1.view',
   },
   {
+    name: 'store1-requests',
+    path: '/stores/head-office/requests',
+    labelKey: 'menu.store1Requests',
+    permission: 'store1.issue',
+  },
+  {
     name: 'store2',
     path: '/stores/manufacturing',
     labelKey: 'menu.store2',
